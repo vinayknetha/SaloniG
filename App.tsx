@@ -678,12 +678,14 @@ const App: React.FC = () => {
            )
         ) : (
           <>
-            <ClockPanel 
-              state={barber} 
-              onClockIn={handleClockIn} 
-              onClockOut={handleClockOut} 
-              onToggleBreak={handleToggleBreak}
-            />
+            {viewMode !== 'history' && (
+              <ClockPanel 
+                state={barber} 
+                onClockIn={handleClockIn} 
+                onClockOut={handleClockOut} 
+                onToggleBreak={handleToggleBreak}
+              />
+            )}
 
             {viewMode === 'dashboard' ? (
               <>
