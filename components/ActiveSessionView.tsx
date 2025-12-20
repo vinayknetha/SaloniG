@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { ActiveSession, Client, ServiceStatus, Service, SessionService, PaymentMethod, SessionType } from '../types';
-import { AVAILABLE_SERVICES } from '../constants';
+import { AVAILABLE_SERVICES, formatCurrency } from '../constants';
 import { formatDuration } from '../utils/time';
 import { geminiService } from '../services/geminiService';
 import { CheckCircle2, Circle, Clock, Plus, IndianRupee, CreditCard, Banknote, Send, Sparkles, Check, Heart, Coins, AlertCircle, Trash2, UserX, XCircle, StickyNote, FileText, Mail, MessageSquare, Smartphone, X, Save, Receipt } from 'lucide-react';
@@ -218,15 +218,15 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
     
     session.services.forEach(s => {
       if (s.status !== ServiceStatus.NO_SHOW) {
-        text += `- ${s.name}: $${s.price}\n`;
+        text += `- ${s.name}: ₹${s.price}\n`;
       }
     });
 
     if (tipAmount > 0) {
-      text += `\nTip: $${tipAmount}`;
+      text += `\nTip: ₹${tipAmount}`;
     }
 
-    text += `\n\nTOTAL PAID: $${finalTotal.toFixed(2)}\n\nThank you for visiting!`;
+    text += `\n\nTOTAL PAID: ₹${finalTotal.toFixed(0)}\n\nThank you for visiting!`;
     return encodeURIComponent(text);
   };
 
@@ -396,7 +396,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
                       {service.name}
                   </p>
                   {service.status === ServiceStatus.NO_SHOW && <span className="text-[10px] text-red-400 uppercase font-black tracking-wider block leading-tight">No Show</span>}
-                  <p className="text-slate-400 text-xs sm:text-sm font-medium">${service.price} • {service.estimatedDuration} min est.</p>
+                  <p className="text-slate-400 text-xs sm:text-sm font-medium">{formatCurrency(service.price)} • {service.estimatedDuration} min est.</p>
                 </div>
               </div>
               
@@ -481,7 +481,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
               const isActive = tipAmount === calculated && customTip === '';
               return (
                 <button key={percent} onClick={() => handleTipSelection(percent)} className={`py-2 sm:py-3 px-1 rounded-xl border-2 transition-all flex flex-col items-center justify-center gap-0.5 sm:gap-1 ${isActive ? 'bg-indigo-600 border-indigo-400 text-white' : 'bg-slate-700/50 border-slate-700 text-slate-400'}`}>
-                  <span className="font-black text-sm sm:text-lg">{percent}%</span><span className="text-[9px] sm:text-[10px] uppercase font-bold opacity-80">${calculated}</span>
+                  <span className="font-black text-sm sm:text-lg">{percent}%</span><span className="text-[9px] sm:text-[10px] uppercase font-bold opacity-80">{formatCurrency(calculated)}</span>
                 </button>
               );
             })}
@@ -519,7 +519,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
                 <div className="flex-1 w-full flex flex-col gap-1">
                   <div className="flex gap-2">
                     <div className="relative flex-1">
-                      <div className={`absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none font-bold ${showError ? 'text-red-500' : 'text-slate-500'}`}>$</div>
+                      <div className={`absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none font-bold ${showError ? 'text-red-500' : 'text-slate-500'}`}>₹</div>
                       <input
                         type="number"
                         min="0"
@@ -556,11 +556,11 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
           <div className="space-y-3 pt-6 border-t border-slate-700">
             <div className="flex justify-between items-center text-slate-400 text-sm sm:text-base">
               <span>Bill Amount</span>
-              <span className="font-mono text-lg">${finalTotal.toFixed(2)}</span>
+              <span className="font-mono text-lg">{formatCurrency(finalTotal)}</span>
             </div>
             <div className="flex justify-between items-center text-slate-400 text-sm sm:text-base">
               <span>Total Entered</span>
-              <span className={`font-mono text-lg ${isOverpaid ? 'text-red-500' : 'text-indigo-400'}`}>${totalPaid.toFixed(2)}</span>
+              <span className={`font-mono text-lg ${isOverpaid ? 'text-red-500' : 'text-indigo-400'}`}>{formatCurrency(totalPaid)}</span>
             </div>
             
             <div className={`flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 sm:gap-0 p-4 rounded-2xl border ${isFullyPaid ? 'bg-green-500/10 border-green-500/50' : balanceRemaining > 0 ? 'bg-orange-500/10 border-orange-500/50' : 'bg-red-500/10 border-red-500/50'}`}>
@@ -571,7 +571,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
                 </span>
               </div>
               <span className="text-2xl font-black font-mono self-end sm:self-auto">
-                ${Math.abs(balanceRemaining).toFixed(2)}
+                {formatCurrency(Math.abs(balanceRemaining))}
               </span>
             </div>
           </div>
@@ -682,7 +682,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
                       {isAlreadyAdded ? <Check className="w-5 h-5 text-green-500 shrink-0" /> : <div className="w-5 h-5 shrink-0" />}
                       <div><span className="font-bold block text-sm sm:text-base">{s.name}</span>{isAlreadyAdded && <span className="text-[10px] uppercase tracking-wider text-green-500 font-bold">Already Added</span>}</div>
                     </div>
-                    <span className={`font-mono font-bold text-sm sm:text-base ${isAlreadyAdded ? 'text-slate-600' : 'group-hover:text-white text-indigo-400'}`}>${s.price}</span>
+                    <span className={`font-mono font-bold text-sm sm:text-base ${isAlreadyAdded ? 'text-slate-600' : 'group-hover:text-white text-indigo-400'}`}>{formatCurrency(s.price)}</span>
                   </button>
                 );
               })}

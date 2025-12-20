@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { Client, ActiveSession, SessionService, SessionType, ClientGender, ClientCategory } from '../types';
-import { MOCK_CLIENTS } from '../constants';
+import { MOCK_CLIENTS, formatCurrency } from '../constants';
 import { Search, UserPlus, Phone, Mail, X, Calendar, Clock, FileText, ChevronRight, History as HistoryIcon, StickyNote, Play, Smartphone, Globe, Footprints, User, Baby, Users, Save, Check, AlertCircle } from 'lucide-react';
 
 interface ClientSearchProps {
@@ -428,7 +428,7 @@ export const ClientSearch: React.FC<ClientSearchProps> = ({ onSelectClient, hist
                      </div>
                      <div className="bg-slate-800 p-3 rounded-xl text-center border border-slate-700">
                         <p className="text-[10px] uppercase font-bold text-slate-500 mb-1">Spent</p>
-                        <p className="text-xl font-black text-indigo-400">${stats.totalSpend}</p>
+                        <p className="text-xl font-black text-indigo-400">{formatCurrency(stats.totalSpend)}</p>
                      </div>
                      <div className="bg-slate-800 p-3 rounded-xl text-center border border-slate-700">
                         <p className="text-[10px] uppercase font-bold text-slate-500 mb-1">Last</p>
@@ -456,7 +456,7 @@ export const ClientSearch: React.FC<ClientSearchProps> = ({ onSelectClient, hist
                                 {new Date(session.startTime).toLocaleDateString()}
                               </span>
                               <span className="text-sm font-mono text-slate-400">
-                                ${(session.totalAmount + (session.tipAmount || 0)).toFixed(2)}
+                                {formatCurrency(session.totalAmount + (session.tipAmount || 0))}
                               </span>
                            </div>
                            

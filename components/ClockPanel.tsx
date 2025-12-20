@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { BarberStatus, BarberState } from '../types';
 import { formatDuration } from '../utils/time';
+import { formatCurrency } from '../constants';
 import { Clock, Coffee, LogOut, Play, Calendar, CheckCircle } from 'lucide-react';
 
 interface ClockPanelProps {
@@ -80,7 +81,7 @@ export const ClockPanel: React.FC<ClockPanelProps> = ({ state, onClockIn, onCloc
           <div className="flex gap-8">
             <div className="text-center">
               <p className="text-[10px] font-black text-slate-500 uppercase mb-1">Total Revenue</p>
-              <p className="text-lg font-mono font-bold text-indigo-400">${todayTotal.toFixed(2)}</p>
+              <p className="text-lg font-mono font-bold text-indigo-400">{formatCurrency(todayTotal)}</p>
             </div>
             <div className="text-center">
               <p className="text-[10px] font-black text-slate-500 uppercase mb-1">Sessions</p>

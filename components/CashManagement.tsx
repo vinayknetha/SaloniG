@@ -1,6 +1,7 @@
 
 import React, { useState, useMemo } from 'react';
 import { ActiveSession, Employee, Store, PaymentMethod, CashRequest, CashOp } from '../types';
+import { formatCurrency } from '../constants';
 import { IndianRupee, CreditCard, Banknote, Calendar, ChevronLeft, ChevronRight, TrendingUp, Wallet, Building2, User, ArrowRight, HandCoins, ArrowDownCircle, ArrowUpCircle, Plus, Check, X, AlertCircle } from 'lucide-react';
 
 interface CashManagementProps {
@@ -157,7 +158,7 @@ export const CashManagement: React.FC<CashManagementProps> = ({
             .reduce((sum, r) => sum + r.amount, 0);
         
         if (currentExposure + amount > currentUser.cashAdvanceLimit) {
-            alert(`Request denied. This amount exceeds your Cash Advance Limit.\n\nLimit: $${currentUser.cashAdvanceLimit}\nCurrent Exposure: $${currentExposure}\nRemaining: $${Math.max(0, currentUser.cashAdvanceLimit - currentExposure)}`);
+            alert(`Request denied. This amount exceeds your Cash Advance Limit.\n\nLimit: ${formatCurrency(currentUser.cashAdvanceLimit)}\nCurrent Exposure: ${formatCurrency(currentExposure)}\nRemaining: ${formatCurrency(Math.max(0, currentUser.cashAdvanceLimit - currentExposure))}`);
             return;
         }
     }
@@ -286,7 +287,7 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                      <div className="pt-4 border-t border-slate-700/50 flex justify-between items-end">
                         <div>
                            <p className="text-[10px] font-bold text-slate-500 uppercase">Total Sales</p>
-                           <p className="text-xl font-black text-white group-hover:text-indigo-300 transition-colors">${stTotal.toFixed(2)}</p>
+                           <p className="text-xl font-black text-white group-hover:text-indigo-300 transition-colors">{formatCurrency(stTotal)}</p>
                         </div>
                         <ArrowRight className="w-5 h-5 text-slate-600 group-hover:text-indigo-400 -translate-x-2 group-hover:translate-x-0 transition-all opacity-0 group-hover:opacity-100" />
                      </div>
@@ -319,7 +320,7 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                     <div className="relative z-10 flex justify-between items-end">
                        <div>
                            <p className="text-indigo-300 text-xs font-bold uppercase tracking-wider mb-2">Net Cash in Drawer</p>
-                           <h3 className="text-4xl font-black text-white mb-1">${totals.drawerBalance.toFixed(2)}</h3>
+                           <h3 className="text-4xl font-black text-white mb-1">{formatCurrency(totals.drawerBalance)}</h3>
                            <p className="text-slate-400 text-xs mt-1">
                               Sales + In ({totals.cashIn}) - Out ({totals.cashOut}) - Advances ({totals.advancesPaid})
                            </p>
@@ -334,23 +335,23 @@ export const CashManagement: React.FC<CashManagementProps> = ({
             {/* Total Revenue */}
             <div className={`bg-slate-800 border border-slate-700 rounded-3xl p-5 shadow-lg relative overflow-hidden ${!isManager && !isOwner ? 'sm:col-span-2' : ''}`}>
                <p className="text-slate-500 text-xs font-bold uppercase tracking-wider mb-2">Total Sales Revenue</p>
-               <h3 className="text-2xl font-black text-white mb-1">${totals.totalSales.toFixed(2)}</h3>
+               <h3 className="text-2xl font-black text-white mb-1">{formatCurrency(totals.totalSales)}</h3>
                <div className="flex items-center gap-2 text-slate-400 text-xs font-bold">
-                  <TrendingUp className="w-3 h-3" /> Includes Tips: ${totals.tips.toFixed(2)}
+                  <TrendingUp className="w-3 h-3" /> Includes Tips: {formatCurrency(totals.tips)}
                </div>
             </div>
 
             {/* Physical Cash (Sales Only) */}
             <div className="bg-slate-800 border border-slate-700 rounded-3xl p-5 shadow-lg relative overflow-hidden">
                <p className="text-slate-500 text-xs font-bold uppercase tracking-wider mb-2">Sales Cash</p>
-               <h3 className="text-2xl font-black text-green-400 mb-1">${totals.cashCollected.toFixed(2)}</h3>
+               <h3 className="text-2xl font-black text-green-400 mb-1">{formatCurrency(totals.cashCollected)}</h3>
                <p className="text-slate-400 text-xs">From Clients</p>
             </div>
 
             {/* UPI & Online */}
             <div className="bg-slate-800 border border-slate-700 rounded-3xl p-5 shadow-lg relative overflow-hidden">
                <p className="text-slate-500 text-xs font-bold uppercase tracking-wider mb-2">Digital Payments</p>
-               <h3 className="text-2xl font-black text-blue-400 mb-1">${(totals.upiCollected + totals.onlineCollected).toFixed(2)}</h3>
+               <h3 className="text-2xl font-black text-blue-400 mb-1">{formatCurrency(totals.upiCollected + totals.onlineCollected)}</h3>
                <p className="text-slate-400 text-xs">UPI & Card</p>
             </div>
           </div>
@@ -400,7 +401,7 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                                   {session.splitPayments?.[PaymentMethod.ONLINE] ? <span className="text-[10px] font-bold bg-blue-500/10 text-blue-400 px-2 py-0.5 rounded border border-blue-500/20">CARD</span> : null}
                                </div>
                             </td>
-                            <td className="px-6 py-4 text-right font-mono font-bold text-white">${total.toFixed(2)}</td>
+                            <td className="px-6 py-4 text-right font-mono font-bold text-white">{formatCurrency(total)}</td>
                           </tr>
                         );
                       })
@@ -453,7 +454,7 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                              </div>
                              
                              <div className="bg-slate-900/50 p-3 rounded-xl">
-                                <p className="text-2xl font-black text-white">${req.amount.toLocaleString()}</p>
+                                <p className="text-2xl font-black text-white">{formatCurrency(req.amount)}</p>
                                 <p className="text-sm text-slate-400 mt-1">"{req.reason}"</p>
                              </div>
 
@@ -526,7 +527,7 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                                <td className="px-6 py-4 text-slate-300">{op.description}</td>
                                <td className="px-6 py-4 text-slate-400 text-xs">{op.performedBy}</td>
                                <td className={`px-6 py-4 text-right font-mono font-bold ${op.type === 'IN' ? 'text-green-400' : 'text-red-400'}`}>
-                                  {op.type === 'IN' ? '+' : '-'}${op.amount.toFixed(2)}
+                                  {op.type === 'IN' ? '+' : '-'}{formatCurrency(op.amount)}
                                </td>
                             </tr>
                          ))
@@ -554,7 +555,7 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                      <div className="flex justify-between items-end">
                         <span className="text-sm text-slate-300">Remaining</span>
                         <span className="text-lg font-black text-white">
-                           ${Math.max(0, currentUser.cashAdvanceLimit - getCurrentExposure()).toLocaleString()}
+                           {formatCurrency(Math.max(0, currentUser.cashAdvanceLimit - getCurrentExposure()))}
                         </span>
                      </div>
                      <div className="w-full bg-slate-800 h-1.5 rounded-full mt-2 overflow-hidden">
@@ -568,7 +569,7 @@ export const CashManagement: React.FC<CashManagementProps> = ({
 
              <form onSubmit={submitRequest} className="space-y-4">
                 <div>
-                   <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Amount ($)</label>
+                   <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Amount (₹)</label>
                    <input type="number" required min="1" onKeyDown={(e) => ['-', 'e'].includes(e.key) && e.preventDefault()} value={requestForm.amount} onChange={e=>setRequestForm({...requestForm, amount: e.target.value})} className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none text-lg font-mono" placeholder="0.00" />
                 </div>
                 <div>
@@ -600,7 +601,7 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                 </div>
 
                 <div>
-                   <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Amount ($)</label>
+                   <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Amount (₹)</label>
                    <input type="number" required min="0.01" step="0.01" onKeyDown={(e) => ['-', 'e'].includes(e.key) && e.preventDefault()} value={opForm.amount} onChange={e=>setOpForm({...opForm, amount: e.target.value})} className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none font-mono" placeholder="0.00" />
                 </div>
                 <div>
