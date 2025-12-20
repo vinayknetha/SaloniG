@@ -57,7 +57,7 @@ The app is localized for Calicut (Kozhikode), Kerala, India:
 - `manager_name` (VARCHAR) - Manager name
 - `created_at`, `updated_at` (TIMESTAMP)
 
-### Sessions Table
+### Service History Table
 - `id` (VARCHAR, PRIMARY KEY) - Session identifier
 - `client_id`, `client_name`, `client_phone`, `client_email` - Client info
 - `services` (JSONB) - Array of services
@@ -67,6 +67,32 @@ The app is localized for Calicut (Kozhikode), Kerala, India:
 - `split_payments` (JSONB) - Split payment data
 - `session_type` (VARCHAR) - walk-in or online
 - `store_id`, `employee_id`, `employee_name` - Staff/store info
+
+### Business Entities Table
+- `business_id` (UUID, PRIMARY KEY) - Business identifier
+- `business_name`, `trading_name` - Business names
+- `business_type` (ENUM) - sole_proprietorship, partnership, llp, pvt_ltd, public_ltd, trust, other
+- `registration_number`, `incorporation_date` - Registration details
+- `gstin`, `pan_number`, `tan_number`, `msme_registration`, `shop_establishment_number` - Tax & compliance
+- `registered_address_*`, `comm_address_*` - Address fields (line1, line2, city, state, pincode, country)
+- `primary_email`, `secondary_email`, `primary_phone`, `secondary_phone`, `website_url` - Contact info
+- `industry_type` (ENUM) - salon, spa, barbershop, fitness, wellness, beauty_parlour, unisex_salon, other
+- `subscription_plan_id` (UUID, FK) - References subscription_plans
+- `subscription_start_date`, `subscription_end_date`, `subscription_status` - Subscription details
+- `logo_url`, `brand_color_primary`, `brand_color_secondary` - Branding
+- `status` (ENUM) - active, inactive, suspended, pending_verification
+- Audit columns: `created_at`, `created_by`, `updated_at`, `updated_by`, `verified_at`, `verified_by`
+- Soft delete: `is_deleted`, `deleted_at`, `deleted_by`
+
+### Subscription Plans Table
+- `plan_id` (UUID, PRIMARY KEY) - Plan identifier
+- `plan_name`, `plan_code` - Plan identification
+- `description` - Plan description
+- `price_monthly`, `price_yearly` (DECIMAL) - Pricing
+- `max_stores`, `max_employees` (INTEGER) - Plan limits
+- `features` (JSONB) - Feature flags
+- `is_active` (BOOLEAN) - Plan status
+- `created_at`, `updated_at` (TIMESTAMP)
 
 ### Cash Requests Table (Galla)
 - `id` (VARCHAR, PRIMARY KEY) - Request identifier
