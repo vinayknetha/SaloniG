@@ -3,6 +3,14 @@
 ## Overview
 SalonMate is a professional barber shop management application built with React, TypeScript, and Vite. It provides features for staff management, client sessions, cash management, and store operations.
 
+## Localization
+The app is localized for Calicut (Kozhikode), Kerala, India:
+- All currency displayed in Indian Rupees (₹/INR)
+- Store locations in Kozhikode, Kerala
+- Indian staff and client names
+- Indian phone number formats
+- Service prices in INR
+
 ## Tech Stack
 - **Frontend**: React 19 with TypeScript
 - **Build Tool**: Vite

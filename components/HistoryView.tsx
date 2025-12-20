@@ -2,6 +2,7 @@
 import React from 'react';
 import { ActiveSession, PaymentMethod } from '../types';
 import { formatDuration } from '../utils/time';
+import { formatCurrency } from '../constants';
 import { Calendar, Clock, User, Banknote, IndianRupee, CreditCard, Heart, ChevronRight, TrendingUp } from 'lucide-react';
 
 interface HistoryViewProps {
@@ -34,7 +35,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ history }) => {
         <div>
           <p className="text-indigo-300 text-[10px] sm:text-xs font-bold uppercase tracking-widest mb-1">Today's Revenue</p>
           <h2 className="text-3xl sm:text-4xl font-black text-white flex items-baseline gap-1">
-            <span className="text-xl sm:text-2xl text-indigo-400">$</span>{totalEarnings.toFixed(2)}
+            {formatCurrency(totalEarnings)}
           </h2>
         </div>
         <div className="text-right">
@@ -72,7 +73,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ history }) => {
                 <div className="w-full sm:w-auto flex flex-row sm:flex-col justify-between sm:justify-start items-center sm:items-end border-t sm:border-t-0 border-slate-700/50 pt-3 sm:pt-0">
                   <span className="sm:hidden text-xs font-bold text-slate-500 uppercase tracking-wider">Total</span>
                   <div className="text-right">
-                    <p className="text-xl font-black text-white">${sessionTotal.toFixed(2)}</p>
+                    <p className="text-xl font-black text-white">{formatCurrency(sessionTotal)}</p>
                     <div className="flex gap-1 justify-end mt-1">
                       {session.splitPayments?.[PaymentMethod.CASH] ? <Banknote className="w-3 h-3 text-indigo-400" /> : null}
                       {session.splitPayments?.[PaymentMethod.UPI] ? <IndianRupee className="w-3 h-3 text-orange-400" /> : null}
@@ -86,7 +87,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ history }) => {
                 {session.services.map((s, idx) => (
                   <div key={idx} className="flex justify-between items-center text-xs sm:text-sm">
                     <span className="text-slate-400 truncate pr-4">{s.name}</span>
-                    <span className="text-slate-300 font-mono shrink-0">${s.price}</span>
+                    <span className="text-slate-300 font-mono shrink-0">{formatCurrency(s.price)}</span>
                   </div>
                 ))}
               </div>
@@ -95,7 +96,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ history }) => {
               {session.tipAmount && (session.tipAmount as number) > 0 ? (
                 <div className="flex justify-between items-center py-2 border-t border-slate-700/50 text-xs sm:text-sm italic">
                   <span className="text-pink-400 flex items-center gap-1"><Heart className="w-3 h-3" /> Gratuity</span>
-                  <span className="text-pink-400 font-mono">+${(session.tipAmount as number).toFixed(2)}</span>
+                  <span className="text-pink-400 font-mono">+{formatCurrency(session.tipAmount as number)}</span>
                 </div>
               ) : null}
 
@@ -103,7 +104,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ history }) => {
                 {Object.entries(session.splitPayments || {}).map(([method, amount]) => (
                   (amount as number) > 0 && (
                     <span key={method} className="text-[10px] uppercase font-black bg-slate-900/50 px-2 py-1 rounded-md text-slate-500 border border-slate-700/50">
-                      {method}: ${(amount as number).toFixed(2)}
+                      {method}: {formatCurrency(amount as number)}
                     </span>
                   )
                 ))}

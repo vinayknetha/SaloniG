@@ -10,7 +10,7 @@ interface LoginPageProps {
 
 const DEMO_EMPLOYEE: Employee = {
   id: 'EMP-001',
-  name: 'Alex Rivera',
+  name: 'Vijayan Nambiar',
   role: 'Barber',
   roles: ['Owner', 'Manager', 'Barber']
 };
@@ -46,7 +46,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin, onEnterClientPort
       const roles = employeeId === 'EMP-001' ? ['Owner', 'Manager', 'Barber'] : ['Barber'];
       onLogin({
         id: employeeId,
-        name: employeeId === 'EMP-001' ? 'Alex Rivera' : 'Staff Member',
+        name: employeeId === 'EMP-001' ? 'Vijayan Nambiar' : 'Staff Member',
         role: roles[0], // Default to first role
         roles: roles
       });

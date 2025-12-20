@@ -19,23 +19,23 @@ const STORAGE_PREFIX = 'salonmate_data_';
 const ACTIVE_USER_KEY = 'salonmate_active_user';
 
 const MOCK_STORES: Store[] = [
-    { id: 'st1', name: 'Downtown Cuts', address: '123 Main St, Metro City', phone: '555-0101', isActive: true, managerName: 'Sarah Jenkins' },
-    { id: 'st2', name: 'Westside Barbers', address: '456 West Ave, Metro City', phone: '555-0102', isActive: true, managerName: 'Mike Ross' },
-    { id: 'st3', name: 'Uptown Grooming', address: '789 North Blvd, Metro City', phone: '555-0103', isActive: true, managerName: 'Jessica Pearson' },
-    { id: 'st4', name: 'Mall Plaza Salon', address: '101 Mall Dr, Metro City', phone: '555-0104', isActive: false, managerName: 'Louis Litt' },
-    { id: 'st5', name: 'Airport Terminal Spa', address: 'Terminal B, Int Airport', phone: '555-0105', isActive: true, managerName: 'Harvey Specter' },
+    { id: 'st1', name: 'Style Studio Calicut', address: 'SM Street, Kozhikode, Kerala 673001', phone: '0495-2721234', isActive: true, managerName: 'Anitha Krishnan' },
+    { id: 'st2', name: 'Royal Cuts Beach Road', address: 'Beach Road, Kozhikode, Kerala 673032', phone: '0495-2765432', isActive: true, managerName: 'Suresh Menon' },
+    { id: 'st3', name: 'Malabar Grooming Lounge', address: 'Mavoor Road, Kozhikode, Kerala 673004', phone: '0495-2734567', isActive: true, managerName: 'Fathima Beevi' },
+    { id: 'st4', name: 'Focus Mall Salon', address: 'Focus Mall, Arayidathupalam, Kozhikode 673004', phone: '0495-2789012', isActive: false, managerName: 'Vineeth Kumar' },
+    { id: 'st5', name: 'Karipur Airport Salon', address: 'Calicut International Airport, Karipur, Kerala 673647', phone: '0483-2712345', isActive: true, managerName: 'Raghunath Nair' },
 ];
 
 const MOCK_STAFF: Employee[] = [
-    { id: 'EMP-001', name: 'Alex Rivera', role: 'Owner', roles: ['Owner', 'Manager', 'Barber'], storeId: 'st1', cashAdvanceLimit: 10000 },
-    { id: 'EMP-002', name: 'Sarah Jenkins', role: 'Manager', roles: ['Manager', 'Barber'], storeId: 'st1', cashAdvanceLimit: 5000 },
-    { id: 'EMP-003', name: 'Mike Ross', role: 'Barber', roles: ['Barber'], storeId: 'st2', cashAdvanceLimit: 2000 },
-    { id: 'EMP-004', name: 'Jessica Pearson', role: 'Manager', roles: ['Manager'], storeId: 'st3', cashAdvanceLimit: 5000 },
-    { id: 'EMP-005', name: 'Rachel Zane', role: 'Barber', roles: ['Barber'], storeId: 'st2', cashAdvanceLimit: 2000 },
-    { id: 'EMP-006', name: 'Donna Paulsen', role: 'Barber', roles: ['Barber'], storeId: 'st1', cashAdvanceLimit: 2000 },
-    { id: 'EMP-007', name: 'Louis Litt', role: 'Manager', roles: ['Manager'], storeId: 'st4', cashAdvanceLimit: 5000 },
-    { id: 'EMP-008', name: 'Harvey Specter', role: 'Owner', roles: ['Owner'], storeId: 'st5', cashAdvanceLimit: 10000 },
-    { id: 'EMP-009', name: 'Katrina Bennett', role: 'Barber', roles: ['Barber'], storeId: undefined, cashAdvanceLimit: 1500 },
+    { id: 'EMP-001', name: 'Vijayan Nambiar', role: 'Owner', roles: ['Owner', 'Manager', 'Barber'], storeId: 'st1', cashAdvanceLimit: 50000 },
+    { id: 'EMP-002', name: 'Anitha Krishnan', role: 'Manager', roles: ['Manager', 'Barber'], storeId: 'st1', cashAdvanceLimit: 25000 },
+    { id: 'EMP-003', name: 'Suresh Menon', role: 'Barber', roles: ['Barber'], storeId: 'st2', cashAdvanceLimit: 10000 },
+    { id: 'EMP-004', name: 'Fathima Beevi', role: 'Manager', roles: ['Manager'], storeId: 'st3', cashAdvanceLimit: 25000 },
+    { id: 'EMP-005', name: 'Ramesh Pillai', role: 'Barber', roles: ['Barber'], storeId: 'st2', cashAdvanceLimit: 10000 },
+    { id: 'EMP-006', name: 'Lakshmi Devi', role: 'Barber', roles: ['Barber'], storeId: 'st1', cashAdvanceLimit: 10000 },
+    { id: 'EMP-007', name: 'Vineeth Kumar', role: 'Manager', roles: ['Manager'], storeId: 'st4', cashAdvanceLimit: 25000 },
+    { id: 'EMP-008', name: 'Raghunath Nair', role: 'Owner', roles: ['Owner'], storeId: 'st5', cashAdvanceLimit: 50000 },
+    { id: 'EMP-009', name: 'Deepa Mohan', role: 'Barber', roles: ['Barber'], storeId: undefined, cashAdvanceLimit: 8000 },
 ];
 
 const isSameDay = (d1: number, d2: number) => {
