@@ -116,14 +116,24 @@ const App: React.FC = () => {
     }
   }, [barber]);
 
-  // Inject Mock Data if empty (for Demo Owner/Client view)
+  // Fetch stores from API on mount
   useEffect(() => {
-    // We also need stores populated for the Client Portal even if no one is logged in
-    // In a real app, this comes from an API. Here we simulate global store data availability.
-    if (barber.stores.length === 0) {
+    const fetchStores = async () => {
+      try {
+        const response = await fetch('/api/stores');
+        if (response.ok) {
+          const stores = await response.json();
+          setBarber(prev => ({ ...prev, stores, staff: prev.staff.length ? prev.staff : MOCK_STAFF }));
+        } else {
+          setBarber(prev => ({ ...prev, stores: MOCK_STORES, staff: MOCK_STAFF }));
+        }
+      } catch (error) {
+        console.error('Failed to fetch stores from API, using fallback:', error);
         setBarber(prev => ({ ...prev, stores: MOCK_STORES, staff: MOCK_STAFF }));
-    }
-  }, [barber.stores.length]);
+      }
+    };
+    fetchStores();
+  }, []);
 
   // Close profile menu when clicking outside
   useEffect(() => {
@@ -328,16 +338,43 @@ const App: React.FC = () => {
   };
 
   // --- Store & Staff Logic ---
-  const handleAddStore = (newStoreData: Omit<Store, 'id'>) => {
-      const newStore: Store = { ...newStoreData, id: `st${Date.now()}` };
-      setBarber(prev => ({ ...prev, stores: [...prev.stores, newStore] }));
+  const handleAddStore = async (newStoreData: Omit<Store, 'id'>) => {
+      try {
+        const response = await fetch('/api/stores', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(newStoreData),
+        });
+        if (response.ok) {
+          const savedStore = await response.json();
+          setBarber(prev => ({ ...prev, stores: [...prev.stores, savedStore] }));
+        } else {
+          console.error('Failed to save store to API');
+        }
+      } catch (error) {
+        console.error('Failed to save store to API:', error);
+      }
   };
 
-  const handleUpdateStore = (updatedStore: Store) => {
-      setBarber(prev => ({
-          ...prev,
-          stores: prev.stores.map(s => s.id === updatedStore.id ? updatedStore : s)
-      }));
+  const handleUpdateStore = async (updatedStore: Store) => {
+      try {
+        const response = await fetch(`/api/stores/${updatedStore.id}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(updatedStore),
+        });
+        if (response.ok) {
+          const savedStore = await response.json();
+          setBarber(prev => ({
+            ...prev,
+            stores: prev.stores.map(s => s.id === savedStore.id ? savedStore : s)
+          }));
+        } else {
+          console.error('Failed to update store in API');
+        }
+      } catch (error) {
+        console.error('Failed to update store in API:', error);
+      }
   };
 
   const handleAddStaff = (newEmployee: Employee) => {
