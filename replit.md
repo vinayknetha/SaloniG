@@ -125,6 +125,32 @@ The app is localized for Calicut (Kozhikode), Kerala, India:
 - Default system roles: SUPER_ADMIN, BUSINESS_OWNER, STORE_MANAGER, SENIOR_STAFF, STAFF, RECEPTIONIST, CUSTOMER
 - Audit columns and soft delete fields
 
+### Users Table
+- `user_id` (UUID, PRIMARY KEY) - User identifier
+- `business_id` (UUID, FK, nullable) - References business_entities
+- Authentication: `email`, `phone`, `password_hash`, `password_salt`, reset tokens
+- Personal: `first_name`, `middle_name`, `last_name`, `display_name`, `date_of_birth`, `gender`
+- Contact: `alternate_email`, `alternate_phone`, `whatsapp_number`
+- Address fields, emergency contact fields
+- `user_type` (ENUM) - super_admin, business_owner, manager, employee, receptionist, customer, vendor
+- Identification: `pan_number`, `aadhar_number`
+- Employment: `employee_code`, `hire_date`, `termination_date`, `termination_reason`
+- Preferences: `preferred_language`, `timezone`, `date_format`, `time_format`, `notification_preferences` (JSONB)
+- Security: email/phone verification, MFA settings, login tracking
+- `status` (ENUM) - active, inactive, suspended, pending_verification, terminated
+- Audit columns and soft delete fields
+
+### User Roles Table
+- `user_role_id` (UUID, PRIMARY KEY) - Assignment identifier
+- `user_id` (UUID, FK) - References users (CASCADE delete)
+- `role_id` (UUID, FK) - References roles (CASCADE delete)
+- `store_id` (VARCHAR, FK, nullable) - References stores for scoped roles
+- `assigned_at`, `assigned_by`, `valid_from`, `valid_until` - Assignment details
+- `is_primary` (BOOLEAN) - Primary role flag
+- `status` (ENUM) - active, inactive, expired
+- Unique constraint on (user_id, role_id, store_id)
+- Audit columns and soft delete fields
+
 ### Cash Requests Table (Galla)
 - `id` (VARCHAR, PRIMARY KEY) - Request identifier
 - `requester_id`, `requester_name`, `requester_role` - Requester info
