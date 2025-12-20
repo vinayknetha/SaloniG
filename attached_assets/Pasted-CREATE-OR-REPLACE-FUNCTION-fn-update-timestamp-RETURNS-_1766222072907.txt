@@ -1,0 +1,64 @@
+CREATE OR REPLACE FUNCTION fn_update_timestamp()
+RETURNS TRIGGER AS $$
+BEGIN
+    NEW.updated_at = CURRENT_TIMESTAMP;
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+-- Apply to all tables with updated_at column
+CREATE TRIGGER trg_business_entities_timestamp
+    BEFORE UPDATE ON business_entities
+    FOR EACH ROW EXECUTE FUNCTION fn_update_timestamp();
+
+CREATE TRIGGER trg_users_timestamp
+    BEFORE UPDATE ON users
+    FOR EACH ROW EXECUTE FUNCTION fn_update_timestamp();
+
+CREATE TRIGGER trg_stores_timestamp
+    BEFORE UPDATE ON stores
+    FOR EACH ROW EXECUTE FUNCTION fn_update_timestamp();
+
+-- ... Apply to all other tables
+```
+
+---
+
+## **ENTITY RELATIONSHIP SUMMARY**
+```
+business_entities (1) ─────┬───── (M) stores
+                          ├───── (M) users
+                          ├───── (M) staff
+                          ├───── (M) services
+                          ├───── (M) service_categories
+                          ├───── (M) roles
+                          └───── (M) business_owners_partners
+
+users (1) ─────────────────┬───── (M) user_roles
+                          ├───── (1) staff
+                          └───── (M) sessions (as customer)
+
+stores (1) ────────────────┬───── (M) staff_store_assignments
+                          ├───── (M) store_services
+                          ├───── (M) sessions
+                          ├───── (M) employee_clock_records
+                          ├───── (M) galla_registers
+                          └───── (M) galla_daily_records
+
+staff (1) ─────────────────┬───── (M) staff_services
+                          ├───── (M) staff_store_assignments
+                          ├───── (M) sessions (as assigned staff)
+                          ├───── (M) employee_clock_records
+                          ├───── (M) employee_advances
+                          ├───── (M) employee_loans
+                          └───── (1) employee_balances
+
+services (1) ──────────────┬───── (M) store_services
+                          ├───── (M) staff_services
+                          └───── (M) session_services
+
+sessions (1) ──────────────┬───── (M) session_services
+                          ├───── (M) payments
+                          └───── (M) galla_entries
+
+galla_daily_records (1) ───└───── (M) galla_entries

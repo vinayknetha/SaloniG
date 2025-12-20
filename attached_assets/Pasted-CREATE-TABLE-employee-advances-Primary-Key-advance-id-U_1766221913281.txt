@@ -1,0 +1,66 @@
+CREATE TABLE employee_advances (
+    -- Primary Key
+    advance_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    
+    -- Foreign Keys
+    staff_id UUID NOT NULL REFERENCES staff(staff_id),
+    store_id UUID NOT NULL REFERENCES stores(store_id),
+    business_id UUID NOT NULL REFERENCES business_entities(business_id),
+    galla_entry_id UUID REFERENCES galla_entries(entry_id),
+    
+    -- Advance Details
+    advance_type ENUM('salary_advance', 'emergency', 'festival', 'medical', 'personal', 'other') NOT NULL,
+    amount DECIMAL(12, 2) NOT NULL,
+    advance_date DATE NOT NULL,
+    
+    -- Reason
+    reason TEXT NOT NULL,
+    
+    -- Repayment
+    repayment_method ENUM('salary_deduction', 'cash', 'installment') DEFAULT 'salary_deduction',
+    repayment_start_date DATE,
+    monthly_deduction DECIMAL(12, 2),
+    total_installments INTEGER,
+    
+    -- Balance Tracking
+    amount_repaid DECIMAL(12, 2) DEFAULT 0,
+    balance_remaining DECIMAL(12, 2),
+    
+    -- Approval
+    requested_by UUID NOT NULL REFERENCES users(user_id),
+    requested_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    approved_by UUID REFERENCES users(user_id),
+    approved_at TIMESTAMP,
+    rejected_by UUID,
+    rejected_at TIMESTAMP,
+    rejection_reason TEXT,
+    
+    -- Disbursement
+    disbursed_by UUID REFERENCES users(user_id),
+    disbursed_at TIMESTAMP,
+    disbursement_method ENUM('cash', 'bank_transfer', 'cheque', 'upi') DEFAULT 'cash',
+    disbursement_reference VARCHAR(100),
+    
+    -- Evidence
+    receipt_url TEXT,
+    
+    -- Status
+    status ENUM('requested', 'approved', 'rejected', 'disbursed', 'partially_repaid', 'fully_repaid', 'waived', 'cancelled') DEFAULT 'requested',
+    
+    -- Soft Delete
+    is_deleted BOOLEAN DEFAULT FALSE,
+    deleted_at TIMESTAMP,
+    deleted_by UUID,
+    
+    -- Audit Columns
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    created_by UUID,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_by UUID
+);
+
+-- Indexes
+CREATE INDEX idx_advances_staff ON employee_advances(staff_id);
+CREATE INDEX idx_advances_store ON employee_advances(store_id);
+CREATE INDEX idx_advances_status ON employee_advances(status);
+CREATE INDEX idx_advances_date ON employee_advances(advance_date);
