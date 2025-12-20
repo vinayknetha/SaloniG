@@ -94,6 +94,24 @@ The app is localized for Calicut (Kozhikode), Kerala, India:
 - `is_active` (BOOLEAN) - Plan status
 - `created_at`, `updated_at` (TIMESTAMP)
 
+### Business Owners/Partners Table
+- `owner_partner_id` (UUID, PRIMARY KEY) - Owner/Partner identifier
+- `business_id` (UUID, FK) - References business_entities (CASCADE delete)
+- `first_name`, `middle_name`, `last_name` - Personal name
+- `date_of_birth`, `gender` (ENUM) - Personal details
+- `designation` (ENUM) - owner, co_owner, partner, director, managing_director, ceo, sleeping_partner, investor
+- `ownership_percentage` (DECIMAL) - Ownership stake (0-100%)
+- `joining_date`, `exit_date` - Tenure
+- `pan_number`, `aadhar_number`, `passport_number`, `din_number` - Identification
+- `email`, `phone`, `alternate_phone` - Contact info
+- `address_*` - Address fields (line1, line2, city, state, pincode, country)
+- `photo_url`, `pan_card_url`, `aadhar_card_url`, `address_proof_url` - Document URLs
+- `bank_name`, `bank_account_number`, `bank_ifsc_code`, `bank_branch` - Bank details for profit sharing
+- `digital_signature_url`, `signature_date` - Digital signature
+- `is_authorized_signatory`, `is_primary_contact` (BOOLEAN) - Flags
+- `status` (ENUM) - active, inactive, exited
+- Audit columns and soft delete fields
+
 ### Cash Requests Table (Galla)
 - `id` (VARCHAR, PRIMARY KEY) - Request identifier
 - `requester_id`, `requester_name`, `requester_role` - Requester info
