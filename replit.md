@@ -49,13 +49,23 @@ The app is localized for Calicut (Kozhikode), Kerala, India:
 
 ## Database Schema
 ### Stores Table
-- `id` (VARCHAR, PRIMARY KEY) - Store identifier
-- `name` (VARCHAR) - Store name
-- `address` (TEXT) - Full address
-- `phone` (VARCHAR) - Contact phone number
-- `is_active` (BOOLEAN) - Store status
-- `manager_name` (VARCHAR) - Manager name
-- `created_at`, `updated_at` (TIMESTAMP)
+- `store_id` (UUID, PRIMARY KEY) - Store identifier
+- `business_id` (UUID, FK) - References business_entities (CASCADE delete)
+- `store_code`, `store_name` - Store identification
+- `store_type` (ENUM) - flagship, branch, franchise, kiosk, mobile
+- Address fields: `address_line1`, `address_line2`, `landmark`, `city`, `state`, `pincode`, `country`
+- Geo location: `latitude`, `longitude`, `geofence_radius_meters`
+- Contact: `store_email`, `store_phone`, `alternate_phone`, `whatsapp_number`
+- `operating_hours` (JSONB) - Weekly schedule with open/close times
+- Capacity: `total_chairs`, `total_rooms`, `max_concurrent_appointments`
+- `manager_id` (UUID, FK) - References users, `manager_name` - Manager info
+- Tax/Compliance: `gstin`, `shop_license_number`, `shop_license_expiry`
+- Media: `store_images` (JSONB), `cover_image_url`
+- Settings: `accepts_walkins`, `accepts_online_booking`, `requires_advance_payment`, `cancellation_policy`
+- `operational_status` (ENUM) - open, closed, temporarily_closed, permanently_closed
+- `status` (ENUM) - active, inactive, under_renovation, coming_soon
+- `legacy_id` - For backward compatibility with old store IDs
+- Audit columns and soft delete fields
 
 ### Service History Table
 - `id` (VARCHAR, PRIMARY KEY) - Session identifier

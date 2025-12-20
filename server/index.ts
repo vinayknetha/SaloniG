@@ -14,7 +14,11 @@ const pool = new Pool({
 
 app.get('/api/stores', async (req, res) => {
   try {
-    const result = await pool.query('SELECT id, name, address, phone, is_active as "isActive", manager_name as "managerName" FROM stores ORDER BY name');
+    const result = await pool.query(`
+      SELECT legacy_id as id, store_name as name, address_line1 as address, store_phone as phone, 
+             is_active as "isActive", manager_name as "managerName", store_id as "storeId"
+      FROM stores ORDER BY store_name
+    `);
     res.json(result.rows);
   } catch (error) {
     console.error('Error fetching stores:', error);
@@ -30,10 +34,19 @@ app.post('/api/stores', async (req, res) => {
       return res.status(400).json({ error: 'Name and address are required' });
     }
     
-    const storeId = `st${Date.now()}`;
+    const legacyId = `st${Date.now()}`;
+    const businessResult = await pool.query('SELECT business_id FROM business_entities LIMIT 1');
+    const businessId = businessResult.rows[0]?.business_id;
+    
+    if (!businessId) {
+      return res.status(500).json({ error: 'No business entity found' });
+    }
+    
     const result = await pool.query(
-      'INSERT INTO stores (id, name, address, phone, is_active, manager_name) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id, name, address, phone, is_active as "isActive", manager_name as "managerName"',
-      [storeId, name, address, phone || '', isActive ?? true, managerName || '']
+      `INSERT INTO stores (business_id, store_code, store_name, address_line1, city, state, pincode, store_phone, is_active, manager_name, legacy_id) 
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) 
+       RETURNING legacy_id as id, store_name as name, address_line1 as address, store_phone as phone, is_active as "isActive", manager_name as "managerName", store_id as "storeId"`,
+      [businessId, legacyId, name, address, 'Kozhikode', 'Kerala', '673001', phone || '', isActive ?? true, managerName || '', legacyId]
     );
     res.json(result.rows[0]);
   } catch (error) {
@@ -52,7 +65,9 @@ app.put('/api/stores/:id', async (req, res) => {
     }
     
     const result = await pool.query(
-      'UPDATE stores SET name = $1, address = $2, phone = $3, is_active = $4, manager_name = $5, updated_at = CURRENT_TIMESTAMP WHERE id = $6 RETURNING id, name, address, phone, is_active as "isActive", manager_name as "managerName"',
+      `UPDATE stores SET store_name = $1, address_line1 = $2, store_phone = $3, is_active = $4, manager_name = $5, updated_at = CURRENT_TIMESTAMP 
+       WHERE legacy_id = $6 
+       RETURNING legacy_id as id, store_name as name, address_line1 as address, store_phone as phone, is_active as "isActive", manager_name as "managerName", store_id as "storeId"`,
       [name, address, phone || '', isActive, managerName || '', id]
     );
     if (result.rows.length === 0) {
@@ -68,7 +83,7 @@ app.put('/api/stores/:id', async (req, res) => {
 app.delete('/api/stores/:id', async (req, res) => {
   try {
     const { id } = req.params;
-    await pool.query('DELETE FROM stores WHERE id = $1', [id]);
+    await pool.query('DELETE FROM stores WHERE legacy_id = $1', [id]);
     res.json({ success: true });
   } catch (error) {
     console.error('Error deleting store:', error);
