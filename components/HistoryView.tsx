@@ -3,7 +3,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { ActiveSession, PaymentMethod } from '../types';
 import { formatDuration } from '../utils/time';
 import { formatCurrency } from '../constants';
-import { Calendar, Clock, User, Banknote, IndianRupee, CreditCard, Heart, ChevronRight, TrendingUp, Loader2, Filter, X } from 'lucide-react';
+import { Calendar, Clock, User, Banknote, IndianRupee, CreditCard, Heart, ChevronRight, ChevronLeft, TrendingUp, Loader2 } from 'lucide-react';
 
 interface HistoryViewProps {
   history: ActiveSession[];
@@ -13,8 +13,7 @@ interface HistoryViewProps {
 export const HistoryView: React.FC<HistoryViewProps> = ({ history: localHistory, employeeId }) => {
   const [history, setHistory] = useState<ActiveSession[]>([]);
   const [loading, setLoading] = useState(true);
-  const [startDate, setStartDate] = useState<string>('');
-  const [endDate, setEndDate] = useState<string>('');
+  const [selectedDate, setSelectedDate] = useState(new Date());
 
   useEffect(() => {
     const fetchHistory = async () => {
@@ -40,28 +39,32 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ history: localHistory,
     fetchHistory();
   }, [employeeId, localHistory]);
 
+  const isSameDay = (d1: Date, d2: Date) => {
+    return d1.getFullYear() === d2.getFullYear() &&
+           d1.getMonth() === d2.getMonth() &&
+           d1.getDate() === d2.getDate();
+  };
+
+  const handlePrevDay = () => {
+    const prev = new Date(selectedDate);
+    prev.setDate(prev.getDate() - 1);
+    setSelectedDate(prev);
+  };
+
+  const handleNextDay = () => {
+    const next = new Date(selectedDate);
+    next.setDate(next.getDate() + 1);
+    setSelectedDate(next);
+  };
+
+  const isToday = isSameDay(selectedDate, new Date());
+
   const filteredHistory = useMemo(() => {
-    if (!startDate && !endDate) return history;
-    
     return history.filter(session => {
       const sessionDate = new Date(session.endTime || session.startTime);
-      const sessionDateStr = sessionDate.toISOString().split('T')[0];
-      
-      if (startDate && endDate) {
-        return sessionDateStr >= startDate && sessionDateStr <= endDate;
-      } else if (startDate) {
-        return sessionDateStr >= startDate;
-      } else if (endDate) {
-        return sessionDateStr <= endDate;
-      }
-      return true;
+      return isSameDay(sessionDate, selectedDate);
     });
-  }, [history, startDate, endDate]);
-
-  const clearFilters = () => {
-    setStartDate('');
-    setEndDate('');
-  };
+  }, [history, selectedDate]);
 
   const totalEarnings = filteredHistory.reduce((sum, session) => 
     sum + (session.totalAmount || 0) + ((session.tipAmount as number) || 0), 0
@@ -94,46 +97,24 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ history: localHistory,
 
   return (
     <div className="max-w-4xl mx-auto p-4 space-y-6">
-      {/* Date Filter */}
-      <div className="bg-slate-800/50 border border-slate-700 rounded-2xl p-4">
-        <div className="flex items-center gap-2 mb-3">
-          <Filter className="w-4 h-4 text-indigo-400" />
-          <span className="text-sm font-bold text-slate-300">Filter by Date</span>
-          {(startDate || endDate) && (
-            <button
-              onClick={clearFilters}
-              className="ml-auto flex items-center gap-1 text-xs text-red-400 hover:text-red-300 transition-colors"
-            >
-              <X className="w-3 h-3" /> Clear
-            </button>
-          )}
+      {/* Date Picker - Same style as Galla tab */}
+      <div className="flex items-center justify-center bg-slate-800/50 border border-slate-700 rounded-xl p-2">
+        <button onClick={handlePrevDay} className="p-2 rounded-lg hover:bg-slate-700 text-slate-400 hover:text-white transition-colors">
+          <ChevronLeft className="w-5 h-5" />
+        </button>
+        <div className="flex items-center gap-2 px-4 min-w-[180px] justify-center text-sm font-bold text-slate-200">
+          <Calendar className="w-4 h-4 text-indigo-400" />
+          {isToday ? 'Today' : selectedDate.toLocaleDateString('en-IN', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}
         </div>
-        <div className="flex flex-col sm:flex-row gap-3">
-          <div className="flex-1">
-            <label className="text-xs text-slate-500 mb-1 block">From</label>
-            <input
-              type="date"
-              value={startDate}
-              onChange={(e) => setStartDate(e.target.value)}
-              className="w-full bg-slate-900 border border-slate-600 rounded-lg px-3 py-2 text-sm text-white focus:border-indigo-500 focus:outline-none"
-            />
-          </div>
-          <div className="flex-1">
-            <label className="text-xs text-slate-500 mb-1 block">To</label>
-            <input
-              type="date"
-              value={endDate}
-              onChange={(e) => setEndDate(e.target.value)}
-              className="w-full bg-slate-900 border border-slate-600 rounded-lg px-3 py-2 text-sm text-white focus:border-indigo-500 focus:outline-none"
-            />
-          </div>
-        </div>
+        <button onClick={handleNextDay} disabled={isToday} className={`p-2 rounded-lg transition-colors ${isToday ? 'text-slate-600 cursor-not-allowed' : 'hover:bg-slate-700 text-slate-400 hover:text-white'}`}>
+          <ChevronRight className="w-5 h-5" />
+        </button>
       </div>
 
       {/* Summary Card */}
       <div className="bg-gradient-to-br from-indigo-900/40 to-slate-900 border border-indigo-500/20 rounded-3xl p-5 sm:p-6 flex justify-between items-center shadow-2xl">
         <div>
-          <p className="text-indigo-300 text-[10px] sm:text-xs font-bold uppercase tracking-widest mb-1">{startDate || endDate ? 'Filtered Revenue' : "Total Revenue"}</p>
+          <p className="text-indigo-300 text-[10px] sm:text-xs font-bold uppercase tracking-widest mb-1">{isToday ? "Today's Revenue" : "Day's Revenue"}</p>
           <h2 className="text-3xl sm:text-4xl font-black text-white flex items-baseline gap-1">
             {formatCurrency(totalEarnings)}
           </h2>
@@ -147,7 +128,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ history: localHistory,
         </div>
       </div>
 
-      <h3 className="text-lg font-bold px-2">Service History {(startDate || endDate) && <span className="text-sm font-normal text-slate-500">({filteredHistory.length} of {history.length})</span>}</h3>
+      <h3 className="text-lg font-bold px-2">Service History</h3>
 
       <div className="space-y-4">
         {filteredHistory.length === 0 ? (
