@@ -1,11 +1,10 @@
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { ActiveSession, Employee, Store, PaymentMethod, CashRequest, CashOp } from '../types';
 import { formatCurrency } from '../constants';
 import { IndianRupee, CreditCard, Banknote, Calendar, ChevronLeft, ChevronRight, TrendingUp, Wallet, Building2, User, ArrowRight, HandCoins, ArrowDownCircle, ArrowUpCircle, Plus, Check, X, AlertCircle } from 'lucide-react';
 
 interface CashManagementProps {
-  history: ActiveSession[];
   currentUser: Employee;
   stores: Store[];
   requests: CashRequest[];
@@ -16,12 +15,13 @@ interface CashManagementProps {
 }
 
 export const CashManagement: React.FC<CashManagementProps> = ({ 
-  history, currentUser, stores, requests, ops,
+  currentUser, stores, requests, ops,
   onRequestAdvance, onProcessRequest, onAddOp 
 }) => {
   const [activeTab, setActiveTab] = useState<'overview' | 'advances' | 'expenses'>('overview');
   const [selectedDate, setSelectedDate] = useState(new Date());
   const [selectedStoreId, setSelectedStoreId] = useState<string | null>(null);
+  const [history, setHistory] = useState<ActiveSession[]>([]);
 
   // Modal States
   const [isRequestModalOpen, setIsRequestModalOpen] = useState(false);
@@ -30,6 +30,22 @@ export const CashManagement: React.FC<CashManagementProps> = ({
   // Forms
   const [requestForm, setRequestForm] = useState({ amount: '', reason: '' });
   const [opForm, setOpForm] = useState({ type: 'OUT' as 'IN' | 'OUT', category: '', amount: '', description: '' });
+
+  // Fetch sessions from database
+  useEffect(() => {
+    const fetchSessions = async () => {
+      try {
+        const response = await fetch('/api/sessions');
+        if (response.ok) {
+          const data = await response.json();
+          setHistory(data);
+        }
+      } catch (error) {
+        console.error('Error fetching sessions:', error);
+      }
+    };
+    fetchSessions();
+  }, [selectedDate]);
 
   // --- Date Logic ---
   const isSameDay = (d1: Date, d2: Date) => {
