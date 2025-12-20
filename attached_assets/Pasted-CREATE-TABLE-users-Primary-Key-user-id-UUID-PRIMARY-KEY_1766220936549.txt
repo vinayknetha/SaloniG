@@ -1,0 +1,107 @@
+CREATE TABLE users (
+    -- Primary Key
+    user_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    
+    -- Foreign Key (optional - for business-linked users)
+    business_id UUID REFERENCES business_entities(business_id),
+    
+    -- Authentication
+    email VARCHAR(255) UNIQUE,
+    phone VARCHAR(20) UNIQUE,
+    password_hash VARCHAR(255) NOT NULL,
+    password_salt VARCHAR(255),
+    password_changed_at TIMESTAMP,
+    password_reset_token VARCHAR(255),
+    password_reset_expires TIMESTAMP,
+    
+    -- Personal Information
+    first_name VARCHAR(100) NOT NULL,
+    middle_name VARCHAR(100),
+    last_name VARCHAR(100) NOT NULL,
+    display_name VARCHAR(150),
+    date_of_birth DATE,
+    gender ENUM('male', 'female', 'other', 'prefer_not_to_say'),
+    profile_photo_url TEXT,
+    
+    -- Contact Details
+    alternate_email VARCHAR(255),
+    alternate_phone VARCHAR(20),
+    whatsapp_number VARCHAR(20),
+    
+    -- Address
+    address_line1 VARCHAR(255),
+    address_line2 VARCHAR(255),
+    city VARCHAR(100),
+    state VARCHAR(100),
+    pincode VARCHAR(10),
+    country VARCHAR(100) DEFAULT 'India',
+    
+    -- Emergency Contact
+    emergency_contact_name VARCHAR(200),
+    emergency_contact_relation VARCHAR(50),
+    emergency_contact_phone VARCHAR(20),
+    
+    -- User Type
+    user_type ENUM('super_admin', 'business_owner', 'manager', 'employee', 'receptionist', 'customer', 'vendor') NOT NULL,
+    
+    -- Identification (for employees)
+    pan_number VARCHAR(10),
+    aadhar_number VARCHAR(12),
+    
+    -- Employment Details (for staff users)
+    employee_code VARCHAR(50),
+    hire_date DATE,
+    termination_date DATE,
+    termination_reason TEXT,
+    
+    -- Preferences
+    preferred_language VARCHAR(10) DEFAULT 'en',
+    timezone VARCHAR(50) DEFAULT 'Asia/Kolkata',
+    date_format VARCHAR(20) DEFAULT 'DD/MM/YYYY',
+    time_format ENUM('12hr', '24hr') DEFAULT '12hr',
+    notification_preferences JSONB DEFAULT '{"email": true, "sms": true, "push": true, "whatsapp": false}',
+    
+    -- Security
+    is_email_verified BOOLEAN DEFAULT FALSE,
+    email_verified_at TIMESTAMP,
+    is_phone_verified BOOLEAN DEFAULT FALSE,
+    phone_verified_at TIMESTAMP,
+    mfa_enabled BOOLEAN DEFAULT FALSE,
+    mfa_secret VARCHAR(255),
+    mfa_backup_codes TEXT[],
+    
+    -- Login Tracking
+    last_login_at TIMESTAMP,
+    last_login_ip VARCHAR(45),
+    last_login_device VARCHAR(255),
+    login_count INTEGER DEFAULT 0,
+    failed_login_attempts INTEGER DEFAULT 0,
+    locked_until TIMESTAMP,
+    
+    -- Status
+    status ENUM('active', 'inactive', 'suspended', 'pending_verification', 'terminated') DEFAULT 'pending_verification',
+    status_reason TEXT,
+    
+    -- Soft Delete
+    is_deleted BOOLEAN DEFAULT FALSE,
+    deleted_at TIMESTAMP,
+    deleted_by UUID,
+    
+    -- Audit Columns
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    created_by UUID,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_by UUID,
+    
+    -- Constraints
+    CONSTRAINT chk_email_or_phone CHECK (email IS NOT NULL OR phone IS NOT NULL)
+);
+
+-- Indexes
+CREATE INDEX idx_users_business_id ON users(business_id);
+CREATE INDEX idx_users_email ON users(email);
+CREATE INDEX idx_users_phone ON users(phone);
+CREATE INDEX idx_users_user_type ON users(user_type);
+CREATE INDEX idx_users_status ON users(status);
+CREATE INDEX idx_users_employee_code ON users(employee_code);
+CREATE INDEX idx_users_hire_date ON users(hire_date);
