@@ -1,0 +1,118 @@
+CREATE TABLE customer_sessions (
+    -- Primary Key
+    session_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    
+    -- Foreign Keys
+    business_id UUID NOT NULL REFERENCES business_entities(business_id),
+    store_id UUID NOT NULL REFERENCES stores(store_id),
+    customer_id UUID REFERENCES users(user_id),
+    assigned_staff_id UUID REFERENCES staff(staff_id),
+    assigned_by UUID REFERENCES users(user_id),
+    
+    -- Session Code
+    session_code VARCHAR(20) NOT NULL,
+    
+    -- Customer Details (for walk-ins without account)
+    customer_name VARCHAR(200),
+    customer_phone VARCHAR(20),
+    customer_email VARCHAR(255),
+    customer_gender ENUM('male', 'female', 'other'),
+    
+    -- Session Type
+    session_type ENUM('appointment', 'walkin') NOT NULL DEFAULT 'walkin',
+    source ENUM('walk_in', 'phone', 'website', 'app', 'marketplace', 'referral', 'social_media') DEFAULT 'walk_in',
+    
+    -- Scheduling
+    scheduled_date DATE NOT NULL,
+    scheduled_start_time TIME,
+    scheduled_end_time TIME,
+    
+    -- Actual Timing (Server Timestamps)
+    check_in_at TIMESTAMP,
+    service_start_at TIMESTAMP,
+    service_end_at TIMESTAMP,
+    check_out_at TIMESTAMP,
+    
+    -- Duration
+    estimated_duration_minutes INTEGER,
+    actual_duration_minutes INTEGER,
+    wait_time_minutes INTEGER,
+    
+    -- Queue
+    queue_number INTEGER,
+    queue_position INTEGER,
+    
+    -- Billing
+    subtotal DECIMAL(12, 2) DEFAULT 0,
+    discount_amount DECIMAL(10, 2) DEFAULT 0,
+    discount_reason VARCHAR(255),
+    discount_code VARCHAR(50),
+    tax_amount DECIMAL(10, 2) DEFAULT 0,
+    total_amount DECIMAL(12, 2) DEFAULT 0,
+    tip_amount DECIMAL(10, 2) DEFAULT 0,
+    
+    -- Payment Status
+    payment_status ENUM('pending', 'partial', 'paid', 'refunded', 'waived') DEFAULT 'pending',
+    paid_amount DECIMAL(12, 2) DEFAULT 0,
+    balance_amount DECIMAL(12, 2) DEFAULT 0,
+    
+    -- Status
+    status ENUM(
+        'booked',
+        'confirmed',
+        'checked_in',
+        'in_queue',
+        'in_progress',
+        'completed',
+        'cancelled',
+        'no_show',
+        'rescheduled'
+    ) NOT NULL DEFAULT 'booked',
+    
+    -- Cancellation
+    cancelled_at TIMESTAMP,
+    cancelled_by UUID,
+    cancellation_reason TEXT,
+    
+    -- No-Show
+    marked_no_show_at TIMESTAMP,
+    marked_no_show_by UUID,
+    
+    -- Notes
+    customer_notes TEXT,
+    staff_notes TEXT,
+    internal_notes TEXT,
+    
+    -- Feedback
+    rating INTEGER CHECK (rating >= 1 AND rating <= 5),
+    feedback TEXT,
+    feedback_at TIMESTAMP,
+    
+    -- Membership/Package
+    membership_id UUID,
+    package_id UUID,
+    
+    -- Soft Delete
+    is_deleted BOOLEAN DEFAULT FALSE,
+    deleted_at TIMESTAMP,
+    deleted_by UUID,
+    
+    -- Audit Columns
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    created_by UUID,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_by UUID,
+    
+    -- Constraints
+    CONSTRAINT uq_session_code UNIQUE (business_id, session_code)
+);
+
+-- Indexes
+CREATE INDEX idx_sessions_business_id ON sessions(business_id);
+CREATE INDEX idx_sessions_store_id ON sessions(store_id);
+CREATE INDEX idx_sessions_customer_id ON sessions(customer_id);
+CREATE INDEX idx_sessions_staff_id ON sessions(assigned_staff_id);
+CREATE INDEX idx_sessions_date ON sessions(scheduled_date);
+CREATE INDEX idx_sessions_status ON sessions(status);
+CREATE INDEX idx_sessions_payment_status ON sessions(payment_status);
+CREATE INDEX idx_sessions_phone ON sessions(customer_phone);

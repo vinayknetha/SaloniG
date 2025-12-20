@@ -1,0 +1,84 @@
+CREATE TABLE employee_clock_records (
+    -- Primary Key
+    clock_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    
+    -- Foreign Keys
+    staff_id UUID NOT NULL REFERENCES staff(staff_id),
+    store_id UUID NOT NULL REFERENCES stores(store_id),
+    business_id UUID NOT NULL REFERENCES business_entities(business_id),
+    
+    -- Date
+    clock_date DATE NOT NULL,
+    
+    -- Clock In Details
+    clock_in_time TIMESTAMP,
+    clock_in_gps_lat DECIMAL(10, 8),
+    clock_in_gps_lng DECIMAL(11, 8),
+    clock_in_gps_accuracy DECIMAL(10, 2),
+    clock_in_photo_url TEXT,
+    clock_in_method ENUM('app', 'biometric', 'manual', 'auto') DEFAULT 'app',
+    clock_in_device_id VARCHAR(255),
+    clock_in_ip_address VARCHAR(45),
+    clock_in_within_geofence BOOLEAN,
+    clock_in_notes TEXT,
+    
+    -- Clock Out Details
+    clock_out_time TIMESTAMP,
+    clock_out_gps_lat DECIMAL(10, 8),
+    clock_out_gps_lng DECIMAL(11, 8),
+    clock_out_gps_accuracy DECIMAL(10, 2),
+    clock_out_photo_url TEXT,
+    clock_out_method ENUM('app', 'biometric', 'manual', 'auto') DEFAULT 'app',
+    clock_out_device_id VARCHAR(255),
+    clock_out_ip_address VARCHAR(45),
+    clock_out_within_geofence BOOLEAN,
+    clock_out_notes TEXT,
+    
+    -- Duration Calculation
+    scheduled_hours DECIMAL(5, 2),
+    actual_hours DECIMAL(5, 2),
+    break_hours DECIMAL(5, 2) DEFAULT 0,
+    overtime_hours DECIMAL(5, 2) DEFAULT 0,
+    
+    -- Flags
+    is_late BOOLEAN DEFAULT FALSE,
+    late_minutes INTEGER DEFAULT 0,
+    is_early_departure BOOLEAN DEFAULT FALSE,
+    early_departure_minutes INTEGER DEFAULT 0,
+    is_overtime BOOLEAN DEFAULT FALSE,
+    
+    -- Approval
+    requires_approval BOOLEAN DEFAULT FALSE,
+    approved_by UUID REFERENCES users(user_id),
+    approved_at TIMESTAMP,
+    rejection_reason TEXT,
+    
+    -- Adjustments
+    adjustment_minutes INTEGER DEFAULT 0,
+    adjustment_reason TEXT,
+    adjusted_by UUID,
+    adjusted_at TIMESTAMP,
+    
+    -- Status
+    status ENUM('clocked_in', 'clocked_out', 'pending_approval', 'approved', 'rejected', 'auto_closed') DEFAULT 'clocked_in',
+    
+    -- Soft Delete
+    is_deleted BOOLEAN DEFAULT FALSE,
+    deleted_at TIMESTAMP,
+    deleted_by UUID,
+    
+    -- Audit Columns
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    created_by UUID,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_by UUID,
+    
+    -- Constraints
+    CONSTRAINT uq_staff_clock_date UNIQUE (staff_id, clock_date, store_id)
+);
+
+-- Indexes
+CREATE INDEX idx_clock_records_staff ON employee_clock_records(staff_id);
+CREATE INDEX idx_clock_records_store ON employee_clock_records(store_id);
+CREATE INDEX idx_clock_records_date ON employee_clock_records(clock_date);
+CREATE INDEX idx_clock_records_status ON employee_clock_records(status);
