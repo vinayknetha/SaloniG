@@ -91,7 +91,9 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ history: localHistory,
         {[...history].reverse().map((session) => {
           const sessionTotal = (session.totalAmount || 0) + ((session.tipAmount as number) || 0);
           const duration = session.endTime && session.startTime ? session.endTime - session.startTime : 0;
-          const date = new Date(session.endTime || session.startTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+          const sessionDate = new Date(session.endTime || session.startTime);
+          const time = sessionDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+          const dateStr = sessionDate.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
 
           return (
             <div key={session.id} className="bg-slate-800/80 border border-slate-700 rounded-2xl p-4 sm:p-5 hover:border-slate-600 transition-colors">
@@ -102,9 +104,10 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ history: localHistory,
                   </div>
                   <div className="min-w-0">
                     <h4 className="font-bold text-base sm:text-lg truncate">{session.client?.name}</h4>
-                    <div className="flex items-center gap-3 text-xs text-slate-500 font-medium">
-                      <span className="flex items-center gap-1"><Clock className="w-3 h-3" /> {date}</span>
-                      <span className="flex items-center gap-1"><Calendar className="w-3 h-3" /> {formatDuration(duration)}</span>
+                    <div className="flex items-center gap-3 text-xs text-slate-500 font-medium flex-wrap">
+                      <span className="flex items-center gap-1"><Calendar className="w-3 h-3" /> {dateStr}</span>
+                      <span className="flex items-center gap-1"><Clock className="w-3 h-3" /> {time}</span>
+                      <span className="text-slate-600">({formatDuration(duration)})</span>
                     </div>
                   </div>
                 </div>
