@@ -105,6 +105,7 @@ const App: React.FC = () => {
   const [showCompletionMessage, setShowCompletionMessage] = useState(false);
   const [viewMode, setViewMode] = useState<ViewMode>('dashboard');
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
+  const [showLogoutModal, setShowLogoutModal] = useState(false);
   const profileMenuRef = useRef<HTMLDivElement>(null);
 
   // Persistence Effect
@@ -164,32 +165,34 @@ const App: React.FC = () => {
   const handleLogout = (e?: React.MouseEvent) => {
     e?.preventDefault();
     e?.stopPropagation();
+    setShowLogoutModal(true);
+    setIsProfileMenuOpen(false);
+  };
 
-    if (window.confirm('Sign out from SalonMate? Your current shift and history will be saved.')) {
-      if (barber.currentUser?.id) {
-         try {
-             localStorage.setItem(`${STORAGE_PREFIX}${barber.currentUser.id}`, JSON.stringify(barber));
-         } catch (err) {
-             console.error("Failed to save data on logout", err);
-         }
-      }
-      localStorage.removeItem(ACTIVE_USER_KEY);
-      setIsProfileMenuOpen(false);
-      
-      // Keep global data (stores, incoming) but remove user session
-      setBarber(prev => ({
-        ...prev,
-        isLoggedIn: false,
-        status: BarberStatus.IDLE,
-        totalBreakTime: 0,
-        history: [],
-        cashRequests: [],
-        cashOps: [],
-        activeSession: undefined,
-        currentUser: undefined
-      }));
-      setViewMode('dashboard');
+  const confirmLogout = () => {
+    if (barber.currentUser?.id) {
+       try {
+           localStorage.setItem(`${STORAGE_PREFIX}${barber.currentUser.id}`, JSON.stringify(barber));
+       } catch (err) {
+           console.error("Failed to save data on logout", err);
+       }
     }
+    localStorage.removeItem(ACTIVE_USER_KEY);
+    setShowLogoutModal(false);
+    
+    // Keep global data (stores, incoming) but remove user session
+    setBarber(prev => ({
+      ...prev,
+      isLoggedIn: false,
+      status: BarberStatus.IDLE,
+      totalBreakTime: 0,
+      history: [],
+      cashRequests: [],
+      cashOps: [],
+      activeSession: undefined,
+      currentUser: undefined
+    }));
+    setViewMode('dashboard');
   };
 
   const switchRole = (newRole: string) => {
@@ -736,7 +739,7 @@ const App: React.FC = () => {
                       <CheckCircle className="w-16 h-16 text-green-500" />
                     </div>
                     <h2 className="text-2xl sm:text-3xl font-black text-white mb-2">Great job today!</h2>
-                    <p className="text-slate-500 max-w-sm mx-auto">Your shift is complete. You earned ${barber.history.filter(s => s.endTime && isSameDay(s.endTime, Date.now())).reduce((a, b) => a + (b.totalAmount || 0) + ((b.tipAmount as number) || 0), 0).toFixed(2)} today.</p>
+                    <p className="text-slate-500 max-w-sm mx-auto">Your shift is complete. You earned ₹{barber.history.filter(s => s.endTime && isSameDay(s.endTime, Date.now())).reduce((a, b) => a + (b.totalAmount || 0) + ((b.tipAmount as number) || 0), 0).toLocaleString('en-IN')} today.</p>
                     <div className="mt-8">
                       <button onClick={() => setViewMode('history')} className="text-indigo-400 font-bold flex items-center gap-2 mx-auto hover:underline">
                         View Daily Summary <ArrowRightIcon className="w-4 h-4" />
@@ -756,6 +759,34 @@ const App: React.FC = () => {
         <div className="fixed bottom-12 left-1/2 -translate-x-1/2 bg-green-600 text-white px-6 py-3 sm:px-8 sm:py-4 rounded-full shadow-2xl flex items-center gap-3 z-50 animate-bounce w-[90%] sm:w-auto justify-center">
           <CheckCircle className="w-5 h-5 sm:w-6 sm:h-6 shrink-0" />
           <span className="font-bold text-sm sm:text-base">Session Completed & Recorded!</span>
+        </div>
+      )}
+
+      {showLogoutModal && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="bg-slate-900 w-full max-w-sm rounded-3xl shadow-2xl border border-slate-700 p-6 animate-in zoom-in-95 duration-200">
+            <div className="text-center mb-6">
+              <div className="w-16 h-16 bg-red-500/10 rounded-full flex items-center justify-center mx-auto mb-4">
+                <LogOut className="w-8 h-8 text-red-400" />
+              </div>
+              <h3 className="text-xl font-bold text-white mb-2">Sign Out?</h3>
+              <p className="text-slate-400 text-sm">Your current shift and history will be saved.</p>
+            </div>
+            <div className="flex gap-3">
+              <button
+                onClick={() => setShowLogoutModal(false)}
+                className="flex-1 py-3 px-4 bg-slate-800 hover:bg-slate-700 text-white font-bold rounded-xl transition-colors border border-slate-700"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={confirmLogout}
+                className="flex-1 py-3 px-4 bg-red-600 hover:bg-red-500 text-white font-bold rounded-xl transition-colors shadow-lg"
+              >
+                Yes, Sign Out
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>
