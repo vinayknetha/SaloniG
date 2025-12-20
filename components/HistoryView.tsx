@@ -1,20 +1,58 @@
 
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { ActiveSession, PaymentMethod } from '../types';
 import { formatDuration } from '../utils/time';
 import { formatCurrency } from '../constants';
-import { Calendar, Clock, User, Banknote, IndianRupee, CreditCard, Heart, ChevronRight, TrendingUp } from 'lucide-react';
+import { Calendar, Clock, User, Banknote, IndianRupee, CreditCard, Heart, ChevronRight, TrendingUp, Loader2 } from 'lucide-react';
 
 interface HistoryViewProps {
   history: ActiveSession[];
+  employeeId?: string;
 }
 
-export const HistoryView: React.FC<HistoryViewProps> = ({ history }) => {
+export const HistoryView: React.FC<HistoryViewProps> = ({ history: localHistory, employeeId }) => {
+  const [history, setHistory] = useState<ActiveSession[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const fetchHistory = async () => {
+      try {
+        const url = employeeId 
+          ? `/api/sessions?employeeId=${employeeId}`
+          : '/api/sessions';
+        const response = await fetch(url);
+        if (response.ok) {
+          const data = await response.json();
+          setHistory(data);
+        } else {
+          setHistory(localHistory);
+        }
+      } catch (error) {
+        console.error('Error fetching history:', error);
+        setHistory(localHistory);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchHistory();
+  }, [employeeId, localHistory]);
   const totalEarnings = history.reduce((sum, session) => 
     sum + (session.totalAmount || 0) + ((session.tipAmount as number) || 0), 0
   );
 
   const totalServices = history.reduce((sum, session) => sum + session.services.length, 0);
+
+  if (loading) {
+    return (
+      <div className="text-center py-20 px-4">
+        <div className="bg-slate-800/50 w-20 h-20 rounded-full flex items-center justify-center mx-auto mb-6">
+          <Loader2 className="w-10 h-10 text-indigo-400 animate-spin" />
+        </div>
+        <h3 className="text-xl font-bold text-slate-400">Loading history...</h3>
+      </div>
+    );
+  }
 
   if (history.length === 0) {
     return (
