@@ -112,6 +112,19 @@ The app is localized for Calicut (Kozhikode), Kerala, India:
 - `status` (ENUM) - active, inactive, exited
 - Audit columns and soft delete fields
 
+### Roles Table
+- `role_id` (UUID, PRIMARY KEY) - Role identifier
+- `business_id` (UUID, FK, nullable) - References business_entities (NULL for system roles)
+- `role_code`, `role_name`, `role_description` - Role identification
+- `role_type` (ENUM) - system, business, custom
+- `role_level` (INTEGER) - Privilege level (lower = higher privilege)
+- `permissions` (JSONB) - Array of permission codes
+- `parent_role_id` (UUID, FK) - References roles for inheritance
+- `is_default`, `is_assignable` (BOOLEAN) - Role flags
+- `status` (ENUM) - active, inactive
+- Default system roles: SUPER_ADMIN, BUSINESS_OWNER, STORE_MANAGER, SENIOR_STAFF, STAFF, RECEPTIONIST, CUSTOMER
+- Audit columns and soft delete fields
+
 ### Cash Requests Table (Galla)
 - `id` (VARCHAR, PRIMARY KEY) - Request identifier
 - `requester_id`, `requester_name`, `requester_role` - Requester info
