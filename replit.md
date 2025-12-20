@@ -57,11 +57,54 @@ The app is localized for Calicut (Kozhikode), Kerala, India:
 - `manager_name` (VARCHAR) - Manager name
 - `created_at`, `updated_at` (TIMESTAMP)
 
+### Sessions Table
+- `id` (VARCHAR, PRIMARY KEY) - Session identifier
+- `client_id`, `client_name`, `client_phone`, `client_email` - Client info
+- `services` (JSONB) - Array of services
+- `start_time`, `end_time` (TIMESTAMP) - Session timing
+- `total_amount`, `tip_amount` (DECIMAL) - Payment amounts
+- `payment_method` (VARCHAR) - Payment method used
+- `split_payments` (JSONB) - Split payment data
+- `session_type` (VARCHAR) - walk-in or online
+- `store_id`, `employee_id`, `employee_name` - Staff/store info
+
+### Cash Requests Table (Galla)
+- `id` (VARCHAR, PRIMARY KEY) - Request identifier
+- `requester_id`, `requester_name`, `requester_role` - Requester info
+- `store_id` (VARCHAR) - Store reference
+- `amount` (DECIMAL) - Requested amount
+- `reason` (TEXT) - Request reason
+- `status` (VARCHAR) - PENDING/APPROVED/REJECTED
+- `request_date`, `processed_at` (BIGINT) - Timestamps
+- `processed_by` (VARCHAR) - Who processed
+
+### Cash Ops Table (Galla)
+- `id` (VARCHAR, PRIMARY KEY) - Operation identifier
+- `store_id` (VARCHAR) - Store reference
+- `type` (VARCHAR) - IN or OUT
+- `category` (VARCHAR) - Operation category
+- `amount` (DECIMAL) - Amount
+- `description` (TEXT) - Description
+- `recorded_by` (VARCHAR) - Who recorded
+- `date` (BIGINT) - Timestamp
+
 ## API Endpoints
+### Stores
 - `GET /api/stores` - List all stores
 - `POST /api/stores` - Create new store (server generates ID)
 - `PUT /api/stores/:id` - Update store
 - `DELETE /api/stores/:id` - Delete store
+
+### Sessions
+- `GET /api/sessions` - List all sessions (optional ?employeeId filter)
+- `POST /api/sessions` - Create completed session
+
+### Cash Management (Galla)
+- `GET /api/cash-requests` - List cash advance requests
+- `POST /api/cash-requests` - Create cash request
+- `PUT /api/cash-requests/:id` - Update request status (approve/reject)
+- `GET /api/cash-ops` - List cash operations
+- `POST /api/cash-ops` - Create cash operation (IN/OUT)
 
 ## Running the Application
 The app runs both backend (port 3001) and frontend (port 5000) with:
