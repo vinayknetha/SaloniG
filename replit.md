@@ -1,45 +1,55 @@
 # SalonMate - Professional Barber Management
 
 ## Overview
-SalonMate is a professional barber shop management application built with React, TypeScript, and Vite. It provides tools for barbers, managers, and owners to manage their salon operations including client sessions, staff management, store management, and cash operations.
-
-## Project Structure
-- `/` - Root contains main app files (App.tsx, index.tsx, types.ts, constants.ts)
-- `/components/` - React components for different features
-  - `LoginPage.tsx` - Staff login and demo mode
-  - `ClockPanel.tsx` - Clock in/out functionality
-  - `ClientSearch.tsx` - Client lookup
-  - `ActiveSessionView.tsx` - Active session management
-  - `HistoryView.tsx` - Session history
-  - `StoreManagement.tsx` - Store management (Owner only)
-  - `StaffManagement.tsx` - Staff management (Owner only)
-  - `CashManagement.tsx` - Cash/Galla management
-  - `ClientPortal.tsx` - Client-facing portal
-- `/services/` - Service integrations
-  - `geminiService.ts` - Google Gemini AI integration
-- `/utils/` - Utility functions
+SalonMate is a professional barber shop management application built with React, TypeScript, and Vite. It provides features for staff management, client sessions, cash management, and store operations.
 
 ## Tech Stack
-- React 19
-- TypeScript
-- Vite (build tool)
-- Tailwind CSS (via CDN)
-- Lucide React (icons)
-- Google Gemini AI (optional features)
+- **Frontend**: React 19 with TypeScript
+- **Build Tool**: Vite
+- **Styling**: Tailwind CSS (CDN)
+- **AI Integration**: Google Gemini API (optional)
 
-## Development
-- Run `npm run dev` to start the development server on port 5000
-- The app uses Tailwind CSS from CDN for styling
-- State is persisted in localStorage
+## Project Structure
+```
+/
+├── components/          # React components
+│   ├── ActiveSessionView.tsx
+│   ├── CashManagement.tsx
+│   ├── ClientPortal.tsx
+│   ├── ClientSearch.tsx
+│   ├── ClockPanel.tsx
+│   ├── HistoryView.tsx
+│   ├── LoginPage.tsx
+│   ├── StaffManagement.tsx
+│   └── StoreManagement.tsx
+├── services/
+│   └── geminiService.ts  # Gemini AI integration
+├── utils/
+│   └── time.ts
+├── App.tsx              # Main application component
+├── constants.ts         # App constants
+├── index.html           # HTML entry point
+├── index.tsx            # React entry point
+├── types.ts             # TypeScript type definitions
+├── vite.config.ts       # Vite configuration
+└── package.json
+```
 
-## Features
-- Multi-role support (Owner, Manager, Barber)
-- Clock in/out and break tracking
-- Client session management
-- Service tracking and payment processing
-- Store and staff management
-- Cash drawer operations
-- Online client portal for check-ins
+## Running the Application
+The app runs on port 5000 with the command:
+```bash
+npm run dev
+```
 
-## Environment Variables
-- `GEMINI_API_KEY` - Optional Google Gemini API key for AI features
+## Configuration
+- **Port**: 5000 (configured in vite.config.ts)
+- **Host**: 0.0.0.0 (allows external access)
+- **Allowed Hosts**: All hosts allowed for Replit proxy compatibility
+
+## Optional: Gemini AI
+To enable AI-powered style recommendations, set the `GEMINI_API_KEY` environment variable. The app works without it, providing default fallback messages.
+
+## Deployment
+Configured as a static site deployment:
+- Build command: `npm run build`
+- Output directory: `dist`
