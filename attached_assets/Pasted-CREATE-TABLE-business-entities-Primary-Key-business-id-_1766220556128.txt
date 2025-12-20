@@ -1,0 +1,82 @@
+CREATE TABLE business_entities (
+    -- Primary Key
+    business_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    
+    -- Business Registration Details
+    business_name VARCHAR(255) NOT NULL,
+    trading_name VARCHAR(255),
+    business_type ENUM('sole_proprietorship', 'partnership', 'llp', 'pvt_ltd', 'public_ltd', 'trust', 'other') NOT NULL,
+    registration_number VARCHAR(100),
+    incorporation_date DATE,
+    
+    -- Tax & Compliance
+    gstin VARCHAR(15),
+    pan_number VARCHAR(10),
+    tan_number VARCHAR(10),
+    msme_registration VARCHAR(50),
+    shop_establishment_number VARCHAR(100),
+    
+    -- Registered Address
+    registered_address_line1 VARCHAR(255) NOT NULL,
+    registered_address_line2 VARCHAR(255),
+    registered_city VARCHAR(100) NOT NULL,
+    registered_state VARCHAR(100) NOT NULL,
+    registered_pincode VARCHAR(10) NOT NULL,
+    registered_country VARCHAR(100) DEFAULT 'India',
+    
+    -- Communication Address (if different)
+    comm_address_line1 VARCHAR(255),
+    comm_address_line2 VARCHAR(255),
+    comm_city VARCHAR(100),
+    comm_state VARCHAR(100),
+    comm_pincode VARCHAR(10),
+    comm_country VARCHAR(100),
+    
+    -- Contact Information
+    primary_email VARCHAR(255) NOT NULL,
+    secondary_email VARCHAR(255),
+    primary_phone VARCHAR(20) NOT NULL,
+    secondary_phone VARCHAR(20),
+    website_url VARCHAR(500),
+    
+    -- Business Category
+    industry_type ENUM('salon', 'spa', 'barbershop', 'fitness', 'wellness', 'beauty_parlour', 'unisex_salon', 'other') NOT NULL,
+    
+    -- Subscription & Billing
+    subscription_plan_id UUID REFERENCES subscription_plans(plan_id),
+    subscription_start_date DATE,
+    subscription_end_date DATE,
+    subscription_status ENUM('active', 'trial', 'expired', 'suspended', 'cancelled') DEFAULT 'trial',
+    billing_email VARCHAR(255),
+    
+    -- Logo & Branding
+    logo_url TEXT,
+    brand_color_primary VARCHAR(7),
+    brand_color_secondary VARCHAR(7),
+    
+    -- Status
+    status ENUM('active', 'inactive', 'suspended', 'pending_verification') DEFAULT 'pending_verification',
+    verified_at TIMESTAMP,
+    verified_by UUID,
+    
+    -- Soft Delete
+    is_deleted BOOLEAN DEFAULT FALSE,
+    deleted_at TIMESTAMP,
+    deleted_by UUID,
+    
+    -- Audit Columns
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    created_by UUID,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_by UUID,
+    
+    -- Constraints
+    CONSTRAINT chk_gstin_format CHECK (gstin ~ '^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$' OR gstin IS NULL),
+    CONSTRAINT chk_pan_format CHECK (pan_number ~ '^[A-Z]{5}[0-9]{4}[A-Z]{1}$' OR pan_number IS NULL)
+);
+
+-- Indexes
+CREATE INDEX idx_business_entities_status ON business_entities(status);
+CREATE INDEX idx_business_entities_gstin ON business_entities(gstin);
+CREATE INDEX idx_business_entities_industry ON business_entities(industry_type);
+CREATE INDEX idx_business_entities_subscription ON business_entities(subscription_status);

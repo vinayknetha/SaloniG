@@ -1,0 +1,77 @@
+CREATE TABLE business_owners_partners (
+    -- Primary Key
+    owner_partner_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    
+    -- Foreign Key
+    business_id UUID NOT NULL REFERENCES business_entities(business_id) ON DELETE CASCADE,
+    
+    -- Personal Details
+    first_name VARCHAR(100) NOT NULL,
+    middle_name VARCHAR(100),
+    last_name VARCHAR(100) NOT NULL,
+    date_of_birth DATE,
+    gender ENUM('male', 'female', 'other'),
+    
+    -- Role in Business
+    designation ENUM('owner', 'co_owner', 'partner', 'director', 'managing_director', 'ceo', 'sleeping_partner', 'investor') NOT NULL,
+    ownership_percentage DECIMAL(5,2) CHECK (ownership_percentage >= 0 AND ownership_percentage <= 100),
+    joining_date DATE NOT NULL,
+    exit_date DATE,
+    
+    -- Identification
+    pan_number VARCHAR(10),
+    aadhar_number VARCHAR(12),
+    passport_number VARCHAR(20),
+    din_number VARCHAR(8), -- Director Identification Number
+    
+    -- Contact
+    email VARCHAR(255) NOT NULL,
+    phone VARCHAR(20) NOT NULL,
+    alternate_phone VARCHAR(20),
+    
+    -- Address
+    address_line1 VARCHAR(255),
+    address_line2 VARCHAR(255),
+    city VARCHAR(100),
+    state VARCHAR(100),
+    pincode VARCHAR(10),
+    country VARCHAR(100) DEFAULT 'India',
+    
+    -- Documents
+    photo_url TEXT,
+    pan_card_url TEXT,
+    aadhar_card_url TEXT,
+    address_proof_url TEXT,
+    
+    -- Bank Details (for profit sharing)
+    bank_name VARCHAR(100),
+    bank_account_number VARCHAR(20),
+    bank_ifsc_code VARCHAR(11),
+    bank_branch VARCHAR(100),
+    
+    -- Digital Signature
+    digital_signature_url TEXT,
+    signature_date TIMESTAMP,
+    
+    -- Status
+    is_authorized_signatory BOOLEAN DEFAULT FALSE,
+    is_primary_contact BOOLEAN DEFAULT FALSE,
+    status ENUM('active', 'inactive', 'exited') DEFAULT 'active',
+    
+    -- Soft Delete
+    is_deleted BOOLEAN DEFAULT FALSE,
+    deleted_at TIMESTAMP,
+    deleted_by UUID,
+    
+    -- Audit Columns
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    created_by UUID,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_by UUID
+);
+
+-- Indexes
+CREATE INDEX idx_bop_business_id ON business_owners_partners(business_id);
+CREATE INDEX idx_bop_designation ON business_owners_partners(designation);
+CREATE INDEX idx_bop_status ON business_owners_partners(status);
+CREATE UNIQUE INDEX idx_bop_pan ON business_owners_partners(pan_number) WHERE pan_number IS NOT NULL;
