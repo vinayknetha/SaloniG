@@ -35,7 +35,7 @@ export const CashManagement: React.FC<CashManagementProps> = ({
   useEffect(() => {
     const fetchSessions = async () => {
       try {
-        const response = await fetch('/api/sessions');
+        const response = await fetch('/api/service-history');
         if (response.ok) {
           const data = await response.json();
           setHistory(data);

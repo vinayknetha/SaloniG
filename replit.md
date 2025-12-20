@@ -95,9 +95,9 @@ The app is localized for Calicut (Kozhikode), Kerala, India:
 - `PUT /api/stores/:id` - Update store
 - `DELETE /api/stores/:id` - Delete store
 
-### Sessions
-- `GET /api/sessions` - List all sessions (optional ?employeeId filter)
-- `POST /api/sessions` - Create completed session
+### Service History
+- `GET /api/service-history` - List all service history records (optional ?employeeId filter)
+- `POST /api/service-history` - Create completed service history record
 
 ### Cash Management (Galla)
 - `GET /api/cash-requests` - List cash advance requests

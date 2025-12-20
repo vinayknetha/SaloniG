@@ -19,8 +19,8 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ history: localHistory,
     const fetchHistory = async () => {
       try {
         const url = employeeId 
-          ? `/api/sessions?employeeId=${employeeId}`
-          : '/api/sessions';
+          ? `/api/service-history?employeeId=${employeeId}`
+          : '/api/service-history';
         const response = await fetch(url);
         if (response.ok) {
           const data = await response.json();
