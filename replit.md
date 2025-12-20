@@ -203,6 +203,17 @@ The app is localized for Calicut (Kozhikode), Kerala, India:
 - `status` (ENUM) - active, inactive, on_leave, suspended, terminated, absconding
 - Audit columns and soft delete fields
 
+### Staff Store Assignments Table
+- `assignment_id` (UUID, PRIMARY KEY) - Assignment identifier
+- `staff_id` (UUID, FK) - References staff (CASCADE delete)
+- `store_id` (UUID, FK) - References stores (CASCADE delete)
+- `assignment_type` (ENUM) - primary, secondary, temporary, floating
+- `assigned_from`, `assigned_until` - Assignment period
+- Schedule overrides: `shift_start_override`, `shift_end_override`, `weekly_off_override` (JSONB)
+- `status` (ENUM) - active, inactive, ended
+- Unique constraint on (staff_id, store_id, status)
+- Audit columns and soft delete fields
+
 ### Cash Requests Table (Galla)
 - `id` (VARCHAR, PRIMARY KEY) - Request identifier
 - `requester_id`, `requester_name`, `requester_role` - Requester info
