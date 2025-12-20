@@ -1,0 +1,489 @@
+import React, { useState, useMemo } from 'react';
+import { Client, ActiveSession, SessionService, SessionType, ClientGender, ClientCategory } from '../types';
+import { MOCK_CLIENTS } from '../constants';
+import { Search, UserPlus, Phone, Mail, X, Calendar, Clock, FileText, ChevronRight, History as HistoryIcon, StickyNote, Play, Smartphone, Globe, Footprints, User, Baby, Users, Save, Check, AlertCircle } from 'lucide-react';
+
+interface ClientSearchProps {
+  onSelectClient: (client: Client, type: SessionType) => void;
+  history: ActiveSession[];
+}
+
+export const ClientSearch: React.FC<ClientSearchProps> = ({ onSelectClient, history }) => {
+  const [query, setQuery] = useState('');
+  const [viewingClient, setViewingClient] = useState<Client | null>(null);
+  const [sessionType, setSessionType] = useState<SessionType>(SessionType.WALK_IN);
+  
+  // Add Client Modal State
+  const [showAddModal, setShowAddModal] = useState(false);
+  const [newClientData, setNewClientData] = useState<Partial<Client>>({
+    name: '',
+    phone: '',
+    email: '',
+    gender: ClientGender.MALE,
+    category: ClientCategory.ADULT,
+    notes: ''
+  });
+  
+  // Validation State
+  const [errors, setErrors] = useState<{name?: string; phone?: string; email?: string}>({});
+
+  // Combine default mock clients with any distinct clients found in history
+  const allClients = useMemo(() => {
+    const historyClients = history.map(h => h.client).filter((c): c is Client => !!c);
+    const combined = [...MOCK_CLIENTS, ...historyClients];
+    const unique = new Map();
+    combined.forEach(c => {
+        if (c && c.id) unique.set(c.id, c);
+    });
+    return Array.from(unique.values());
+  }, [history]);
+
+  const results = useMemo(() => {
+    if (query.length < 2) return [];
+    const lowerQ = query.toLowerCase();
+    return allClients.filter(c => 
+      c.phone.includes(query) || 
+      (c.email && c.email.toLowerCase().includes(lowerQ)) ||
+      c.name.toLowerCase().includes(lowerQ)
+    );
+  }, [query, allClients]);
+
+  const openAddModal = () => {
+    const isPhone = query.match(/^\d+$/);
+    const isEmail = query.includes('@');
+    
+    setNewClientData({
+      name: !isPhone && !isEmail ? query : '',
+      phone: isPhone ? query : '',
+      email: isEmail ? query : '',
+      gender: ClientGender.MALE,
+      category: ClientCategory.ADULT,
+      notes: ''
+    });
+    setErrors({});
+    setShowAddModal(true);
+  };
+
+  const handleInputChange = (field: keyof Client, value: any) => {
+    setNewClientData(prev => ({ ...prev, [field]: value }));
+    // Clear error for the specific field when user types
+    if (errors[field as keyof typeof errors]) {
+        setErrors(prev => ({ ...prev, [field]: undefined }));
+    }
+  };
+
+  const handleSaveClient = () => {
+    const newErrors: {name?: string; phone?: string; email?: string} = {};
+    let isValid = true;
+
+    // 1. Name Validation (Letters and spaces only)
+    const nameRegex = /^[a-zA-Z\s]+$/;
+    if (!newClientData.name || !newClientData.name.trim()) {
+      newErrors.name = "Name is required.";
+      isValid = false;
+    } else if (!nameRegex.test(newClientData.name.trim())) {
+      newErrors.name = "Name must contain letters and spaces only.";
+      isValid = false;
+    }
+
+    // 2. Phone Validation (Exactly 10 digits)
+    const cleanInputPhone = (newClientData.phone || '').replace(/\D/g, '');
+    const phoneRegex = /^\d{10}$/;
+    
+    if (!cleanInputPhone) {
+        newErrors.phone = "Phone number is required.";
+        isValid = false;
+    } else if (!phoneRegex.test(cleanInputPhone)) {
+        newErrors.phone = "Phone number must be exactly 10 digits.";
+        isValid = false;
+    } else {
+        // Duplication Check (Phone)
+        const duplicatePhone = allClients.find(c => c.phone.replace(/\D/g, '') === cleanInputPhone);
+        if (duplicatePhone) {
+            newErrors.phone = `Number already exists (${duplicatePhone.name})`;
+            isValid = false;
+        }
+    }
+
+    // 3. Email Validation (if provided)
+    if (newClientData.email && newClientData.email.trim() !== '') {
+       const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+       const cleanEmail = newClientData.email.trim().toLowerCase();
+       
+       if (!emailRegex.test(cleanEmail)) {
+         newErrors.email = "Invalid email format.";
+         isValid = false;
+       } else {
+         // Duplication Check (Email)
+         const duplicateEmail = allClients.find(c => c.email && c.email.toLowerCase() === cleanEmail && c.email !== 'None');
+         if (duplicateEmail) {
+             newErrors.email = `Email already exists (${duplicateEmail.name})`;
+             isValid = false;
+         }
+       }
+    }
+
+    setErrors(newErrors);
+
+    if (!isValid) return;
+
+    const newClient: Client = {
+      id: `c${Date.now()}`,
+      name: newClientData.name!.trim(),
+      phone: cleanInputPhone, // Storing clean 10 digit number
+      email: newClientData.email?.trim() || '',
+      gender: newClientData.gender,
+      category: newClientData.category,
+      notes: newClientData.notes
+    };
+
+    setShowAddModal(false);
+    onSelectClient(newClient, SessionType.WALK_IN);
+    setQuery('');
+  };
+
+  const getClientHistory = (clientId: string) => {
+    return history.filter(h => h.clientId === clientId).sort((a, b) => b.startTime - a.startTime);
+  };
+
+  const getClientStats = (clientHistory: ActiveSession[]) => {
+      const totalVisits = clientHistory.length;
+      const totalSpend = clientHistory.reduce((acc, session) => acc + session.totalAmount + (session.tipAmount || 0), 0);
+      const lastVisit = clientHistory.length > 0 ? new Date(clientHistory[0].startTime).toLocaleDateString() : 'N/A';
+      return { totalVisits, totalSpend, lastVisit };
+  };
+
+  return (
+    <div className="w-full max-w-2xl mx-auto p-2 sm:p-4">
+      {/* Search Bar */}
+      <div className="relative mb-6">
+        <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
+          <Search className="h-5 w-5 text-slate-500" />
+        </div>
+        <input
+          type="text"
+          placeholder="Search by Phone, Email, or Name..."
+          className="block w-full pl-12 pr-4 py-4 bg-slate-800 border-2 border-slate-700 focus:border-indigo-500 rounded-2xl text-lg transition-colors outline-none text-white placeholder-slate-500"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+      </div>
+
+      <div className="space-y-3">
+        {results.map(client => (
+          <button
+            key={client.id}
+            onClick={() => { setViewingClient(client); setSessionType(SessionType.WALK_IN); }}
+            className="w-full p-4 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-xl flex items-center justify-between transition-all group"
+          >
+            <div className="text-left">
+              <p className="font-bold text-lg group-hover:text-indigo-400">{client.name}</p>
+              <div className="flex gap-4 text-sm text-slate-400">
+                <span className="flex items-center gap-1"><Phone className="w-3 h-3" /> {client.phone}</span>
+                {client.email && client.email !== 'None' && <span className="flex items-center gap-1"><Mail className="w-3 h-3" /> {client.email}</span>}
+              </div>
+            </div>
+            <div className="flex items-center gap-3">
+               {client.category === ClientCategory.CHILD && (
+                  <span className="bg-blue-500/20 text-blue-300 text-[10px] font-bold px-2 py-1 rounded-full uppercase tracking-wider">Child</span>
+               )}
+               <div className="h-8 w-8 rounded-full bg-slate-700 flex items-center justify-center text-slate-400 group-hover:bg-indigo-500 group-hover:text-white transition-colors">
+                  <ChevronRight className="w-5 h-5" />
+               </div>
+            </div>
+          </button>
+        ))}
+
+        {query.length >= 2 && results.length === 0 && (
+          <button
+            onClick={openAddModal}
+            className="w-full p-6 border-2 border-dashed border-slate-700 hover:border-indigo-500 rounded-xl flex flex-col items-center justify-center gap-2 text-slate-400 hover:text-indigo-400 transition-all bg-slate-800/30 group"
+          >
+            <div className="bg-slate-800 group-hover:bg-indigo-600 p-3 rounded-full transition-colors">
+                <UserPlus className="w-8 h-8 group-hover:text-white" />
+            </div>
+            <span className="font-medium text-lg">Add New Client</span>
+            <span className="text-sm opacity-60">"{query}" not found in database</span>
+          </button>
+        )}
+      </div>
+
+      {/* Add Client Modal */}
+      {showAddModal && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="bg-slate-900 w-full max-w-lg rounded-3xl shadow-2xl border border-slate-700 overflow-hidden flex flex-col max-h-[90vh]">
+            <div className="p-6 border-b border-slate-800 bg-slate-800/50 flex justify-between items-center">
+              <h3 className="text-xl font-bold text-white flex items-center gap-2">
+                <UserPlus className="w-6 h-6 text-indigo-500" /> New Client
+              </h3>
+              <button 
+                onClick={() => setShowAddModal(false)} 
+                className="p-2 bg-slate-800 hover:bg-slate-700 rounded-full text-slate-400 transition-colors"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            
+            <div className="p-6 overflow-y-auto space-y-6">
+               <div className="space-y-4">
+                  {/* Basic Info */}
+                  <div className="space-y-3">
+                    <div>
+                        <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Full Name <span className="text-red-500">*</span></label>
+                        <div className="relative">
+                            <User className="absolute left-4 top-3.5 w-5 h-5 text-slate-500" />
+                            <input 
+                                type="text" 
+                                value={newClientData.name} 
+                                onChange={(e) => handleInputChange('name', e.target.value)}
+                                placeholder="Client Name (Letters only)"
+                                className={`w-full bg-slate-800 border rounded-xl py-3 pl-12 pr-4 text-white placeholder-slate-500 focus:outline-none transition-colors ${errors.name ? 'border-red-500 focus:border-red-500' : 'border-slate-700 focus:border-indigo-500'}`}
+                                autoFocus
+                            />
+                        </div>
+                        {errors.name && (
+                            <div className="flex items-center gap-1.5 mt-1.5 text-red-400 animate-in slide-in-from-left-1">
+                                <AlertCircle className="w-3.5 h-3.5" />
+                                <span className="text-xs font-bold">{errors.name}</span>
+                            </div>
+                        )}
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Phone <span className="text-red-500">*</span></label>
+                            <div className="relative">
+                                <Phone className="absolute left-4 top-3.5 w-5 h-5 text-slate-500" />
+                                <input 
+                                    type="tel" 
+                                    value={newClientData.phone} 
+                                    onChange={(e) => handleInputChange('phone', e.target.value)}
+                                    placeholder="10-digit number"
+                                    className={`w-full bg-slate-800 border rounded-xl py-3 pl-12 pr-4 text-white placeholder-slate-500 focus:outline-none transition-colors ${errors.phone ? 'border-red-500 focus:border-red-500' : 'border-slate-700 focus:border-indigo-500'}`}
+                                    maxLength={10}
+                                />
+                            </div>
+                            {errors.phone && (
+                                <div className="flex items-center gap-1.5 mt-1.5 text-red-400 animate-in slide-in-from-left-1">
+                                    <AlertCircle className="w-3.5 h-3.5" />
+                                    <span className="text-xs font-bold">{errors.phone}</span>
+                                </div>
+                            )}
+                        </div>
+                        <div>
+                            <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Email</label>
+                            <div className="relative">
+                                <Mail className="absolute left-4 top-3.5 w-5 h-5 text-slate-500" />
+                                <input 
+                                    type="email" 
+                                    value={newClientData.email} 
+                                    onChange={(e) => handleInputChange('email', e.target.value)}
+                                    placeholder="Optional"
+                                    className={`w-full bg-slate-800 border rounded-xl py-3 pl-12 pr-4 text-white placeholder-slate-500 focus:outline-none transition-colors ${errors.email ? 'border-red-500 focus:border-red-500' : 'border-slate-700 focus:border-indigo-500'}`}
+                                />
+                            </div>
+                            {errors.email && (
+                                <div className="flex items-center gap-1.5 mt-1.5 text-red-400 animate-in slide-in-from-left-1">
+                                    <AlertCircle className="w-3.5 h-3.5" />
+                                    <span className="text-xs font-bold">{errors.email}</span>
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                  </div>
+
+                  {/* Category & Gender */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
+                     <div>
+                        <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-2 block">Category</label>
+                        <div className="flex bg-slate-800 rounded-xl p-1 border border-slate-700">
+                           <button 
+                             onClick={() => handleInputChange('category', ClientCategory.ADULT)}
+                             className={`flex-1 py-2 rounded-lg text-sm font-bold flex items-center justify-center gap-2 transition-all ${newClientData.category === ClientCategory.ADULT ? 'bg-indigo-600 text-white shadow-lg' : 'text-slate-400 hover:text-white'}`}
+                           >
+                             <Users className="w-4 h-4" /> Adult
+                           </button>
+                           <button 
+                             onClick={() => handleInputChange('category', ClientCategory.CHILD)}
+                             className={`flex-1 py-2 rounded-lg text-sm font-bold flex items-center justify-center gap-2 transition-all ${newClientData.category === ClientCategory.CHILD ? 'bg-blue-500 text-white shadow-lg' : 'text-slate-400 hover:text-white'}`}
+                           >
+                             <Baby className="w-4 h-4" /> Child
+                           </button>
+                        </div>
+                     </div>
+
+                     <div>
+                        <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-2 block">Gender</label>
+                        <div className="flex bg-slate-800 rounded-xl p-1 border border-slate-700">
+                           {[ClientGender.MALE, ClientGender.FEMALE, ClientGender.OTHER].map((g) => (
+                             <button 
+                               key={g}
+                               onClick={() => handleInputChange('gender', g)}
+                               className={`flex-1 py-2 rounded-lg text-xs font-bold transition-all ${newClientData.gender === g ? 'bg-slate-600 text-white shadow-lg' : 'text-slate-400 hover:text-white'}`}
+                             >
+                               {g.charAt(0) + g.slice(1).toLowerCase()}
+                             </button>
+                           ))}
+                        </div>
+                     </div>
+                  </div>
+
+                  {/* Profile Notes */}
+                  <div>
+                      <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Profile Notes</label>
+                      <textarea 
+                          value={newClientData.notes || ''}
+                          onChange={(e) => handleInputChange('notes', e.target.value)}
+                          placeholder="Style preferences, hair type, allergies, etc."
+                          className="w-full bg-slate-800 border border-slate-700 rounded-xl p-3 text-white placeholder-slate-500 focus:border-indigo-500 outline-none transition-colors min-h-[80px] text-sm"
+                      />
+                  </div>
+               </div>
+
+               <button
+                 onClick={handleSaveClient}
+                 className="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-black py-4 rounded-2xl flex items-center justify-center gap-2 shadow-xl shadow-indigo-600/20 active:scale-95 transition-all mt-4"
+               >
+                 <Save className="w-5 h-5" /> Save & Start Session
+               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Client Profile Modal (Existing View) */}
+      {viewingClient && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="bg-slate-900 w-full max-w-lg rounded-3xl shadow-2xl border border-slate-700 max-h-[90vh] flex flex-col overflow-hidden">
+            {/* Modal Header */}
+            <div className="p-6 border-b border-slate-800 flex justify-between items-start bg-slate-800/50">
+              <div>
+                <div className="flex items-center gap-2 mb-1">
+                   <h3 className="text-2xl font-bold text-white">{viewingClient.name}</h3>
+                   {viewingClient.category === ClientCategory.CHILD && <span className="bg-blue-500/20 text-blue-300 text-[10px] font-bold px-2 py-0.5 rounded-full uppercase border border-blue-500/20">Child</span>}
+                   {viewingClient.gender && <span className="bg-slate-700 text-slate-300 text-[10px] font-bold px-2 py-0.5 rounded-full uppercase">{viewingClient.gender}</span>}
+                </div>
+                <div className="flex flex-col gap-1 text-sm text-slate-400">
+                  <span className="flex items-center gap-2"><Phone className="w-3 h-3" /> {viewingClient.phone}</span>
+                  {viewingClient.email && viewingClient.email !== 'None' && <span className="flex items-center gap-2"><Mail className="w-3 h-3" /> {viewingClient.email}</span>}
+                </div>
+              </div>
+              <button 
+                onClick={() => setViewingClient(null)} 
+                className="p-2 bg-slate-800 hover:bg-slate-700 rounded-full text-slate-400 transition-colors"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Modal Content */}
+            <div className="overflow-y-auto p-6 space-y-6">
+               
+               {viewingClient.notes && (
+                  <div className="bg-indigo-500/10 border border-indigo-500/20 p-3 rounded-xl">
+                      <p className="text-[10px] uppercase font-bold text-indigo-400 mb-1 flex items-center gap-1"><StickyNote className="w-3 h-3" /> Profile Notes</p>
+                      <p className="text-sm text-indigo-100">{viewingClient.notes}</p>
+                  </div>
+               )}
+
+               {/* Quick Action */}
+               <div className="space-y-4">
+                 <div className="bg-slate-800 p-2 rounded-xl flex gap-1">
+                    {[
+                      { type: SessionType.WALK_IN, label: 'Walk-In', icon: Footprints },
+                      { type: SessionType.ONLINE_BOOKING, label: 'Online', icon: Globe },
+                      { type: SessionType.PHONE_BOOKING, label: 'Phone', icon: Smartphone },
+                    ].map(opt => (
+                      <button
+                        key={opt.type}
+                        onClick={() => setSessionType(opt.type)}
+                        className={`flex-1 py-2 px-2 rounded-lg text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-all ${sessionType === opt.type ? 'bg-indigo-600 text-white shadow-lg' : 'text-slate-400 hover:text-white hover:bg-slate-700'}`}
+                      >
+                        <opt.icon className="w-4 h-4" /> {opt.label}
+                      </button>
+                    ))}
+                 </div>
+
+                 <button
+                   onClick={() => {
+                     onSelectClient(viewingClient, sessionType);
+                     setViewingClient(null);
+                   }}
+                   className="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-black py-4 rounded-2xl flex items-center justify-center gap-2 shadow-lg shadow-indigo-600/20 active:scale-95 transition-all"
+                 >
+                   <Play className="w-5 h-5" /> Start New Session
+                 </button>
+               </div>
+
+               {/* Stats */}
+               {(() => {
+                 const clientHistory = getClientHistory(viewingClient.id);
+                 const stats = getClientStats(clientHistory);
+                 
+                 return (
+                   <div className="grid grid-cols-3 gap-3">
+                     <div className="bg-slate-800 p-3 rounded-xl text-center border border-slate-700">
+                        <p className="text-[10px] uppercase font-bold text-slate-500 mb-1">Visits</p>
+                        <p className="text-xl font-black text-white">{stats.totalVisits}</p>
+                     </div>
+                     <div className="bg-slate-800 p-3 rounded-xl text-center border border-slate-700">
+                        <p className="text-[10px] uppercase font-bold text-slate-500 mb-1">Spent</p>
+                        <p className="text-xl font-black text-indigo-400">${stats.totalSpend}</p>
+                     </div>
+                     <div className="bg-slate-800 p-3 rounded-xl text-center border border-slate-700">
+                        <p className="text-[10px] uppercase font-bold text-slate-500 mb-1">Last</p>
+                        <p className="text-sm font-bold text-white mt-1">{stats.lastVisit}</p>
+                     </div>
+                   </div>
+                 );
+               })()}
+
+               {/* History List */}
+               <div>
+                  <h4 className="flex items-center gap-2 font-bold text-slate-300 mb-4 uppercase text-xs tracking-wider">
+                    <HistoryIcon className="w-4 h-4" /> Service History
+                  </h4>
+                  
+                  <div className="space-y-4">
+                    {getClientHistory(viewingClient.id).length === 0 ? (
+                      <p className="text-center text-slate-500 py-8 italic">No previous history found.</p>
+                    ) : (
+                      getClientHistory(viewingClient.id).map(session => (
+                        <div key={session.id} className="bg-slate-800/50 border border-slate-800 rounded-2xl p-4">
+                           <div className="flex justify-between items-center mb-3">
+                              <span className="text-sm font-bold text-slate-300 flex items-center gap-2">
+                                <Calendar className="w-3 h-3 text-indigo-400" />
+                                {new Date(session.startTime).toLocaleDateString()}
+                              </span>
+                              <span className="text-sm font-mono text-slate-400">
+                                ${(session.totalAmount + (session.tipAmount || 0)).toFixed(2)}
+                              </span>
+                           </div>
+                           
+                           <div className="space-y-2">
+                             {session.services.map((s, idx) => (
+                               <div key={idx} className="text-sm">
+                                  <div className="flex justify-between text-slate-400">
+                                    <span>{s.name}</span>
+                                  </div>
+                                  {s.notes && (
+                                    <div className="mt-1 flex gap-2 items-start bg-yellow-500/10 p-2 rounded-lg border border-yellow-500/10">
+                                      <StickyNote className="w-3 h-3 text-yellow-500 shrink-0 mt-0.5" />
+                                      <p className="text-xs text-yellow-200/80 italic leading-relaxed">{s.notes}</p>
+                                    </div>
+                                  )}
+                               </div>
+                             ))}
+                           </div>
+                        </div>
+                      ))
+                    )}
+                  </div>
+               </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
