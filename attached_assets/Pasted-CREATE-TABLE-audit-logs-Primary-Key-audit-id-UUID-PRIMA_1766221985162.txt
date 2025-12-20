@@ -1,0 +1,81 @@
+CREATE TABLE audit_logs (
+    -- Primary Key
+    audit_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    
+    -- Timestamp
+    event_timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    
+    -- Actor
+    user_id UUID,
+    user_email VARCHAR(255),
+    user_name VARCHAR(200),
+    user_role VARCHAR(50),
+    
+    -- Context
+    business_id UUID,
+    store_id UUID,
+    session_id UUID,
+    
+    -- Action Details
+    action_type ENUM(
+        'CREATE', 'READ', 'UPDATE', 'DELETE',
+        'LOGIN', 'LOGOUT', 'PASSWORD_CHANGE', 'PASSWORD_RESET',
+        'CLOCK_IN', 'CLOCK_OUT',
+        'SESSION_START', 'SESSION_END',
+        'PAYMENT', 'REFUND',
+        'GALLA_OPEN', 'GALLA_ENTRY', 'GALLA_CLOSE',
+        'APPROVAL', 'REJECTION',
+        'EXPORT', 'IMPORT',
+        'SETTINGS_CHANGE',
+        'OTHER'
+    ) NOT NULL,
+    
+    -- Entity Details
+    entity_type VARCHAR(100) NOT NULL,
+    entity_id UUID,
+    entity_name VARCHAR(255),
+    
+    -- Change Details
+    old_values JSONB,
+    new_values JSONB,
+    changed_fields TEXT[],
+    
+    -- Additional Info
+    description TEXT,
+    
+    -- Source
+    ip_address VARCHAR(45),
+    user_agent TEXT,
+    device_type VARCHAR(50),
+    device_id VARCHAR(255),
+    gps_lat DECIMAL(10, 8),
+    gps_lng DECIMAL(11, 8),
+    
+    -- Request Info
+    request_id UUID,
+    request_method VARCHAR(10),
+    request_path VARCHAR(500),
+    
+    -- Status
+    status ENUM('success', 'failure', 'error') DEFAULT 'success',
+    error_message TEXT,
+    
+    -- Do not allow deletion of audit logs
+    -- No soft delete columns intentionally
+    
+    -- Created Only (no updates allowed)
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Indexes for Performance
+CREATE INDEX idx_audit_timestamp ON audit_logs(event_timestamp);
+CREATE INDEX idx_audit_user ON audit_logs(user_id);
+CREATE INDEX idx_audit_business ON audit_logs(business_id);
+CREATE INDEX idx_audit_store ON audit_logs(store_id);
+CREATE INDEX idx_audit_action ON audit_logs(action_type);
+CREATE INDEX idx_audit_entity ON audit_logs(entity_type, entity_id);
+CREATE INDEX idx_audit_date ON audit_logs(DATE(event_timestamp));
+
+-- Partition by month for large datasets (optional)
+-- CREATE TABLE audit_logs_2024_12 PARTITION OF audit_logs
+--     FOR VALUES FROM ('2024-12-01') TO ('2025-01-01');

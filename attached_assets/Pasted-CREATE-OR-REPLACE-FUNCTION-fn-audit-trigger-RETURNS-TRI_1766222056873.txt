@@ -1,0 +1,71 @@
+CREATE OR REPLACE FUNCTION fn_audit_trigger()
+RETURNS TRIGGER AS $$
+DECLARE
+    v_old_data JSONB;
+    v_new_data JSONB;
+    v_changed_fields TEXT[];
+BEGIN
+    IF (TG_OP = 'UPDATE') THEN
+        v_old_data := to_jsonb(OLD);
+        v_new_data := to_jsonb(NEW);
+        
+        -- Get changed fields
+        SELECT array_agg(key) INTO v_changed_fields
+        FROM jsonb_each(v_old_data) AS o(key, value)
+        WHERE v_new_data->key IS DISTINCT FROM o.value
+          AND key NOT IN ('updated_at', 'updated_by');
+        
+        INSERT INTO data_change_logs (
+            table_name, record_id, change_type,
+            full_old_record, full_new_record,
+            changed_by, business_id
+        ) VALUES (
+            TG_TABLE_NAME,
+            COALESCE(NEW.id, (v_new_data->>'id')::UUID),
+            'UPDATE',
+            v_old_data, v_new_data,
+            NEW.updated_by,
+            NEW.business_id
+        );
+        
+        RETURN NEW;
+        
+    ELSIF (TG_OP = 'INSERT') THEN
+        v_new_data := to_jsonb(NEW);
+        
+        INSERT INTO data_change_logs (
+            table_name, record_id, change_type,
+            full_new_record,
+            changed_by, business_id
+        ) VALUES (
+            TG_TABLE_NAME,
+            COALESCE(NEW.id, (v_new_data->>'id')::UUID),
+            'INSERT',
+            v_new_data,
+            NEW.created_by,
+            NEW.business_id
+        );
+        
+        RETURN NEW;
+        
+    ELSIF (TG_OP = 'DELETE') THEN
+        v_old_data := to_jsonb(OLD);
+        
+        INSERT INTO data_change_logs (
+            table_name, record_id, change_type,
+            full_old_record,
+            business_id
+        ) VALUES (
+            TG_TABLE_NAME,
+            COALESCE(OLD.id, (v_old_data->>'id')::UUID),
+            'DELETE',
+            v_old_data,
+            OLD.business_id
+        );
+        
+        RETURN OLD;
+    END IF;
+    
+    RETURN NULL;
+END;
+$$ LANGUAGE plpgsql;

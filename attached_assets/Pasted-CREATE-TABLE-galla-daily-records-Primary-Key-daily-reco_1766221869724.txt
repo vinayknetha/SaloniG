@@ -1,0 +1,83 @@
+CREATE TABLE galla_daily_records (
+    -- Primary Key
+    daily_record_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    
+    -- Foreign Keys
+    register_id UUID NOT NULL REFERENCES galla_registers(register_id),
+    store_id UUID NOT NULL REFERENCES stores(store_id),
+    business_id UUID NOT NULL REFERENCES business_entities(business_id),
+    
+    -- Date
+    record_date DATE NOT NULL,
+    
+    -- Opening
+    opening_balance DECIMAL(12, 2) NOT NULL DEFAULT 0,
+    opening_time TIMESTAMP,
+    opened_by UUID REFERENCES users(user_id),
+    opening_photo_url TEXT,
+    opening_gps_lat DECIMAL(10, 8),
+    opening_gps_lng DECIMAL(11, 8),
+    opening_notes TEXT,
+    
+    -- Transactions Summary
+    total_cash_in DECIMAL(12, 2) DEFAULT 0,
+    total_cash_out DECIMAL(12, 2) DEFAULT 0,
+    total_sales_cash DECIMAL(12, 2) DEFAULT 0,
+    total_sales_card DECIMAL(12, 2) DEFAULT 0,
+    total_sales_upi DECIMAL(12, 2) DEFAULT 0,
+    total_sales_other DECIMAL(12, 2) DEFAULT 0,
+    total_tips_cash DECIMAL(10, 2) DEFAULT 0,
+    total_expenses DECIMAL(12, 2) DEFAULT 0,
+    total_advances DECIMAL(12, 2) DEFAULT 0,
+    total_collections DECIMAL(12, 2) DEFAULT 0,
+    
+    -- Expected & Actual
+    expected_balance DECIMAL(12, 2) DEFAULT 0,
+    actual_balance DECIMAL(12, 2),
+    variance DECIMAL(12, 2) DEFAULT 0,
+    variance_reason TEXT,
+    
+    -- Closing
+    closing_balance DECIMAL(12, 2),
+    closing_time TIMESTAMP,
+    closed_by UUID REFERENCES users(user_id),
+    closing_photo_url TEXT,
+    closing_gps_lat DECIMAL(10, 8),
+    closing_gps_lng DECIMAL(11, 8),
+    closing_notes TEXT,
+    
+    -- Reconciliation
+    is_reconciled BOOLEAN DEFAULT FALSE,
+    reconciled_at TIMESTAMP,
+    reconciled_by UUID,
+    reconciliation_notes TEXT,
+    
+    -- Approval (if variance)
+    requires_approval BOOLEAN DEFAULT FALSE,
+    approved_by UUID,
+    approved_at TIMESTAMP,
+    approval_notes TEXT,
+    
+    -- Status
+    status ENUM('opened', 'active', 'closing', 'closed', 'reconciled', 'discrepancy') DEFAULT 'opened',
+    
+    -- Soft Delete
+    is_deleted BOOLEAN DEFAULT FALSE,
+    deleted_at TIMESTAMP,
+    deleted_by UUID,
+    
+    -- Audit Columns
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    created_by UUID,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_by UUID,
+    
+    -- Constraints
+    CONSTRAINT uq_galla_daily_store_date UNIQUE (store_id, record_date)
+);
+
+-- Indexes
+CREATE INDEX idx_galla_daily_register ON galla_daily_records(register_id);
+CREATE INDEX idx_galla_daily_store ON galla_daily_records(store_id);
+CREATE INDEX idx_galla_daily_date ON galla_daily_records(record_date);
+CREATE INDEX idx_galla_daily_status ON galla_daily_records(status);

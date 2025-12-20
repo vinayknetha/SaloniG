@@ -1,0 +1,92 @@
+CREATE TABLE galla_entries (
+    -- Primary Key
+    entry_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    
+    -- Foreign Keys
+    daily_record_id UUID NOT NULL REFERENCES galla_daily_records(daily_record_id),
+    store_id UUID NOT NULL REFERENCES stores(store_id),
+    business_id UUID NOT NULL REFERENCES business_entities(business_id),
+    session_id UUID REFERENCES sessions(session_id),
+    staff_id UUID REFERENCES staff(staff_id),
+    
+    -- Entry Details
+    entry_type ENUM(
+        'opening_balance',
+        'cash_sale',
+        'tip_received',
+        'cash_in_manual',
+        'expense',
+        'advance_given',
+        'advance_return',
+        'petty_cash',
+        'admin_collection',
+        'admin_deposit',
+        'refund',
+        'cash_out_manual',
+        'closing_balance',
+        'adjustment'
+    ) NOT NULL,
+    
+    -- Amount
+    amount DECIMAL(12, 2) NOT NULL,
+    direction ENUM('in', 'out') NOT NULL,
+    
+    -- Running Balance
+    balance_before DECIMAL(12, 2),
+    balance_after DECIMAL(12, 2),
+    
+    -- Reference
+    reference_type VARCHAR(50),
+    reference_id UUID,
+    reference_number VARCHAR(100),
+    
+    -- Category (for expenses)
+    expense_category VARCHAR(100),
+    
+    -- Details
+    description TEXT,
+    notes TEXT,
+    
+    -- Evidence
+    receipt_url TEXT,
+    photo_url TEXT,
+    
+    -- Location
+    gps_lat DECIMAL(10, 8),
+    gps_lng DECIMAL(11, 8),
+    
+    -- Recorded By
+    recorded_by UUID NOT NULL REFERENCES users(user_id),
+    recorded_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    
+    -- Approval
+    requires_approval BOOLEAN DEFAULT FALSE,
+    approved_by UUID REFERENCES users(user_id),
+    approved_at TIMESTAMP,
+    rejected_by UUID,
+    rejected_at TIMESTAMP,
+    rejection_reason TEXT,
+    
+    -- Status
+    status ENUM('pending', 'approved', 'rejected', 'cancelled') DEFAULT 'approved',
+    
+    -- Soft Delete
+    is_deleted BOOLEAN DEFAULT FALSE,
+    deleted_at TIMESTAMP,
+    deleted_by UUID,
+    
+    -- Audit Columns
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    created_by UUID,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_by UUID
+);
+
+-- Indexes
+CREATE INDEX idx_galla_entries_daily ON galla_entries(daily_record_id);
+CREATE INDEX idx_galla_entries_store ON galla_entries(store_id);
+CREATE INDEX idx_galla_entries_type ON galla_entries(entry_type);
+CREATE INDEX idx_galla_entries_session ON galla_entries(session_id);
+CREATE INDEX idx_galla_entries_staff ON galla_entries(staff_id);
+CREATE INDEX idx_galla_entries_status ON galla_entries(status);
+CREATE INDEX idx_galla_entries_date ON galla_entries(recorded_at);
