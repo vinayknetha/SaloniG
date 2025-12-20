@@ -621,7 +621,7 @@ const App: React.FC = () => {
              />
         ) : isManagementRole ? (
            viewMode === 'history' ? (
-                <HistoryView history={barber.history} />
+                <HistoryView history={barber.history} employeeId={barber.currentUser?.id} />
            ) : (
                 <div className="animate-in fade-in duration-500">
                     <div className="bg-slate-900/50 border border-indigo-500/20 rounded-3xl p-6 sm:p-8 mb-6 text-center">
@@ -672,7 +672,7 @@ const App: React.FC = () => {
                            </div>
                         )}
 
-                        <HistoryView history={barber.history} />
+                        <HistoryView history={barber.history} employeeId={barber.currentUser?.id} />
                     </div>
                 </div>
            )
@@ -806,7 +806,7 @@ const App: React.FC = () => {
                 )}
               </>
             ) : (
-              <HistoryView history={barber.history} />
+              <HistoryView history={barber.history} employeeId={barber.currentUser?.id} />
             )}
           </>
         )}

@@ -76,6 +76,75 @@ app.delete('/api/stores/:id', async (req, res) => {
   }
 });
 
+app.get('/api/sessions', async (req, res) => {
+  try {
+    const { employeeId } = req.query;
+    let query = `
+      SELECT id, client_id as "clientId", client_name as "clientName", client_phone as "clientPhone", 
+             client_email as "clientEmail", services, start_time as "startTime", end_time as "endTime",
+             total_amount as "totalAmount", tip_amount as "tipAmount", payment_method as "paymentMethod",
+             session_type as "sessionType", store_id as "storeId", employee_id as "employeeId", 
+             employee_name as "employeeName"
+      FROM sessions
+    `;
+    const params: string[] = [];
+    
+    if (employeeId) {
+      query += ' WHERE employee_id = $1';
+      params.push(employeeId as string);
+    }
+    
+    query += ' ORDER BY start_time DESC';
+    
+    const result = await pool.query(query, params);
+    
+    const sessions = result.rows.map(row => ({
+      id: row.id,
+      clientId: row.clientId,
+      client: {
+        id: row.clientId,
+        name: row.clientName,
+        phone: row.clientPhone,
+        email: row.clientEmail
+      },
+      services: row.services,
+      startTime: new Date(row.startTime).getTime(),
+      endTime: row.endTime ? new Date(row.endTime).getTime() : null,
+      totalAmount: parseFloat(row.totalAmount),
+      tipAmount: parseFloat(row.tipAmount || 0),
+      paymentMethod: row.paymentMethod,
+      type: row.sessionType,
+      storeId: row.storeId,
+      employeeId: row.employeeId,
+      employeeName: row.employeeName
+    }));
+    
+    res.json(sessions);
+  } catch (error) {
+    console.error('Error fetching sessions:', error);
+    res.status(500).json({ error: 'Failed to fetch sessions' });
+  }
+});
+
+app.post('/api/sessions', async (req, res) => {
+  try {
+    const { clientId, clientName, clientPhone, clientEmail, services, startTime, endTime, totalAmount, tipAmount, paymentMethod, sessionType, storeId, employeeId, employeeName } = req.body;
+    
+    const sessionId = `sess_${Date.now()}`;
+    const result = await pool.query(
+      `INSERT INTO sessions (id, client_id, client_name, client_phone, client_email, services, start_time, end_time, total_amount, tip_amount, payment_method, session_type, store_id, employee_id, employee_name)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+       RETURNING id`,
+      [sessionId, clientId, clientName, clientPhone, clientEmail, JSON.stringify(services), new Date(startTime), endTime ? new Date(endTime) : null, totalAmount, tipAmount || 0, paymentMethod, sessionType, storeId, employeeId, employeeName]
+    );
+    
+    res.json({ id: result.rows[0].id, success: true });
+  } catch (error) {
+    console.error('Error creating session:', error);
+    res.status(500).json({ error: 'Failed to create session' });
+  }
+});
+
 app.listen(port, '0.0.0.0', () => {
   console.log(`Server running on port ${port}`);
 });
