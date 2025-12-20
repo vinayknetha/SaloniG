@@ -1,0 +1,322 @@
+
+import React, { useState, useEffect } from 'react';
+import { Store, Client, SessionType, ActiveSession, SessionService, ServiceStatus, ClientCategory, ClientGender, Employee } from '../types';
+import { AVAILABLE_SERVICES } from '../constants';
+import { MapPin, Phone, Clock, Navigation, CheckCircle, Search, Calendar, ChevronRight, User, Scissors, ArrowLeft, Star, Users } from 'lucide-react';
+
+interface ClientPortalProps {
+  stores: Store[];
+  allStaff: Employee[];
+  onCheckIn: (session: ActiveSession) => void;
+  onExit: () => void;
+}
+
+interface DisplayStore extends Store {
+    _dist?: number;
+}
+
+export const ClientPortal: React.FC<ClientPortalProps> = ({ stores, allStaff, onCheckIn, onExit }) => {
+  const [step, setStep] = useState<'stores' | 'details' | 'success'>('stores');
+  const [selectedStore, setSelectedStore] = useState<Store | null>(null);
+  const [userLocation, setUserLocation] = useState<{lat: number, lng: number} | null>(null);
+  const [sortedStores, setSortedStores] = useState<DisplayStore[]>(stores);
+
+  // Booking Form State
+  const [clientName, setClientName] = useState('');
+  const [clientPhone, setClientPhone] = useState('');
+  const [selectedServices, setSelectedServices] = useState<string[]>([]);
+  const [selectedBarberId, setSelectedBarberId] = useState<string | null>(null);
+
+  // Filter staff for the selected store
+  const availableStaff = selectedStore 
+    ? allStaff.filter(s => s.storeId === selectedStore.id && (s.role === 'Barber' || s.roles.includes('Barber')))
+    : [];
+
+  // Geolocation & Sorting
+  useEffect(() => {
+    if (navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(
+        (position) => {
+          const userLoc = {
+            lat: position.coords.latitude,
+            lng: position.coords.longitude
+          };
+          setUserLocation(userLoc);
+          
+          // Simple mock distance calc (randomized for demo as we don't have real store coords)
+          // In a real app, this would use Haversine formula with store.lat/lng
+          const withDist: DisplayStore[] = stores.map((s, index) => ({
+             ...s, 
+             _dist: Math.random() * 10 + (index * 2) 
+          }));
+          
+          withDist.sort((a, b) => (a._dist || 0) - (b._dist || 0));
+          
+          setSortedStores(withDist);
+        },
+        (err) => {
+          console.error("Loc error", err);
+          setSortedStores(stores);
+        }
+      );
+    }
+  }, [stores]);
+
+  const handleStoreSelect = (store: Store) => {
+    setSelectedStore(store);
+    setSelectedBarberId(null); // Reset barber selection
+    setStep('details');
+  };
+
+  const toggleService = (serviceId: string) => {
+    setSelectedServices(prev => 
+        prev.includes(serviceId) ? prev.filter(id => id !== serviceId) : [...prev, serviceId]
+    );
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedStore || !clientName || !clientPhone) return;
+
+    // Create Client
+    const newClient: Client = {
+        id: `c_online_${Date.now()}`,
+        name: clientName,
+        phone: clientPhone,
+        email: '',
+        category: ClientCategory.ADULT, // Default
+        gender: ClientGender.MALE // Default
+    };
+
+    // Create Services
+    const sessionServices: SessionService[] = AVAILABLE_SERVICES
+        .filter(s => selectedServices.includes(s.id))
+        .map(s => ({
+            ...s,
+            status: ServiceStatus.PENDING
+        }));
+    
+    // Find preferred employee details
+    const preferredEmployee = selectedBarberId ? allStaff.find(s => s.id === selectedBarberId) : undefined;
+
+    // Create Session
+    const newSession: ActiveSession = {
+        id: `sess_online_${Date.now()}`,
+        clientId: newClient.id,
+        client: newClient,
+        services: sessionServices,
+        startTime: Date.now(),
+        totalAmount: 0,
+        type: SessionType.ONLINE_BOOKING,
+        storeId: selectedStore.id,
+        // If a barber is selected, we attach them immediately to "block"/request them
+        employeeId: preferredEmployee?.id, 
+        employeeName: preferredEmployee?.name
+    };
+
+    onCheckIn(newSession);
+    setStep('success');
+  };
+
+  if (step === 'success') {
+      const assignedBarber = selectedBarberId ? allStaff.find(s => s.id === selectedBarberId) : null;
+
+      return (
+          <div className="min-h-screen bg-slate-950 flex items-center justify-center p-4">
+              <div className="bg-slate-900 border border-slate-800 p-8 rounded-3xl max-w-md w-full text-center space-y-6 animate-in zoom-in-95 duration-500">
+                  <div className="w-20 h-20 bg-green-500/20 rounded-full flex items-center justify-center mx-auto">
+                      <CheckCircle className="w-10 h-10 text-green-500" />
+                  </div>
+                  <div>
+                      <h2 className="text-2xl font-black text-white mb-2">Check-in Confirmed!</h2>
+                      <p className="text-slate-400">
+                          You are in the queue for <span className="text-indigo-400 font-bold">{selectedStore?.name}</span>.
+                      </p>
+                      {assignedBarber && (
+                          <div className="mt-2 inline-flex items-center gap-2 bg-indigo-500/10 px-3 py-1 rounded-full border border-indigo-500/20">
+                              <User className="w-3 h-3 text-indigo-400" />
+                              <span className="text-xs text-indigo-300">Appointment with <span className="font-bold">{assignedBarber.name}</span></span>
+                          </div>
+                      )}
+                  </div>
+                  <div className="bg-slate-800 p-4 rounded-xl">
+                      <p className="text-sm text-slate-500 uppercase font-bold tracking-wider mb-1">Estimated Wait</p>
+                      <p className="text-xl font-mono font-bold text-white">~15 Mins</p>
+                  </div>
+                  <button onClick={onExit} className="w-full bg-slate-800 hover:bg-slate-700 text-white font-bold py-4 rounded-xl transition-colors">
+                      Return to Home
+                  </button>
+              </div>
+          </div>
+      );
+  }
+
+  if (step === 'details') {
+      return (
+          <div className="min-h-screen bg-slate-950 p-4">
+              <div className="max-w-md mx-auto space-y-6 animate-in slide-in-from-right-8 duration-300">
+                  <button onClick={() => setStep('stores')} className="flex items-center gap-2 text-slate-400 hover:text-white font-bold transition-colors">
+                      <ArrowLeft className="w-5 h-5" /> Back to Stores
+                  </button>
+
+                  <div className="bg-indigo-600 rounded-3xl p-6 shadow-2xl relative overflow-hidden">
+                      <div className="relative z-10">
+                          <h2 className="text-2xl font-black text-white mb-2">{selectedStore?.name}</h2>
+                          <p className="text-indigo-200 flex items-center gap-2"><MapPin className="w-4 h-4" /> {selectedStore?.address}</p>
+                          <p className="text-indigo-200 flex items-center gap-2 mt-1"><Phone className="w-4 h-4" /> {selectedStore?.phone}</p>
+                      </div>
+                      <div className="absolute -right-6 -bottom-6 text-indigo-500/30">
+                          <Scissors className="w-32 h-32" />
+                      </div>
+                  </div>
+
+                  <form onSubmit={handleSubmit} className="space-y-6">
+                      {/* 1. Client Details */}
+                      <div className="bg-slate-900 border border-slate-800 p-5 rounded-2xl space-y-4">
+                          <h3 className="font-bold text-white flex items-center gap-2">
+                              <User className="w-5 h-5 text-indigo-500" /> Your Details
+                          </h3>
+                          <input 
+                              type="text" 
+                              required 
+                              placeholder="Your Name" 
+                              value={clientName} 
+                              onChange={e => setClientName(e.target.value)} 
+                              className="w-full bg-slate-800 border border-slate-700 rounded-xl p-3 text-white outline-none focus:border-indigo-500"
+                          />
+                          <input 
+                              type="tel" 
+                              required 
+                              placeholder="Phone Number" 
+                              value={clientPhone} 
+                              onChange={e => setClientPhone(e.target.value)} 
+                              className="w-full bg-slate-800 border border-slate-700 rounded-xl p-3 text-white outline-none focus:border-indigo-500"
+                          />
+                      </div>
+                      
+                      {/* 2. Barber Selection */}
+                      <div className="bg-slate-900 border border-slate-800 p-5 rounded-2xl space-y-4">
+                          <h3 className="font-bold text-white flex items-center gap-2">
+                              <Star className="w-5 h-5 text-indigo-500" /> Select Preferred Pro
+                          </h3>
+                          <div className="grid grid-cols-2 gap-3">
+                              <button
+                                  type="button"
+                                  onClick={() => setSelectedBarberId(null)}
+                                  className={`p-3 rounded-xl border flex flex-col items-center justify-center gap-2 transition-all ${selectedBarberId === null ? 'bg-indigo-600 border-indigo-500 text-white' : 'bg-slate-800 border-slate-700 text-slate-400 hover:bg-slate-700'}`}
+                              >
+                                  <div className="w-10 h-10 rounded-full bg-slate-700 flex items-center justify-center">
+                                      <Users className="w-5 h-5" />
+                                  </div>
+                                  <span className="text-xs font-bold">Any Professional</span>
+                              </button>
+                              
+                              {availableStaff.map(staff => (
+                                  <button
+                                      key={staff.id}
+                                      type="button"
+                                      onClick={() => setSelectedBarberId(staff.id)}
+                                      className={`p-3 rounded-xl border flex flex-col items-center justify-center gap-2 transition-all ${selectedBarberId === staff.id ? 'bg-indigo-600 border-indigo-500 text-white' : 'bg-slate-800 border-slate-700 text-slate-400 hover:bg-slate-700'}`}
+                                  >
+                                      <div className="w-10 h-10 rounded-full bg-slate-700 flex items-center justify-center overflow-hidden">
+                                          {staff.avatar ? <img src={staff.avatar} className="w-full h-full object-cover" /> : <User className="w-5 h-5" />}
+                                      </div>
+                                      <span className="text-xs font-bold truncate w-full">{staff.name}</span>
+                                  </button>
+                              ))}
+                          </div>
+                      </div>
+
+                      {/* 3. Services Selection */}
+                      <div className="bg-slate-900 border border-slate-800 p-5 rounded-2xl space-y-4">
+                          <h3 className="font-bold text-white flex items-center gap-2">
+                              <Scissors className="w-5 h-5 text-indigo-500" /> Select Services (Optional)
+                          </h3>
+                          <div className="grid grid-cols-1 gap-2">
+                              {AVAILABLE_SERVICES.slice(0, 5).map(s => (
+                                  <button
+                                      key={s.id}
+                                      type="button"
+                                      onClick={() => toggleService(s.id)}
+                                      className={`flex justify-between items-center p-3 rounded-xl border transition-all ${
+                                          selectedServices.includes(s.id) 
+                                          ? 'bg-indigo-600/20 border-indigo-500 text-white' 
+                                          : 'bg-slate-800 border-slate-700 text-slate-400 hover:border-slate-600'
+                                      }`}
+                                  >
+                                      <span className="font-bold text-sm">{s.name}</span>
+                                      <span className="font-mono text-xs">${s.price}</span>
+                                  </button>
+                              ))}
+                          </div>
+                      </div>
+
+                      <button type="submit" className="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-black py-4 rounded-2xl shadow-lg shadow-indigo-600/20 transition-all active:scale-95">
+                          Check In Now
+                      </button>
+                  </form>
+              </div>
+          </div>
+      );
+  }
+
+  // STORE LIST VIEW
+  return (
+    <div className="min-h-screen bg-slate-950 flex flex-col">
+      {/* Map Header Simulation */}
+      <div className="h-64 bg-slate-900 relative border-b border-slate-800 overflow-hidden">
+         {/* Static Map visual */}
+         <div className="absolute inset-0 opacity-30 bg-[url('https://upload.wikimedia.org/wikipedia/commons/thumb/e/ec/World_map_blank_without_borders.svg/2000px-World_map_blank_without_borders.svg.png')] bg-cover bg-center"></div>
+         <div className="absolute inset-0 bg-gradient-to-b from-transparent to-slate-950"></div>
+         
+         <div className="absolute top-4 left-4 right-4 flex justify-between items-center z-20">
+             <button onClick={onExit} className="bg-slate-900/80 backdrop-blur text-white px-3 py-2 rounded-xl text-sm font-bold flex items-center gap-2 border border-slate-700">
+                 <ArrowLeft className="w-4 h-4" /> Exit
+             </button>
+             <div className="bg-indigo-600 text-white px-3 py-2 rounded-xl text-sm font-bold shadow-lg flex items-center gap-2">
+                <Navigation className="w-4 h-4" /> Near You
+             </div>
+         </div>
+
+         <div className="absolute bottom-6 left-6 z-20">
+             <h1 className="text-3xl font-black text-white mb-1">Find a Salon</h1>
+             <p className="text-slate-400 text-sm">Discover the nearest barber shop.</p>
+         </div>
+      </div>
+
+      <div className="flex-1 p-4 -mt-6 relative z-10 max-w-lg mx-auto w-full">
+         <div className="space-y-4">
+             {sortedStores.map((store, idx) => (
+                 <div key={store.id} className="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-xl hover:border-indigo-500/50 transition-all group">
+                     <div className="flex justify-between items-start mb-3">
+                         <div>
+                            <h3 className="text-lg font-bold text-white group-hover:text-indigo-400 transition-colors">{store.name}</h3>
+                            <p className="text-slate-400 text-xs mt-1 flex items-center gap-1.5">
+                                <MapPin className="w-3 h-3 text-slate-500" /> {store.address}
+                            </p>
+                         </div>
+                         <div className="bg-slate-800 px-2 py-1 rounded-lg border border-slate-700 text-center min-w-[60px]">
+                            <p className="text-[10px] uppercase font-bold text-slate-500">Dist</p>
+                            <p className="text-sm font-mono font-bold text-white">{store._dist ? store._dist.toFixed(1) : (Math.random()*5 + 1).toFixed(1)}km</p>
+                         </div>
+                     </div>
+                     
+                     <div className="flex gap-3 mt-4">
+                         <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(store.address)}`} target="_blank" rel="noreferrer" className="flex-1 bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold py-2.5 rounded-xl text-sm flex items-center justify-center gap-2 border border-slate-700 transition-colors">
+                             <Navigation className="w-4 h-4" /> Map
+                         </a>
+                         <button onClick={() => handleStoreSelect(store)} className="flex-[2] bg-indigo-600 hover:bg-indigo-500 text-white font-bold py-2.5 rounded-xl text-sm flex items-center justify-center gap-2 shadow-lg transition-colors">
+                             Book Now <ChevronRight className="w-4 h-4" />
+                         </button>
+                     </div>
+                 </div>
+             ))}
+         </div>
+         
+         <div className="mt-8 text-center text-slate-500 text-xs">
+             <p>Use geolocation to find the closest salon.</p>
+         </div>
+      </div>
+    </div>
+  );
+};

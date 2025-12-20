@@ -1,0 +1,163 @@
+import React, { useState, useEffect } from 'react';
+import { BarberStatus, BarberState } from '../types';
+import { formatDuration } from '../utils/time';
+import { Clock, Coffee, LogOut, Play, Calendar, CheckCircle } from 'lucide-react';
+
+interface ClockPanelProps {
+  state: BarberState;
+  onClockIn: () => void;
+  onClockOut: () => void;
+  onToggleBreak: () => void;
+}
+
+const isSameDay = (d1: number, d2: number) => {
+  const date1 = new Date(d1);
+  const date2 = new Date(d2);
+  return date1.getFullYear() === date2.getFullYear() &&
+         date1.getMonth() === date2.getMonth() &&
+         date1.getDate() === date2.getDate();
+};
+
+export const ClockPanel: React.FC<ClockPanelProps> = ({ state, onClockIn, onClockOut, onToggleBreak }) => {
+  const [elapsed, setElapsed] = useState(0);
+  const [breakElapsed, setBreakElapsed] = useState(0);
+
+  useEffect(() => {
+    let interval: number;
+    if (state.status !== BarberStatus.IDLE) {
+      interval = window.setInterval(() => {
+        if (state.shiftStartTime) {
+          setElapsed(Date.now() - state.shiftStartTime - state.totalBreakTime);
+        }
+        if (state.status === BarberStatus.ON_BREAK && state.breakStartTime) {
+          setBreakElapsed(state.totalBreakTime + (Date.now() - state.breakStartTime));
+        } else {
+          setBreakElapsed(state.totalBreakTime);
+        }
+      }, 1000);
+    }
+    return () => clearInterval(interval);
+  }, [state.status, state.shiftStartTime, state.totalBreakTime, state.breakStartTime]);
+
+  const hasFinishedToday = state.lastShiftCompletionTime && isSameDay(state.lastShiftCompletionTime, Date.now());
+
+  const handleBreakClick = (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (state.activeSession) {
+      alert("⚠️ Cannot take a break while a session is active.\n\nPlease complete all in-progress services and finish the current session first.");
+      return;
+    }
+    onToggleBreak();
+  };
+
+  const handleClockOutClick = (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (state.activeSession) {
+      alert("⚠️ Cannot clock out while a session is active.\n\nPlease complete all in-progress services and finish the current session first.");
+      return;
+    }
+    onClockOut();
+  };
+
+  if (state.status === BarberStatus.IDLE) {
+    if (hasFinishedToday) {
+      const todayHistory = state.history.filter(s => s.endTime && isSameDay(s.endTime, Date.now()));
+      const todayTotal = todayHistory.reduce((acc, s) => acc + s.totalAmount + (s.tipAmount || 0), 0);
+
+      return (
+        <div className="bg-slate-900 border border-slate-800 p-4 sm:p-6 rounded-3xl shadow-xl flex flex-col md:flex-row items-center justify-between gap-6 mx-2 sm:mx-4 animate-in fade-in duration-700">
+          <div className="flex items-center gap-4">
+            <div className="w-12 h-12 bg-green-500/10 rounded-2xl flex items-center justify-center">
+              <CheckCircle className="w-6 h-6 text-green-500" />
+            </div>
+            <div>
+              <p className="text-xs font-black text-slate-500 uppercase tracking-widest">Shift Completed</p>
+              <h3 className="text-lg sm:text-xl font-bold text-white">Done for today</h3>
+            </div>
+          </div>
+          <div className="flex gap-8">
+            <div className="text-center">
+              <p className="text-[10px] font-black text-slate-500 uppercase mb-1">Total Revenue</p>
+              <p className="text-lg font-mono font-bold text-indigo-400">${todayTotal.toFixed(2)}</p>
+            </div>
+            <div className="text-center">
+              <p className="text-[10px] font-black text-slate-500 uppercase mb-1">Sessions</p>
+              <p className="text-lg font-mono font-bold text-white">{todayHistory.length}</p>
+            </div>
+          </div>
+          <div className="bg-slate-800/50 px-4 py-2 rounded-xl text-xs font-bold text-slate-400 w-full md:w-auto text-center">
+            Next shift: Tomorrow at 12:00 AM
+          </div>
+        </div>
+      );
+    }
+
+    return (
+      <div className="bg-slate-800 p-6 sm:p-8 rounded-[2.5rem] shadow-2xl border border-slate-700 text-center max-w-md mx-auto my-8 sm:my-12 animate-in zoom-in-95 duration-500">
+        <div className="w-16 h-16 sm:w-20 sm:h-20 bg-indigo-600 rounded-3xl flex items-center justify-center mx-auto mb-6 shadow-2xl shadow-indigo-600/20 transform rotate-3">
+          <Clock className="w-8 h-8 sm:w-10 sm:h-10 text-white" />
+        </div>
+        <h1 className="text-2xl sm:text-3xl font-black text-white mb-2">Welcome Back</h1>
+        <p className="text-slate-400 font-medium mb-8 text-sm sm:text-base">Ready to start your shift at SalonMate?</p>
+        <button
+          onClick={onClockIn}
+          type="button"
+          className="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-black py-4 sm:py-5 px-6 rounded-2xl transition-all active:scale-95 flex items-center justify-center gap-3 shadow-xl shadow-indigo-600/30 text-base sm:text-lg"
+        >
+          <Play className="w-5 h-5 sm:w-6 sm:h-6" /> Start Shift
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="bg-slate-800 p-3 sm:p-4 rounded-3xl shadow-2xl border border-slate-700 flex flex-col md:flex-row gap-4 items-center justify-between sticky top-2 sm:top-4 z-40 mb-6 mx-2 sm:mx-4">
+      <div className="flex gap-4 sm:gap-6 items-center w-full md:w-auto p-1 justify-between md:justify-start">
+        <div className="flex flex-col">
+          <span className="text-[10px] text-slate-500 uppercase font-black tracking-widest">Shift Active</span>
+          <span className="text-xl sm:text-2xl font-mono text-indigo-400 font-bold">{formatDuration(elapsed)}</span>
+        </div>
+        <div className="h-10 w-px bg-slate-700 hidden sm:block" />
+        <div className="flex flex-col">
+          <span className="text-[10px] text-slate-500 uppercase font-black tracking-widest">Break Time</span>
+          <span className="text-xl sm:text-2xl font-mono text-orange-400 font-bold">{formatDuration(breakElapsed)}</span>
+        </div>
+        <div className="h-10 w-px bg-slate-700 hidden md:block" />
+        <div className="flex flex-col items-end md:items-start">
+          <span className="text-[10px] text-slate-500 uppercase font-black tracking-widest">Status</span>
+          <span className={`text-[9px] sm:text-[10px] font-black px-2 sm:px-3 py-1 rounded-full uppercase tracking-tighter mt-1 ${state.status === BarberStatus.ON_BREAK ? 'bg-orange-900/50 text-orange-400' : 'bg-green-900/50 text-green-400'}`}>
+            {state.status.replace('_', ' ')}
+          </span>
+        </div>
+      </div>
+      
+      <div className="flex gap-3 w-full md:w-auto mt-0 md:mt-0">
+        <button
+          onClick={handleBreakClick}
+          type="button"
+          className={`flex-1 md:flex-none flex items-center justify-center gap-2 px-4 sm:px-6 py-3 sm:py-4 rounded-2xl font-black transition-all text-xs sm:text-sm shadow-lg whitespace-nowrap ${
+            state.activeSession ? 'opacity-50 cursor-not-allowed' : ''
+          } ${
+            state.status === BarberStatus.ON_BREAK 
+            ? 'bg-green-600 hover:bg-green-500 text-white shadow-green-600/20' 
+            : 'bg-orange-600 hover:bg-orange-500 text-white shadow-orange-600/20'
+          }`}
+        >
+          {state.status === BarberStatus.ON_BREAK ? <Play className="w-4 h-4" /> : <Coffee className="w-4 h-4" />}
+          {state.status === BarberStatus.ON_BREAK ? 'Resume' : 'Take Break'}
+        </button>
+        <button
+          onClick={handleClockOutClick}
+          type="button"
+          className={`flex-1 md:flex-none flex items-center justify-center gap-2 px-4 sm:px-6 py-3 sm:py-4 bg-red-600/10 hover:bg-red-600 text-red-500 hover:text-white rounded-2xl font-black transition-all text-xs sm:text-sm border border-red-500/20 whitespace-nowrap ${
+             state.activeSession ? 'opacity-50 cursor-not-allowed' : ''
+          }`}
+        >
+          <LogOut className="w-4 h-4" /> Clock Out
+        </button>
+      </div>
+    </div>
+  );
+};
