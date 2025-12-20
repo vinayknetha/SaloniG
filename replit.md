@@ -151,6 +151,16 @@ The app is localized for Calicut (Kozhikode), Kerala, India:
 - Unique constraint on (user_id, role_id, store_id)
 - Audit columns and soft delete fields
 
+### Permissions Table
+- `permission_id` (UUID, PRIMARY KEY) - Permission identifier
+- `permission_code` (VARCHAR, UNIQUE) - Permission code (e.g., 'store.view')
+- `permission_name` (VARCHAR) - Human-readable name
+- `permission_description` (TEXT) - Description
+- `module` (VARCHAR) - Module name (business, store, staff, service, session, galla, reports, clock)
+- `category` (VARCHAR) - Category (read, write, delete, operation, approve, export, finance)
+- `status` (ENUM) - active, inactive
+- 34 default permissions across 8 modules
+
 ### Cash Requests Table (Galla)
 - `id` (VARCHAR, PRIMARY KEY) - Request identifier
 - `requester_id`, `requester_name`, `requester_role` - Requester info

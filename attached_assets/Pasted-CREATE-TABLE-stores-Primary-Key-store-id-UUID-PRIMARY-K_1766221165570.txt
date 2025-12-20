@@ -1,0 +1,102 @@
+CREATE TABLE stores (
+    -- Primary Key
+    store_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    
+    -- Foreign Key
+    business_id UUID NOT NULL REFERENCES business_entities(business_id) ON DELETE CASCADE,
+    
+    -- Store Details
+    store_code VARCHAR(20) NOT NULL,
+    store_name VARCHAR(255) NOT NULL,
+    store_type ENUM('flagship', 'branch', 'franchise', 'kiosk', 'mobile') DEFAULT 'branch',
+    
+    -- Address
+    address_line1 VARCHAR(255) NOT NULL,
+    address_line2 VARCHAR(255),
+    landmark VARCHAR(255),
+    city VARCHAR(100) NOT NULL,
+    state VARCHAR(100) NOT NULL,
+    pincode VARCHAR(10) NOT NULL,
+    country VARCHAR(100) DEFAULT 'India',
+    
+    -- Geo Location
+    latitude DECIMAL(10, 8),
+    longitude DECIMAL(11, 8),
+    geofence_radius_meters INTEGER DEFAULT 100,
+    
+    -- Contact
+    store_email VARCHAR(255),
+    store_phone VARCHAR(20) NOT NULL,
+    alternate_phone VARCHAR(20),
+    whatsapp_number VARCHAR(20),
+    
+    -- Operating Hours (JSON format)
+    operating_hours JSONB DEFAULT '{
+        "monday": {"open": "09:00", "close": "21:00", "is_closed": false},
+        "tuesday": {"open": "09:00", "close": "21:00", "is_closed": false},
+        "wednesday": {"open": "09:00", "close": "21:00", "is_closed": false},
+        "thursday": {"open": "09:00", "close": "21:00", "is_closed": false},
+        "friday": {"open": "09:00", "close": "21:00", "is_closed": false},
+        "saturday": {"open": "09:00", "close": "21:00", "is_closed": false},
+        "sunday": {"open": "10:00", "close": "20:00", "is_closed": false}
+    }',
+    timezone VARCHAR(50) DEFAULT 'Asia/Kolkata',
+    
+    -- Capacity
+    total_chairs INTEGER DEFAULT 1,
+    total_rooms INTEGER DEFAULT 0,
+    max_concurrent_appointments INTEGER,
+    
+    -- Store Manager
+    manager_id UUID REFERENCES users(user_id),
+    
+    -- Tax & Compliance
+    gstin VARCHAR(15),
+    shop_license_number VARCHAR(100),
+    shop_license_expiry DATE,
+    
+    -- Media
+    store_images JSONB DEFAULT '[]',
+    cover_image_url TEXT,
+    
+    -- Settings
+    accepts_walkins BOOLEAN DEFAULT TRUE,
+    accepts_online_booking BOOLEAN DEFAULT TRUE,
+    requires_advance_payment BOOLEAN DEFAULT FALSE,
+    advance_payment_percentage DECIMAL(5,2) DEFAULT 0,
+    cancellation_policy TEXT,
+    
+    -- Store Status
+    operational_status ENUM('open', 'closed', 'temporarily_closed', 'permanently_closed') DEFAULT 'closed',
+    last_opened_at TIMESTAMP,
+    last_opened_by UUID,
+    last_closed_at TIMESTAMP,
+    last_closed_by UUID,
+    
+    -- Status
+    status ENUM('active', 'inactive', 'under_renovation', 'coming_soon') DEFAULT 'active',
+    
+    -- Soft Delete
+    is_deleted BOOLEAN DEFAULT FALSE,
+    deleted_at TIMESTAMP,
+    deleted_by UUID,
+    
+    -- Audit Columns
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    created_by UUID,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_by UUID,
+    
+    -- Constraints
+    CONSTRAINT uq_store_code_business UNIQUE (business_id, store_code)
+);
+
+-- Indexes
+CREATE INDEX idx_stores_business_id ON stores(business_id);
+CREATE INDEX idx_stores_manager_id ON stores(manager_id);
+CREATE INDEX idx_stores_city ON stores(city);
+CREATE INDEX idx_stores_operational_status ON stores(operational_status);
+CREATE INDEX idx_stores_status ON stores(status);
+CREATE INDEX idx_stores_location ON stores USING GIST (
+    ST_SetSRID(ST_MakePoint(longitude, latitude), 4326)
+);

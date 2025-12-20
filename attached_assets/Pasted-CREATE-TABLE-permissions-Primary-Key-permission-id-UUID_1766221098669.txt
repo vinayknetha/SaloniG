@@ -1,0 +1,65 @@
+CREATE TABLE permissions (
+    -- Primary Key
+    permission_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    
+    -- Permission Details
+    permission_code VARCHAR(100) NOT NULL UNIQUE,
+    permission_name VARCHAR(200) NOT NULL,
+    permission_description TEXT,
+    
+    -- Module/Category
+    module VARCHAR(50) NOT NULL,
+    category VARCHAR(50),
+    
+    -- Status
+    status ENUM('active', 'inactive') DEFAULT 'active',
+    
+    -- Audit Columns
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Default Permissions Insert
+INSERT INTO permissions (permission_code, permission_name, module, category) VALUES
+-- Business Module
+('business.view', 'View Business Details', 'business', 'read'),
+('business.edit', 'Edit Business Details', 'business', 'write'),
+('business.delete', 'Delete Business', 'business', 'delete'),
+-- Store Module
+('store.view', 'View Stores', 'store', 'read'),
+('store.create', 'Create Store', 'store', 'write'),
+('store.edit', 'Edit Store', 'store', 'write'),
+('store.delete', 'Delete Store', 'store', 'delete'),
+('store.open', 'Open Store', 'store', 'operation'),
+('store.close', 'Close Store', 'store', 'operation'),
+-- Staff Module
+('staff.view', 'View Staff', 'staff', 'read'),
+('staff.create', 'Create Staff', 'staff', 'write'),
+('staff.edit', 'Edit Staff', 'staff', 'write'),
+('staff.delete', 'Delete Staff', 'staff', 'delete'),
+('staff.payroll', 'Manage Payroll', 'staff', 'finance'),
+-- Service Module
+('service.view', 'View Services', 'service', 'read'),
+('service.create', 'Create Service', 'service', 'write'),
+('service.edit', 'Edit Service', 'service', 'write'),
+('service.delete', 'Delete Service', 'service', 'delete'),
+-- Session Module
+('session.view', 'View Sessions', 'session', 'read'),
+('session.create', 'Create Session', 'session', 'write'),
+('session.edit', 'Edit Session', 'session', 'write'),
+('session.assign', 'Assign Session', 'session', 'operation'),
+('session.complete', 'Complete Session', 'session', 'operation'),
+-- Galla Module
+('galla.view', 'View Galla', 'galla', 'read'),
+('galla.entry', 'Create Galla Entry', 'galla', 'write'),
+('galla.approve', 'Approve Galla Entry', 'galla', 'approve'),
+('galla.reconcile', 'Reconcile Galla', 'galla', 'operation'),
+-- Reports Module
+('reports.view', 'View Reports', 'reports', 'read'),
+('reports.export', 'Export Reports', 'reports', 'export'),
+-- Clock Module
+('clock.in', 'Clock In', 'clock', 'operation'),
+('clock.out', 'Clock Out', 'clock', 'operation'),
+('clock.view_own', 'View Own Clock Records', 'clock', 'read'),
+('clock.view_all', 'View All Clock Records', 'clock', 'read'),
+('clock.edit', 'Edit Clock Records', 'clock', 'write');
