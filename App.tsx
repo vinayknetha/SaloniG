@@ -1,7 +1,6 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import { BarberState, BarberStatus, Client, ActiveSession, PaymentMethod, Employee, SessionType, Store, CashRequest, CashOp } from './types';
-import { MOCK_HISTORY } from './constants';
 import { ClockPanel } from './components/ClockPanel';
 import { ClientSearch } from './components/ClientSearch';
 import { ActiveSessionView } from './components/ActiveSessionView';
@@ -16,8 +15,6 @@ import { Scissors, ClipboardList, CheckCircle, History as HistoryIcon, LayoutDas
 type ViewMode = 'dashboard' | 'history' | 'stores' | 'staff' | 'cash';
 type AppMode = 'staff' | 'client';
 
-const STORAGE_PREFIX = 'salonmate_data_';
-const ACTIVE_USER_KEY = 'salonmate_active_user';
 
 const MOCK_STORES: Store[] = [
     { id: 'st1', name: 'Style Studio Calicut', address: 'SM Street, Kozhikode, Kerala 673001', phone: '0495-2721234', isActive: true, managerName: 'Anitha Krishnan' },
@@ -63,59 +60,20 @@ const isSameDay = (d1: number, d2: number) => {
          date1.getDate() === date2.getDate();
 };
 
-const loadUserData = (userId: string): BarberState => {
-  try {
-    const saved = localStorage.getItem(`${STORAGE_PREFIX}${userId}`);
-    if (saved) {
-      const parsed = JSON.parse(saved);
-      // Compatibility checks
-      if (parsed.currentUser && !parsed.currentUser.roles) {
-        parsed.currentUser.roles = [parsed.currentUser.role || 'Barber'];
-      }
-      if (!parsed.stores) parsed.stores = [];
-      if (!parsed.staff) parsed.staff = [];
-      if (!parsed.cashRequests) parsed.cashRequests = [];
-      if (!parsed.cashOps) parsed.cashOps = [];
-      if (!parsed.incomingSessions) parsed.incomingSessions = [];
-      return parsed;
-    }
-  } catch (e) {
-    console.error("Failed to load user data", e);
-  }
-  return {
-    isLoggedIn: true,
+
+const App: React.FC = () => {
+  const [appMode, setAppMode] = useState<AppMode>('staff');
+  
+  const [barber, setBarber] = useState<BarberState>({
+    isLoggedIn: false,
     status: BarberStatus.IDLE,
     totalBreakTime: 0,
-    history: MOCK_HISTORY,
+    history: [],
     stores: [],
     staff: [],
     cashRequests: [],
     cashOps: [],
     incomingSessions: []
-  };
-};
-
-const App: React.FC = () => {
-  const [appMode, setAppMode] = useState<AppMode>('staff');
-  
-  const [barber, setBarber] = useState<BarberState>(() => {
-    // Attempt to restore active session
-    const activeUserId = localStorage.getItem(ACTIVE_USER_KEY);
-    if (activeUserId) {
-      const userData = loadUserData(activeUserId);
-      return { ...userData, isLoggedIn: true };
-    }
-    return {
-      isLoggedIn: false,
-      status: BarberStatus.IDLE,
-      totalBreakTime: 0,
-      history: MOCK_HISTORY,
-      stores: [],
-      staff: [],
-      cashRequests: [],
-      cashOps: [],
-      incomingSessions: []
-    };
   });
 
   const [selectedClient, setSelectedClient] = useState<Client | null>(null);
@@ -125,13 +83,6 @@ const App: React.FC = () => {
   const [showLogoutModal, setShowLogoutModal] = useState(false);
   const profileMenuRef = useRef<HTMLDivElement>(null);
 
-  // Persistence Effect
-  useEffect(() => {
-    if (barber.isLoggedIn && barber.currentUser?.id) {
-      localStorage.setItem(`${STORAGE_PREFIX}${barber.currentUser.id}`, JSON.stringify(barber));
-      localStorage.setItem(ACTIVE_USER_KEY, barber.currentUser.id);
-    }
-  }, [barber]);
 
   // Fetch stores from API on mount
   useEffect(() => {
@@ -183,27 +134,16 @@ const App: React.FC = () => {
   }, []);
 
   const handleLogin = (employee: Employee) => {
-    const userData = loadUserData(employee.id);
-    
-    // Maintain the active role from login if provided, otherwise default
     const activeRole = employee.role || (employee.roles && employee.roles.length > 0 ? employee.roles[0] : 'Barber');
     
-    // Default store assignment for demo users if missing
     let assignedStoreId = employee.storeId;
     if (!assignedStoreId && (employee.id === 'EMP-001' || employee.id === 'EMP-002' || employee.id === 'EMP-006')) assignedStoreId = 'st1';
     
-    // Merge loaded data with current login info
-    // IMPORTANT: Preserve global stores/incoming sessions if they exist in state but not user data
     setBarber(prev => ({
-      ...userData,
+      ...prev,
       isLoggedIn: true,
       currentUser: { ...employee, role: activeRole, storeId: assignedStoreId },
-      stores: userData.stores?.length ? userData.stores : prev.stores,
-      staff: userData.staff?.length ? userData.staff : prev.staff,
-      history: userData.history?.length ? userData.history : MOCK_HISTORY,
-      cashRequests: userData.cashRequests || [],
-      cashOps: userData.cashOps || [],
-      incomingSessions: [...prev.incomingSessions, ...(userData.incomingSessions || [])].filter((v,i,a)=>a.findIndex(t=>(t.id === v.id))===i) // Merge unique
+      status: BarberStatus.IDLE
     }));
     
     setViewMode('dashboard');
@@ -217,25 +157,13 @@ const App: React.FC = () => {
   };
 
   const confirmLogout = () => {
-    if (barber.currentUser?.id) {
-       try {
-           localStorage.setItem(`${STORAGE_PREFIX}${barber.currentUser.id}`, JSON.stringify(barber));
-       } catch (err) {
-           console.error("Failed to save data on logout", err);
-       }
-    }
-    localStorage.removeItem(ACTIVE_USER_KEY);
     setShowLogoutModal(false);
-    
-    // Keep global data (stores, incoming) but remove user session
     setBarber(prev => ({
       ...prev,
       isLoggedIn: false,
       status: BarberStatus.IDLE,
       totalBreakTime: 0,
       history: [],
-      cashRequests: [],
-      cashOps: [],
       activeSession: undefined,
       currentUser: undefined
     }));
@@ -698,7 +626,6 @@ const App: React.FC = () => {
         
         {viewMode === 'cash' ? (
              <CashManagement 
-                history={barber.history}
                 currentUser={barber.currentUser!}
                 stores={barber.stores}
                 requests={barber.cashRequests}
