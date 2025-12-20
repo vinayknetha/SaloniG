@@ -1,6 +1,7 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import { BarberState, BarberStatus, Client, ActiveSession, PaymentMethod, Employee, SessionType, Store, CashRequest, CashOp } from './types';
+import { MOCK_HISTORY } from './constants';
 import { ClockPanel } from './components/ClockPanel';
 import { ClientSearch } from './components/ClientSearch';
 import { ActiveSessionView } from './components/ActiveSessionView';
@@ -85,7 +86,7 @@ const loadUserData = (userId: string): BarberState => {
     isLoggedIn: true,
     status: BarberStatus.IDLE,
     totalBreakTime: 0,
-    history: [],
+    history: MOCK_HISTORY,
     stores: [],
     staff: [],
     cashRequests: [],
@@ -108,7 +109,7 @@ const App: React.FC = () => {
       isLoggedIn: false,
       status: BarberStatus.IDLE,
       totalBreakTime: 0,
-      history: [],
+      history: MOCK_HISTORY,
       stores: [],
       staff: [],
       cashRequests: [],
@@ -180,6 +181,7 @@ const App: React.FC = () => {
       currentUser: { ...employee, role: activeRole, storeId: assignedStoreId },
       stores: userData.stores?.length ? userData.stores : prev.stores,
       staff: userData.staff?.length ? userData.staff : prev.staff,
+      history: userData.history?.length ? userData.history : MOCK_HISTORY,
       cashRequests: userData.cashRequests || [],
       cashOps: userData.cashOps || [],
       incomingSessions: [...prev.incomingSessions, ...(userData.incomingSessions || [])].filter((v,i,a)=>a.findIndex(t=>(t.id === v.id))===i) // Merge unique
