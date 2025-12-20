@@ -171,6 +171,18 @@ The app is localized for Calicut (Kozhikode), Kerala, India:
 - `status` (ENUM) - active, inactive
 - 34 default permissions across 8 modules
 
+### Store Daily Operations Table
+- `operation_id` (UUID, PRIMARY KEY) - Operation identifier
+- `store_id` (UUID, FK) - References stores
+- `business_id` (UUID, FK) - References business_entities
+- `operation_date` (DATE) - The date of operation
+- Opening details: `opened_at`, `opened_by`, `opening_gps_lat/lng`, `opening_photo_url`, `opening_notes`
+- Closing details: `closed_at`, `closed_by`, `closing_gps_lat/lng`, `closing_photo_url`, `closing_notes`
+- Daily summary: `total_sessions`, `total_revenue`, `total_cash_collected`, `total_digital_payments`, `total_tips`
+- `status` (ENUM) - opened, closed, not_opened
+- Unique constraint on (store_id, operation_date)
+- Audit columns and soft delete fields
+
 ### Cash Requests Table (Galla)
 - `id` (VARCHAR, PRIMARY KEY) - Request identifier
 - `requester_id`, `requester_name`, `requester_role` - Requester info
