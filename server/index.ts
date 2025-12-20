@@ -76,7 +76,7 @@ app.delete('/api/stores/:id', async (req, res) => {
   }
 });
 
-app.get('/api/sessions', async (req, res) => {
+app.get('/api/service-history', async (req, res) => {
   try {
     const { employeeId } = req.query;
     let query = `
@@ -85,7 +85,7 @@ app.get('/api/sessions', async (req, res) => {
              total_amount as "totalAmount", tip_amount as "tipAmount", payment_method as "paymentMethod",
              session_type as "sessionType", store_id as "storeId", employee_id as "employeeId", 
              employee_name as "employeeName"
-      FROM sessions
+      FROM service_history
     `;
     const params: string[] = [];
     
@@ -126,13 +126,13 @@ app.get('/api/sessions', async (req, res) => {
   }
 });
 
-app.post('/api/sessions', async (req, res) => {
+app.post('/api/service-history', async (req, res) => {
   try {
     const { clientId, clientName, clientPhone, clientEmail, services, startTime, endTime, totalAmount, tipAmount, paymentMethod, sessionType, storeId, employeeId, employeeName, splitPayments } = req.body;
     
     const sessionId = `sess_${Date.now()}`;
     const result = await pool.query(
-      `INSERT INTO sessions (id, client_id, client_name, client_phone, client_email, services, start_time, end_time, total_amount, tip_amount, payment_method, session_type, store_id, employee_id, employee_name, split_payments)
+      `INSERT INTO service_history (id, client_id, client_name, client_phone, client_email, services, start_time, end_time, total_amount, tip_amount, payment_method, session_type, store_id, employee_id, employee_name, split_payments)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
        RETURNING id`,
       [sessionId, clientId, clientName, clientPhone, clientEmail, JSON.stringify(services), new Date(startTime), endTime ? new Date(endTime) : null, totalAmount, tipAmount || 0, paymentMethod, sessionType, storeId, employeeId, employeeName, splitPayments ? JSON.stringify(splitPayments) : null]
@@ -140,8 +140,8 @@ app.post('/api/sessions', async (req, res) => {
     
     res.json({ id: result.rows[0].id, success: true });
   } catch (error) {
-    console.error('Error creating session:', error);
-    res.status(500).json({ error: 'Failed to create session' });
+    console.error('Error creating service history:', error);
+    res.status(500).json({ error: 'Failed to create service history' });
   }
 });
 
