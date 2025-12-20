@@ -128,20 +128,163 @@ app.get('/api/sessions', async (req, res) => {
 
 app.post('/api/sessions', async (req, res) => {
   try {
-    const { clientId, clientName, clientPhone, clientEmail, services, startTime, endTime, totalAmount, tipAmount, paymentMethod, sessionType, storeId, employeeId, employeeName } = req.body;
+    const { clientId, clientName, clientPhone, clientEmail, services, startTime, endTime, totalAmount, tipAmount, paymentMethod, sessionType, storeId, employeeId, employeeName, splitPayments } = req.body;
     
     const sessionId = `sess_${Date.now()}`;
     const result = await pool.query(
-      `INSERT INTO sessions (id, client_id, client_name, client_phone, client_email, services, start_time, end_time, total_amount, tip_amount, payment_method, session_type, store_id, employee_id, employee_name)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+      `INSERT INTO sessions (id, client_id, client_name, client_phone, client_email, services, start_time, end_time, total_amount, tip_amount, payment_method, session_type, store_id, employee_id, employee_name, split_payments)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
        RETURNING id`,
-      [sessionId, clientId, clientName, clientPhone, clientEmail, JSON.stringify(services), new Date(startTime), endTime ? new Date(endTime) : null, totalAmount, tipAmount || 0, paymentMethod, sessionType, storeId, employeeId, employeeName]
+      [sessionId, clientId, clientName, clientPhone, clientEmail, JSON.stringify(services), new Date(startTime), endTime ? new Date(endTime) : null, totalAmount, tipAmount || 0, paymentMethod, sessionType, storeId, employeeId, employeeName, splitPayments ? JSON.stringify(splitPayments) : null]
     );
     
     res.json({ id: result.rows[0].id, success: true });
   } catch (error) {
     console.error('Error creating session:', error);
     res.status(500).json({ error: 'Failed to create session' });
+  }
+});
+
+app.get('/api/cash-requests', async (req, res) => {
+  try {
+    const { status, storeId } = req.query;
+    let query = `SELECT id, requester_id as "requesterId", requester_name as "requesterName", 
+                        requester_role as "requesterRole", store_id as "storeId", amount, reason, 
+                        status, request_date as "requestDate", processed_at as "processedAt", 
+                        processed_by as "processedBy" FROM cash_requests`;
+    const params: string[] = [];
+    const conditions: string[] = [];
+    
+    if (status) {
+      conditions.push(`status = $${params.length + 1}`);
+      params.push(status as string);
+    }
+    if (storeId) {
+      conditions.push(`store_id = $${params.length + 1}`);
+      params.push(storeId as string);
+    }
+    
+    if (conditions.length > 0) {
+      query += ' WHERE ' + conditions.join(' AND ');
+    }
+    query += ' ORDER BY request_date DESC';
+    
+    const result = await pool.query(query, params);
+    res.json(result.rows.map(row => ({
+      ...row,
+      amount: parseFloat(row.amount),
+      requestDate: parseInt(row.requestDate),
+      processedAt: row.processedAt ? parseInt(row.processedAt) : undefined
+    })));
+  } catch (error) {
+    console.error('Error fetching cash requests:', error);
+    res.status(500).json({ error: 'Failed to fetch cash requests' });
+  }
+});
+
+app.post('/api/cash-requests', async (req, res) => {
+  try {
+    const { requesterId, requesterName, requesterRole, storeId, amount, reason } = req.body;
+    const id = `cr_${Date.now()}`;
+    const requestDate = Date.now();
+    
+    await pool.query(
+      `INSERT INTO cash_requests (id, requester_id, requester_name, requester_role, store_id, amount, reason, status, request_date)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, 'PENDING', $8)`,
+      [id, requesterId, requesterName, requesterRole, storeId, amount, reason, requestDate]
+    );
+    
+    res.json({ id, requesterId, requesterName, requesterRole, storeId, amount, reason, status: 'PENDING', requestDate });
+  } catch (error) {
+    console.error('Error creating cash request:', error);
+    res.status(500).json({ error: 'Failed to create cash request' });
+  }
+});
+
+app.put('/api/cash-requests/:id', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { status, processedBy } = req.body;
+    const processedAt = Date.now();
+    
+    const result = await pool.query(
+      `UPDATE cash_requests SET status = $1, processed_at = $2, processed_by = $3 WHERE id = $4
+       RETURNING id, requester_id as "requesterId", requester_name as "requesterName", 
+                 requester_role as "requesterRole", store_id as "storeId", amount, reason, 
+                 status, request_date as "requestDate", processed_at as "processedAt", processed_by as "processedBy"`,
+      [status, processedAt, processedBy, id]
+    );
+    
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: 'Cash request not found' });
+    }
+    
+    const row = result.rows[0];
+    res.json({
+      id: row.id,
+      requesterId: row.requesterId,
+      requesterName: row.requesterName,
+      requesterRole: row.requesterRole,
+      storeId: row.storeId,
+      amount: parseFloat(row.amount),
+      reason: row.reason,
+      status: row.status,
+      requestDate: parseInt(row.requestDate),
+      processedAt: row.processedAt ? parseInt(row.processedAt) : undefined,
+      processedBy: row.processedBy
+    });
+  } catch (error) {
+    console.error('Error updating cash request:', error);
+    res.status(500).json({ error: 'Failed to update cash request' });
+  }
+});
+
+app.get('/api/cash-ops', async (req, res) => {
+  try {
+    const { storeId, date } = req.query;
+    let query = `SELECT id, store_id as "storeId", type, category, amount, description, 
+                        recorded_by as "recordedBy", date FROM cash_ops`;
+    const params: string[] = [];
+    const conditions: string[] = [];
+    
+    if (storeId) {
+      conditions.push(`store_id = $${params.length + 1}`);
+      params.push(storeId as string);
+    }
+    
+    if (conditions.length > 0) {
+      query += ' WHERE ' + conditions.join(' AND ');
+    }
+    query += ' ORDER BY date DESC';
+    
+    const result = await pool.query(query, params);
+    res.json(result.rows.map(row => ({
+      ...row,
+      amount: parseFloat(row.amount),
+      date: parseInt(row.date)
+    })));
+  } catch (error) {
+    console.error('Error fetching cash ops:', error);
+    res.status(500).json({ error: 'Failed to fetch cash operations' });
+  }
+});
+
+app.post('/api/cash-ops', async (req, res) => {
+  try {
+    const { storeId, type, category, amount, description, recordedBy } = req.body;
+    const id = `cop_${Date.now()}`;
+    const date = Date.now();
+    
+    await pool.query(
+      `INSERT INTO cash_ops (id, store_id, type, category, amount, description, recorded_by, date)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+      [id, storeId, type, category, amount, description, recordedBy, date]
+    );
+    
+    res.json({ id, storeId, type, category, amount, description, recordedBy, date });
+  } catch (error) {
+    console.error('Error creating cash operation:', error);
+    res.status(500).json({ error: 'Failed to create cash operation' });
   }
 });
 

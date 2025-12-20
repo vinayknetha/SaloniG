@@ -152,6 +152,25 @@ const App: React.FC = () => {
     fetchStores();
   }, []);
 
+  // Fetch cash data from API on mount
+  useEffect(() => {
+    const fetchCashData = async () => {
+      try {
+        const [requestsRes, opsRes] = await Promise.all([
+          fetch('/api/cash-requests'),
+          fetch('/api/cash-ops')
+        ]);
+        const cashRequests = requestsRes.ok ? await requestsRes.json() : [];
+        const rawOps = opsRes.ok ? await opsRes.json() : [];
+        const cashOps = rawOps.map((op: any) => ({ ...op, performedBy: op.recordedBy }));
+        setBarber(prev => ({ ...prev, cashRequests, cashOps }));
+      } catch (error) {
+        console.error('Failed to fetch cash data:', error);
+      }
+    };
+    fetchCashData();
+  }, []);
+
   // Close profile menu when clicking outside
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -338,13 +357,46 @@ const App: React.FC = () => {
     setBarber(prev => ({ ...prev, activeSession: session }));
   };
 
-  const handleCompleteSession = (method: PaymentMethod, sendReview: boolean) => {
+  const handleCompleteSession = async (method: PaymentMethod, sendReview: boolean) => {
     if (!barber.activeSession) return;
+    const endTime = Date.now();
+    const client = selectedClient || barber.activeSession.client;
     const completedSession: ActiveSession = {
       ...barber.activeSession,
-      endTime: Date.now(),
-      client: selectedClient || barber.activeSession.client
+      endTime,
+      client
     };
+
+    try {
+      const response = await fetch('/api/sessions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          clientId: client?.id || '',
+          clientName: client?.name || 'Walk-in',
+          clientPhone: client?.phone || '',
+          clientEmail: client?.email || '',
+          services: completedSession.services,
+          startTime: completedSession.startTime,
+          endTime,
+          totalAmount: completedSession.totalAmount || 0,
+          tipAmount: completedSession.tipAmount || 0,
+          paymentMethod: completedSession.paymentMethod || method,
+          sessionType: completedSession.type || 'walk-in',
+          storeId: barber.currentUser?.storeId || '',
+          employeeId: barber.currentUser?.id || '',
+          employeeName: barber.currentUser?.name || '',
+          splitPayments: completedSession.splitPayments || null
+        })
+      });
+      
+      if (!response.ok) {
+        console.error('Failed to save session to database');
+      }
+    } catch (error) {
+      console.error('Error saving session:', error);
+    }
+
     setBarber(prev => ({
       ...prev,
       activeSession: undefined,
@@ -417,29 +469,80 @@ const App: React.FC = () => {
   };
 
   // --- Cash Management Handlers ---
-  const handleAddCashRequest = (req: CashRequest) => {
-      setBarber(prev => ({
-          ...prev,
-          cashRequests: [...prev.cashRequests, req]
-      }));
+  const handleAddCashRequest = async (req: CashRequest) => {
+      try {
+        const response = await fetch('/api/cash-requests', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            requesterId: req.requesterId,
+            requesterName: req.requesterName,
+            requesterRole: req.requesterRole,
+            storeId: req.storeId,
+            amount: req.amount,
+            reason: req.reason
+          })
+        });
+        if (response.ok) {
+          const savedReq = await response.json();
+          setBarber(prev => ({
+            ...prev,
+            cashRequests: [...prev.cashRequests, savedReq]
+          }));
+        }
+      } catch (error) {
+        console.error('Error creating cash request:', error);
+      }
   };
 
-  const handleProcessCashRequest = (reqId: string, status: 'APPROVED' | 'REJECTED') => {
-      setBarber(prev => ({
-          ...prev,
-          cashRequests: prev.cashRequests.map(req => 
-            req.id === reqId 
-            ? { ...req, status, processedAt: Date.now(), processedBy: prev.currentUser?.name }
-            : req
-          )
-      }));
+  const handleProcessCashRequest = async (reqId: string, status: 'APPROVED' | 'REJECTED') => {
+      try {
+        const response = await fetch(`/api/cash-requests/${reqId}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            status,
+            processedBy: barber.currentUser?.name
+          })
+        });
+        if (response.ok) {
+          const updatedReq = await response.json();
+          setBarber(prev => ({
+            ...prev,
+            cashRequests: prev.cashRequests.map(req => 
+              req.id === reqId ? updatedReq : req
+            )
+          }));
+        }
+      } catch (error) {
+        console.error('Error processing cash request:', error);
+      }
   };
 
-  const handleAddCashOp = (op: CashOp) => {
-      setBarber(prev => ({
-          ...prev,
-          cashOps: [...prev.cashOps, op]
-      }));
+  const handleAddCashOp = async (op: CashOp) => {
+      try {
+        const response = await fetch('/api/cash-ops', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            storeId: op.storeId,
+            type: op.type,
+            category: op.category,
+            amount: op.amount,
+            description: op.description,
+            recordedBy: op.performedBy
+          })
+        });
+        if (response.ok) {
+          const savedOp = await response.json();
+          setBarber(prev => ({
+            ...prev,
+            cashOps: [...prev.cashOps, { ...savedOp, performedBy: savedOp.recordedBy }]
+          }));
+        }
+      } catch (error) {
+        console.error('Error creating cash operation:', error);
+      }
   };
 
   // RENDER: Client Portal
