@@ -183,6 +183,26 @@ The app is localized for Calicut (Kozhikode), Kerala, India:
 - Unique constraint on (store_id, operation_date)
 - Audit columns and soft delete fields
 
+### Staff Table
+- `staff_id` (UUID, PRIMARY KEY) - Staff identifier
+- `user_id` (UUID, FK) - References users (CASCADE delete)
+- `business_id` (UUID, FK) - References business_entities
+- `primary_store_id` (UUID, FK) - References stores
+- `employee_code` (VARCHAR) - Unique per business
+- Employment: `designation`, `department` (ENUM), `employment_type` (ENUM), `hire_date`, dates
+- Reporting: `reports_to` (UUID, FK) - Self-reference for hierarchy
+- Schedule: `default_shift_start/end`, `weekly_off_days` (JSONB)
+- Skills: `specializations` (JSONB), `skill_level` (ENUM), `certifications` (JSONB)
+- Compensation: `pay_type` (ENUM), `base_salary`, `hourly_rate`, `daily_rate`
+- Commission: `commission_enabled`, `commission_percentage`, `commission_type`, `commission_rules` (JSONB)
+- Tips: `tip_eligible`, `tip_pool_participant`
+- Banking: `bank_name`, `bank_account_number`, `bank_ifsc_code`, `bank_account_holder_name`
+- Documents: `resume_url`, `id_proof_url`, `address_proof_url`, `photo_url`
+- Performance: `rating`, `total_reviews`, `total_services_completed`
+- `availability_status` (ENUM) - available, busy, on_break, off_duty, on_leave
+- `status` (ENUM) - active, inactive, on_leave, suspended, terminated, absconding
+- Audit columns and soft delete fields
+
 ### Cash Requests Table (Galla)
 - `id` (VARCHAR, PRIMARY KEY) - Request identifier
 - `requester_id`, `requester_name`, `requester_role` - Requester info

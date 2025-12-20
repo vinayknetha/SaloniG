@@ -1,0 +1,94 @@
+CREATE TABLE staff (
+    -- Primary Key
+    staff_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    
+    -- Foreign Keys
+    user_id UUID NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+    business_id UUID NOT NULL REFERENCES business_entities(business_id),
+    primary_store_id UUID REFERENCES stores(store_id),
+    
+    -- Employee Code
+    employee_code VARCHAR(50) NOT NULL,
+    
+    -- Employment Details
+    designation VARCHAR(100),
+    department ENUM('hair', 'beauty', 'spa', 'fitness', 'reception', 'management', 'housekeeping', 'other') DEFAULT 'other',
+    employment_type ENUM('full_time', 'part_time', 'contract', 'freelance', 'intern', 'trainee') NOT NULL,
+    hire_date DATE NOT NULL,
+    confirmation_date DATE,
+    probation_end_date DATE,
+    termination_date DATE,
+    termination_reason TEXT,
+    
+    -- Reporting
+    reports_to UUID REFERENCES staff(staff_id),
+    
+    -- Work Schedule
+    default_shift_start TIME,
+    default_shift_end TIME,
+    weekly_off_days JSONB DEFAULT '[]', -- e.g., ["sunday", "wednesday"]
+    
+    -- Skills & Specialization
+    specializations JSONB DEFAULT '[]', -- e.g., ["haircut", "coloring", "spa"]
+    skill_level ENUM('trainee', 'junior', 'mid', 'senior', 'expert', 'master') DEFAULT 'junior',
+    certifications JSONB DEFAULT '[]',
+    
+    -- Compensation
+    pay_type ENUM('hourly', 'daily', 'monthly', 'commission_only', 'hybrid') NOT NULL,
+    base_salary DECIMAL(12, 2) DEFAULT 0,
+    hourly_rate DECIMAL(10, 2) DEFAULT 0,
+    daily_rate DECIMAL(10, 2) DEFAULT 0,
+    
+    -- Commission Structure
+    commission_enabled BOOLEAN DEFAULT FALSE,
+    commission_percentage DECIMAL(5, 2) DEFAULT 0,
+    commission_type ENUM('flat', 'tiered', 'service_based') DEFAULT 'flat',
+    commission_rules JSONB DEFAULT '{}',
+    
+    -- Tips
+    tip_eligible BOOLEAN DEFAULT TRUE,
+    tip_pool_participant BOOLEAN DEFAULT FALSE,
+    
+    -- Banking Details
+    bank_name VARCHAR(100),
+    bank_account_number VARCHAR(20),
+    bank_ifsc_code VARCHAR(11),
+    bank_account_holder_name VARCHAR(200),
+    
+    -- Documents
+    resume_url TEXT,
+    id_proof_url TEXT,
+    address_proof_url TEXT,
+    photo_url TEXT,
+    
+    -- Performance
+    rating DECIMAL(3, 2) DEFAULT 0,
+    total_reviews INTEGER DEFAULT 0,
+    total_services_completed INTEGER DEFAULT 0,
+    
+    -- Status
+    availability_status ENUM('available', 'busy', 'on_break', 'off_duty', 'on_leave') DEFAULT 'off_duty',
+    status ENUM('active', 'inactive', 'on_leave', 'suspended', 'terminated', 'absconding') DEFAULT 'active',
+    
+    -- Soft Delete
+    is_deleted BOOLEAN DEFAULT FALSE,
+    deleted_at TIMESTAMP,
+    deleted_by UUID,
+    
+    -- Audit Columns
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    created_by UUID,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_by UUID,
+    
+    -- Constraints
+    CONSTRAINT uq_employee_code_business UNIQUE (business_id, employee_code)
+);
+
+-- Indexes
+CREATE INDEX idx_staff_user_id ON staff(user_id);
+CREATE INDEX idx_staff_business_id ON staff(business_id);
+CREATE INDEX idx_staff_primary_store_id ON staff(primary_store_id);
+CREATE INDEX idx_staff_designation ON staff(designation);
+CREATE INDEX idx_staff_status ON staff(status);
+CREATE INDEX idx_staff_availability ON staff(availability_status);
