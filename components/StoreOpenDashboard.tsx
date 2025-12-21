@@ -304,22 +304,22 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
                           <input
                             type="number"
                             min="0"
-                            max="15000"
+                            max="50000"
                             value={editableCash[storeUuid] ?? (status?.openingCash || '')}
                             onChange={(e) => {
                               let val = parseFloat(e.target.value);
                               if (val < 0) val = 0;
-                              if (val > 15000) val = 15000;
+                              if (val > 50000) val = 50000;
                               setEditableCash(prev => ({ ...prev, [storeUuid]: isNaN(val) ? '' : String(val) }));
                             }}
                             onBlur={() => {
                               let amount = parseFloat(editableCash[storeUuid] || '0');
                               if (isNaN(amount) || amount < 0) amount = 0;
-                              if (amount > 15000) amount = 15000;
+                              if (amount > 50000) amount = 50000;
                               handleUpdateOpeningCash(storeUuid, amount);
                             }}
                             placeholder="0"
-                            className="w-20 bg-transparent text-white font-bold focus:outline-none focus:bg-slate-800 rounded px-1 border-b border-transparent focus:border-indigo-500"
+                            className="w-24 bg-slate-800 text-white font-bold rounded px-2 py-1 border border-slate-600 focus:outline-none focus:border-indigo-500"
                           />
                         </div>
                       ) : (
