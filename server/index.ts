@@ -329,9 +329,26 @@ app.get('/api/staff', async (req, res) => {
     let query = `
       SELECT s.staff_id as id, s.employee_code as "employeeCode", 
              u.first_name as "firstName", u.last_name as "lastName", u.display_name as "displayName", 
-             u.email, u.phone, s.designation, s.employment_type as "employmentType", 
-             s.base_salary as "baseSalary", s.commission_percentage as "commissionPercentage", 
-             s.status, s.hire_date as "hireDate", u.profile_photo_url as "profileImage",
+             u.email, u.phone, s.designation, s.department, s.employment_type as "employmentType", 
+             s.hire_date as "hireDate", s.confirmation_date as "confirmationDate",
+             s.probation_end_date as "probationEndDate", s.termination_date as "terminationDate",
+             s.termination_reason as "terminationReason", s.reports_to as "reportsTo",
+             s.default_shift_start as "defaultShiftStart", s.default_shift_end as "defaultShiftEnd",
+             s.weekly_off_days as "weeklyOffDays", s.specializations, s.skill_level as "skillLevel",
+             s.certifications, s.pay_type as "payType", s.base_salary as "baseSalary",
+             s.hourly_rate as "hourlyRate", s.daily_rate as "dailyRate",
+             s.commission_enabled as "commissionEnabled", s.commission_percentage as "commissionPercentage",
+             s.commission_type as "commissionType", s.tip_eligible as "tipEligible",
+             s.tip_pool_participant as "tipPoolParticipant",
+             s.bank_name as "bankName", s.bank_account_number as "bankAccountNumber",
+             s.bank_ifsc_code as "bankIfscCode", s.bank_account_holder_name as "bankAccountHolderName",
+             s.resume_url as "resumeUrl", s.id_proof_url as "idProofUrl",
+             s.address_proof_url as "addressProofUrl", s.photo_url as "photoUrl",
+             s.rating, s.total_reviews as "totalReviews", s.total_services_completed as "totalServicesCompleted",
+             s.availability_status as "availabilityStatus", s.status,
+             u.profile_photo_url as "profileImage",
+             eb.advance_balance as "advanceBalance", eb.commission_pending as "commissionPending",
+             eb.tips_pending as "tipsPending", eb.net_balance as "netBalance",
              (SELECT json_agg(json_build_object(
                'storeId', st.store_id,
                'storeName', st.store_name,
@@ -341,6 +358,7 @@ app.get('/api/staff', async (req, res) => {
              WHERE ssa.staff_id = s.staff_id AND ssa.status = 'active') as stores
       FROM staff s
       JOIN users u ON s.user_id = u.user_id
+      LEFT JOIN employee_balances eb ON s.staff_id = eb.staff_id
     `;
     const params: string[] = [];
     
@@ -358,7 +376,14 @@ app.get('/api/staff', async (req, res) => {
     res.json(result.rows.map(row => ({
       ...row,
       baseSalary: row.baseSalary ? parseFloat(row.baseSalary) : null,
-      commissionPercentage: row.commissionPercentage ? parseFloat(row.commissionPercentage) : null
+      hourlyRate: row.hourlyRate ? parseFloat(row.hourlyRate) : null,
+      dailyRate: row.dailyRate ? parseFloat(row.dailyRate) : null,
+      commissionPercentage: row.commissionPercentage ? parseFloat(row.commissionPercentage) : null,
+      rating: row.rating ? parseFloat(row.rating) : null,
+      advanceBalance: row.advanceBalance ? parseFloat(row.advanceBalance) : 0,
+      commissionPending: row.commissionPending ? parseFloat(row.commissionPending) : 0,
+      tipsPending: row.tipsPending ? parseFloat(row.tipsPending) : 0,
+      netBalance: row.netBalance ? parseFloat(row.netBalance) : 0
     })));
   } catch (error) {
     console.error('Error fetching staff:', error);
@@ -372,11 +397,33 @@ app.get('/api/staff/:id', async (req, res) => {
     const result = await pool.query(`
       SELECT s.staff_id as id, s.employee_code as "employeeCode", 
              u.first_name as "firstName", u.last_name as "lastName", u.display_name as "displayName", 
-             u.email, u.phone, s.designation, s.employment_type as "employmentType", 
-             s.base_salary as "baseSalary", s.commission_percentage as "commissionPercentage", 
-             s.status, s.hire_date as "hireDate", u.profile_photo_url as "profileImage",
+             u.email, u.phone, s.designation, s.department, s.employment_type as "employmentType", 
+             s.hire_date as "hireDate", s.confirmation_date as "confirmationDate",
+             s.probation_end_date as "probationEndDate", s.termination_date as "terminationDate",
+             s.termination_reason as "terminationReason", s.reports_to as "reportsTo",
+             s.default_shift_start as "defaultShiftStart", s.default_shift_end as "defaultShiftEnd",
+             s.weekly_off_days as "weeklyOffDays", s.specializations, s.skill_level as "skillLevel",
+             s.certifications, s.pay_type as "payType", s.base_salary as "baseSalary",
+             s.hourly_rate as "hourlyRate", s.daily_rate as "dailyRate",
+             s.commission_enabled as "commissionEnabled", s.commission_percentage as "commissionPercentage",
+             s.commission_type as "commissionType", s.tip_eligible as "tipEligible",
+             s.tip_pool_participant as "tipPoolParticipant",
+             s.bank_name as "bankName", s.bank_account_number as "bankAccountNumber",
+             s.bank_ifsc_code as "bankIfscCode", s.bank_account_holder_name as "bankAccountHolderName",
+             s.resume_url as "resumeUrl", s.id_proof_url as "idProofUrl",
+             s.address_proof_url as "addressProofUrl", s.photo_url as "photoUrl",
+             s.rating, s.total_reviews as "totalReviews", s.total_services_completed as "totalServicesCompleted",
+             s.availability_status as "availabilityStatus", s.status,
+             u.profile_photo_url as "profileImage",
              eb.advance_balance as "advanceBalance", eb.commission_pending as "commissionPending",
-             eb.tips_pending as "tipsPending", eb.net_balance as "netBalance"
+             eb.tips_pending as "tipsPending", eb.net_balance as "netBalance",
+             (SELECT json_agg(json_build_object(
+               'storeId', st.store_id,
+               'storeName', st.store_name,
+               'assignmentType', ssa.assignment_type
+             )) FROM staff_store_assignments ssa 
+             JOIN stores st ON ssa.store_id = st.store_id 
+             WHERE ssa.staff_id = s.staff_id AND ssa.status = 'active') as stores
       FROM staff s
       JOIN users u ON s.user_id = u.user_id
       LEFT JOIN employee_balances eb ON s.staff_id = eb.staff_id
@@ -391,7 +438,10 @@ app.get('/api/staff/:id', async (req, res) => {
     res.json({
       ...row,
       baseSalary: row.baseSalary ? parseFloat(row.baseSalary) : null,
+      hourlyRate: row.hourlyRate ? parseFloat(row.hourlyRate) : null,
+      dailyRate: row.dailyRate ? parseFloat(row.dailyRate) : null,
       commissionPercentage: row.commissionPercentage ? parseFloat(row.commissionPercentage) : null,
+      rating: row.rating ? parseFloat(row.rating) : null,
       advanceBalance: row.advanceBalance ? parseFloat(row.advanceBalance) : 0,
       commissionPending: row.commissionPending ? parseFloat(row.commissionPending) : 0,
       tipsPending: row.tipsPending ? parseFloat(row.tipsPending) : 0,
@@ -400,6 +450,165 @@ app.get('/api/staff/:id', async (req, res) => {
   } catch (error) {
     console.error('Error fetching staff member:', error);
     res.status(500).json({ error: 'Failed to fetch staff member' });
+  }
+});
+
+app.post('/api/staff', async (req, res) => {
+  try {
+    const {
+      employeeCode, firstName, lastName, displayName, email, phone, designation, department,
+      employmentType, hireDate, confirmationDate, probationEndDate, terminationDate, terminationReason,
+      reportsTo, defaultShiftStart, defaultShiftEnd, weeklyOffDays, specializations, skillLevel,
+      certifications, payType, baseSalary, hourlyRate, dailyRate, commissionEnabled, commissionPercentage,
+      commissionType, tipEligible, tipPoolParticipant, bankName, bankAccountNumber, bankIfscCode,
+      bankAccountHolderName, resumeUrl, idProofUrl, addressProofUrl, photoUrl, status, primaryStoreId
+    } = req.body;
+    
+    if (!firstName || !lastName) {
+      return res.status(400).json({ error: 'First name and last name are required' });
+    }
+    
+    const businessResult = await pool.query('SELECT business_id FROM business_entities LIMIT 1');
+    const businessId = businessResult.rows[0]?.business_id;
+    if (!businessId) {
+      return res.status(500).json({ error: 'No business entity found' });
+    }
+    
+    const userResult = await pool.query(
+      `INSERT INTO users (first_name, last_name, display_name, email, phone, status, profile_photo_url)
+       VALUES ($1, $2, $3, $4, $5, 'active', $6)
+       RETURNING user_id`,
+      [firstName, lastName, displayName || `${firstName} ${lastName}`, email || null, phone || null, photoUrl || null]
+    );
+    const userId = userResult.rows[0].user_id;
+    
+    const staffResult = await pool.query(
+      `INSERT INTO staff (
+        user_id, business_id, employee_code, designation, department, employment_type, hire_date,
+        confirmation_date, probation_end_date, termination_date, termination_reason, reports_to,
+        default_shift_start, default_shift_end, weekly_off_days, specializations, skill_level,
+        certifications, pay_type, base_salary, hourly_rate, daily_rate, commission_enabled,
+        commission_percentage, commission_type, tip_eligible, tip_pool_participant, bank_name,
+        bank_account_number, bank_ifsc_code, bank_account_holder_name, resume_url, id_proof_url,
+        address_proof_url, photo_url, status
+      ) VALUES (
+        $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20,
+        $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35, $36
+      ) RETURNING staff_id as id, employee_code as "employeeCode"`,
+      [
+        userId, businessId, employeeCode || `SM-STF-${Date.now().toString().slice(-6)}`,
+        designation || null, department || 'hair', employmentType || 'full_time',
+        hireDate || new Date().toISOString().split('T')[0], confirmationDate || null,
+        probationEndDate || null, terminationDate || null, terminationReason || null,
+        reportsTo || null, defaultShiftStart || '09:00', defaultShiftEnd || '18:00',
+        weeklyOffDays ? JSON.stringify(weeklyOffDays) : null,
+        specializations ? JSON.stringify(specializations) : null, skillLevel || 'intermediate',
+        certifications ? JSON.stringify(certifications) : null, payType || 'monthly',
+        baseSalary || null, hourlyRate || null, dailyRate || null, commissionEnabled ?? true,
+        commissionPercentage || null, commissionType || 'percentage_of_service',
+        tipEligible ?? true, tipPoolParticipant ?? false, bankName || null,
+        bankAccountNumber || null, bankIfscCode || null, bankAccountHolderName || null,
+        resumeUrl || null, idProofUrl || null, addressProofUrl || null, photoUrl || null,
+        status || 'active'
+      ]
+    );
+    
+    const staffId = staffResult.rows[0].id;
+    
+    if (primaryStoreId) {
+      await pool.query(
+        `INSERT INTO staff_store_assignments (staff_id, store_id, assignment_type, status)
+         VALUES ($1, $2, 'primary', 'active')`,
+        [staffId, primaryStoreId]
+      );
+    }
+    
+    res.json({ id: staffId, employeeCode: staffResult.rows[0].employeeCode, success: true });
+  } catch (error) {
+    console.error('Error creating staff:', error);
+    res.status(500).json({ error: 'Failed to create staff' });
+  }
+});
+
+app.put('/api/staff/:id', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const {
+      firstName, lastName, displayName, email, phone, designation, department,
+      employmentType, hireDate, confirmationDate, probationEndDate, terminationDate, terminationReason,
+      reportsTo, defaultShiftStart, defaultShiftEnd, weeklyOffDays, specializations, skillLevel,
+      certifications, payType, baseSalary, hourlyRate, dailyRate, commissionEnabled, commissionPercentage,
+      commissionType, tipEligible, tipPoolParticipant, bankName, bankAccountNumber, bankIfscCode,
+      bankAccountHolderName, resumeUrl, idProofUrl, addressProofUrl, photoUrl, status, primaryStoreId
+    } = req.body;
+    
+    const staffCheck = await pool.query('SELECT user_id FROM staff WHERE staff_id = $1', [id]);
+    if (staffCheck.rows.length === 0) {
+      return res.status(404).json({ error: 'Staff not found' });
+    }
+    const userId = staffCheck.rows[0].user_id;
+    
+    await pool.query(
+      `UPDATE users SET first_name = $1, last_name = $2, display_name = $3, email = $4, phone = $5,
+       profile_photo_url = $6, updated_at = CURRENT_TIMESTAMP WHERE user_id = $7`,
+      [firstName, lastName, displayName || `${firstName} ${lastName}`, email || null, phone || null, photoUrl || null, userId]
+    );
+    
+    await pool.query(
+      `UPDATE staff SET 
+        designation = $1, department = $2, employment_type = $3, hire_date = $4, confirmation_date = $5,
+        probation_end_date = $6, termination_date = $7, termination_reason = $8, reports_to = $9,
+        default_shift_start = $10, default_shift_end = $11, weekly_off_days = $12, specializations = $13,
+        skill_level = $14, certifications = $15, pay_type = $16, base_salary = $17, hourly_rate = $18,
+        daily_rate = $19, commission_enabled = $20, commission_percentage = $21, commission_type = $22,
+        tip_eligible = $23, tip_pool_participant = $24, bank_name = $25, bank_account_number = $26,
+        bank_ifsc_code = $27, bank_account_holder_name = $28, resume_url = $29, id_proof_url = $30,
+        address_proof_url = $31, photo_url = $32, status = $33, updated_at = CURRENT_TIMESTAMP
+       WHERE staff_id = $34`,
+      [
+        designation || null, department || 'hair', employmentType || 'full_time',
+        hireDate || null, confirmationDate || null, probationEndDate || null, terminationDate || null,
+        terminationReason || null, reportsTo || null, defaultShiftStart || '09:00',
+        defaultShiftEnd || '18:00', weeklyOffDays ? JSON.stringify(weeklyOffDays) : null,
+        specializations ? JSON.stringify(specializations) : null, skillLevel || 'intermediate',
+        certifications ? JSON.stringify(certifications) : null, payType || 'monthly',
+        baseSalary || null, hourlyRate || null, dailyRate || null, commissionEnabled ?? true,
+        commissionPercentage || null, commissionType || 'percentage_of_service',
+        tipEligible ?? true, tipPoolParticipant ?? false, bankName || null,
+        bankAccountNumber || null, bankIfscCode || null, bankAccountHolderName || null,
+        resumeUrl || null, idProofUrl || null, addressProofUrl || null, photoUrl || null,
+        status || 'active', id
+      ]
+    );
+    
+    if (primaryStoreId) {
+      await pool.query(
+        `UPDATE staff_store_assignments SET status = 'inactive' WHERE staff_id = $1 AND assignment_type = 'primary'`,
+        [id]
+      );
+      await pool.query(
+        `INSERT INTO staff_store_assignments (staff_id, store_id, assignment_type, status)
+         VALUES ($1, $2, 'primary', 'active')
+         ON CONFLICT (staff_id, store_id) DO UPDATE SET assignment_type = 'primary', status = 'active'`,
+        [id, primaryStoreId]
+      );
+    }
+    
+    res.json({ id, success: true });
+  } catch (error) {
+    console.error('Error updating staff:', error);
+    res.status(500).json({ error: 'Failed to update staff' });
+  }
+});
+
+app.delete('/api/staff/:id', async (req, res) => {
+  try {
+    const { id } = req.params;
+    await pool.query('UPDATE staff SET is_deleted = true, deleted_at = CURRENT_TIMESTAMP WHERE staff_id = $1', [id]);
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Error deleting staff:', error);
+    res.status(500).json({ error: 'Failed to delete staff' });
   }
 });
 
