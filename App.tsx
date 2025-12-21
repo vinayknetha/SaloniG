@@ -1,6 +1,6 @@
 
 import React, { useState, useEffect, useRef } from 'react';
-import { BarberState, BarberStatus, Client, ActiveSession, PaymentMethod, Employee, SessionType, Store, CashRequest, CashOp } from './types';
+import { BarberState, BarberStatus, Client, ActiveSession, PaymentMethod, Employee, SessionType, Store, CashRequest, CashOp, ClientCategory, ClientGender } from './types';
 import { ClockPanel } from './components/ClockPanel';
 import { ClientSearch } from './components/ClientSearch';
 import { ActiveSessionView } from './components/ActiveSessionView';
@@ -48,6 +48,7 @@ const App: React.FC = () => {
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
   const [showLogoutModal, setShowLogoutModal] = useState(false);
   const profileMenuRef = useRef<HTMLDivElement>(null);
+  const [myAppointments, setMyAppointments] = useState<any[]>([]);
 
 
   useEffect(() => {
@@ -114,6 +115,29 @@ const App: React.FC = () => {
     };
     fetchHistory();
   }, []);
+
+  // Fetch barber's assigned appointments
+  useEffect(() => {
+    const fetchMyAppointments = async () => {
+      if (!barber.currentUser?.staffId && !barber.currentUser?.id) return;
+      const staffId = barber.currentUser.staffId || barber.currentUser.id;
+      const today = new Date().toISOString().split('T')[0];
+      try {
+        const res = await fetch(`/api/appointments?assignedStaffId=${staffId}&date=${today}&statusIn=confirmed,checked_in`);
+        if (res.ok) {
+          const appointments = await res.json();
+          setMyAppointments(appointments);
+        }
+      } catch (error) {
+        console.error('Failed to fetch my appointments:', error);
+      }
+    };
+    if (barber.isLoggedIn && barber.currentUser) {
+      fetchMyAppointments();
+      const interval = setInterval(fetchMyAppointments, 30000);
+      return () => clearInterval(interval);
+    }
+  }, [barber.isLoggedIn, barber.currentUser?.id]);
 
   // Close profile menu when clicking outside
   useEffect(() => {
@@ -280,6 +304,66 @@ const App: React.FC = () => {
           activeSession: updatedSession
       }));
       setSelectedClient(updatedSession.client || null);
+  };
+
+  // Logic for starting service from a confirmed appointment
+  const handleStartAppointment = async (appointment: any) => {
+      if (barber.activeSession) {
+          alert("Please finish your current active session first.");
+          return;
+      }
+
+      if (barber.status === BarberStatus.IDLE) {
+          alert("Please clock in first before starting a service.");
+          return;
+      }
+      
+      // Update appointment status to in_progress
+      try {
+        const res = await fetch(`/api/appointments/${appointment.appointmentId}/status`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ status: 'in_progress' })
+        });
+        
+        if (!res.ok) {
+          alert("Failed to start appointment. Please try again.");
+          return;
+        }
+      } catch (error) {
+        console.error('Failed to update appointment status:', error);
+        alert("Failed to start appointment. Please try again.");
+        return;
+      }
+
+      // Create client from appointment data
+      const client: Client = {
+        id: `apt_${appointment.appointmentId}`,
+        name: appointment.customerName,
+        phone: appointment.customerPhone,
+        email: appointment.customerEmail || '',
+        category: ClientCategory.ADULT,
+        gender: ClientGender.MALE
+      };
+
+      // Create active session
+      const newSession: ActiveSession = {
+        id: `sess_apt_${appointment.appointmentId}`,
+        clientId: client.id,
+        client,
+        services: [],
+        startTime: Date.now(),
+        totalAmount: appointment.estimatedAmount || 0,
+        type: SessionType.ONLINE_BOOKING,
+        storeId: barber.currentUser?.storeId || '',
+        employeeId: barber.currentUser?.id,
+        employeeName: barber.currentUser?.name
+      };
+
+      // Remove from myAppointments and set as active
+      setMyAppointments(prev => prev.filter(a => a.appointmentId !== appointment.appointmentId));
+      setBarber(prev => ({ ...prev, activeSession: newSession }));
+      setSelectedClient(client);
   };
 
   const handleUpdateSession = (session: ActiveSession) => {
@@ -885,6 +969,51 @@ const App: React.FC = () => {
                                         className="w-full sm:w-auto bg-white text-indigo-900 hover:bg-indigo-50 border-2 border-transparent hover:border-indigo-200 px-6 py-3 rounded-xl font-black text-sm shadow-xl flex items-center justify-center gap-2 relative z-10"
                                     >
                                         Start Appointment <ArrowRightIcon className="w-4 h-4" />
+                                    </button>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                )}
+
+                {/* 1.5 CONFIRMED APPOINTMENTS FROM DATABASE */}
+                {myAppointments.length > 0 && !barber.activeSession && (
+                    <div className="mb-6 bg-gradient-to-br from-blue-900 to-slate-900 rounded-3xl overflow-hidden border border-blue-400/50 shadow-2xl animate-in slide-in-from-top-4 relative">
+                        <div className="absolute top-0 right-0 w-32 h-32 bg-blue-400/10 rounded-full blur-2xl -mr-10 -mt-10" />
+                        
+                        <div className="p-4 border-b border-blue-500/30 flex justify-between items-center bg-blue-900/40 backdrop-blur-sm">
+                            <h3 className="font-bold text-white flex items-center gap-2">
+                                <Calendar className="w-5 h-5 text-blue-300" /> Confirmed Appointments
+                            </h3>
+                            <span className="bg-white text-blue-900 text-xs font-black px-2 py-1 rounded-full border border-blue-300">{myAppointments.length}</span>
+                        </div>
+                        <div className="divide-y divide-blue-500/20">
+                            {myAppointments.map(apt => (
+                                <div key={apt.appointmentId} className="p-4 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-blue-900/10">
+                                    <div className="relative z-10">
+                                        <div className="flex items-center gap-2">
+                                            <p className="font-black text-white text-lg">{apt.customerName}</p>
+                                            <span className={`text-[10px] px-2 py-0.5 rounded-full uppercase font-bold flex items-center gap-1 border ${
+                                                apt.status === 'checked_in' 
+                                                  ? 'bg-indigo-500 text-white border-indigo-400/50' 
+                                                  : 'bg-blue-500 text-white border-blue-400/50'
+                                            }`}>
+                                                {apt.status === 'checked_in' ? 'Checked In' : 'Confirmed'}
+                                            </span>
+                                        </div>
+                                        <p className="text-blue-200 text-sm mt-0.5 flex items-center gap-2">
+                                            <Bell className="w-3 h-3" /> 
+                                            {apt.appointmentStartTime?.slice(0, 5)} ({apt.totalDurationMinutes} min)
+                                        </p>
+                                        <p className="text-blue-300 text-sm mt-0.5">
+                                            ₹{apt.estimatedAmount?.toLocaleString('en-IN') || 0}
+                                        </p>
+                                    </div>
+                                    <button 
+                                        onClick={() => handleStartAppointment(apt)}
+                                        className="w-full sm:w-auto bg-white text-blue-900 hover:bg-blue-50 border-2 border-transparent hover:border-blue-200 px-6 py-3 rounded-xl font-black text-sm shadow-xl flex items-center justify-center gap-2 relative z-10"
+                                    >
+                                        Start Service <ArrowRightIcon className="w-4 h-4" />
                                     </button>
                                 </div>
                             ))}

@@ -163,7 +163,7 @@ app.post('/api/service-history', async (req, res) => {
 // Appointments API
 app.get('/api/appointments', async (req, res) => {
   try {
-    const { storeId, status, date } = req.query;
+    const { storeId, status, date, assignedStaffId, statusIn } = req.query;
     let query = `
       SELECT appointment_id as "appointmentId", appointment_number as "appointmentNumber",
              customer_name as "customerName", customer_phone as "customerPhone", customer_email as "customerEmail",
@@ -185,9 +185,18 @@ app.get('/api/appointments', async (req, res) => {
       params.push(status as string);
       query += ` AND status = $${params.length}`;
     }
+    if (statusIn) {
+      const statuses = (statusIn as string).split(',');
+      query += ` AND status IN (${statuses.map((_, i) => `$${params.length + i + 1}`).join(',')})`;
+      params.push(...statuses);
+    }
     if (date) {
       params.push(date as string);
       query += ` AND appointment_date = $${params.length}`;
+    }
+    if (assignedStaffId) {
+      params.push(assignedStaffId as string);
+      query += ` AND assigned_staff_id = $${params.length}`;
     }
     
     query += ' ORDER BY appointment_date DESC, appointment_start_time ASC';
