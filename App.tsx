@@ -50,6 +50,7 @@ const App: React.FC = () => {
   const [showLogoutModal, setShowLogoutModal] = useState(false);
   const profileMenuRef = useRef<HTMLDivElement>(null);
   const [myAppointments, setMyAppointments] = useState<any[]>([]);
+  const [storeOpenStatus, setStoreOpenStatus] = useState<Record<string, boolean>>({});
 
 
   useEffect(() => {
@@ -140,6 +141,28 @@ const App: React.FC = () => {
     }
   }, [barber.isLoggedIn, barber.currentUser?.id]);
 
+  // Fetch store open status
+  useEffect(() => {
+    const fetchStoreStatus = async () => {
+      try {
+        const res = await fetch('/api/store-operations/status');
+        if (res.ok) {
+          const data = await res.json();
+          const statusMap: Record<string, boolean> = {};
+          data.forEach((s: any) => {
+            statusMap[s.storeId] = s.isOpen === true;
+          });
+          setStoreOpenStatus(statusMap);
+        }
+      } catch (error) {
+        console.error('Failed to fetch store status:', error);
+      }
+    };
+    fetchStoreStatus();
+    const interval = setInterval(fetchStoreStatus, 30000);
+    return () => clearInterval(interval);
+  }, []);
+
   // Close profile menu when clicking outside
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -212,6 +235,14 @@ const App: React.FC = () => {
       alert("You have already completed a shift today. See you tomorrow!");
       return;
     }
+    
+    // Check if employee's store is open
+    const employeeStoreId = barber.currentUser?.storeId;
+    if (employeeStoreId && !storeOpenStatus[employeeStoreId]) {
+      alert("Cannot start shift - the store is not open yet.\n\nPlease wait for a manager to open the store first.");
+      return;
+    }
+    
     setBarber(prev => ({
       ...prev,
       status: BarberStatus.CLOCKED_IN,
