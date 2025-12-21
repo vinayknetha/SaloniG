@@ -168,8 +168,21 @@ app.get('/api/customers/lookup', async (req, res) => {
       return res.status(400).json({ error: 'Phone number required' });
     }
     
-    // Search for customer in appointments history
-    const result = await pool.query(`
+    // First check service_history (completed sessions)
+    const serviceHistoryResult = await pool.query(`
+      SELECT client_name as "customerName",
+             client_phone as "customerPhone",
+             client_email as "customerEmail",
+             employee_id as "lastStaffId",
+             store_id as "lastStoreId"
+      FROM service_history 
+      WHERE client_phone = $1
+      ORDER BY start_time DESC
+      LIMIT 1
+    `, [phone]);
+    
+    // Then check appointments
+    const appointmentsResult = await pool.query(`
       SELECT DISTINCT ON (customer_phone)
         customer_name as "customerName",
         customer_phone as "customerPhone",
@@ -182,12 +195,29 @@ app.get('/api/customers/lookup', async (req, res) => {
       ORDER BY customer_phone, created_at DESC
     `, [phone]);
     
-    if (result.rows.length === 0) {
+    // Check if customer found in either table
+    const fromServiceHistory = serviceHistoryResult.rows[0];
+    const fromAppointments = appointmentsResult.rows[0];
+    
+    if (!fromServiceHistory && !fromAppointments) {
       return res.json({ found: false });
     }
     
-    // Get most frequently used staff (preferred pro)
-    const staffResult = await pool.query(`
+    // Prefer service_history data (actual completed visits)
+    const customer = fromServiceHistory || fromAppointments;
+    
+    // Get most frequently used staff from service_history (actual visits)
+    const staffFromHistory = await pool.query(`
+      SELECT employee_id as "staffId", COUNT(*) as visits
+      FROM service_history
+      WHERE client_phone = $1 AND employee_id IS NOT NULL
+      GROUP BY employee_id
+      ORDER BY visits DESC
+      LIMIT 1
+    `, [phone]);
+    
+    // Fallback to appointments if no service history
+    const staffFromAppointments = await pool.query(`
       SELECT assigned_staff_id as "staffId", COUNT(*) as visits
       FROM appointments
       WHERE customer_phone = $1 AND assigned_staff_id IS NOT NULL AND is_deleted = false
@@ -196,8 +226,10 @@ app.get('/api/customers/lookup', async (req, res) => {
       LIMIT 1
     `, [phone]);
     
-    const customer = result.rows[0];
-    const preferredPro = staffResult.rows[0]?.staffId || customer.preferredStaffId || customer.lastStaffId;
+    const preferredPro = staffFromHistory.rows[0]?.staffId 
+      || staffFromAppointments.rows[0]?.staffId 
+      || fromAppointments?.preferredStaffId 
+      || customer.lastStaffId;
     
     res.json({
       found: true,
