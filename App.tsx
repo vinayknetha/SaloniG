@@ -98,6 +98,22 @@ const App: React.FC = () => {
     fetchCashData();
   }, []);
 
+  // Fetch service history from API on mount
+  useEffect(() => {
+    const fetchHistory = async () => {
+      try {
+        const res = await fetch('/api/service-history');
+        if (res.ok) {
+          const history = await res.json();
+          setBarber(prev => ({ ...prev, history }));
+        }
+      } catch (error) {
+        console.error('Failed to fetch service history:', error);
+      }
+    };
+    fetchHistory();
+  }, []);
+
   // Close profile menu when clicking outside
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
