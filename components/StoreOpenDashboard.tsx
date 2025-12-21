@@ -330,9 +330,31 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
                         )}
                       </button>
                     ) : status?.alreadyClosedToday ? (
-                      <div className="flex-1 py-3 px-4 bg-slate-700 text-slate-400 font-bold rounded-xl text-center flex items-center justify-center gap-2">
-                        <CheckCircle2 className="w-5 h-5" />
-                        Store Completed for Today
+                      <div className="flex-1">
+                        <div className="bg-emerald-500/10 border border-emerald-500/30 rounded-xl p-4 mb-3">
+                          <div className="flex items-center gap-2 text-emerald-400 font-bold mb-3">
+                            <CheckCircle2 className="w-5 h-5" />
+                            Store Completed for Today
+                          </div>
+                          <div className="grid grid-cols-2 gap-3 text-sm">
+                            <div className="bg-slate-900/50 rounded-lg p-3">
+                              <div className="text-slate-400 text-xs mb-1">Opened At</div>
+                              <div className="text-white font-bold">{formatDateTime(status.openedAt)}</div>
+                            </div>
+                            <div className="bg-slate-900/50 rounded-lg p-3">
+                              <div className="text-slate-400 text-xs mb-1">Opening Balance</div>
+                              <div className="text-white font-bold">₹{(status.openingCash || 0).toLocaleString('en-IN')}</div>
+                            </div>
+                            <div className="bg-slate-900/50 rounded-lg p-3">
+                              <div className="text-slate-400 text-xs mb-1">Closed At</div>
+                              <div className="text-white font-bold">{formatDateTime(status.closedAt)}</div>
+                            </div>
+                            <div className="bg-slate-900/50 rounded-lg p-3">
+                              <div className="text-slate-400 text-xs mb-1">Closing Cash</div>
+                              <div className="text-white font-bold">₹{(status.closingCash || 0).toLocaleString('en-IN')}</div>
+                            </div>
+                          </div>
+                        </div>
                       </div>
                     ) : (
                       <button
