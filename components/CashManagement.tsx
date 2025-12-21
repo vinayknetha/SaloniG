@@ -449,7 +449,9 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                ) : (
                    viewRequests.map(req => {
                       const isHighValue = req.amount > 5000;
-                      const canApprove = (isManager && !isHighValue) || isOwner;
+                      const isManagerRequest = req.requesterRole?.toUpperCase() === 'MANAGER';
+                      // Managers can only be approved by Owner; high value requests also need Owner
+                      const canApprove = isOwner || (isManager && !isHighValue && !isManagerRequest);
                       
                       return (
                          <div key={req.id} className="bg-slate-800 border border-slate-700 rounded-2xl p-4 flex flex-col gap-3">
