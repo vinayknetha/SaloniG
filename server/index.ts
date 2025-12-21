@@ -1205,37 +1205,21 @@ app.post('/api/store-operations/close', async (req, res) => {
       });
     }
     
-    const { expectedBalance, varianceAmount, varianceReason, closingResponsibility } = req.body;
-    
-    if (expectedBalance === undefined || expectedBalance === null) {
-      return res.status(400).json({ 
-        error: 'Missing expected balance', 
-        message: 'Expected balance must be calculated before closing the store.'
-      });
-    }
+    const { closingResponsibility } = req.body;
     
     if (!closingResponsibility) {
       return res.status(400).json({ 
         error: 'Responsibility not accepted', 
-        message: 'You must accept responsibility for the closing balance.'
-      });
-    }
-    
-    const variance = (closingCash || 0) - (expectedBalance || 0);
-    if (variance !== 0 && !varianceReason) {
-      return res.status(400).json({ 
-        error: 'Variance reason required', 
-        message: 'You must provide a reason for the cash variance.'
+        message: 'You must accept responsibility for the close out balance.'
       });
     }
     
     await pool.query(`
       UPDATE store_daily_operations 
       SET closed_at = $1, closing_notes = $2, status = 'closed', updated_at = $1,
-          expected_closing_balance = $5, actual_closing_balance = $6, 
-          variance_amount = $7, variance_reason = $8, closing_responsibility_accepted = $9
+          actual_closing_balance = $5, closing_responsibility_accepted = $6
       WHERE store_id = $3 AND operation_date = $4
-    `, [now, notes || '', storeId, today, expectedBalance || 0, closingCash || 0, varianceAmount || 0, varianceReason || '', closingResponsibility === true]);
+    `, [now, notes || '', storeId, today, closingCash || 0, closingResponsibility === true]);
     
     res.json({ success: true, message: 'Store closed successfully' });
   } catch (error) {
