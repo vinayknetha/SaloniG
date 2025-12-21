@@ -1,7 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { Client, ActiveSession, SessionService, SessionType, ClientGender, ClientCategory } from '../types';
 import { MOCK_CLIENTS, formatCurrency } from '../constants';
-import { Search, UserPlus, Phone, Mail, X, Calendar, Clock, FileText, ChevronRight, History as HistoryIcon, StickyNote, Play, Smartphone, Globe, Footprints, User, Baby, Users, Save, Check, AlertCircle } from 'lucide-react';
+import { Search, UserPlus, Phone, Mail, X, Calendar, Clock, FileText, ChevronRight, History as HistoryIcon, StickyNote, Play, Smartphone, Globe, Footprints, User, Baby, Users, Save, Check, AlertCircle, Scissors } from 'lucide-react';
 
 interface ClientSearchProps {
   onSelectClient: (client: Client, type: SessionType) => void;
@@ -450,7 +450,7 @@ export const ClientSearch: React.FC<ClientSearchProps> = ({ onSelectClient, hist
                     ) : (
                       getClientHistory(viewingClient.id).map(session => (
                         <div key={session.id} className="bg-slate-800/50 border border-slate-800 rounded-2xl p-4">
-                           <div className="flex justify-between items-center mb-3">
+                           <div className="flex justify-between items-center mb-2">
                               <span className="text-sm font-bold text-slate-300 flex items-center gap-2">
                                 <Calendar className="w-3 h-3 text-indigo-400" />
                                 {new Date(session.startTime).toLocaleDateString()}
@@ -459,6 +459,11 @@ export const ClientSearch: React.FC<ClientSearchProps> = ({ onSelectClient, hist
                                 {formatCurrency(session.totalAmount + (session.tipAmount || 0))}
                               </span>
                            </div>
+                           {session.employeeName && (
+                             <p className="text-xs text-slate-500 mb-3 flex items-center gap-1">
+                               <Scissors className="w-3 h-3" /> Stylist: <span className="text-indigo-400 font-medium">{session.employeeName}</span>
+                             </p>
+                           )}
                            
                            <div className="space-y-2">
                              {session.services.map((s, idx) => (
