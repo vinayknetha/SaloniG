@@ -967,12 +967,10 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({ staff, stores,
                   <span>{employee.commissionPercentage}% commission</span>
                 </div>
               )}
-              {employee.rating > 0 && (
-                <div className="flex items-center gap-2 text-yellow-400">
-                  <Star className="w-4 h-4 fill-current" />
-                  <span>{employee.rating.toFixed(1)} ({employee.totalReviews || 0} reviews)</span>
-                </div>
-              )}
+              <div className="flex items-center gap-2 text-yellow-400">
+                <Star className="w-4 h-4 fill-current" />
+                <span>{(employee.rating ?? 0).toFixed(1)} ({employee.totalReviews || 0} reviews)</span>
+              </div>
               {employee.hireDate && (
                 <div className="flex items-center gap-2 text-slate-400">
                   <Calendar className="w-4 h-4" />
@@ -981,19 +979,17 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({ staff, stores,
               )}
             </div>
 
-            {((employee.advanceBalance ?? 0) > 0 || (employee.commissionPending ?? 0) > 0 || (employee.tipsPending ?? 0) > 0) && (
-              <div className="mt-3 pt-3 border-t border-slate-700/50 flex gap-4 text-xs">
-                {(employee.advanceBalance ?? 0) > 0 && (
-                  <span className="text-red-400">Advance: ₹{employee.advanceBalance!.toLocaleString('en-IN')}</span>
-                )}
-                {(employee.commissionPending ?? 0) > 0 && (
-                  <span className="text-green-400">Pending: ₹{employee.commissionPending!.toLocaleString('en-IN')}</span>
-                )}
-                {(employee.tipsPending ?? 0) > 0 && (
-                  <span className="text-yellow-400">Tips: ₹{employee.tipsPending!.toLocaleString('en-IN')}</span>
-                )}
-              </div>
-            )}
+            <div className="mt-3 pt-3 border-t border-slate-700/50 flex gap-4 text-xs">
+              <span className={`${(employee.advanceBalance ?? 0) > 0 ? 'text-red-400' : 'text-slate-500'}`}>
+                Advance: ₹{(employee.advanceBalance ?? 0).toLocaleString('en-IN')}
+              </span>
+              <span className={`${(employee.commissionPending ?? 0) > 0 ? 'text-green-400' : 'text-slate-500'}`}>
+                Pending: ₹{(employee.commissionPending ?? 0).toLocaleString('en-IN')}
+              </span>
+              <span className={`${(employee.tipsPending ?? 0) > 0 ? 'text-yellow-400' : 'text-slate-500'}`}>
+                Tips: ₹{(employee.tipsPending ?? 0).toLocaleString('en-IN')}
+              </span>
+            </div>
           </div>
         ))}
         
