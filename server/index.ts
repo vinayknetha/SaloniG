@@ -218,6 +218,17 @@ app.post('/api/appointments', async (req, res) => {
       return res.status(500).json({ error: 'No business entity found' });
     }
     
+    // Calculate end time from start time + duration
+    const duration = totalDurationMinutes || 30;
+    let calcEndTime = appointmentEndTime;
+    if (!calcEndTime && appointmentStartTime) {
+      const [hours, minutes] = appointmentStartTime.split(':').map(Number);
+      const totalMins = hours * 60 + minutes + duration;
+      const endHours = Math.floor(totalMins / 60) % 24;
+      const endMins = totalMins % 60;
+      calcEndTime = `${String(endHours).padStart(2, '0')}:${String(endMins).padStart(2, '0')}:00`;
+    }
+    
     // Generate appointment number
     const appointmentNumber = `APT${Date.now().toString().slice(-8)}`;
     
@@ -233,8 +244,8 @@ app.post('/api/appointments', async (req, res) => {
       [
         businessId, storeId, customerName, customerPhone, customerEmail || null, customerGender || 'male',
         preferredStaffId || null, bookingSource || 'online_website', appointmentNumber,
-        appointmentDate, appointmentStartTime, appointmentEndTime || appointmentStartTime,
-        totalDurationMinutes || 30, estimatedAmount || 0, staffPreference || 'any',
+        appointmentDate, appointmentStartTime, calcEndTime,
+        duration, estimatedAmount || 0, staffPreference || 'any',
         customerNotes || null, specialRequests || null
       ]
     );
