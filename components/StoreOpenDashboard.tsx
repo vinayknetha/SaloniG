@@ -1,0 +1,392 @@
+import React, { useState, useEffect } from 'react';
+import { Store, Employee } from '../types';
+import { DoorOpen, DoorClosed, Clock, Users, CheckCircle2, AlertCircle, Loader2, IndianRupee } from 'lucide-react';
+
+interface StoreOpenDashboardProps {
+  stores: Store[];
+  staff: Employee[];
+  currentUser: Employee | null;
+}
+
+interface StoreStatus {
+  storeId: string;
+  isOpen: boolean;
+  openedAt?: string;
+  openedBy?: string;
+  closedAt?: string;
+  openingCash?: number;
+  closingCash?: number;
+  notes?: string;
+}
+
+export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, staff, currentUser }) => {
+  const [storeStatuses, setStoreStatuses] = useState<Record<string, StoreStatus>>({});
+  const [loading, setLoading] = useState(true);
+  const [actionLoading, setActionLoading] = useState<string | null>(null);
+  const [openingCash, setOpeningCash] = useState<string>('');
+  const [closingCash, setClosingCash] = useState<string>('');
+  const [notes, setNotes] = useState<string>('');
+  const [showOpenModal, setShowOpenModal] = useState<Store | null>(null);
+  const [showCloseModal, setShowCloseModal] = useState<Store | null>(null);
+
+  const managerStoreId = currentUser?.storeId && currentUser.storeId.includes('-') 
+    ? currentUser.storeId 
+    : null;
+
+  const managerStores = managerStoreId 
+    ? stores.filter(s => s.storeId === managerStoreId || s.id === managerStoreId)
+    : stores;
+
+  useEffect(() => {
+    fetchStoreStatuses();
+  }, []);
+
+  const fetchStoreStatuses = async () => {
+    setLoading(true);
+    try {
+      const res = await fetch('/api/store-operations/status');
+      if (res.ok) {
+        const data = await res.json();
+        const statusMap: Record<string, StoreStatus> = {};
+        data.forEach((status: StoreStatus) => {
+          statusMap[status.storeId] = status;
+        });
+        setStoreStatuses(statusMap);
+      }
+    } catch (error) {
+      console.error('Failed to fetch store statuses:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleOpenStore = async (store: Store) => {
+    const storeUuid = store.storeId || store.id;
+    setActionLoading(storeUuid);
+    
+    try {
+      const res = await fetch('/api/store-operations/open', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          storeId: storeUuid,
+          openedBy: currentUser?.id,
+          openedByName: currentUser?.name,
+          openingCash: parseFloat(openingCash) || 0,
+          notes
+        })
+      });
+
+      if (res.ok) {
+        await fetchStoreStatuses();
+        setShowOpenModal(null);
+        setOpeningCash('');
+        setNotes('');
+      }
+    } catch (error) {
+      console.error('Failed to open store:', error);
+    } finally {
+      setActionLoading(null);
+    }
+  };
+
+  const handleCloseStore = async (store: Store) => {
+    const storeUuid = store.storeId || store.id;
+    setActionLoading(storeUuid);
+    
+    try {
+      const res = await fetch('/api/store-operations/close', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          storeId: storeUuid,
+          closedBy: currentUser?.id,
+          closedByName: currentUser?.name,
+          closingCash: parseFloat(closingCash) || 0,
+          notes
+        })
+      });
+
+      if (res.ok) {
+        await fetchStoreStatuses();
+        setShowCloseModal(null);
+        setClosingCash('');
+        setNotes('');
+      }
+    } catch (error) {
+      console.error('Failed to close store:', error);
+    } finally {
+      setActionLoading(null);
+    }
+  };
+
+  const getStoreStaff = (store: Store) => {
+    const storeUuid = store.storeId || store.id;
+    return staff.filter(s => s.storeId === storeUuid);
+  };
+
+  const formatTime = (dateStr?: string) => {
+    if (!dateStr) return '--';
+    return new Date(dateStr).toLocaleTimeString('en-IN', { 
+      hour: '2-digit', 
+      minute: '2-digit',
+      hour12: true 
+    });
+  };
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center py-20">
+        <Loader2 className="w-8 h-8 text-indigo-400 animate-spin" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="animate-in fade-in duration-500">
+      <div className="bg-slate-900/50 border border-indigo-500/20 rounded-3xl p-6 sm:p-8 mb-6">
+        <div className="flex items-center justify-between mb-6">
+          <div>
+            <h2 className="text-2xl sm:text-3xl font-black text-white mb-2">Store Operations</h2>
+            <p className="text-slate-400">Open or close your store for the day</p>
+          </div>
+          <div className="hidden sm:flex p-4 bg-indigo-500/10 rounded-2xl">
+            <DoorOpen className="w-8 h-8 text-indigo-400" />
+          </div>
+        </div>
+
+        <div className="grid gap-4">
+          {managerStores.map(store => {
+            const storeUuid = store.storeId || store.id;
+            const status = storeStatuses[storeUuid];
+            const isOpen = status?.isOpen || false;
+            const storeStaff = getStoreStaff(store);
+
+            return (
+              <div 
+                key={storeUuid}
+                className={`bg-slate-800 rounded-2xl border-2 transition-all ${
+                  isOpen 
+                    ? 'border-emerald-500/50 shadow-lg shadow-emerald-500/10' 
+                    : 'border-slate-700'
+                }`}
+              >
+                <div className="p-6">
+                  <div className="flex items-start justify-between mb-4">
+                    <div className="flex items-center gap-4">
+                      <div className={`p-3 rounded-xl ${isOpen ? 'bg-emerald-500/20' : 'bg-slate-700'}`}>
+                        {isOpen ? (
+                          <DoorOpen className="w-6 h-6 text-emerald-400" />
+                        ) : (
+                          <DoorClosed className="w-6 h-6 text-slate-400" />
+                        )}
+                      </div>
+                      <div>
+                        <h3 className="text-xl font-bold text-white">{store.name}</h3>
+                        <p className="text-sm text-slate-400">{store.address}</p>
+                      </div>
+                    </div>
+                    <div className={`px-3 py-1.5 rounded-full text-xs font-bold uppercase tracking-wide ${
+                      isOpen 
+                        ? 'bg-emerald-500/20 text-emerald-400' 
+                        : 'bg-slate-700 text-slate-400'
+                    }`}>
+                      {isOpen ? 'Open' : 'Closed'}
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-4">
+                    <div className="bg-slate-900/50 rounded-xl p-3">
+                      <div className="flex items-center gap-2 text-slate-400 text-xs mb-1">
+                        <Clock className="w-3.5 h-3.5" />
+                        {isOpen ? 'Opened At' : 'Last Closed'}
+                      </div>
+                      <p className="text-white font-bold">
+                        {isOpen ? formatTime(status?.openedAt) : formatTime(status?.closedAt)}
+                      </p>
+                    </div>
+                    <div className="bg-slate-900/50 rounded-xl p-3">
+                      <div className="flex items-center gap-2 text-slate-400 text-xs mb-1">
+                        <Users className="w-3.5 h-3.5" />
+                        Staff
+                      </div>
+                      <p className="text-white font-bold">{storeStaff.length}</p>
+                    </div>
+                    <div className="bg-slate-900/50 rounded-xl p-3">
+                      <div className="flex items-center gap-2 text-slate-400 text-xs mb-1">
+                        <IndianRupee className="w-3.5 h-3.5" />
+                        Opening Cash
+                      </div>
+                      <p className="text-white font-bold">
+                        {status?.openingCash ? `₹${status.openingCash.toLocaleString('en-IN')}` : '--'}
+                      </p>
+                    </div>
+                    <div className="bg-slate-900/50 rounded-xl p-3">
+                      <div className="flex items-center gap-2 text-slate-400 text-xs mb-1">
+                        {isOpen ? <CheckCircle2 className="w-3.5 h-3.5" /> : <AlertCircle className="w-3.5 h-3.5" />}
+                        Status
+                      </div>
+                      <p className={`font-bold ${isOpen ? 'text-emerald-400' : 'text-amber-400'}`}>
+                        {isOpen ? 'Operational' : 'Not Open'}
+                      </p>
+                    </div>
+                  </div>
+
+                  {status?.notes && (
+                    <div className="bg-slate-900/50 rounded-xl p-3 mb-4">
+                      <p className="text-sm text-slate-300">{status.notes}</p>
+                    </div>
+                  )}
+
+                  <div className="flex gap-3">
+                    {isOpen ? (
+                      <button
+                        onClick={() => setShowCloseModal(store)}
+                        disabled={actionLoading === storeUuid}
+                        className="flex-1 py-3 px-4 bg-red-600 hover:bg-red-500 text-white font-bold rounded-xl transition-all disabled:opacity-50 flex items-center justify-center gap-2"
+                      >
+                        {actionLoading === storeUuid ? (
+                          <Loader2 className="w-5 h-5 animate-spin" />
+                        ) : (
+                          <>
+                            <DoorClosed className="w-5 h-5" />
+                            Close Store
+                          </>
+                        )}
+                      </button>
+                    ) : (
+                      <button
+                        onClick={() => setShowOpenModal(store)}
+                        disabled={actionLoading === storeUuid}
+                        className="flex-1 py-3 px-4 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl transition-all disabled:opacity-50 flex items-center justify-center gap-2"
+                      >
+                        {actionLoading === storeUuid ? (
+                          <Loader2 className="w-5 h-5 animate-spin" />
+                        ) : (
+                          <>
+                            <DoorOpen className="w-5 h-5" />
+                            Open Store
+                          </>
+                        )}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {showOpenModal && (
+        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+          <div className="bg-slate-800 rounded-3xl p-6 w-full max-w-md border border-slate-700">
+            <h3 className="text-xl font-bold text-white mb-4 flex items-center gap-2">
+              <DoorOpen className="w-6 h-6 text-emerald-400" />
+              Open Store
+            </h3>
+            <p className="text-slate-400 mb-6">Opening {showOpenModal.name}</p>
+
+            <div className="space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-slate-300 mb-2">Opening Cash (₹)</label>
+                <input
+                  type="number"
+                  value={openingCash}
+                  onChange={(e) => setOpeningCash(e.target.value)}
+                  placeholder="Enter opening cash amount"
+                  className="w-full px-4 py-3 bg-slate-900 border border-slate-700 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-slate-300 mb-2">Notes (Optional)</label>
+                <textarea
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  placeholder="Any notes for today..."
+                  rows={3}
+                  className="w-full px-4 py-3 bg-slate-900 border border-slate-700 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 resize-none"
+                />
+              </div>
+            </div>
+
+            <div className="flex gap-3 mt-6">
+              <button
+                onClick={() => {
+                  setShowOpenModal(null);
+                  setOpeningCash('');
+                  setNotes('');
+                }}
+                className="flex-1 py-3 px-4 bg-slate-700 hover:bg-slate-600 text-white font-bold rounded-xl transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={() => handleOpenStore(showOpenModal)}
+                disabled={actionLoading !== null}
+                className="flex-1 py-3 px-4 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
+              >
+                {actionLoading ? <Loader2 className="w-5 h-5 animate-spin" /> : 'Open Store'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showCloseModal && (
+        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+          <div className="bg-slate-800 rounded-3xl p-6 w-full max-w-md border border-slate-700">
+            <h3 className="text-xl font-bold text-white mb-4 flex items-center gap-2">
+              <DoorClosed className="w-6 h-6 text-red-400" />
+              Close Store
+            </h3>
+            <p className="text-slate-400 mb-6">Closing {showCloseModal.name}</p>
+
+            <div className="space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-slate-300 mb-2">Closing Cash (₹)</label>
+                <input
+                  type="number"
+                  value={closingCash}
+                  onChange={(e) => setClosingCash(e.target.value)}
+                  placeholder="Enter closing cash amount"
+                  className="w-full px-4 py-3 bg-slate-900 border border-slate-700 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:border-red-500"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-slate-300 mb-2">Closing Notes (Optional)</label>
+                <textarea
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  placeholder="Any closing notes..."
+                  rows={3}
+                  className="w-full px-4 py-3 bg-slate-900 border border-slate-700 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:border-red-500 resize-none"
+                />
+              </div>
+            </div>
+
+            <div className="flex gap-3 mt-6">
+              <button
+                onClick={() => {
+                  setShowCloseModal(null);
+                  setClosingCash('');
+                  setNotes('');
+                }}
+                className="flex-1 py-3 px-4 bg-slate-700 hover:bg-slate-600 text-white font-bold rounded-xl transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={() => handleCloseStore(showCloseModal)}
+                disabled={actionLoading !== null}
+                className="flex-1 py-3 px-4 bg-red-600 hover:bg-red-500 text-white font-bold rounded-xl transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
+              >
+                {actionLoading ? <Loader2 className="w-5 h-5 animate-spin" /> : 'Close Store'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

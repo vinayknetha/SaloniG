@@ -1092,6 +1092,80 @@ app.get('/api/galla/daily', async (req, res) => {
   }
 });
 
+app.get('/api/store-operations/status', async (req, res) => {
+  try {
+    const today = new Date().toISOString().split('T')[0];
+    const result = await pool.query(`
+      SELECT sdo.store_id as "storeId", 
+             CASE WHEN sdo.opened_at IS NOT NULL AND sdo.closed_at IS NULL THEN true ELSE false END as "isOpen",
+             sdo.opened_at as "openedAt", 
+             sdo.closed_at as "closedAt",
+             sdo.total_cash_collected as "openingCash",
+             sdo.opening_notes as notes,
+             sdo.status
+      FROM store_daily_operations sdo
+      WHERE sdo.operation_date = $1
+    `, [today]);
+    res.json(result.rows);
+  } catch (error) {
+    console.error('Error fetching store operations status:', error);
+    res.json([]);
+  }
+});
+
+app.post('/api/store-operations/open', async (req, res) => {
+  try {
+    const { storeId, openedBy, openedByName, openingCash, notes } = req.body;
+    const today = new Date().toISOString().split('T')[0];
+    const now = new Date();
+    
+    const businessResult = await pool.query('SELECT business_id FROM business_entities LIMIT 1');
+    const businessId = businessResult.rows[0]?.business_id;
+    
+    const existing = await pool.query(
+      'SELECT * FROM store_daily_operations WHERE store_id = $1 AND operation_date = $2',
+      [storeId, today]
+    );
+    
+    if (existing.rows.length > 0) {
+      await pool.query(`
+        UPDATE store_daily_operations 
+        SET opened_at = $1, opening_notes = $2, total_cash_collected = $3, status = 'open', updated_at = $1, closed_at = NULL
+        WHERE store_id = $4 AND operation_date = $5
+      `, [now, notes || '', openingCash || 0, storeId, today]);
+    } else {
+      await pool.query(`
+        INSERT INTO store_daily_operations (store_id, business_id, operation_date, opened_at, opening_notes, total_cash_collected, status)
+        VALUES ($1, $2, $3, $4, $5, $6, 'open')
+      `, [storeId, businessId, today, now, notes || '', openingCash || 0]);
+    }
+    
+    res.json({ success: true, message: 'Store opened successfully' });
+  } catch (error) {
+    console.error('Error opening store:', error);
+    res.status(500).json({ error: 'Failed to open store' });
+  }
+});
+
+app.post('/api/store-operations/close', async (req, res) => {
+  try {
+    const { storeId, closedBy, closedByName, closingCash, notes } = req.body;
+    const today = new Date().toISOString().split('T')[0];
+    const now = new Date();
+    
+    await pool.query(`
+      UPDATE store_daily_operations 
+      SET closed_at = $1, closing_notes = $2, status = 'closed', updated_at = $1
+      WHERE store_id = $3 AND operation_date = $4
+    `, [now, notes || '', storeId, today]);
+    
+    res.json({ success: true, message: 'Store closed successfully' });
+  } catch (error) {
+    console.error('Error closing store:', error);
+    res.status(500).json({ error: 'Failed to close store' });
+  }
+});
+
 app.listen(port, '0.0.0.0', () => {
   console.log(`Server running on port ${port}`);
 });
