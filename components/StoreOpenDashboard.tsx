@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Store, Employee } from '../types';
-import { DoorOpen, DoorClosed, Clock, Users, CheckCircle2, AlertCircle, Loader2, IndianRupee } from 'lucide-react';
+import { DoorOpen, DoorClosed, Clock, CheckCircle2, AlertCircle, Loader2, IndianRupee } from 'lucide-react';
 
 interface StoreOpenDashboardProps {
   stores: Store[];
@@ -120,11 +120,6 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
     }
   };
 
-  const getStoreStaff = (store: Store) => {
-    const storeUuid = store.storeId || store.id;
-    return staff.filter(s => s.storeId === storeUuid);
-  };
-
   const formatTime = (dateStr?: string) => {
     if (!dateStr) return '--';
     return new Date(dateStr).toLocaleTimeString('en-IN', { 
@@ -189,7 +184,6 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
             const storeUuid = store.storeId || store.id;
             const status = storeStatuses[storeUuid];
             const isOpen = status?.isOpen || false;
-            const storeStaff = getStoreStaff(store);
 
             return (
               <div 
@@ -224,7 +218,7 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-4">
+                  <div className="grid grid-cols-3 gap-4 mb-4">
                     <div className="bg-slate-900/50 rounded-xl p-3">
                       <div className="flex items-center gap-2 text-slate-400 text-xs mb-1">
                         <Clock className="w-3.5 h-3.5" />
@@ -233,13 +227,6 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
                       <p className="text-white font-bold text-sm">
                         {isOpen ? formatTime(status?.openedAt) : formatDateTime(status?.closedAt)}
                       </p>
-                    </div>
-                    <div className="bg-slate-900/50 rounded-xl p-3">
-                      <div className="flex items-center gap-2 text-slate-400 text-xs mb-1">
-                        <Users className="w-3.5 h-3.5" />
-                        Staff
-                      </div>
-                      <p className="text-white font-bold">{storeStaff.length}</p>
                     </div>
                     <div className="bg-slate-900/50 rounded-xl p-3">
                       <div className="flex items-center gap-2 text-slate-400 text-xs mb-1">
