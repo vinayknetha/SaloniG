@@ -1095,18 +1095,44 @@ app.get('/api/galla/daily', async (req, res) => {
 app.get('/api/store-operations/status', async (req, res) => {
   try {
     const today = new Date().toISOString().split('T')[0];
-    const result = await pool.query(`
+    const yesterday = new Date(Date.now() - 86400000).toISOString().split('T')[0];
+    
+    const todayResult = await pool.query(`
       SELECT sdo.store_id as "storeId", 
              CASE WHEN sdo.opened_at IS NOT NULL AND sdo.closed_at IS NULL THEN true ELSE false END as "isOpen",
              sdo.opened_at as "openedAt", 
              sdo.closed_at as "closedAt",
              sdo.total_cash_collected as "openingCash",
              sdo.opening_notes as notes,
-             sdo.status
+             sdo.status,
+             sdo.operation_date as "operationDate"
       FROM store_daily_operations sdo
       WHERE sdo.operation_date = $1
     `, [today]);
-    res.json(result.rows);
+    
+    const yesterdayResult = await pool.query(`
+      SELECT sdo.store_id as "storeId", 
+             false as "isOpen",
+             sdo.opened_at as "openedAt", 
+             sdo.closed_at as "closedAt",
+             sdo.total_cash_collected as "openingCash",
+             sdo.closing_notes as notes,
+             sdo.status,
+             sdo.operation_date as "operationDate"
+      FROM store_daily_operations sdo
+      WHERE sdo.operation_date = $1 AND sdo.status = 'closed'
+    `, [yesterday]);
+    
+    const todayMap = new Map(todayResult.rows.map(r => [r.storeId, r]));
+    const combined = [...todayResult.rows];
+    
+    for (const yest of yesterdayResult.rows) {
+      if (!todayMap.has(yest.storeId)) {
+        combined.push(yest);
+      }
+    }
+    
+    res.json(combined);
   } catch (error) {
     console.error('Error fetching store operations status:', error);
     res.json([]);

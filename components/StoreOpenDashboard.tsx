@@ -134,6 +134,35 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
     });
   };
 
+  const formatDateTime = (dateStr?: string) => {
+    if (!dateStr) return '--';
+    const date = new Date(dateStr);
+    const today = new Date();
+    const yesterday = new Date(today);
+    yesterday.setDate(yesterday.getDate() - 1);
+    
+    const isToday = date.toDateString() === today.toDateString();
+    const isYesterday = date.toDateString() === yesterday.toDateString();
+    
+    const timeStr = date.toLocaleTimeString('en-IN', { 
+      hour: '2-digit', 
+      minute: '2-digit',
+      hour12: true 
+    });
+    
+    if (isToday) {
+      return `Today, ${timeStr}`;
+    } else if (isYesterday) {
+      return `Yesterday, ${timeStr}`;
+    } else {
+      const dateFormatted = date.toLocaleDateString('en-IN', {
+        day: 'numeric',
+        month: 'short'
+      });
+      return `${dateFormatted}, ${timeStr}`;
+    }
+  };
+
   if (loading) {
     return (
       <div className="flex items-center justify-center py-20">
@@ -201,8 +230,8 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
                         <Clock className="w-3.5 h-3.5" />
                         {isOpen ? 'Opened At' : 'Last Closed'}
                       </div>
-                      <p className="text-white font-bold">
-                        {isOpen ? formatTime(status?.openedAt) : formatTime(status?.closedAt)}
+                      <p className="text-white font-bold text-sm">
+                        {isOpen ? formatTime(status?.openedAt) : formatDateTime(status?.closedAt)}
                       </p>
                     </div>
                     <div className="bg-slate-900/50 rounded-xl p-3">
