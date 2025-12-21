@@ -1163,13 +1163,13 @@ app.post('/api/store-operations/open', async (req, res) => {
       }
       await pool.query(`
         UPDATE store_daily_operations 
-        SET opened_at = $1, opening_notes = $2, total_cash_collected = $3, status = 'open', updated_at = $1, opening_responsibility_accepted = true
+        SET opened_at = $1, opening_notes = $2, total_cash_collected = $3, status = 'opened', updated_at = $1, opening_responsibility_accepted = true
         WHERE store_id = $4 AND operation_date = $5
       `, [now, notes || '', openingCash || 0, storeId, today]);
     } else {
       await pool.query(`
         INSERT INTO store_daily_operations (store_id, business_id, operation_date, opened_at, opening_notes, total_cash_collected, status, opening_responsibility_accepted)
-        VALUES ($1, $2, $3, $4, $5, $6, 'open', true)
+        VALUES ($1, $2, $3, $4, $5, $6, 'opened', true)
       `, [storeId, businessId, today, now, notes || '', openingCash || 0]);
     }
     
