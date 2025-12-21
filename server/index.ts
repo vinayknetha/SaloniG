@@ -1103,9 +1103,12 @@ app.get('/api/store-operations/status', async (req, res) => {
              sdo.opened_at as "openedAt", 
              sdo.closed_at as "closedAt",
              sdo.total_cash_collected as "openingCash",
+             sdo.actual_closing_balance as "closingCash",
              sdo.opening_notes as notes,
              sdo.status,
-             sdo.operation_date as "operationDate"
+             sdo.operation_date as "operationDate",
+             CASE WHEN sdo.opened_at IS NOT NULL THEN true ELSE false END as "alreadyOpenedToday",
+             CASE WHEN sdo.closed_at IS NOT NULL THEN true ELSE false END as "alreadyClosedToday"
       FROM store_daily_operations sdo
       WHERE sdo.operation_date = $1
     `, [today]);
