@@ -8,6 +8,20 @@ interface ClientSearchProps {
   history: ActiveSession[];
 }
 
+// Mask phone: show first 3 and last 2 digits (e.g., 974****67)
+const maskPhone = (phone: string): string => {
+  if (!phone || phone.length < 6) return phone;
+  return phone.slice(0, 3) + '****' + phone.slice(-2);
+};
+
+// Mask email: show first 2 chars and domain (e.g., vi****@gmail.com)
+const maskEmail = (email: string): string => {
+  if (!email || !email.includes('@')) return email;
+  const [local, domain] = email.split('@');
+  if (local.length <= 2) return email;
+  return local.slice(0, 2) + '****@' + domain;
+};
+
 export const ClientSearch: React.FC<ClientSearchProps> = ({ onSelectClient, history }) => {
   const [query, setQuery] = useState('');
   const [viewingClient, setViewingClient] = useState<Client | null>(null);
@@ -364,8 +378,8 @@ export const ClientSearch: React.FC<ClientSearchProps> = ({ onSelectClient, hist
                    {viewingClient.gender && <span className="bg-slate-700 text-slate-300 text-[10px] font-bold px-2 py-0.5 rounded-full uppercase">{viewingClient.gender}</span>}
                 </div>
                 <div className="flex flex-col gap-1 text-sm text-slate-400">
-                  <span className="flex items-center gap-2"><Phone className="w-3 h-3" /> {viewingClient.phone}</span>
-                  {viewingClient.email && viewingClient.email !== 'None' && <span className="flex items-center gap-2"><Mail className="w-3 h-3" /> {viewingClient.email}</span>}
+                  <span className="flex items-center gap-2"><Phone className="w-3 h-3" /> {maskPhone(viewingClient.phone)}</span>
+                  {viewingClient.email && viewingClient.email !== 'None' && <span className="flex items-center gap-2"><Mail className="w-3 h-3" /> {maskEmail(viewingClient.email)}</span>}
                 </div>
               </div>
               <button 
