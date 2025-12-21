@@ -17,6 +17,8 @@ interface StoreStatus {
   openingCash?: number;
   closingCash?: number;
   notes?: string;
+  operationDate?: string;
+  status?: string;
 }
 
 export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, staff, currentUser }) => {
@@ -29,6 +31,7 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
   const [showOpenModal, setShowOpenModal] = useState<Store | null>(null);
   const [showCloseModal, setShowCloseModal] = useState<Store | null>(null);
   const [editableCash, setEditableCash] = useState<Record<string, string>>({});
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const managerStoreId = currentUser?.storeId && currentUser.storeId.includes('-') 
     ? currentUser.storeId 
@@ -83,9 +86,14 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
         setShowOpenModal(null);
         setOpeningCash('');
         setNotes('');
+      } else {
+        const error = await res.json();
+        setShowOpenModal(null);
+        setErrorMessage(error.message || 'Failed to open store');
       }
     } catch (error) {
       console.error('Failed to open store:', error);
+      setErrorMessage('Failed to open store. Please try again.');
     } finally {
       setActionLoading(null);
     }
@@ -113,9 +121,14 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
         setShowCloseModal(null);
         setClosingCash('');
         setNotes('');
+      } else {
+        const error = await res.json();
+        setShowCloseModal(null);
+        setErrorMessage(error.message || 'Failed to close store');
       }
     } catch (error) {
       console.error('Failed to close store:', error);
+      setErrorMessage('Failed to close store. Please try again.');
     } finally {
       setActionLoading(null);
     }
@@ -439,6 +452,26 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
                 {actionLoading ? <Loader2 className="w-5 h-5 animate-spin" /> : 'Close Store'}
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {errorMessage && (
+        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+          <div className="bg-slate-800 rounded-3xl p-6 w-full max-w-md border border-slate-700">
+            <div className="text-center mb-6">
+              <div className="w-16 h-16 bg-amber-500/10 rounded-full flex items-center justify-center mx-auto mb-4">
+                <AlertCircle className="w-8 h-8 text-amber-400" />
+              </div>
+              <h3 className="text-xl font-bold text-white mb-2">Cannot Complete Action</h3>
+              <p className="text-slate-400">{errorMessage}</p>
+            </div>
+            <button
+              onClick={() => setErrorMessage(null)}
+              className="w-full py-3 px-4 bg-indigo-600 hover:bg-indigo-500 text-white font-bold rounded-xl transition-colors"
+            >
+              OK, Got It
+            </button>
           </div>
         </div>
       )}
