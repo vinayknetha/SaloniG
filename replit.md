@@ -23,6 +23,13 @@ The application uses Tailwind CSS for styling, ensuring a modern and responsive 
 - **Client Session Management**: Tracking of client appointments and service history, including details like services rendered, payment amounts, and methods.
 - **Cash Management (Galla)**: Features for managing cash operations, including cash advance requests and daily cash-in/cash-out tracking.
 - **Store Operations**: Management of multiple store locations, including operational status, capacity, and contact information.
+- **Daily Store Open/Close Workflow**: Critical daily operational workflow ensuring accountability and audit trails:
+  - Each store can only be opened ONCE per day and closed ONCE per day
+  - Opening requires: cash balance entry, responsibility acceptance checkbox
+  - Closing requires: expected balance display (opening cash + day's cash transactions), actual cash count, variance calculation
+  - Variance reason is required if actual differs from expected
+  - Closing responsibility acceptance checkbox required
+  - All data persisted to store_daily_operations table for audit trail
 - **Business Administration**: Tools for managing business entities, subscription plans, user roles, and permissions.
 
 ### System Design Choices
