@@ -11,8 +11,9 @@ interface LoginPageProps {
 const DEMO_EMPLOYEE: Employee = {
   id: 'EMP-001',
   name: 'Vijayan Nambiar',
-  role: 'Barber',
-  roles: ['Owner', 'Manager', 'Barber']
+  role: 'Manager',
+  roles: ['Owner', 'Manager', 'Barber'],
+  storeId: 'dbf75943-4457-4e8d-b211-d4143b1b4893'
 };
 
 export const LoginPage: React.FC<LoginPageProps> = ({ onLogin, onEnterClientPortal }) => {
