@@ -32,6 +32,10 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
   const [showCloseModal, setShowCloseModal] = useState<Store | null>(null);
   const [editableCash, setEditableCash] = useState<Record<string, string>>({});
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [openingResponsibility, setOpeningResponsibility] = useState(false);
+  const [closingResponsibility, setClosingResponsibility] = useState(false);
+  const [varianceReason, setVarianceReason] = useState('');
+  const [expectedBalance, setExpectedBalance] = useState<number>(0);
 
   const managerStoreId = currentUser?.storeId && currentUser.storeId.includes('-') 
     ? currentUser.storeId 
@@ -86,6 +90,7 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
         setShowOpenModal(null);
         setOpeningCash('');
         setNotes('');
+        setOpeningResponsibility(false);
       } else {
         const error = await res.json();
         setShowOpenModal(null);
@@ -99,9 +104,30 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
     }
   };
 
+  const fetchExpectedBalance = async (storeId: string) => {
+    try {
+      const res = await fetch(`/api/store-operations/expected-balance/${storeId}`);
+      if (res.ok) {
+        const data = await res.json();
+        setExpectedBalance(data.expectedBalance || 0);
+      }
+    } catch (error) {
+      console.error('Failed to fetch expected balance:', error);
+    }
+  };
+
+  const openCloseModal = (store: Store) => {
+    const storeUuid = store.storeId || store.id;
+    setShowCloseModal(store);
+    fetchExpectedBalance(storeUuid);
+  };
+
   const handleCloseStore = async (store: Store) => {
     const storeUuid = store.storeId || store.id;
     setActionLoading(storeUuid);
+    
+    const actualBalance = parseFloat(closingCash) || 0;
+    const variance = actualBalance - expectedBalance;
     
     try {
       const res = await fetch('/api/store-operations/close', {
@@ -111,7 +137,11 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
           storeId: storeUuid,
           closedBy: currentUser?.id,
           closedByName: currentUser?.name,
-          closingCash: parseFloat(closingCash) || 0,
+          closingCash: actualBalance,
+          expectedBalance,
+          varianceAmount: variance,
+          varianceReason: variance !== 0 ? varianceReason : '',
+          closingResponsibility: closingResponsibility,
           notes
         })
       });
@@ -121,6 +151,9 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
         setShowCloseModal(null);
         setClosingCash('');
         setNotes('');
+        setClosingResponsibility(false);
+        setVarianceReason('');
+        setExpectedBalance(0);
       } else {
         const error = await res.json();
         setShowCloseModal(null);
@@ -309,7 +342,7 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
                   <div className="flex gap-3">
                     {isOpen ? (
                       <button
-                        onClick={() => setShowCloseModal(store)}
+                        onClick={() => openCloseModal(store)}
                         disabled={actionLoading === storeUuid}
                         className="flex-1 py-3 px-4 bg-red-600 hover:bg-red-500 text-white font-bold rounded-xl transition-all disabled:opacity-50 flex items-center justify-center gap-2"
                       >
@@ -357,14 +390,18 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
 
             <div className="space-y-4">
               <div>
-                <label className="block text-sm font-medium text-slate-300 mb-2">Opening Cash (₹)</label>
-                <input
-                  type="number"
-                  value={openingCash}
-                  onChange={(e) => setOpeningCash(e.target.value)}
-                  placeholder="Enter opening cash amount"
-                  className="w-full px-4 py-3 bg-slate-900 border border-slate-700 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
-                />
+                <label className="block text-sm font-medium text-slate-300 mb-2">Opening Cash Balance (₹)</label>
+                <div className="relative">
+                  <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 font-bold">₹</span>
+                  <input
+                    type="number"
+                    value={openingCash}
+                    onChange={(e) => setOpeningCash(e.target.value)}
+                    placeholder="0"
+                    className="w-full pl-10 pr-4 py-3 bg-slate-900 border border-slate-700 rounded-xl text-white text-lg font-bold placeholder-slate-500 focus:outline-none focus:border-emerald-500"
+                  />
+                </div>
+                <p className="text-xs text-slate-500 mt-1">Count the cash in the drawer and enter the amount</p>
               </div>
               <div>
                 <label className="block text-sm font-medium text-slate-300 mb-2">Notes (Optional)</label>
@@ -372,10 +409,21 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
                   placeholder="Any notes for today..."
-                  rows={3}
+                  rows={2}
                   className="w-full px-4 py-3 bg-slate-900 border border-slate-700 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 resize-none"
                 />
               </div>
+              <label className="flex items-start gap-3 cursor-pointer bg-slate-900/50 p-4 rounded-xl border border-slate-700">
+                <input
+                  type="checkbox"
+                  checked={openingResponsibility}
+                  onChange={(e) => setOpeningResponsibility(e.target.checked)}
+                  className="mt-0.5 w-5 h-5 rounded border-slate-600 text-emerald-500 focus:ring-emerald-500 focus:ring-offset-slate-800"
+                />
+                <span className="text-sm text-slate-300">
+                  I accept responsibility for this opening balance of <span className="font-bold text-white">₹{openingCash || '0'}</span>
+                </span>
+              </label>
             </div>
 
             <div className="flex gap-3 mt-6">
@@ -384,6 +432,7 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
                   setShowOpenModal(null);
                   setOpeningCash('');
                   setNotes('');
+                  setOpeningResponsibility(false);
                 }}
                 className="flex-1 py-3 px-4 bg-slate-700 hover:bg-slate-600 text-white font-bold rounded-xl transition-colors"
               >
@@ -391,70 +440,136 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
               </button>
               <button
                 onClick={() => handleOpenStore(showOpenModal)}
-                disabled={actionLoading !== null}
-                className="flex-1 py-3 px-4 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
+                disabled={actionLoading !== null || !openingResponsibility || !openingCash}
+                className="flex-1 py-3 px-4 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
               >
-                {actionLoading ? <Loader2 className="w-5 h-5 animate-spin" /> : 'Open Store'}
+                {actionLoading ? <Loader2 className="w-5 h-5 animate-spin" /> : 'Confirm & Open'}
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {showCloseModal && (
-        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-          <div className="bg-slate-800 rounded-3xl p-6 w-full max-w-md border border-slate-700">
-            <h3 className="text-xl font-bold text-white mb-4 flex items-center gap-2">
-              <DoorClosed className="w-6 h-6 text-red-400" />
-              Close Store
-            </h3>
-            <p className="text-slate-400 mb-6">Closing {showCloseModal.name}</p>
+      {showCloseModal && (() => {
+        const actualBalance = parseFloat(closingCash) || 0;
+        const variance = actualBalance - expectedBalance;
+        const hasVariance = closingCash && variance !== 0;
+        
+        return (
+          <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-4 overflow-y-auto">
+            <div className="bg-slate-800 rounded-3xl p-6 w-full max-w-md border border-slate-700 my-4">
+              <h3 className="text-xl font-bold text-white mb-4 flex items-center gap-2">
+                <DoorClosed className="w-6 h-6 text-red-400" />
+                Close Store
+              </h3>
+              <p className="text-slate-400 mb-6">Closing {showCloseModal.name}</p>
 
-            <div className="space-y-4">
-              <div>
-                <label className="block text-sm font-medium text-slate-300 mb-2">Closing Cash (₹)</label>
-                <input
-                  type="number"
-                  value={closingCash}
-                  onChange={(e) => setClosingCash(e.target.value)}
-                  placeholder="Enter closing cash amount"
-                  className="w-full px-4 py-3 bg-slate-900 border border-slate-700 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:border-red-500"
-                />
+              <div className="space-y-4">
+                <div className="bg-slate-900/50 rounded-xl p-4 border border-slate-700">
+                  <div className="text-xs text-slate-400 mb-1">Expected Balance</div>
+                  <div className="text-2xl font-bold text-white">₹{expectedBalance.toLocaleString('en-IN')}</div>
+                  <div className="text-xs text-slate-500 mt-1">Opening cash + today's cash transactions</div>
+                </div>
+                
+                <div>
+                  <label className="block text-sm font-medium text-slate-300 mb-2">Actual Cash Balance (₹)</label>
+                  <div className="relative">
+                    <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 font-bold">₹</span>
+                    <input
+                      type="number"
+                      value={closingCash}
+                      onChange={(e) => setClosingCash(e.target.value)}
+                      placeholder="0"
+                      className="w-full pl-10 pr-4 py-3 bg-slate-900 border border-slate-700 rounded-xl text-white text-lg font-bold placeholder-slate-500 focus:outline-none focus:border-red-500"
+                    />
+                  </div>
+                  <p className="text-xs text-slate-500 mt-1">Count the physical cash in the drawer</p>
+                </div>
+                
+                {closingCash && (
+                  <div className={`rounded-xl p-4 border ${
+                    variance === 0 
+                      ? 'bg-emerald-500/10 border-emerald-500/30' 
+                      : variance > 0 
+                        ? 'bg-blue-500/10 border-blue-500/30'
+                        : 'bg-red-500/10 border-red-500/30'
+                  }`}>
+                    <div className="text-xs text-slate-400 mb-1">Variance</div>
+                    <div className={`text-xl font-bold ${
+                      variance === 0 
+                        ? 'text-emerald-400' 
+                        : variance > 0 
+                          ? 'text-blue-400'
+                          : 'text-red-400'
+                    }`}>
+                      {variance === 0 ? 'No variance' : `${variance > 0 ? '+' : ''}₹${variance.toLocaleString('en-IN')}`}
+                    </div>
+                  </div>
+                )}
+                
+                {hasVariance && (
+                  <div>
+                    <label className="block text-sm font-medium text-slate-300 mb-2">Reason for Variance *</label>
+                    <textarea
+                      value={varianceReason}
+                      onChange={(e) => setVarianceReason(e.target.value)}
+                      placeholder="Explain the difference (e.g., gave change, customer left, etc.)"
+                      rows={2}
+                      className="w-full px-4 py-3 bg-slate-900 border border-slate-700 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:border-red-500 resize-none"
+                    />
+                  </div>
+                )}
+                
+                <div>
+                  <label className="block text-sm font-medium text-slate-300 mb-2">Closing Notes (Optional)</label>
+                  <textarea
+                    value={notes}
+                    onChange={(e) => setNotes(e.target.value)}
+                    placeholder="Any closing notes..."
+                    rows={2}
+                    className="w-full px-4 py-3 bg-slate-900 border border-slate-700 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:border-red-500 resize-none"
+                  />
+                </div>
+                
+                <label className="flex items-start gap-3 cursor-pointer bg-slate-900/50 p-4 rounded-xl border border-slate-700">
+                  <input
+                    type="checkbox"
+                    checked={closingResponsibility}
+                    onChange={(e) => setClosingResponsibility(e.target.checked)}
+                    className="mt-0.5 w-5 h-5 rounded border-slate-600 text-red-500 focus:ring-red-500 focus:ring-offset-slate-800"
+                  />
+                  <span className="text-sm text-slate-300">
+                    I accept responsibility for this closing balance of <span className="font-bold text-white">₹{closingCash || '0'}</span>
+                  </span>
+                </label>
               </div>
-              <div>
-                <label className="block text-sm font-medium text-slate-300 mb-2">Closing Notes (Optional)</label>
-                <textarea
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                  placeholder="Any closing notes..."
-                  rows={3}
-                  className="w-full px-4 py-3 bg-slate-900 border border-slate-700 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:border-red-500 resize-none"
-                />
-              </div>
-            </div>
 
-            <div className="flex gap-3 mt-6">
-              <button
-                onClick={() => {
-                  setShowCloseModal(null);
-                  setClosingCash('');
-                  setNotes('');
-                }}
-                className="flex-1 py-3 px-4 bg-slate-700 hover:bg-slate-600 text-white font-bold rounded-xl transition-colors"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={() => handleCloseStore(showCloseModal)}
-                disabled={actionLoading !== null}
-                className="flex-1 py-3 px-4 bg-red-600 hover:bg-red-500 text-white font-bold rounded-xl transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
-              >
-                {actionLoading ? <Loader2 className="w-5 h-5 animate-spin" /> : 'Close Store'}
-              </button>
+              <div className="flex gap-3 mt-6">
+                <button
+                  onClick={() => {
+                    setShowCloseModal(null);
+                    setClosingCash('');
+                    setNotes('');
+                    setClosingResponsibility(false);
+                    setVarianceReason('');
+                    setExpectedBalance(0);
+                  }}
+                  className="flex-1 py-3 px-4 bg-slate-700 hover:bg-slate-600 text-white font-bold rounded-xl transition-colors"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={() => handleCloseStore(showCloseModal)}
+                  disabled={actionLoading !== null || !closingResponsibility || !closingCash || (hasVariance && !varianceReason)}
+                  className="flex-1 py-3 px-4 bg-red-600 hover:bg-red-500 text-white font-bold rounded-xl transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                >
+                  {actionLoading ? <Loader2 className="w-5 h-5 animate-spin" /> : 'Confirm & Close'}
+                </button>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {errorMessage && (
         <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-4">

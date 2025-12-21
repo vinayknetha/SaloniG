@@ -1163,13 +1163,13 @@ app.post('/api/store-operations/open', async (req, res) => {
       }
       await pool.query(`
         UPDATE store_daily_operations 
-        SET opened_at = $1, opening_notes = $2, total_cash_collected = $3, status = 'open', updated_at = $1
+        SET opened_at = $1, opening_notes = $2, total_cash_collected = $3, status = 'open', updated_at = $1, opening_responsibility_accepted = true
         WHERE store_id = $4 AND operation_date = $5
       `, [now, notes || '', openingCash || 0, storeId, today]);
     } else {
       await pool.query(`
-        INSERT INTO store_daily_operations (store_id, business_id, operation_date, opened_at, opening_notes, total_cash_collected, status)
-        VALUES ($1, $2, $3, $4, $5, $6, 'open')
+        INSERT INTO store_daily_operations (store_id, business_id, operation_date, opened_at, opening_notes, total_cash_collected, status, opening_responsibility_accepted)
+        VALUES ($1, $2, $3, $4, $5, $6, 'open', true)
       `, [storeId, businessId, today, now, notes || '', openingCash || 0]);
     }
     
@@ -1205,16 +1205,72 @@ app.post('/api/store-operations/close', async (req, res) => {
       });
     }
     
+    const { expectedBalance, varianceAmount, varianceReason, closingResponsibility } = req.body;
+    
+    if (expectedBalance === undefined || expectedBalance === null) {
+      return res.status(400).json({ 
+        error: 'Missing expected balance', 
+        message: 'Expected balance must be calculated before closing the store.'
+      });
+    }
+    
+    if (!closingResponsibility) {
+      return res.status(400).json({ 
+        error: 'Responsibility not accepted', 
+        message: 'You must accept responsibility for the closing balance.'
+      });
+    }
+    
+    const variance = (closingCash || 0) - (expectedBalance || 0);
+    if (variance !== 0 && !varianceReason) {
+      return res.status(400).json({ 
+        error: 'Variance reason required', 
+        message: 'You must provide a reason for the cash variance.'
+      });
+    }
+    
     await pool.query(`
       UPDATE store_daily_operations 
-      SET closed_at = $1, closing_notes = $2, status = 'closed', updated_at = $1
+      SET closed_at = $1, closing_notes = $2, status = 'closed', updated_at = $1,
+          expected_closing_balance = $5, actual_closing_balance = $6, 
+          variance_amount = $7, variance_reason = $8, closing_responsibility_accepted = $9
       WHERE store_id = $3 AND operation_date = $4
-    `, [now, notes || '', storeId, today]);
+    `, [now, notes || '', storeId, today, expectedBalance || 0, closingCash || 0, varianceAmount || 0, varianceReason || '', closingResponsibility === true]);
     
     res.json({ success: true, message: 'Store closed successfully' });
   } catch (error) {
     console.error('Error closing store:', error);
     res.status(500).json({ error: 'Failed to close store' });
+  }
+});
+
+app.get('/api/store-operations/expected-balance/:storeId', async (req, res) => {
+  try {
+    const { storeId } = req.params;
+    const today = new Date().toISOString().split('T')[0];
+    
+    const opsResult = await pool.query(
+      'SELECT total_cash_collected FROM store_daily_operations WHERE store_id = $1 AND operation_date = $2',
+      [storeId, today]
+    );
+    
+    const openingCash = parseFloat(opsResult.rows[0]?.total_cash_collected || 0);
+    
+    const cashResult = await pool.query(`
+      SELECT COALESCE(SUM(
+        CASE WHEN payment_method = 'cash' THEN total_amount ELSE 0 END
+      ), 0) as total_cash
+      FROM service_history
+      WHERE store_id = $1 AND DATE(end_time) = $2
+    `, [storeId, today]);
+    
+    const todayCash = parseFloat(cashResult.rows[0]?.total_cash || 0);
+    const expectedBalance = openingCash + todayCash;
+    
+    res.json({ expectedBalance, openingCash, todayCash });
+  } catch (error) {
+    console.error('Error calculating expected balance:', error);
+    res.json({ expectedBalance: 0, openingCash: 0, todayCash: 0 });
   }
 });
 
