@@ -648,13 +648,15 @@ const App: React.FC = () => {
                   <span className="hidden md:inline">Galla</span>
                 </button>
 
-                <button 
-                  onClick={() => setViewMode('history')}
-                  className={`p-2 rounded-lg transition-all flex items-center gap-2 text-[10px] font-black uppercase tracking-widest ${viewMode === 'history' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}`}
-                >
-                  <HistoryIcon className="w-3.5 h-3.5" />
-                  <span className="hidden md:inline">History</span>
-                </button>
+                {!isOwner && (
+                  <button 
+                    onClick={() => setViewMode('history')}
+                    className={`p-2 rounded-lg transition-all flex items-center gap-2 text-[10px] font-black uppercase tracking-widest ${viewMode === 'history' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}`}
+                  >
+                    <HistoryIcon className="w-3.5 h-3.5" />
+                    <span className="hidden md:inline">History</span>
+                  </button>
+                )}
             </div>
             
             <div className="h-8 w-px bg-slate-800 mx-1 sm:mx-2" />
