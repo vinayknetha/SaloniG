@@ -98,6 +98,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin, onEnterClientPort
     setTimeout(() => {
       onLogin({
           ...DEMO_EMPLOYEE,
+          name: targetRole === 'Owner' ? 'Vivek Anand' : DEMO_EMPLOYEE.name,
           role: targetRole
       });
     }, 800);
