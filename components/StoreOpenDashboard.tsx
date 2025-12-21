@@ -19,6 +19,8 @@ interface StoreStatus {
   notes?: string;
   operationDate?: string;
   status?: string;
+  alreadyOpenedToday?: boolean;
+  alreadyClosedToday?: boolean;
 }
 
 export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, staff, currentUser }) => {
@@ -327,6 +329,11 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
                           </>
                         )}
                       </button>
+                    ) : status?.alreadyClosedToday ? (
+                      <div className="flex-1 py-3 px-4 bg-slate-700 text-slate-400 font-bold rounded-xl text-center flex items-center justify-center gap-2">
+                        <CheckCircle2 className="w-5 h-5" />
+                        Store Completed for Today
+                      </div>
                     ) : (
                       <button
                         onClick={() => setShowOpenModal(store)}
