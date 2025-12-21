@@ -62,18 +62,25 @@ export const AppointmentsDashboard: React.FC<Props> = ({ stores, staff, currentU
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedDate, setSelectedDate] = useState<string>(new Date().toISOString().split('T')[0]);
-  const [selectedStore, setSelectedStore] = useState<string>('all');
+  // Manager sees only their assigned store by default
+  const managerStoreId = currentUser?.storeId || '';
+  const [selectedStore, setSelectedStore] = useState<string>(managerStoreId || 'all');
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [showFilters, setShowFilters] = useState(false);
   const [assignModal, setAssignModal] = useState<{ open: boolean; appointment: Appointment | null }>({ open: false, appointment: null });
   const [selectedStaffId, setSelectedStaffId] = useState<string>('');
+  
+  // Filter stores to only show manager's store(s)
+  const managerStores = managerStoreId ? stores.filter(s => s.id === managerStoreId) : stores;
 
   const fetchAppointments = async () => {
     setLoading(true);
     try {
       let url = `/api/appointments?date=${selectedDate}`;
-      if (selectedStore !== 'all') {
-        url += `&storeId=${selectedStore}`;
+      // Always filter by manager's store - if 'all', filter by manager's store anyway
+      const storeToFetch = selectedStore !== 'all' ? selectedStore : managerStoreId;
+      if (storeToFetch) {
+        url += `&storeId=${storeToFetch}`;
       }
       if (statusFilter !== 'all') {
         url += `&status=${statusFilter}`;
@@ -222,8 +229,8 @@ export const AppointmentsDashboard: React.FC<Props> = ({ stores, staff, currentU
               onChange={(e) => setSelectedStore(e.target.value)}
               className="bg-slate-800 border border-slate-600 rounded-lg px-3 py-2 text-white focus:ring-2 focus:ring-indigo-500"
             >
-              <option value="all">All Stores</option>
-              {stores.map(store => (
+              {managerStores.length > 1 && <option value="all">All My Stores</option>}
+              {managerStores.map(store => (
                 <option key={store.storeId || store.id} value={store.storeId || store.id}>
                   {store.name}
                 </option>
