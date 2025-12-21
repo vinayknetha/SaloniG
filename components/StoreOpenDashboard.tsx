@@ -334,7 +334,7 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
                         <div className="bg-emerald-500/10 border border-emerald-500/30 rounded-xl p-4 mb-3">
                           <div className="flex items-center gap-2 text-emerald-400 font-bold mb-3">
                             <CheckCircle2 className="w-5 h-5" />
-                            Store Completed for Today
+                            Store Close Completed for Today
                           </div>
                           <div className="grid grid-cols-2 gap-3 text-sm">
                             <div className="bg-slate-900/50 rounded-lg p-3">
