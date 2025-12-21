@@ -1,12 +1,22 @@
 import express from 'express';
 import cors from 'cors';
 import { Pool } from 'pg';
+import path from 'path';
+import { fileURLToPath } from 'url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 
 const app = express();
-const port = 3001;
+const isProduction = process.env.NODE_ENV === 'production';
+const port = isProduction ? 5000 : 3001;
 
 app.use(cors());
 app.use(express.json());
+
+if (isProduction) {
+  app.use(express.static(path.join(__dirname, '../client')));
+}
 
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
@@ -1283,6 +1293,12 @@ app.patch('/api/store-operations/update-cash', async (req, res) => {
     res.status(500).json({ error: 'Failed to update opening cash' });
   }
 });
+
+if (isProduction) {
+  app.get('*', (req, res) => {
+    res.sendFile(path.join(__dirname, '../client/index.html'));
+  });
+}
 
 app.listen(port, '0.0.0.0', () => {
   console.log(`Server running on port ${port}`);

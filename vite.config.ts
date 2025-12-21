@@ -16,6 +16,9 @@ export default defineConfig(({ mode }) => {
           },
         },
       },
+      build: {
+        outDir: 'dist/client',
+      },
       plugins: [react()],
       define: {
         'process.env.API_KEY': JSON.stringify(env.GEMINI_API_KEY),
@@ -24,6 +27,7 @@ export default defineConfig(({ mode }) => {
       resolve: {
         alias: {
           '@': path.resolve(__dirname, '.'),
+          '@assets': path.resolve(__dirname, 'attached_assets'),
         }
       }
     };
