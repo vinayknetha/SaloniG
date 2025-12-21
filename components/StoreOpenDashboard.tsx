@@ -298,33 +298,7 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
                         <IndianRupee className="w-3.5 h-3.5" />
                         {isOpen ? 'Opening Cash' : 'Closing Cash'}
                       </div>
-                      {isOpen ? (
-                        <div className="flex items-center gap-1">
-                          <span className="text-white font-bold">₹</span>
-                          <input
-                            type="number"
-                            min="0"
-                            max="50000"
-                            value={editableCash[storeUuid] ?? (status?.openingCash || '')}
-                            onChange={(e) => {
-                              let val = parseFloat(e.target.value);
-                              if (val < 0) val = 0;
-                              if (val > 50000) val = 50000;
-                              setEditableCash(prev => ({ ...prev, [storeUuid]: isNaN(val) ? '' : String(val) }));
-                            }}
-                            onBlur={() => {
-                              let amount = parseFloat(editableCash[storeUuid] || '0');
-                              if (isNaN(amount) || amount < 0) amount = 0;
-                              if (amount > 50000) amount = 50000;
-                              handleUpdateOpeningCash(storeUuid, amount);
-                            }}
-                            placeholder="0"
-                            className="w-24 bg-slate-800 text-white font-bold rounded px-2 py-1 border border-slate-600 focus:outline-none focus:border-indigo-500"
-                          />
-                        </div>
-                      ) : (
-                        <p className="text-white font-bold">₹ {(status?.openingCash || 0).toLocaleString('en-IN')}</p>
-                      )}
+                      <p className="text-white font-bold">₹ {(status?.openingCash || 0).toLocaleString('en-IN')}</p>
                     </div>
                     <div className="bg-slate-900/50 rounded-xl p-3">
                       <div className="flex items-center gap-2 text-slate-400 text-xs mb-1">
