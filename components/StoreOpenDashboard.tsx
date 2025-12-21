@@ -28,6 +28,7 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
   const [notes, setNotes] = useState<string>('');
   const [showOpenModal, setShowOpenModal] = useState<Store | null>(null);
   const [showCloseModal, setShowCloseModal] = useState<Store | null>(null);
+  const [editableCash, setEditableCash] = useState<Record<string, string>>({});
 
   const managerStoreId = currentUser?.storeId && currentUser.storeId.includes('-') 
     ? currentUser.storeId 
@@ -117,6 +118,24 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
       console.error('Failed to close store:', error);
     } finally {
       setActionLoading(null);
+    }
+  };
+
+  const handleUpdateOpeningCash = async (storeId: string, amount: number) => {
+    try {
+      const res = await fetch('/api/store-operations/update-cash', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ storeId, openingCash: amount })
+      });
+      if (res.ok) {
+        setStoreStatuses(prev => ({
+          ...prev,
+          [storeId]: { ...prev[storeId], openingCash: amount }
+        }));
+      }
+    } catch (error) {
+      console.error('Failed to update opening cash:', error);
     }
   };
 
@@ -233,9 +252,22 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
                         <IndianRupee className="w-3.5 h-3.5" />
                         Opening Cash
                       </div>
-                      <p className="text-white font-bold">
-                        {status?.openingCash ? `₹${status.openingCash.toLocaleString('en-IN')}` : '--'}
-                      </p>
+                      <div className="flex items-center gap-1">
+                        <span className="text-white font-bold">₹</span>
+                        <input
+                          type="number"
+                          value={editableCash[storeUuid] ?? (status?.openingCash || '')}
+                          onChange={(e) => setEditableCash(prev => ({ ...prev, [storeUuid]: e.target.value }))}
+                          onBlur={() => {
+                            const amount = parseFloat(editableCash[storeUuid] || '0');
+                            if (!isNaN(amount)) {
+                              handleUpdateOpeningCash(storeUuid, amount);
+                            }
+                          }}
+                          placeholder="0"
+                          className="w-20 bg-transparent text-white font-bold focus:outline-none focus:bg-slate-800 rounded px-1 border-b border-transparent focus:border-indigo-500"
+                        />
+                      </div>
                     </div>
                     <div className="bg-slate-900/50 rounded-xl p-3">
                       <div className="flex items-center gap-2 text-slate-400 text-xs mb-1">

@@ -1192,6 +1192,24 @@ app.post('/api/store-operations/close', async (req, res) => {
   }
 });
 
+app.patch('/api/store-operations/update-cash', async (req, res) => {
+  try {
+    const { storeId, openingCash } = req.body;
+    const today = new Date().toISOString().split('T')[0];
+    
+    await pool.query(`
+      UPDATE store_daily_operations 
+      SET total_cash_collected = $1, updated_at = CURRENT_TIMESTAMP
+      WHERE store_id = $2 AND operation_date = $3
+    `, [openingCash || 0, storeId, today]);
+    
+    res.json({ success: true, message: 'Opening cash updated' });
+  } catch (error) {
+    console.error('Error updating opening cash:', error);
+    res.status(500).json({ error: 'Failed to update opening cash' });
+  }
+});
+
 app.listen(port, '0.0.0.0', () => {
   console.log(`Server running on port ${port}`);
 });
