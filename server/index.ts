@@ -160,6 +160,117 @@ app.post('/api/service-history', async (req, res) => {
   }
 });
 
+// Customer lookup by phone (for returning customer detection)
+app.get('/api/customers/lookup', async (req, res) => {
+  try {
+    const { phone } = req.query;
+    if (!phone) {
+      return res.status(400).json({ error: 'Phone number required' });
+    }
+    
+    // Search for customer in appointments history
+    const result = await pool.query(`
+      SELECT DISTINCT ON (customer_phone)
+        customer_name as "customerName",
+        customer_phone as "customerPhone",
+        customer_email as "customerEmail",
+        preferred_staff_id as "preferredStaffId",
+        assigned_staff_id as "lastStaffId",
+        store_id as "lastStoreId"
+      FROM appointments 
+      WHERE customer_phone = $1 AND is_deleted = false
+      ORDER BY customer_phone, created_at DESC
+    `, [phone]);
+    
+    if (result.rows.length === 0) {
+      return res.json({ found: false });
+    }
+    
+    // Get most frequently used staff (preferred pro)
+    const staffResult = await pool.query(`
+      SELECT assigned_staff_id as "staffId", COUNT(*) as visits
+      FROM appointments
+      WHERE customer_phone = $1 AND assigned_staff_id IS NOT NULL AND is_deleted = false
+      GROUP BY assigned_staff_id
+      ORDER BY visits DESC
+      LIMIT 1
+    `, [phone]);
+    
+    const customer = result.rows[0];
+    const preferredPro = staffResult.rows[0]?.staffId || customer.preferredStaffId || customer.lastStaffId;
+    
+    res.json({
+      found: true,
+      customer: {
+        name: customer.customerName,
+        phone: customer.customerPhone,
+        email: customer.customerEmail,
+        preferredStaffId: preferredPro,
+        lastStoreId: customer.lastStoreId
+      }
+    });
+  } catch (error) {
+    console.error('Error looking up customer:', error);
+    res.status(500).json({ error: 'Failed to lookup customer' });
+  }
+});
+
+// Staff availability for a store/date
+app.get('/api/staff/availability', async (req, res) => {
+  try {
+    const { storeId, date } = req.query;
+    if (!storeId) {
+      return res.status(400).json({ error: 'Store ID required' });
+    }
+    
+    // Get all barbers for the store
+    const staffResult = await pool.query(`
+      SELECT s.staff_id as "staffId", s.full_name as "name", s.avatar_url as "avatar",
+             ssa.assignment_type as "assignmentType", ssa.is_primary as "isPrimary"
+      FROM staff s
+      JOIN staff_store_assignments ssa ON s.staff_id = ssa.staff_id
+      WHERE ssa.store_id = $1 AND ssa.is_active = true
+        AND s.is_active = true AND s.is_deleted = false
+        AND (s.role = 'Barber' OR s.role = 'barber')
+    `, [storeId]);
+    
+    // Get today's appointments for each staff to check availability
+    const appointmentsResult = await pool.query(`
+      SELECT assigned_staff_id as "staffId", 
+             appointment_start_time as "startTime",
+             appointment_end_time as "endTime",
+             status
+      FROM appointments
+      WHERE store_id = $1 
+        AND appointment_date = $2
+        AND status NOT IN ('cancelled', 'no_show', 'completed')
+        AND is_deleted = false
+    `, [storeId, date || new Date().toISOString().split('T')[0]]);
+    
+    // Map appointments to staff
+    const staffAppointments: Record<string, any[]> = {};
+    appointmentsResult.rows.forEach(apt => {
+      if (apt.staffId) {
+        if (!staffAppointments[apt.staffId]) staffAppointments[apt.staffId] = [];
+        staffAppointments[apt.staffId].push(apt);
+      }
+    });
+    
+    // Build availability response
+    const availability = staffResult.rows.map(staff => ({
+      ...staff,
+      appointments: staffAppointments[staff.staffId] || [],
+      isBusy: (staffAppointments[staff.staffId] || []).some(a => a.status === 'in_progress'),
+      appointmentCount: (staffAppointments[staff.staffId] || []).length
+    }));
+    
+    res.json(availability);
+  } catch (error) {
+    console.error('Error fetching staff availability:', error);
+    res.status(500).json({ error: 'Failed to fetch availability' });
+  }
+});
+
 // Appointments API
 app.get('/api/appointments', async (req, res) => {
   try {
@@ -213,10 +324,11 @@ app.post('/api/appointments', async (req, res) => {
   try {
     const { 
       customerName, customerPhone, customerEmail, customerGender,
-      storeId, preferredStaffId, bookingSource, 
+      storeId, preferredStaffId, assignedStaffId, bookingSource, 
       appointmentDate, appointmentStartTime, appointmentEndTime,
       totalDurationMinutes, estimatedAmount, services,
-      customerNotes, specialRequests, staffPreference
+      customerNotes, specialRequests, staffPreference,
+      autoConfirm, confirmedBy
     } = req.body;
     
     // Get business ID
@@ -241,21 +353,30 @@ app.post('/api/appointments', async (req, res) => {
     // Generate appointment number
     const appointmentNumber = `APT${Date.now().toString().slice(-8)}`;
     
+    // Determine status based on autoConfirm flag
+    const status = autoConfirm ? 'confirmed' : 'pending';
+    const confirmationStatus = autoConfirm ? 'confirmed' : 'pending';
+    
+    // Only set assigned_staff_id if explicitly provided or if auto-confirming with a staff selection
+    const finalAssignedStaffId = assignedStaffId || (autoConfirm ? preferredStaffId : null);
+    
     const result = await pool.query(
       `INSERT INTO appointments (
         business_id, store_id, customer_name, customer_phone, customer_email, customer_gender,
-        preferred_staff_id, booking_source, appointment_number,
+        preferred_staff_id, assigned_staff_id, booking_source, appointment_number,
         appointment_date, appointment_start_time, appointment_end_time,
         total_duration_minutes, estimated_amount, staff_preference,
-        customer_notes, special_requests, status, confirmation_status
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, 'pending', 'pending')
-      RETURNING appointment_id as "appointmentId", appointment_number as "appointmentNumber"`,
+        customer_notes, special_requests, status, confirmation_status,
+        confirmed_at, confirmed_by
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22)
+      RETURNING appointment_id as "appointmentId", appointment_number as "appointmentNumber", status`,
       [
         businessId, storeId, customerName, customerPhone, customerEmail || null, customerGender || 'male',
-        preferredStaffId || null, bookingSource || 'online_website', appointmentNumber,
+        preferredStaffId || null, finalAssignedStaffId, bookingSource || 'online_website', appointmentNumber,
         appointmentDate, appointmentStartTime, calcEndTime,
         duration, estimatedAmount || 0, staffPreference || 'any',
-        customerNotes || null, specialRequests || null
+        customerNotes || null, specialRequests || null, status, confirmationStatus,
+        autoConfirm ? new Date() : null, autoConfirm && confirmedBy ? confirmedBy : null
       ]
     );
     

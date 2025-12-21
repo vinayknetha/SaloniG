@@ -671,7 +671,7 @@ const App: React.FC = () => {
 
   // RENDER: Client Portal
   if (appMode === 'client') {
-     return <ClientPortal stores={barber.stores.filter(s => s.isActive)} allStaff={barber.staff} onCheckIn={handleOnlineCheckIn} onExit={() => setAppMode('staff')} />;
+     return <ClientPortal stores={barber.stores.filter(s => s.isActive)} allStaff={barber.staff} onCheckIn={handleOnlineCheckIn} onExit={() => setAppMode('staff')} currentUser={barber.currentUser} />;
   }
 
   // RENDER: Staff Login

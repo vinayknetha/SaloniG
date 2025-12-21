@@ -2,20 +2,29 @@
 import React, { useState, useEffect } from 'react';
 import { Store, Client, SessionType, ActiveSession, SessionService, ServiceStatus, ClientCategory, ClientGender, Employee } from '../types';
 import { AVAILABLE_SERVICES } from '../constants';
-import { MapPin, Phone, Clock, Navigation, CheckCircle, Search, Calendar, ChevronRight, User, Scissors, ArrowLeft, Star, Users } from 'lucide-react';
+import { MapPin, Phone, Clock, Navigation, CheckCircle, Search, Calendar, ChevronRight, User, Scissors, ArrowLeft, Star, Users, UserCheck, Loader2 } from 'lucide-react';
 
 interface ClientPortalProps {
   stores: Store[];
   allStaff: Employee[];
   onCheckIn: (session: ActiveSession) => void;
   onExit: () => void;
+  currentUser?: Employee;
+}
+
+interface StaffAvailability {
+  staffId: string;
+  name: string;
+  avatar?: string;
+  isBusy: boolean;
+  appointmentCount: number;
 }
 
 interface DisplayStore extends Store {
     _dist?: number;
 }
 
-export const ClientPortal: React.FC<ClientPortalProps> = ({ stores, allStaff, onCheckIn, onExit }) => {
+export const ClientPortal: React.FC<ClientPortalProps> = ({ stores, allStaff, onCheckIn, onExit, currentUser }) => {
   const [step, setStep] = useState<'stores' | 'details' | 'success'>('stores');
   const [selectedStore, setSelectedStore] = useState<Store | null>(null);
   const [userLocation, setUserLocation] = useState<{lat: number, lng: number} | null>(null);
@@ -26,11 +35,25 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({ stores, allStaff, on
   const [clientPhone, setClientPhone] = useState('');
   const [selectedServices, setSelectedServices] = useState<string[]>([]);
   const [selectedBarberId, setSelectedBarberId] = useState<string | null>(null);
+  
+  // Customer lookup state
+  const [isReturningCustomer, setIsReturningCustomer] = useState(false);
+  const [customerLookupLoading, setCustomerLookupLoading] = useState(false);
+  const [preferredProId, setPreferredProId] = useState<string | null>(null);
+  
+  // Staff availability state
+  const [staffAvailability, setStaffAvailability] = useState<StaffAvailability[]>([]);
+  const [loadingAvailability, setLoadingAvailability] = useState(false);
 
-  // Filter staff for the selected store
-  const availableStaff = selectedStore 
-    ? allStaff.filter(s => s.storeId === selectedStore.id && (s.role === 'Barber' || s.roles.includes('Barber')))
-    : [];
+  // Check if manager is logged in
+  const isManager = currentUser?.role === 'Manager' || currentUser?.roles?.includes('Manager');
+
+  // Filter staff for the selected store (fallback to allStaff if no availability data)
+  const availableStaff = staffAvailability.length > 0 
+    ? staffAvailability 
+    : (selectedStore 
+        ? allStaff.filter(s => s.storeId === selectedStore.id && (s.role === 'Barber' || s.roles?.includes('Barber')))
+        : []);
 
   // Geolocation & Sorting
   useEffect(() => {
@@ -62,10 +85,57 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({ stores, allStaff, on
     }
   }, [stores]);
 
+  // Fetch staff availability when store is selected
+  const fetchStaffAvailability = async (storeId: string) => {
+    setLoadingAvailability(true);
+    try {
+      const today = new Date().toISOString().split('T')[0];
+      const res = await fetch(`/api/staff/availability?storeId=${storeId}&date=${today}`);
+      if (res.ok) {
+        const data = await res.json();
+        setStaffAvailability(data);
+      }
+    } catch (error) {
+      console.error('Failed to fetch staff availability:', error);
+    } finally {
+      setLoadingAvailability(false);
+    }
+  };
+
+  // Customer lookup by phone
+  const handlePhoneLookup = async (phone: string) => {
+    if (phone.length < 10) return;
+    
+    setCustomerLookupLoading(true);
+    try {
+      const res = await fetch(`/api/customers/lookup?phone=${encodeURIComponent(phone)}`);
+      if (res.ok) {
+        const data = await res.json();
+        if (data.found) {
+          setIsReturningCustomer(true);
+          setClientName(data.customer.name);
+          if (data.customer.preferredStaffId) {
+            setPreferredProId(data.customer.preferredStaffId);
+            setSelectedBarberId(data.customer.preferredStaffId);
+          }
+        } else {
+          setIsReturningCustomer(false);
+          setPreferredProId(null);
+        }
+      }
+    } catch (error) {
+      console.error('Failed to lookup customer:', error);
+    } finally {
+      setCustomerLookupLoading(false);
+    }
+  };
+
   const handleStoreSelect = (store: Store) => {
     setSelectedStore(store);
     setSelectedBarberId(null); // Reset barber selection
     setStep('details');
+    // Fetch staff availability for the store
+    fetchStaffAvailability(store.storeId || store.id);
   };
 
   const toggleService = (serviceId: string) => {
@@ -89,7 +159,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({ stores, allStaff, on
     const appointmentStartTime = now.toTimeString().slice(0, 8);
 
     try {
-      // Save to database
+      // Save to database - auto-confirm if manager is creating the appointment
       const response = await fetch('/api/appointments', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -100,13 +170,16 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({ stores, allStaff, on
           customerGender: 'male',
           storeId: selectedStore.storeId || selectedStore.id,
           preferredStaffId: selectedBarberId || null,
-          bookingSource: 'online_website',
+          assignedStaffId: selectedBarberId || null,
+          bookingSource: isManager ? 'walk_in' : 'online_website',
           appointmentDate,
           appointmentStartTime,
-          totalDurationMinutes: totalDuration,
+          totalDurationMinutes: totalDuration || 30,
           estimatedAmount,
           services: selectedServiceDetails.map(s => ({ name: s.name, price: s.price, duration: s.duration || 15 })),
-          staffPreference: selectedBarberId ? 'preferred' : 'any'
+          staffPreference: selectedBarberId ? 'preferred' : 'any',
+          autoConfirm: isManager,
+          confirmedBy: isManager ? currentUser?.id : null
         })
       });
 
@@ -115,7 +188,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({ stores, allStaff, on
       }
 
       const result = await response.json();
-      console.log('Appointment created:', result.appointmentNumber);
+      console.log('Appointment created:', result.appointmentNumber, 'Status:', result.status);
     } catch (error) {
       console.error('Error saving appointment:', error);
     }
@@ -210,34 +283,66 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({ stores, allStaff, on
                   </div>
 
                   <form onSubmit={handleSubmit} className="space-y-6">
-                      {/* 1. Client Details */}
+                      {/* 1. Client Details - Phone first for returning customer lookup */}
                       <div className="bg-slate-900 border border-slate-800 p-5 rounded-2xl space-y-4">
-                          <h3 className="font-bold text-white flex items-center gap-2">
-                              <User className="w-5 h-5 text-indigo-500" /> Your Details
-                          </h3>
+                          <div className="flex items-center justify-between">
+                              <h3 className="font-bold text-white flex items-center gap-2">
+                                  <User className="w-5 h-5 text-indigo-500" /> Your Details
+                              </h3>
+                              {isReturningCustomer && (
+                                  <span className="flex items-center gap-1 text-xs font-bold bg-green-500/20 text-green-400 px-2 py-1 rounded-full border border-green-500/30">
+                                      <UserCheck className="w-3 h-3" /> Welcome Back!
+                                  </span>
+                              )}
+                          </div>
+                          
+                          {/* Phone Number First */}
+                          <div className="relative">
+                              <input 
+                                  type="tel" 
+                                  required 
+                                  placeholder="Phone Number" 
+                                  value={clientPhone} 
+                                  onChange={e => {
+                                      setClientPhone(e.target.value);
+                                      // Reset returning customer state when phone changes
+                                      if (isReturningCustomer) {
+                                          setIsReturningCustomer(false);
+                                          setClientName('');
+                                          setPreferredProId(null);
+                                      }
+                                  }}
+                                  onBlur={() => handlePhoneLookup(clientPhone)}
+                                  className="w-full bg-slate-800 border border-slate-700 rounded-xl p-3 text-white outline-none focus:border-indigo-500"
+                              />
+                              {customerLookupLoading && (
+                                  <div className="absolute right-3 top-1/2 -translate-y-1/2">
+                                      <Loader2 className="w-5 h-5 text-indigo-400 animate-spin" />
+                                  </div>
+                              )}
+                          </div>
+                          
+                          {/* Name Second */}
                           <input 
                               type="text" 
                               required 
                               placeholder="Your Name" 
                               value={clientName} 
                               onChange={e => setClientName(e.target.value)} 
-                              className="w-full bg-slate-800 border border-slate-700 rounded-xl p-3 text-white outline-none focus:border-indigo-500"
-                          />
-                          <input 
-                              type="tel" 
-                              required 
-                              placeholder="Phone Number" 
-                              value={clientPhone} 
-                              onChange={e => setClientPhone(e.target.value)} 
-                              className="w-full bg-slate-800 border border-slate-700 rounded-xl p-3 text-white outline-none focus:border-indigo-500"
+                              className={`w-full bg-slate-800 border rounded-xl p-3 text-white outline-none focus:border-indigo-500 ${isReturningCustomer ? 'border-green-500/50' : 'border-slate-700'}`}
                           />
                       </div>
                       
-                      {/* 2. Barber Selection */}
+                      {/* 2. Barber Selection with Availability */}
                       <div className="bg-slate-900 border border-slate-800 p-5 rounded-2xl space-y-4">
-                          <h3 className="font-bold text-white flex items-center gap-2">
-                              <Star className="w-5 h-5 text-indigo-500" /> Select Preferred Pro
-                          </h3>
+                          <div className="flex items-center justify-between">
+                              <h3 className="font-bold text-white flex items-center gap-2">
+                                  <Star className="w-5 h-5 text-indigo-500" /> Select Preferred Pro
+                              </h3>
+                              {loadingAvailability && (
+                                  <Loader2 className="w-4 h-4 text-indigo-400 animate-spin" />
+                              )}
+                          </div>
                           <div className="grid grid-cols-2 gap-3">
                               <button
                                   type="button"
@@ -250,19 +355,50 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({ stores, allStaff, on
                                   <span className="text-xs font-bold">Any Professional</span>
                               </button>
                               
-                              {availableStaff.map(staff => (
-                                  <button
-                                      key={staff.id}
-                                      type="button"
-                                      onClick={() => setSelectedBarberId(staff.id)}
-                                      className={`p-3 rounded-xl border flex flex-col items-center justify-center gap-2 transition-all ${selectedBarberId === staff.id ? 'bg-indigo-600 border-indigo-500 text-white' : 'bg-slate-800 border-slate-700 text-slate-400 hover:bg-slate-700'}`}
-                                  >
-                                      <div className="w-10 h-10 rounded-full bg-slate-700 flex items-center justify-center overflow-hidden">
-                                          {staff.avatar ? <img src={staff.avatar} className="w-full h-full object-cover" /> : <User className="w-5 h-5" />}
-                                      </div>
-                                      <span className="text-xs font-bold truncate w-full">{staff.name}</span>
-                                  </button>
-                              ))}
+                              {availableStaff.map((staff: any) => {
+                                  const staffId = staff.staffId || staff.id;
+                                  const staffName = staff.name;
+                                  const staffAvatar = staff.avatar;
+                                  const isPreferred = preferredProId === staffId;
+                                  const isBusy = staff.isBusy;
+                                  const appointmentCount = staff.appointmentCount || 0;
+                                  
+                                  return (
+                                      <button
+                                          key={staffId}
+                                          type="button"
+                                          onClick={() => setSelectedBarberId(staffId)}
+                                          disabled={isBusy}
+                                          className={`p-3 rounded-xl border flex flex-col items-center justify-center gap-2 transition-all relative ${
+                                              isBusy 
+                                                  ? 'bg-slate-900 border-slate-800 text-slate-600 cursor-not-allowed opacity-60'
+                                                  : selectedBarberId === staffId 
+                                                      ? 'bg-indigo-600 border-indigo-500 text-white' 
+                                                      : isPreferred
+                                                          ? 'bg-green-600/20 border-green-500/50 text-green-300 hover:bg-green-600/30'
+                                                          : 'bg-slate-800 border-slate-700 text-slate-400 hover:bg-slate-700'
+                                          }`}
+                                      >
+                                          {isPreferred && (
+                                              <span className="absolute -top-2 -right-2 bg-green-500 text-white text-[8px] font-bold px-1.5 py-0.5 rounded-full">
+                                                  YOUR PRO
+                                              </span>
+                                          )}
+                                          <div className="w-10 h-10 rounded-full bg-slate-700 flex items-center justify-center overflow-hidden relative">
+                                              {staffAvatar ? <img src={staffAvatar} className="w-full h-full object-cover" /> : <User className="w-5 h-5" />}
+                                              {isBusy && (
+                                                  <div className="absolute inset-0 bg-red-500/50 flex items-center justify-center">
+                                                      <span className="text-[8px] font-bold text-white">BUSY</span>
+                                                  </div>
+                                              )}
+                                          </div>
+                                          <span className="text-xs font-bold truncate w-full">{staffName}</span>
+                                          {appointmentCount > 0 && !isBusy && (
+                                              <span className="text-[10px] text-slate-500">{appointmentCount} booking{appointmentCount > 1 ? 's' : ''}</span>
+                                          )}
+                                      </button>
+                                  );
+                              })}
                           </div>
                       </div>
 
@@ -284,7 +420,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({ stores, allStaff, on
                                       }`}
                                   >
                                       <span className="font-bold text-sm">{s.name}</span>
-                                      <span className="font-mono text-xs">${s.price}</span>
+                                      <span className="font-mono text-xs">₹{s.price}</span>
                                   </button>
                               ))}
                           </div>
