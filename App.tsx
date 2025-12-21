@@ -51,6 +51,7 @@ const App: React.FC = () => {
   const profileMenuRef = useRef<HTMLDivElement>(null);
   const [myAppointments, setMyAppointments] = useState<any[]>([]);
   const [storeOpenStatus, setStoreOpenStatus] = useState<Record<string, boolean>>({});
+  const [showStoreClosedModal, setShowStoreClosedModal] = useState(false);
 
 
   useEffect(() => {
@@ -239,7 +240,7 @@ const App: React.FC = () => {
     // Check if employee's store is open
     const employeeStoreId = barber.currentUser?.storeId;
     if (employeeStoreId && !storeOpenStatus[employeeStoreId]) {
-      alert("Cannot start shift - the store is not open yet.\n\nPlease wait for a manager to open the store first.");
+      setShowStoreClosedModal(true);
       return;
     }
     
@@ -1178,6 +1179,26 @@ const App: React.FC = () => {
                 Yes, Sign Out
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {showStoreClosedModal && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="bg-slate-900 w-full max-w-sm rounded-3xl shadow-2xl border border-slate-700 p-6 animate-in zoom-in-95 duration-200">
+            <div className="text-center mb-6">
+              <div className="w-16 h-16 bg-amber-500/10 rounded-full flex items-center justify-center mx-auto mb-4">
+                <DoorOpen className="w-8 h-8 text-amber-400" />
+              </div>
+              <h3 className="text-xl font-bold text-white mb-2">Cannot Start Shift</h3>
+              <p className="text-slate-400 text-sm">The store is not open yet. Please wait for a manager to open the store first.</p>
+            </div>
+            <button
+              onClick={() => setShowStoreClosedModal(false)}
+              className="w-full py-3 px-4 bg-indigo-600 hover:bg-indigo-500 text-white font-bold rounded-xl transition-colors shadow-lg"
+            >
+              OK, Got It
+            </button>
           </div>
         </div>
       )}
