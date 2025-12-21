@@ -337,7 +337,7 @@ app.get('/api/appointments', async (req, res) => {
       params.push(date as string);
       query += ` AND appointment_date = $${params.length}`;
     }
-    if (assignedStaffId) {
+    if (assignedStaffId && (assignedStaffId as string).includes('-')) {
       params.push(assignedStaffId as string);
       query += ` AND assigned_staff_id = $${params.length}`;
     }
