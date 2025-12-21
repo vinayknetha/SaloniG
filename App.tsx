@@ -112,8 +112,16 @@ const App: React.FC = () => {
   const handleLogin = (employee: Employee) => {
     const activeRole = employee.role || (employee.roles && employee.roles.length > 0 ? employee.roles[0] : 'Barber');
     
+    // Get the store ID from the employee's store assignment
     let assignedStoreId = employee.storeId;
-    if (!assignedStoreId && (employee.id === 'EMP-001' || employee.id === 'EMP-002' || employee.id === 'EMP-006')) assignedStoreId = 'st1';
+    if (!assignedStoreId && employee.stores && employee.stores.length > 0) {
+      const primaryStore = employee.stores.find(s => s.assignmentType === 'primary') || employee.stores[0];
+      assignedStoreId = primaryStore.storeId;
+    }
+    // Fallback to first store in system if no assignment
+    if (!assignedStoreId && barber.stores.length > 0) {
+      assignedStoreId = barber.stores[0].id;
+    }
     
     setBarber(prev => ({
       ...prev,
