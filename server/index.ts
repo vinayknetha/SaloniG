@@ -1154,9 +1154,16 @@ app.post('/api/store-operations/open', async (req, res) => {
     );
     
     if (existing.rows.length > 0) {
+      const record = existing.rows[0];
+      if (record.opened_at) {
+        return res.status(400).json({ 
+          error: 'Store already opened today', 
+          message: 'This store has already been opened today. Each store can only be opened once per day.'
+        });
+      }
       await pool.query(`
         UPDATE store_daily_operations 
-        SET opened_at = $1, opening_notes = $2, total_cash_collected = $3, status = 'open', updated_at = $1, closed_at = NULL
+        SET opened_at = $1, opening_notes = $2, total_cash_collected = $3, status = 'open', updated_at = $1
         WHERE store_id = $4 AND operation_date = $5
       `, [now, notes || '', openingCash || 0, storeId, today]);
     } else {
@@ -1178,6 +1185,25 @@ app.post('/api/store-operations/close', async (req, res) => {
     const { storeId, closedBy, closedByName, closingCash, notes } = req.body;
     const today = new Date().toISOString().split('T')[0];
     const now = new Date();
+    
+    const existing = await pool.query(
+      'SELECT * FROM store_daily_operations WHERE store_id = $1 AND operation_date = $2',
+      [storeId, today]
+    );
+    
+    if (existing.rows.length === 0 || !existing.rows[0].opened_at) {
+      return res.status(400).json({ 
+        error: 'Store not opened', 
+        message: 'Cannot close a store that has not been opened today.'
+      });
+    }
+    
+    if (existing.rows[0].closed_at) {
+      return res.status(400).json({ 
+        error: 'Store already closed today', 
+        message: 'This store has already been closed today. Each store can only be closed once per day.'
+      });
+    }
     
     await pool.query(`
       UPDATE store_daily_operations 
