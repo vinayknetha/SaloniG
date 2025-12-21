@@ -44,8 +44,8 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({ stores, allStaff, on
     const currentHour = now.getHours();
     const currentMinute = now.getMinutes();
     
-    // Store hours: 9 AM to 9 PM
-    for (let hour = 9; hour <= 21; hour++) {
+    // Store hours: 8 AM to 10 PM (extended hours)
+    for (let hour = 8; hour <= 22; hour++) {
       for (let minute = 0; minute < 60; minute += 30) {
         // Skip past times
         if (hour < currentHour || (hour === currentHour && minute <= currentMinute)) {
@@ -55,6 +55,17 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({ stores, allStaff, on
         slots.push(timeStr);
       }
     }
+    
+    // If no slots available (after closing), show next day starting slots for demo
+    if (slots.length === 0) {
+      for (let hour = 8; hour <= 12; hour++) {
+        for (let minute = 0; minute < 60; minute += 30) {
+          const timeStr = `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
+          slots.push(timeStr);
+        }
+      }
+    }
+    
     return slots;
   };
   
