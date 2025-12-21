@@ -162,6 +162,7 @@ export interface Employee {
 
 export interface Store {
   id: string;
+  storeId?: string;
   name: string;
   address: string;
   phone: string;

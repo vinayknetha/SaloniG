@@ -237,7 +237,7 @@ export const CashManagement: React.FC<CashManagementProps> = ({
           </h2>
           <p className="text-slate-400 text-sm mt-1">
              {showAggregate ? 'Aggregated finances across all locations.' : 
-              (isOwner || isManager) ? `Financial overview for ${stores.find(s=>s.id === effectiveStoreId)?.name || 'Store'}` : 
+              (isOwner || isManager) ? `Financial overview for ${stores.find(s=> (s.storeId || s.id) === effectiveStoreId)?.name || 'Store'}` : 
               'Your daily sales tracking.'}
           </p>
         </div>
@@ -277,14 +277,15 @@ export const CashManagement: React.FC<CashManagementProps> = ({
       {showAggregate && activeTab === 'overview' && (
          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mb-8">
             {stores.map(store => {
-               const storeSessions = dailyHistory.filter(h => h.storeId === store.id);
+               const storeUUID = store.storeId || store.id;
+               const storeSessions = dailyHistory.filter(h => h.storeId === storeUUID);
                // Simple totals for grid preview
                const stTotal = storeSessions.reduce((acc, s) => acc + s.totalAmount + (s.tipAmount || 0), 0);
                
                return (
                   <button 
                     key={store.id}
-                    onClick={() => setSelectedStoreId(store.id)}
+                    onClick={() => setSelectedStoreId(storeUUID)}
                     className="bg-slate-800 border border-slate-700 hover:border-indigo-500/50 p-5 rounded-2xl text-left transition-all group relative overflow-hidden"
                   >
                      <div className="flex justify-between items-start mb-4">
