@@ -276,7 +276,7 @@ export const CashManagement: React.FC<CashManagementProps> = ({
       {/* Owner Aggregate View: Store Grid (Only visible on Overview when no store selected) */}
       {showAggregate && activeTab === 'overview' && (
          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mb-8">
-            {stores.map(store => {
+            {stores.filter(store => store.isActive).map(store => {
                const storeUUID = store.storeId || store.id;
                const storeSessions = dailyHistory.filter(h => h.storeId === storeUUID);
                // Simple totals for grid preview
