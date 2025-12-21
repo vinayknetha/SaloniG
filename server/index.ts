@@ -12,6 +12,11 @@ const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
 });
 
+const isValidUUID = (str: string): boolean => {
+  const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  return uuidRegex.test(str);
+};
+
 app.get('/api/stores', async (req, res) => {
   try {
     const result = await pool.query(`
@@ -337,7 +342,7 @@ app.get('/api/appointments', async (req, res) => {
       params.push(date as string);
       query += ` AND appointment_date = $${params.length}`;
     }
-    if (assignedStaffId && (assignedStaffId as string).includes('-')) {
+    if (assignedStaffId && isValidUUID(assignedStaffId as string)) {
       params.push(assignedStaffId as string);
       query += ` AND assigned_staff_id = $${params.length}`;
     }
