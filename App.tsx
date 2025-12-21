@@ -10,9 +10,10 @@ import { StoreManagement } from './components/StoreManagement';
 import { StaffManagement } from './components/StaffManagement';
 import { CashManagement } from './components/CashManagement';
 import { ClientPortal } from './components/ClientPortal';
+import { AppointmentsDashboard } from './components/AppointmentsDashboard';
 import { Scissors, ClipboardList, CheckCircle, History as HistoryIcon, LayoutDashboard, LogOut, User, ChevronDown, BarChart3, Repeat, Store as StoreIcon, Users, Wallet, Globe, ArrowRight as ArrowRightIcon, Bell, Star, Calendar } from 'lucide-react';
 
-type ViewMode = 'dashboard' | 'history' | 'stores' | 'staff' | 'cash';
+type ViewMode = 'dashboard' | 'history' | 'stores' | 'staff' | 'cash' | 'appointments';
 type AppMode = 'staff' | 'client';
 
 
@@ -664,6 +665,16 @@ const App: React.FC = () => {
                   <span className="hidden md:inline">Galla</span>
                 </button>
 
+                {isManagementRole && (
+                  <button 
+                    onClick={() => setViewMode('appointments')}
+                    className={`p-2 rounded-lg transition-all flex items-center gap-2 text-[10px] font-black uppercase tracking-widest ${viewMode === 'appointments' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}`}
+                  >
+                    <Calendar className="w-3.5 h-3.5" />
+                    <span className="hidden md:inline">Bookings</span>
+                  </button>
+                )}
+
                 {!isOwner && (
                   <button 
                     onClick={() => setViewMode('history')}
@@ -746,6 +757,12 @@ const App: React.FC = () => {
                 onRequestAdvance={handleAddCashRequest}
                 onProcessRequest={handleProcessCashRequest}
                 onAddOp={handleAddCashOp}
+             />
+        ) : viewMode === 'appointments' && isManagementRole ? (
+             <AppointmentsDashboard
+                stores={barber.stores}
+                staff={barber.staff}
+                currentUser={barber.currentUser}
              />
         ) : viewMode === 'staff' && isOwner ? (
              <StaffManagement

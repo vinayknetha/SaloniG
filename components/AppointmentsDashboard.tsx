@@ -1,0 +1,377 @@
+import React, { useState, useEffect } from 'react';
+import { Calendar, Clock, User, Phone, CheckCircle, XCircle, AlertCircle, RefreshCw, Filter, ChevronDown, Scissors, MapPin } from 'lucide-react';
+import { Store, Employee } from '../types';
+
+interface Appointment {
+  appointmentId: string;
+  appointmentNumber: string;
+  customerName: string;
+  customerPhone: string;
+  customerEmail?: string;
+  storeId: string;
+  preferredStaffId?: string;
+  assignedStaffId?: string;
+  bookingSource: string;
+  appointmentDate: string;
+  appointmentStartTime: string;
+  appointmentEndTime?: string;
+  totalDurationMinutes: number;
+  estimatedAmount: number;
+  status: string;
+  confirmationStatus: string;
+  customerNotes?: string;
+  specialRequests?: string;
+  createdAt: string;
+}
+
+interface Props {
+  stores: Store[];
+  staff: Employee[];
+  currentUser?: Employee;
+}
+
+const STATUS_COLORS: Record<string, { bg: string; text: string; border: string }> = {
+  pending: { bg: 'bg-amber-500/10', text: 'text-amber-400', border: 'border-amber-500/30' },
+  confirmed: { bg: 'bg-blue-500/10', text: 'text-blue-400', border: 'border-blue-500/30' },
+  checked_in: { bg: 'bg-indigo-500/10', text: 'text-indigo-400', border: 'border-indigo-500/30' },
+  in_progress: { bg: 'bg-purple-500/10', text: 'text-purple-400', border: 'border-purple-500/30' },
+  completed: { bg: 'bg-green-500/10', text: 'text-green-400', border: 'border-green-500/30' },
+  cancelled: { bg: 'bg-red-500/10', text: 'text-red-400', border: 'border-red-500/30' },
+  no_show: { bg: 'bg-slate-500/10', text: 'text-slate-400', border: 'border-slate-500/30' }
+};
+
+const STATUS_LABELS: Record<string, string> = {
+  pending: 'Pending',
+  confirmed: 'Confirmed',
+  checked_in: 'Checked In',
+  in_progress: 'In Progress',
+  completed: 'Completed',
+  cancelled: 'Cancelled',
+  no_show: 'No Show'
+};
+
+const BOOKING_SOURCE_LABELS: Record<string, string> = {
+  online_website: 'Website',
+  online_app: 'App',
+  phone: 'Phone',
+  walk_in: 'Walk-in',
+  social_media: 'Social'
+};
+
+export const AppointmentsDashboard: React.FC<Props> = ({ stores, staff, currentUser }) => {
+  const [appointments, setAppointments] = useState<Appointment[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [selectedDate, setSelectedDate] = useState<string>(new Date().toISOString().split('T')[0]);
+  const [selectedStore, setSelectedStore] = useState<string>('all');
+  const [statusFilter, setStatusFilter] = useState<string>('all');
+  const [showFilters, setShowFilters] = useState(false);
+
+  const fetchAppointments = async () => {
+    setLoading(true);
+    try {
+      let url = `/api/appointments?date=${selectedDate}`;
+      if (selectedStore !== 'all') {
+        url += `&storeId=${selectedStore}`;
+      }
+      if (statusFilter !== 'all') {
+        url += `&status=${statusFilter}`;
+      }
+      
+      const res = await fetch(url);
+      if (res.ok) {
+        const data = await res.json();
+        setAppointments(data);
+      }
+    } catch (error) {
+      console.error('Failed to fetch appointments:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchAppointments();
+  }, [selectedDate, selectedStore, statusFilter]);
+
+  const updateStatus = async (appointmentId: string, newStatus: string) => {
+    try {
+      const res = await fetch(`/api/appointments/${appointmentId}/status`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ 
+          status: newStatus,
+          confirmedBy: currentUser?.id 
+        })
+      });
+
+      if (res.ok) {
+        setAppointments(prev => 
+          prev.map(apt => 
+            apt.appointmentId === appointmentId 
+              ? { ...apt, status: newStatus } 
+              : apt
+          )
+        );
+      }
+    } catch (error) {
+      console.error('Failed to update status:', error);
+    }
+  };
+
+  const getStoreName = (storeId: string) => {
+    const store = stores.find(s => s.storeId === storeId || s.id === storeId);
+    return store?.name || 'Unknown Store';
+  };
+
+  const getStaffName = (staffId?: string) => {
+    if (!staffId) return null;
+    const member = staff.find(s => s.staffId === staffId || s.id === staffId);
+    return member?.name || member?.displayName || null;
+  };
+
+  const formatTime = (timeStr: string) => {
+    if (!timeStr) return '';
+    const [hours, minutes] = timeStr.split(':');
+    const h = parseInt(hours);
+    const ampm = h >= 12 ? 'PM' : 'AM';
+    const h12 = h % 12 || 12;
+    return `${h12}:${minutes} ${ampm}`;
+  };
+
+  const maskPhone = (phone: string) => {
+    if (!phone || phone.length < 6) return phone;
+    return phone.slice(0, 3) + '****' + phone.slice(-2);
+  };
+
+  const todayStr = new Date().toISOString().split('T')[0];
+  const isToday = selectedDate === todayStr;
+
+  const pendingCount = appointments.filter(a => a.status === 'pending').length;
+  const confirmedCount = appointments.filter(a => a.status === 'confirmed').length;
+  const checkedInCount = appointments.filter(a => a.status === 'checked_in').length;
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <h2 className="text-2xl font-bold text-white flex items-center gap-3">
+            <Calendar className="w-7 h-7 text-indigo-400" />
+            Appointments
+          </h2>
+          <p className="text-slate-400 mt-1">
+            {isToday ? "Today's" : selectedDate} bookings
+          </p>
+        </div>
+
+        <div className="flex items-center gap-3">
+          <input
+            type="date"
+            value={selectedDate}
+            onChange={(e) => setSelectedDate(e.target.value)}
+            className="bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-white focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+          />
+          <button
+            onClick={() => setShowFilters(!showFilters)}
+            className={`flex items-center gap-2 px-4 py-2 rounded-lg border transition-colors ${
+              showFilters ? 'bg-indigo-500/20 border-indigo-500/50 text-indigo-300' : 'bg-slate-800 border-slate-700 text-slate-300 hover:border-slate-600'
+            }`}
+          >
+            <Filter className="w-4 h-4" />
+            Filters
+            <ChevronDown className={`w-4 h-4 transition-transform ${showFilters ? 'rotate-180' : ''}`} />
+          </button>
+          <button
+            onClick={fetchAppointments}
+            className="p-2 bg-slate-800 border border-slate-700 rounded-lg text-slate-300 hover:bg-slate-700 transition-colors"
+          >
+            <RefreshCw className={`w-5 h-5 ${loading ? 'animate-spin' : ''}`} />
+          </button>
+        </div>
+      </div>
+
+      {showFilters && (
+        <div className="bg-slate-800/50 border border-slate-700 rounded-xl p-4 flex flex-wrap gap-4">
+          <div>
+            <label className="block text-xs text-slate-400 mb-1">Store</label>
+            <select
+              value={selectedStore}
+              onChange={(e) => setSelectedStore(e.target.value)}
+              className="bg-slate-800 border border-slate-600 rounded-lg px-3 py-2 text-white focus:ring-2 focus:ring-indigo-500"
+            >
+              <option value="all">All Stores</option>
+              {stores.map(store => (
+                <option key={store.storeId || store.id} value={store.storeId || store.id}>
+                  {store.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="block text-xs text-slate-400 mb-1">Status</label>
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="bg-slate-800 border border-slate-600 rounded-lg px-3 py-2 text-white focus:ring-2 focus:ring-indigo-500"
+            >
+              <option value="all">All Status</option>
+              {Object.entries(STATUS_LABELS).map(([value, label]) => (
+                <option key={value} value={value}>{label}</option>
+              ))}
+            </select>
+          </div>
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="bg-amber-500/10 border border-amber-500/30 rounded-xl p-4">
+          <div className="flex items-center justify-between">
+            <span className="text-amber-400 text-sm font-medium">Pending</span>
+            <AlertCircle className="w-5 h-5 text-amber-400" />
+          </div>
+          <p className="text-3xl font-bold text-white mt-2">{pendingCount}</p>
+        </div>
+        <div className="bg-blue-500/10 border border-blue-500/30 rounded-xl p-4">
+          <div className="flex items-center justify-between">
+            <span className="text-blue-400 text-sm font-medium">Confirmed</span>
+            <CheckCircle className="w-5 h-5 text-blue-400" />
+          </div>
+          <p className="text-3xl font-bold text-white mt-2">{confirmedCount}</p>
+        </div>
+        <div className="bg-indigo-500/10 border border-indigo-500/30 rounded-xl p-4">
+          <div className="flex items-center justify-between">
+            <span className="text-indigo-400 text-sm font-medium">Checked In</span>
+            <User className="w-5 h-5 text-indigo-400" />
+          </div>
+          <p className="text-3xl font-bold text-white mt-2">{checkedInCount}</p>
+        </div>
+      </div>
+
+      {loading ? (
+        <div className="flex items-center justify-center py-12">
+          <RefreshCw className="w-8 h-8 text-indigo-400 animate-spin" />
+        </div>
+      ) : appointments.length === 0 ? (
+        <div className="bg-slate-800/50 border border-slate-700 rounded-xl p-8 text-center">
+          <Calendar className="w-12 h-12 text-slate-600 mx-auto mb-4" />
+          <h3 className="text-lg font-medium text-white mb-2">No Appointments</h3>
+          <p className="text-slate-400">No appointments found for the selected filters.</p>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {appointments.map(apt => {
+            const statusStyle = STATUS_COLORS[apt.status] || STATUS_COLORS.pending;
+            const preferredStaff = getStaffName(apt.preferredStaffId);
+            const assignedStaff = getStaffName(apt.assignedStaffId);
+            
+            return (
+              <div
+                key={apt.appointmentId}
+                className="bg-slate-800/50 border border-slate-700 rounded-xl p-4 hover:border-slate-600 transition-colors"
+              >
+                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                  <div className="flex-1 space-y-2">
+                    <div className="flex items-center gap-3 flex-wrap">
+                      <span className={`px-2 py-0.5 rounded text-xs font-medium ${statusStyle.bg} ${statusStyle.text} border ${statusStyle.border}`}>
+                        {STATUS_LABELS[apt.status] || apt.status}
+                      </span>
+                      <span className="text-xs text-slate-500 font-mono">{apt.appointmentNumber}</span>
+                      <span className="text-xs text-slate-500 bg-slate-700/50 px-2 py-0.5 rounded">
+                        {BOOKING_SOURCE_LABELS[apt.bookingSource] || apt.bookingSource}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-4 flex-wrap">
+                      <div className="flex items-center gap-2">
+                        <User className="w-4 h-4 text-slate-500" />
+                        <span className="text-white font-medium">{apt.customerName}</span>
+                      </div>
+                      <div className="flex items-center gap-2 text-slate-400">
+                        <Phone className="w-4 h-4" />
+                        <span className="text-sm">{maskPhone(apt.customerPhone)}</span>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-4 text-sm text-slate-400 flex-wrap">
+                      <div className="flex items-center gap-1">
+                        <Clock className="w-4 h-4" />
+                        <span>{formatTime(apt.appointmentStartTime)}</span>
+                        <span className="text-slate-600">({apt.totalDurationMinutes} min)</span>
+                      </div>
+                      <div className="flex items-center gap-1">
+                        <MapPin className="w-4 h-4" />
+                        <span>{getStoreName(apt.storeId)}</span>
+                      </div>
+                      {(preferredStaff || assignedStaff) && (
+                        <div className="flex items-center gap-1">
+                          <Scissors className="w-4 h-4" />
+                          <span>{assignedStaff || preferredStaff}</span>
+                          {preferredStaff && !assignedStaff && (
+                            <span className="text-xs text-slate-500">(requested)</span>
+                          )}
+                        </div>
+                      )}
+                    </div>
+
+                    {apt.estimatedAmount > 0 && (
+                      <div className="text-sm text-emerald-400 font-medium">
+                        ₹{apt.estimatedAmount.toLocaleString('en-IN')}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-2 flex-shrink-0">
+                    {apt.status === 'pending' && (
+                      <>
+                        <button
+                          onClick={() => updateStatus(apt.appointmentId, 'confirmed')}
+                          className="px-3 py-2 bg-blue-500/20 text-blue-400 rounded-lg hover:bg-blue-500/30 transition-colors text-sm font-medium flex items-center gap-1"
+                        >
+                          <CheckCircle className="w-4 h-4" />
+                          Confirm
+                        </button>
+                        <button
+                          onClick={() => updateStatus(apt.appointmentId, 'cancelled')}
+                          className="px-3 py-2 bg-red-500/20 text-red-400 rounded-lg hover:bg-red-500/30 transition-colors text-sm font-medium flex items-center gap-1"
+                        >
+                          <XCircle className="w-4 h-4" />
+                          Cancel
+                        </button>
+                      </>
+                    )}
+                    {apt.status === 'confirmed' && (
+                      <button
+                        onClick={() => updateStatus(apt.appointmentId, 'checked_in')}
+                        className="px-3 py-2 bg-indigo-500/20 text-indigo-400 rounded-lg hover:bg-indigo-500/30 transition-colors text-sm font-medium flex items-center gap-1"
+                      >
+                        <User className="w-4 h-4" />
+                        Check In
+                      </button>
+                    )}
+                    {apt.status === 'checked_in' && (
+                      <button
+                        onClick={() => updateStatus(apt.appointmentId, 'in_progress')}
+                        className="px-3 py-2 bg-purple-500/20 text-purple-400 rounded-lg hover:bg-purple-500/30 transition-colors text-sm font-medium flex items-center gap-1"
+                      >
+                        <Scissors className="w-4 h-4" />
+                        Start
+                      </button>
+                    )}
+                    {apt.status === 'in_progress' && (
+                      <button
+                        onClick={() => updateStatus(apt.appointmentId, 'completed')}
+                        className="px-3 py-2 bg-green-500/20 text-green-400 rounded-lg hover:bg-green-500/30 transition-colors text-sm font-medium flex items-center gap-1"
+                      >
+                        <CheckCircle className="w-4 h-4" />
+                        Complete
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+};
