@@ -11,9 +11,10 @@ import { StaffManagement } from './components/StaffManagement';
 import { CashManagement } from './components/CashManagement';
 import { ClientPortal } from './components/ClientPortal';
 import { AppointmentsDashboard } from './components/AppointmentsDashboard';
-import { Scissors, ClipboardList, CheckCircle, History as HistoryIcon, LayoutDashboard, LogOut, User, ChevronDown, BarChart3, Repeat, Store as StoreIcon, Users, Wallet, Globe, ArrowRight as ArrowRightIcon, Bell, Star, Calendar } from 'lucide-react';
+import { StoreOpenDashboard } from './components/StoreOpenDashboard';
+import { Scissors, ClipboardList, CheckCircle, History as HistoryIcon, LayoutDashboard, LogOut, User, ChevronDown, BarChart3, Repeat, Store as StoreIcon, Users, Wallet, Globe, ArrowRight as ArrowRightIcon, Bell, Star, Calendar, DoorOpen } from 'lucide-react';
 
-type ViewMode = 'dashboard' | 'history' | 'stores' | 'staff' | 'cash' | 'appointments';
+type ViewMode = 'dashboard' | 'history' | 'stores' | 'staff' | 'cash' | 'appointments' | 'storeOpen';
 type AppMode = 'staff' | 'client';
 
 
@@ -750,13 +751,22 @@ const App: React.FC = () => {
                 </button>
 
                 {isManagementRole && (
-                  <button 
-                    onClick={() => setViewMode('appointments')}
-                    className={`p-2 rounded-lg transition-all flex items-center gap-2 text-[10px] font-black uppercase tracking-widest ${viewMode === 'appointments' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}`}
-                  >
-                    <Calendar className="w-3.5 h-3.5" />
-                    <span className="hidden md:inline">Bookings</span>
-                  </button>
+                  <>
+                    <button 
+                      onClick={() => setViewMode('storeOpen')}
+                      className={`p-2 rounded-lg transition-all flex items-center gap-2 text-[10px] font-black uppercase tracking-widest ${viewMode === 'storeOpen' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}`}
+                    >
+                      <DoorOpen className="w-3.5 h-3.5" />
+                      <span className="hidden md:inline">Store Open</span>
+                    </button>
+                    <button 
+                      onClick={() => setViewMode('appointments')}
+                      className={`p-2 rounded-lg transition-all flex items-center gap-2 text-[10px] font-black uppercase tracking-widest ${viewMode === 'appointments' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}`}
+                    >
+                      <Calendar className="w-3.5 h-3.5" />
+                      <span className="hidden md:inline">Bookings</span>
+                    </button>
+                  </>
                 )}
 
                 {!isOwner && (
@@ -841,6 +851,12 @@ const App: React.FC = () => {
                 onRequestAdvance={handleAddCashRequest}
                 onProcessRequest={handleProcessCashRequest}
                 onAddOp={handleAddCashOp}
+             />
+        ) : viewMode === 'storeOpen' && isManagementRole ? (
+             <StoreOpenDashboard
+                stores={barber.stores}
+                staff={barber.staff}
+                currentUser={barber.currentUser}
              />
         ) : viewMode === 'appointments' && isManagementRole ? (
              <AppointmentsDashboard
