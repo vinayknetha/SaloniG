@@ -65,6 +65,8 @@ export const AppointmentsDashboard: React.FC<Props> = ({ stores, staff, currentU
   const [selectedStore, setSelectedStore] = useState<string>('all');
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [showFilters, setShowFilters] = useState(false);
+  const [assignModal, setAssignModal] = useState<{ open: boolean; appointment: Appointment | null }>({ open: false, appointment: null });
+  const [selectedStaffId, setSelectedStaffId] = useState<string>('');
 
   const fetchAppointments = async () => {
     setLoading(true);
@@ -93,14 +95,15 @@ export const AppointmentsDashboard: React.FC<Props> = ({ stores, staff, currentU
     fetchAppointments();
   }, [selectedDate, selectedStore, statusFilter]);
 
-  const updateStatus = async (appointmentId: string, newStatus: string) => {
+  const updateStatus = async (appointmentId: string, newStatus: string, assignedStaffId?: string) => {
     try {
       const res = await fetch(`/api/appointments/${appointmentId}/status`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ 
           status: newStatus,
-          confirmedBy: currentUser?.id 
+          confirmedBy: currentUser?.id,
+          assignedStaffId: assignedStaffId || undefined
         })
       });
 
@@ -108,7 +111,7 @@ export const AppointmentsDashboard: React.FC<Props> = ({ stores, staff, currentU
         setAppointments(prev => 
           prev.map(apt => 
             apt.appointmentId === appointmentId 
-              ? { ...apt, status: newStatus } 
+              ? { ...apt, status: newStatus, assignedStaffId: assignedStaffId || apt.assignedStaffId } 
               : apt
           )
         );
@@ -116,6 +119,27 @@ export const AppointmentsDashboard: React.FC<Props> = ({ stores, staff, currentU
     } catch (error) {
       console.error('Failed to update status:', error);
     }
+  };
+
+  const openAssignModal = (appointment: Appointment) => {
+    setSelectedStaffId(appointment.preferredStaffId || '');
+    setAssignModal({ open: true, appointment });
+  };
+
+  const confirmWithAssignment = async () => {
+    if (!assignModal.appointment || !selectedStaffId) return;
+    
+    await updateStatus(assignModal.appointment.appointmentId, 'confirmed', selectedStaffId);
+    setAssignModal({ open: false, appointment: null });
+    setSelectedStaffId('');
+  };
+
+  const getStoreStaff = (storeId: string) => {
+    return staff.filter(s => {
+      const isBarber = s.role === 'Barber' || s.roles?.includes('Barber');
+      const inStore = s.storeId === storeId || s.stores?.some(st => st.storeId === storeId);
+      return isBarber && inStore;
+    });
   };
 
   const getStoreName = (storeId: string) => {
@@ -323,7 +347,7 @@ export const AppointmentsDashboard: React.FC<Props> = ({ stores, staff, currentU
                     {apt.status === 'pending' && (
                       <>
                         <button
-                          onClick={() => updateStatus(apt.appointmentId, 'confirmed')}
+                          onClick={() => openAssignModal(apt)}
                           className="px-3 py-2 bg-blue-500/20 text-blue-400 rounded-lg hover:bg-blue-500/30 transition-colors text-sm font-medium flex items-center gap-1"
                         >
                           <CheckCircle className="w-4 h-4" />
@@ -370,6 +394,75 @@ export const AppointmentsDashboard: React.FC<Props> = ({ stores, staff, currentU
               </div>
             );
           })}
+        </div>
+      )}
+
+      {assignModal.open && assignModal.appointment && (
+        <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
+          <div className="bg-slate-900 border border-slate-700 rounded-2xl max-w-md w-full p-6 animate-in zoom-in-95 duration-200">
+            <h3 className="text-xl font-bold text-white mb-4 flex items-center gap-2">
+              <CheckCircle className="w-5 h-5 text-blue-400" />
+              Confirm Appointment
+            </h3>
+            
+            <div className="bg-slate-800/50 rounded-xl p-4 mb-4 space-y-2">
+              <div className="flex items-center gap-2">
+                <User className="w-4 h-4 text-slate-500" />
+                <span className="text-white font-medium">{assignModal.appointment.customerName}</span>
+              </div>
+              <div className="flex items-center gap-2 text-slate-400 text-sm">
+                <Clock className="w-4 h-4" />
+                <span>{formatTime(assignModal.appointment.appointmentStartTime)}</span>
+                <span className="text-slate-600">({assignModal.appointment.totalDurationMinutes} min)</span>
+              </div>
+              <div className="flex items-center gap-2 text-slate-400 text-sm">
+                <MapPin className="w-4 h-4" />
+                <span>{getStoreName(assignModal.appointment.storeId)}</span>
+              </div>
+            </div>
+
+            <div className="mb-6">
+              <label className="block text-sm font-medium text-slate-300 mb-2">
+                Assign Stylist <span className="text-red-400">*</span>
+              </label>
+              <select
+                value={selectedStaffId}
+                onChange={(e) => setSelectedStaffId(e.target.value)}
+                className="w-full bg-slate-800 border border-slate-600 rounded-lg px-4 py-3 text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+              >
+                <option value="">Select a stylist...</option>
+                {getStoreStaff(assignModal.appointment.storeId).map(s => (
+                  <option key={s.staffId || s.id} value={s.staffId || s.id}>
+                    {s.name || s.displayName}
+                    {assignModal.appointment?.preferredStaffId === (s.staffId || s.id) && ' (Requested)'}
+                  </option>
+                ))}
+              </select>
+              {getStoreStaff(assignModal.appointment.storeId).length === 0 && (
+                <p className="text-amber-400 text-sm mt-2">No barbers found for this store.</p>
+              )}
+            </div>
+
+            <div className="flex gap-3">
+              <button
+                onClick={() => {
+                  setAssignModal({ open: false, appointment: null });
+                  setSelectedStaffId('');
+                }}
+                className="flex-1 px-4 py-3 bg-slate-800 text-slate-300 rounded-xl hover:bg-slate-700 transition-colors font-medium"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={confirmWithAssignment}
+                disabled={!selectedStaffId}
+                className="flex-1 px-4 py-3 bg-blue-600 text-white rounded-xl hover:bg-blue-500 transition-colors font-medium disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+              >
+                <CheckCircle className="w-4 h-4" />
+                Confirm
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>
