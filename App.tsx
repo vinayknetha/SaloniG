@@ -750,23 +750,22 @@ const App: React.FC = () => {
                   <span className="hidden md:inline">Galla</span>
                 </button>
 
+                <button 
+                  onClick={() => setViewMode('storeOpen')}
+                  className={`p-2 rounded-lg transition-all flex items-center gap-2 text-[10px] font-black uppercase tracking-widest ${viewMode === 'storeOpen' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}`}
+                >
+                  <DoorOpen className="w-3.5 h-3.5" />
+                  <span className="hidden md:inline">Store Open</span>
+                </button>
+
                 {isManagementRole && (
-                  <>
-                    <button 
-                      onClick={() => setViewMode('storeOpen')}
-                      className={`p-2 rounded-lg transition-all flex items-center gap-2 text-[10px] font-black uppercase tracking-widest ${viewMode === 'storeOpen' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}`}
-                    >
-                      <DoorOpen className="w-3.5 h-3.5" />
-                      <span className="hidden md:inline">Store Open</span>
-                    </button>
-                    <button 
-                      onClick={() => setViewMode('appointments')}
-                      className={`p-2 rounded-lg transition-all flex items-center gap-2 text-[10px] font-black uppercase tracking-widest ${viewMode === 'appointments' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}`}
-                    >
-                      <Calendar className="w-3.5 h-3.5" />
-                      <span className="hidden md:inline">Bookings</span>
-                    </button>
-                  </>
+                  <button 
+                    onClick={() => setViewMode('appointments')}
+                    className={`p-2 rounded-lg transition-all flex items-center gap-2 text-[10px] font-black uppercase tracking-widest ${viewMode === 'appointments' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}`}
+                  >
+                    <Calendar className="w-3.5 h-3.5" />
+                    <span className="hidden md:inline">Bookings</span>
+                  </button>
                 )}
 
                 {!isOwner && (
@@ -852,7 +851,7 @@ const App: React.FC = () => {
                 onProcessRequest={handleProcessCashRequest}
                 onAddOp={handleAddCashOp}
              />
-        ) : viewMode === 'storeOpen' && isManagementRole ? (
+        ) : viewMode === 'storeOpen' ? (
              <StoreOpenDashboard
                 stores={barber.stores}
                 staff={barber.staff}
