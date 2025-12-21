@@ -74,42 +74,81 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({ stores, allStaff, on
     );
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedStore || !clientName || !clientPhone) return;
 
-    // Create Client
+    // Get selected services details
+    const selectedServiceDetails = AVAILABLE_SERVICES.filter(s => selectedServices.includes(s.id));
+    const totalDuration = selectedServiceDetails.reduce((acc, s) => acc + (s.duration || 15), 0);
+    const estimatedAmount = selectedServiceDetails.reduce((acc, s) => acc + s.price, 0);
+    
+    // Get current time for appointment
+    const now = new Date();
+    const appointmentDate = now.toISOString().split('T')[0];
+    const appointmentStartTime = now.toTimeString().slice(0, 8);
+
+    try {
+      // Save to database
+      const response = await fetch('/api/appointments', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          customerName: clientName,
+          customerPhone: clientPhone,
+          customerEmail: '',
+          customerGender: 'male',
+          storeId: selectedStore.storeId || selectedStore.id,
+          preferredStaffId: selectedBarberId || null,
+          bookingSource: 'online_website',
+          appointmentDate,
+          appointmentStartTime,
+          totalDurationMinutes: totalDuration,
+          estimatedAmount,
+          services: selectedServiceDetails.map(s => ({ name: s.name, price: s.price, duration: s.duration || 15 })),
+          staffPreference: selectedBarberId ? 'preferred' : 'any'
+        })
+      });
+
+      if (!response.ok) {
+        throw new Error('Failed to create appointment');
+      }
+
+      const result = await response.json();
+      console.log('Appointment created:', result.appointmentNumber);
+    } catch (error) {
+      console.error('Error saving appointment:', error);
+    }
+
+    // Create Client for local state
     const newClient: Client = {
         id: `c_online_${Date.now()}`,
         name: clientName,
         phone: clientPhone,
         email: '',
-        category: ClientCategory.ADULT, // Default
-        gender: ClientGender.MALE // Default
+        category: ClientCategory.ADULT,
+        gender: ClientGender.MALE
     };
 
     // Create Services
-    const sessionServices: SessionService[] = AVAILABLE_SERVICES
-        .filter(s => selectedServices.includes(s.id))
-        .map(s => ({
-            ...s,
-            status: ServiceStatus.PENDING
-        }));
+    const sessionServices: SessionService[] = selectedServiceDetails.map(s => ({
+        ...s,
+        status: ServiceStatus.PENDING
+    }));
     
     // Find preferred employee details
     const preferredEmployee = selectedBarberId ? allStaff.find(s => s.id === selectedBarberId) : undefined;
 
-    // Create Session
+    // Create Session for local state
     const newSession: ActiveSession = {
         id: `sess_online_${Date.now()}`,
         clientId: newClient.id,
         client: newClient,
         services: sessionServices,
         startTime: Date.now(),
-        totalAmount: 0,
+        totalAmount: estimatedAmount,
         type: SessionType.ONLINE_BOOKING,
         storeId: selectedStore.id,
-        // If a barber is selected, we attach them immediately to "block"/request them
         employeeId: preferredEmployee?.id, 
         employeeName: preferredEmployee?.name
     };

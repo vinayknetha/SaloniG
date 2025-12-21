@@ -26,8 +26,9 @@ The application uses Tailwind CSS for styling, ensuring a modern and responsive 
 - **Business Administration**: Tools for managing business entities, subscription plans, user roles, and permissions.
 
 ### System Design Choices
-- **API Endpoints**: A RESTful API is provided for managing stores, service history, and cash operations.
+- **API Endpoints**: A RESTful API is provided for managing stores, service history, appointments, and cash operations.
 - **Database Schema**: A detailed PostgreSQL schema is designed to support various entities like `Stores`, `Service History`, `Business Entities`, `Subscription Plans`, `Business Owners/Partners`, `Roles`, `Users`, `User Roles`, `Permissions`, `Store Daily Operations`, `Staff`, `Staff Store Assignments`, `Service Categories`, `Cash Requests`, and `Cash Ops`. The schema includes fields for audit trails, soft deletes, and specific regional requirements.
+- **Appointment Booking System**: 17 tables covering staff availability, appointments, online/phone booking, waitlist, recurring appointments, reminders, and analytics. The ClientPortal check-in flow saves data to the appointments table via API.
 - **Authentication & Authorization**: The system incorporates `Users`, `Roles`, and `Permissions` tables to manage access control granularly, supporting various user types and privilege levels.
 - **Deployment**: The application is configured for static site deployment, with a build command (`npm run build`) and an output directory (`dist`).
 
