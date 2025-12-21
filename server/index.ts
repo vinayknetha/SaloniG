@@ -160,6 +160,151 @@ app.post('/api/service-history', async (req, res) => {
   }
 });
 
+// Appointments API
+app.get('/api/appointments', async (req, res) => {
+  try {
+    const { storeId, status, date } = req.query;
+    let query = `
+      SELECT appointment_id as "appointmentId", appointment_number as "appointmentNumber",
+             customer_name as "customerName", customer_phone as "customerPhone", customer_email as "customerEmail",
+             store_id as "storeId", preferred_staff_id as "preferredStaffId", assigned_staff_id as "assignedStaffId",
+             booking_source as "bookingSource", appointment_date as "appointmentDate", 
+             appointment_start_time as "appointmentStartTime", appointment_end_time as "appointmentEndTime",
+             total_duration_minutes as "totalDurationMinutes", estimated_amount as "estimatedAmount",
+             status, confirmation_status as "confirmationStatus", customer_notes as "customerNotes",
+             special_requests as "specialRequests", created_at as "createdAt"
+      FROM appointments WHERE is_deleted = false
+    `;
+    const params: string[] = [];
+    
+    if (storeId) {
+      params.push(storeId as string);
+      query += ` AND store_id = $${params.length}`;
+    }
+    if (status) {
+      params.push(status as string);
+      query += ` AND status = $${params.length}`;
+    }
+    if (date) {
+      params.push(date as string);
+      query += ` AND appointment_date = $${params.length}`;
+    }
+    
+    query += ' ORDER BY appointment_date DESC, appointment_start_time ASC';
+    
+    const result = await pool.query(query, params);
+    res.json(result.rows);
+  } catch (error) {
+    console.error('Error fetching appointments:', error);
+    res.status(500).json({ error: 'Failed to fetch appointments' });
+  }
+});
+
+app.post('/api/appointments', async (req, res) => {
+  try {
+    const { 
+      customerName, customerPhone, customerEmail, customerGender,
+      storeId, preferredStaffId, bookingSource, 
+      appointmentDate, appointmentStartTime, appointmentEndTime,
+      totalDurationMinutes, estimatedAmount, services,
+      customerNotes, specialRequests, staffPreference
+    } = req.body;
+    
+    // Get business ID
+    const businessResult = await pool.query('SELECT business_id FROM business_entities LIMIT 1');
+    const businessId = businessResult.rows[0]?.business_id;
+    
+    if (!businessId) {
+      return res.status(500).json({ error: 'No business entity found' });
+    }
+    
+    // Generate appointment number
+    const appointmentNumber = `APT${Date.now().toString().slice(-8)}`;
+    
+    const result = await pool.query(
+      `INSERT INTO appointments (
+        business_id, store_id, customer_name, customer_phone, customer_email, customer_gender,
+        preferred_staff_id, booking_source, appointment_number,
+        appointment_date, appointment_start_time, appointment_end_time,
+        total_duration_minutes, estimated_amount, staff_preference,
+        customer_notes, special_requests, status, confirmation_status
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, 'pending', 'pending')
+      RETURNING appointment_id as "appointmentId", appointment_number as "appointmentNumber"`,
+      [
+        businessId, storeId, customerName, customerPhone, customerEmail || null, customerGender || 'male',
+        preferredStaffId || null, bookingSource || 'online_website', appointmentNumber,
+        appointmentDate, appointmentStartTime, appointmentEndTime || appointmentStartTime,
+        totalDurationMinutes || 30, estimatedAmount || 0, staffPreference || 'any',
+        customerNotes || null, specialRequests || null
+      ]
+    );
+    
+    const appointmentId = result.rows[0].appointmentId;
+    
+    // Insert appointment services if provided
+    if (services && services.length > 0) {
+      for (let i = 0; i < services.length; i++) {
+        const svc = services[i];
+        await pool.query(
+          `INSERT INTO appointment_services (
+            appointment_id, service_name, service_duration_minutes, service_price, 
+            final_price, sequence_order, status
+          ) VALUES ($1, $2, $3, $4, $5, $6, 'booked')`,
+          [appointmentId, svc.name, svc.duration || 15, svc.price, svc.price, i + 1]
+        );
+      }
+    }
+    
+    res.json({ 
+      appointmentId: result.rows[0].appointmentId,
+      appointmentNumber: result.rows[0].appointmentNumber,
+      success: true 
+    });
+  } catch (error) {
+    console.error('Error creating appointment:', error);
+    res.status(500).json({ error: 'Failed to create appointment' });
+  }
+});
+
+app.patch('/api/appointments/:id/status', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { status, assignedStaffId, confirmedBy } = req.body;
+    
+    let query = 'UPDATE appointments SET status = $1, updated_at = CURRENT_TIMESTAMP';
+    const params: any[] = [status];
+    
+    if (assignedStaffId) {
+      params.push(assignedStaffId);
+      query += `, assigned_staff_id = $${params.length}`;
+    }
+    if (status === 'confirmed') {
+      query += ', confirmed_at = CURRENT_TIMESTAMP, confirmation_status = \'confirmed\'';
+      if (confirmedBy) {
+        params.push(confirmedBy);
+        query += `, confirmed_by = $${params.length}`;
+      }
+    }
+    if (status === 'checked_in') {
+      query += ', checked_in_at = CURRENT_TIMESTAMP';
+    }
+    
+    params.push(id);
+    query += ` WHERE appointment_id = $${params.length} RETURNING appointment_id`;
+    
+    const result = await pool.query(query, params);
+    
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: 'Appointment not found' });
+    }
+    
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Error updating appointment status:', error);
+    res.status(500).json({ error: 'Failed to update appointment' });
+  }
+});
+
 app.get('/api/cash-requests', async (req, res) => {
   try {
     const { status, storeId } = req.query;
