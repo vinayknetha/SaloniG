@@ -62,25 +62,31 @@ export const AppointmentsDashboard: React.FC<Props> = ({ stores, staff, currentU
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedDate, setSelectedDate] = useState<string>(new Date().toISOString().split('T')[0]);
-  // Manager sees only their assigned store by default
-  const managerStoreId = currentUser?.storeId || '';
+  
+  // Get manager's store UUID - prefer currentUser.storeId if it's a valid UUID
+  const managerStoreId = currentUser?.storeId && currentUser.storeId.includes('-') 
+    ? currentUser.storeId 
+    : '';
+  
   const [selectedStore, setSelectedStore] = useState<string>(managerStoreId || 'all');
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [showFilters, setShowFilters] = useState(false);
   const [assignModal, setAssignModal] = useState<{ open: boolean; appointment: Appointment | null }>({ open: false, appointment: null });
   const [selectedStaffId, setSelectedStaffId] = useState<string>('');
   
-  // Filter stores to only show manager's store(s)
-  const managerStores = managerStoreId ? stores.filter(s => s.id === managerStoreId) : stores;
+  // Filter stores to only show manager's store(s) - match by storeId UUID
+  const managerStores = managerStoreId 
+    ? stores.filter(s => s.storeId === managerStoreId || s.id === managerStoreId) 
+    : stores;
 
   const fetchAppointments = async () => {
     setLoading(true);
     try {
       let url = `/api/appointments?date=${selectedDate}`;
-      // Always filter by manager's store - if 'all', filter by manager's store anyway
-      const storeToFetch = selectedStore !== 'all' ? selectedStore : managerStoreId;
-      if (storeToFetch) {
-        url += `&storeId=${storeToFetch}`;
+      
+      // Use managerStoreId directly if it's a valid UUID, otherwise don't filter by store
+      if (managerStoreId) {
+        url += `&storeId=${managerStoreId}`;
       }
       if (statusFilter !== 'all') {
         url += `&status=${statusFilter}`;
