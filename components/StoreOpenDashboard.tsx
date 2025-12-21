@@ -126,8 +126,7 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
     const storeUuid = store.storeId || store.id;
     setActionLoading(storeUuid);
     
-    const actualBalance = parseFloat(closingCash) || 0;
-    const variance = actualBalance - expectedBalance;
+    const closeOutBalance = parseFloat(closingCash) || 0;
     
     try {
       const res = await fetch('/api/store-operations/close', {
@@ -137,10 +136,7 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
           storeId: storeUuid,
           closedBy: currentUser?.id,
           closedByName: currentUser?.name,
-          closingCash: actualBalance,
-          expectedBalance,
-          varianceAmount: variance,
-          varianceReason: variance !== 0 ? varianceReason : '',
+          closingCash: closeOutBalance,
           closingResponsibility: closingResponsibility,
           notes
         })
@@ -152,8 +148,6 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
         setClosingCash('');
         setNotes('');
         setClosingResponsibility(false);
-        setVarianceReason('');
-        setExpectedBalance(0);
       } else {
         const error = await res.json();
         setShowCloseModal(null);
@@ -428,12 +422,7 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
         </div>
       )}
 
-      {showCloseModal && (() => {
-        const actualBalance = parseFloat(closingCash) || 0;
-        const variance = actualBalance - expectedBalance;
-        const hasVariance = closingCash && variance !== 0;
-        
-        return (
+      {showCloseModal && (
           <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-4 overflow-y-auto">
             <div className="bg-slate-800 rounded-3xl p-6 w-full max-w-md border border-slate-700 my-4">
               <h3 className="text-xl font-bold text-white mb-4 flex items-center gap-2">
@@ -443,14 +432,8 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
               <p className="text-slate-400 mb-6">Closing {showCloseModal.name}</p>
 
               <div className="space-y-4">
-                <div className="bg-slate-900/50 rounded-xl p-4 border border-slate-700">
-                  <div className="text-xs text-slate-400 mb-1">Expected Balance</div>
-                  <div className="text-2xl font-bold text-white">₹{expectedBalance.toLocaleString('en-IN')}</div>
-                  <div className="text-xs text-slate-500 mt-1">Opening cash + today's cash transactions</div>
-                </div>
-                
                 <div>
-                  <label className="block text-sm font-medium text-slate-300 mb-2">Actual Cash Balance (₹)</label>
+                  <label className="block text-sm font-medium text-slate-300 mb-2">Close Out Balance (₹)</label>
                   <div className="relative">
                     <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 font-bold">₹</span>
                     <input
@@ -463,40 +446,6 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
                   </div>
                   <p className="text-xs text-slate-500 mt-1">Count the physical cash in the drawer</p>
                 </div>
-                
-                {closingCash && (
-                  <div className={`rounded-xl p-4 border ${
-                    variance === 0 
-                      ? 'bg-emerald-500/10 border-emerald-500/30' 
-                      : variance > 0 
-                        ? 'bg-blue-500/10 border-blue-500/30'
-                        : 'bg-red-500/10 border-red-500/30'
-                  }`}>
-                    <div className="text-xs text-slate-400 mb-1">Variance</div>
-                    <div className={`text-xl font-bold ${
-                      variance === 0 
-                        ? 'text-emerald-400' 
-                        : variance > 0 
-                          ? 'text-blue-400'
-                          : 'text-red-400'
-                    }`}>
-                      {variance === 0 ? 'No variance' : `${variance > 0 ? '+' : ''}₹${variance.toLocaleString('en-IN')}`}
-                    </div>
-                  </div>
-                )}
-                
-                {hasVariance && (
-                  <div>
-                    <label className="block text-sm font-medium text-slate-300 mb-2">Reason for Variance *</label>
-                    <textarea
-                      value={varianceReason}
-                      onChange={(e) => setVarianceReason(e.target.value)}
-                      placeholder="Explain the difference (e.g., gave change, customer left, etc.)"
-                      rows={2}
-                      className="w-full px-4 py-3 bg-slate-900 border border-slate-700 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:border-red-500 resize-none"
-                    />
-                  </div>
-                )}
                 
                 <div>
                   <label className="block text-sm font-medium text-slate-300 mb-2">Closing Notes (Optional)</label>
@@ -517,7 +466,7 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
                     className="mt-0.5 w-5 h-5 rounded border-slate-600 text-red-500 focus:ring-red-500 focus:ring-offset-slate-800"
                   />
                   <span className="text-sm text-slate-300">
-                    I accept responsibility for this closing balance of <span className="font-bold text-white">₹{closingCash || '0'}</span>
+                    I accept responsibility for this close out balance of <span className="font-bold text-white">₹{closingCash || '0'}</span>
                   </span>
                 </label>
               </div>
@@ -529,8 +478,6 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
                     setClosingCash('');
                     setNotes('');
                     setClosingResponsibility(false);
-                    setVarianceReason('');
-                    setExpectedBalance(0);
                   }}
                   className="flex-1 py-3 px-4 bg-slate-700 hover:bg-slate-600 text-white font-bold rounded-xl transition-colors"
                 >
@@ -538,7 +485,7 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
                 </button>
                 <button
                   onClick={() => handleCloseStore(showCloseModal)}
-                  disabled={actionLoading !== null || !closingResponsibility || !closingCash || (hasVariance && !varianceReason)}
+                  disabled={actionLoading !== null || !closingResponsibility || !closingCash}
                   className="flex-1 py-3 px-4 bg-red-600 hover:bg-red-500 text-white font-bold rounded-xl transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
                 >
                   {actionLoading ? <Loader2 className="w-5 h-5 animate-spin" /> : 'Confirm & Close'}
@@ -546,8 +493,7 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
               </div>
             </div>
           </div>
-        );
-      })()}
+      )}
 
       {errorMessage && (
         <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-4">
