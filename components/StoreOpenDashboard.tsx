@@ -256,13 +256,20 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
                         <span className="text-white font-bold">₹</span>
                         <input
                           type="number"
+                          min="0"
+                          max="15000"
                           value={editableCash[storeUuid] ?? (status?.openingCash || '')}
-                          onChange={(e) => setEditableCash(prev => ({ ...prev, [storeUuid]: e.target.value }))}
+                          onChange={(e) => {
+                            let val = parseFloat(e.target.value);
+                            if (val < 0) val = 0;
+                            if (val > 15000) val = 15000;
+                            setEditableCash(prev => ({ ...prev, [storeUuid]: isNaN(val) ? '' : String(val) }));
+                          }}
                           onBlur={() => {
-                            const amount = parseFloat(editableCash[storeUuid] || '0');
-                            if (!isNaN(amount)) {
-                              handleUpdateOpeningCash(storeUuid, amount);
-                            }
+                            let amount = parseFloat(editableCash[storeUuid] || '0');
+                            if (isNaN(amount) || amount < 0) amount = 0;
+                            if (amount > 15000) amount = 15000;
+                            handleUpdateOpeningCash(storeUuid, amount);
                           }}
                           placeholder="0"
                           className="w-20 bg-transparent text-white font-bold focus:outline-none focus:bg-slate-800 rounded px-1 border-b border-transparent focus:border-indigo-500"
