@@ -15,7 +15,9 @@ const ROLE_CONFIG = {
     borderColor: 'border-yellow-500/50',
     textColor: 'text-yellow-400',
     hoverBg: 'hover:bg-yellow-500/30',
-    name: 'Vivek Anand'
+    name: 'Vivek Anand',
+    username: 'vivek',
+    password: 'owner123'
   },
   Manager: {
     icon: Briefcase,
@@ -24,7 +26,9 @@ const ROLE_CONFIG = {
     borderColor: 'border-orange-500/50',
     textColor: 'text-orange-400',
     hoverBg: 'hover:bg-orange-500/30',
-    name: 'Vijayan Nambiar'
+    name: 'Vijayan Nambiar',
+    username: 'vijayan',
+    password: 'manager123'
   },
   Barber: {
     icon: Scissors,
@@ -33,7 +37,9 @@ const ROLE_CONFIG = {
     borderColor: 'border-indigo-500/50',
     textColor: 'text-indigo-400',
     hoverBg: 'hover:bg-indigo-500/30',
-    name: 'Arjun Kumar'
+    name: 'Arjun Kumar',
+    username: 'arjun',
+    password: 'barber123'
   }
 };
 
@@ -252,7 +258,12 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin, onEnterClientPort
                         <button
                           key={role}
                           type="button"
-                          onClick={() => setSelectedRole(role)}
+                          onClick={() => {
+                            setSelectedRole(role);
+                            const config = ROLE_CONFIG[role as keyof typeof ROLE_CONFIG];
+                            setUsername(config.username);
+                            setPassword(config.password);
+                          }}
                           className={`relative p-4 rounded-2xl border-2 transition-all flex flex-col items-center justify-center gap-2 ${
                             isSelected 
                               ? `${config.bgColor} ${config.borderColor} shadow-lg` 
