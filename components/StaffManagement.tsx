@@ -1,7 +1,6 @@
-
 import React, { useState } from 'react';
-import { Employee, Store } from '../types';
-import { UserPlus, Search, User, Briefcase, MapPin, BadgeCheck, Shield, Users, Edit2, X, Save, HandCoins } from 'lucide-react';
+import { Employee, Store, EmploymentType, PayType, SkillLevel, StaffStatus, Department, CommissionType } from '../types';
+import { UserPlus, Search, User, Briefcase, MapPin, BadgeCheck, Shield, Users, Edit2, X, Save, HandCoins, Phone, Mail, Calendar, Clock, IndianRupee, Star, Building2, CreditCard, FileText, Award, ChevronRight } from 'lucide-react';
 
 interface StaffManagementProps {
   staff: Employee[];
@@ -10,18 +9,156 @@ interface StaffManagementProps {
   onUpdateStaff?: (employee: Employee) => void;
 }
 
+const EMPLOYMENT_TYPES: { value: EmploymentType; label: string }[] = [
+  { value: 'full_time', label: 'Full Time' },
+  { value: 'part_time', label: 'Part Time' },
+  { value: 'contract', label: 'Contract' },
+  { value: 'freelance', label: 'Freelance' },
+  { value: 'intern', label: 'Intern' },
+  { value: 'trainee', label: 'Trainee' },
+];
+
+const PAY_TYPES: { value: PayType; label: string }[] = [
+  { value: 'monthly', label: 'Monthly Salary' },
+  { value: 'daily', label: 'Daily Rate' },
+  { value: 'hourly', label: 'Hourly Rate' },
+  { value: 'commission_only', label: 'Commission Only' },
+];
+
+const SKILL_LEVELS: { value: SkillLevel; label: string }[] = [
+  { value: 'learning', label: 'Learning' },
+  { value: 'basic', label: 'Basic' },
+  { value: 'intermediate', label: 'Intermediate' },
+  { value: 'advanced', label: 'Advanced' },
+  { value: 'expert', label: 'Expert' },
+  { value: 'master', label: 'Master' },
+];
+
+const STAFF_STATUSES: { value: StaffStatus; label: string }[] = [
+  { value: 'active', label: 'Active' },
+  { value: 'inactive', label: 'Inactive' },
+  { value: 'on_leave', label: 'On Leave' },
+  { value: 'suspended', label: 'Suspended' },
+  { value: 'probation', label: 'Probation' },
+  { value: 'terminated', label: 'Terminated' },
+];
+
+const DEPARTMENTS: { value: Department; label: string }[] = [
+  { value: 'hair', label: 'Hair' },
+  { value: 'beauty', label: 'Beauty' },
+  { value: 'spa', label: 'Spa' },
+  { value: 'reception', label: 'Reception' },
+  { value: 'management', label: 'Management' },
+  { value: 'housekeeping', label: 'Housekeeping' },
+  { value: 'other', label: 'Other' },
+];
+
+const COMMISSION_TYPES: { value: CommissionType; label: string }[] = [
+  { value: 'percentage_of_service', label: 'Percentage of Service' },
+  { value: 'flat_per_service', label: 'Flat per Service' },
+  { value: 'tiered', label: 'Tiered' },
+  { value: 'hybrid', label: 'Hybrid' },
+];
+
+const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+
+type FormTab = 'basic' | 'employment' | 'schedule' | 'compensation' | 'banking' | 'documents';
+
+interface StaffFormData {
+  employeeCode: string;
+  firstName: string;
+  lastName: string;
+  displayName: string;
+  email: string;
+  phone: string;
+  designation: string;
+  department: Department;
+  employmentType: EmploymentType;
+  hireDate: string;
+  confirmationDate: string;
+  probationEndDate: string;
+  terminationDate: string;
+  terminationReason: string;
+  reportsTo: string;
+  defaultShiftStart: string;
+  defaultShiftEnd: string;
+  weeklyOffDays: string[];
+  specializations: string;
+  skillLevel: SkillLevel;
+  certifications: string;
+  payType: PayType;
+  baseSalary: string;
+  hourlyRate: string;
+  dailyRate: string;
+  commissionEnabled: boolean;
+  commissionPercentage: string;
+  commissionType: CommissionType;
+  tipEligible: boolean;
+  tipPoolParticipant: boolean;
+  bankName: string;
+  bankAccountNumber: string;
+  bankIfscCode: string;
+  bankAccountHolderName: string;
+  resumeUrl: string;
+  idProofUrl: string;
+  addressProofUrl: string;
+  photoUrl: string;
+  status: StaffStatus;
+  cashAdvanceLimit: string;
+  primaryStoreId: string;
+}
+
+const initialFormData: StaffFormData = {
+  employeeCode: '',
+  firstName: '',
+  lastName: '',
+  displayName: '',
+  email: '',
+  phone: '',
+  designation: '',
+  department: 'hair',
+  employmentType: 'full_time',
+  hireDate: '',
+  confirmationDate: '',
+  probationEndDate: '',
+  terminationDate: '',
+  terminationReason: '',
+  reportsTo: '',
+  defaultShiftStart: '09:00',
+  defaultShiftEnd: '18:00',
+  weeklyOffDays: [],
+  specializations: '',
+  skillLevel: 'intermediate',
+  certifications: '',
+  payType: 'monthly',
+  baseSalary: '',
+  hourlyRate: '',
+  dailyRate: '',
+  commissionEnabled: true,
+  commissionPercentage: '',
+  commissionType: 'percentage_of_service',
+  tipEligible: true,
+  tipPoolParticipant: false,
+  bankName: '',
+  bankAccountNumber: '',
+  bankIfscCode: '',
+  bankAccountHolderName: '',
+  resumeUrl: '',
+  idProofUrl: '',
+  addressProofUrl: '',
+  photoUrl: '',
+  status: 'active',
+  cashAdvanceLimit: '',
+  primaryStoreId: '',
+};
+
 export const StaffManagement: React.FC<StaffManagementProps> = ({ staff, stores, onAddStaff, onUpdateStaff }) => {
   const [isAddMode, setIsAddMode] = useState(false);
   const [editingEmployee, setEditingEmployee] = useState<Employee | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
-  
-  const [formData, setFormData] = useState({
-    name: '',
-    id: '',
-    roles: ['Barber'], // Default
-    role: 'Barber',
-    cashAdvanceLimit: ''
-  });
+  const [activeTab, setActiveTab] = useState<FormTab>('basic');
+  const [formData, setFormData] = useState<StaffFormData>(initialFormData);
+  const [selectedEmployee, setSelectedEmployee] = useState<Employee | null>(null);
 
   const getStoreName = (storeId?: string) => {
     if (!storeId) return 'Unassigned';
@@ -30,62 +167,654 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({ staff, stores,
 
   const handleOpenAdd = () => {
     setEditingEmployee(null);
-    setFormData({ name: '', id: '', roles: ['Barber'], role: 'Barber', cashAdvanceLimit: '' });
+    setFormData(initialFormData);
+    setActiveTab('basic');
     setIsAddMode(true);
   };
 
   const handleOpenEdit = (employee: Employee) => {
     setEditingEmployee(employee);
     setFormData({
-      name: employee.name,
-      id: employee.id,
-      roles: employee.roles,
-      role: employee.role,
-      cashAdvanceLimit: employee.cashAdvanceLimit ? employee.cashAdvanceLimit.toString() : ''
+      employeeCode: employee.employeeCode || '',
+      firstName: employee.firstName || '',
+      lastName: employee.lastName || '',
+      displayName: employee.displayName || employee.name || '',
+      email: employee.email || '',
+      phone: employee.phone || '',
+      designation: employee.designation || '',
+      department: employee.department || 'hair',
+      employmentType: employee.employmentType || 'full_time',
+      hireDate: employee.hireDate ? employee.hireDate.split('T')[0] : '',
+      confirmationDate: employee.confirmationDate ? employee.confirmationDate.split('T')[0] : '',
+      probationEndDate: employee.probationEndDate ? employee.probationEndDate.split('T')[0] : '',
+      terminationDate: employee.terminationDate ? employee.terminationDate.split('T')[0] : '',
+      terminationReason: employee.terminationReason || '',
+      reportsTo: employee.reportsTo || '',
+      defaultShiftStart: employee.defaultShiftStart || '09:00',
+      defaultShiftEnd: employee.defaultShiftEnd || '18:00',
+      weeklyOffDays: employee.weeklyOffDays || [],
+      specializations: employee.specializations?.join(', ') || '',
+      skillLevel: employee.skillLevel || 'intermediate',
+      certifications: employee.certifications?.join(', ') || '',
+      payType: employee.payType || 'monthly',
+      baseSalary: employee.baseSalary?.toString() || '',
+      hourlyRate: employee.hourlyRate?.toString() || '',
+      dailyRate: employee.dailyRate?.toString() || '',
+      commissionEnabled: employee.commissionEnabled ?? true,
+      commissionPercentage: employee.commissionPercentage?.toString() || '',
+      commissionType: employee.commissionType || 'percentage_of_service',
+      tipEligible: employee.tipEligible ?? true,
+      tipPoolParticipant: employee.tipPoolParticipant ?? false,
+      bankName: employee.bankName || '',
+      bankAccountNumber: employee.bankAccountNumber || '',
+      bankIfscCode: employee.bankIfscCode || '',
+      bankAccountHolderName: employee.bankAccountHolderName || '',
+      resumeUrl: employee.resumeUrl || '',
+      idProofUrl: employee.idProofUrl || '',
+      addressProofUrl: employee.addressProofUrl || '',
+      photoUrl: employee.photoUrl || employee.profileImage || '',
+      status: employee.status || 'active',
+      cashAdvanceLimit: employee.cashAdvanceLimit?.toString() || '',
+      primaryStoreId: employee.storeId || employee.stores?.[0]?.storeId || '',
     });
+    setActiveTab('basic');
     setIsAddMode(true);
   };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!formData.name || !formData.id) return;
+    if (!formData.firstName || !formData.lastName) return;
 
-    const limit = formData.cashAdvanceLimit ? parseFloat(formData.cashAdvanceLimit) : undefined;
+    const employeeData: Employee = {
+      id: editingEmployee?.id || `staff-${Date.now()}`,
+      name: formData.displayName || `${formData.firstName} ${formData.lastName}`,
+      role: formData.designation || 'Staff',
+      roles: [formData.designation || 'Staff'],
+      avatar: formData.photoUrl || undefined,
+      storeId: formData.primaryStoreId || undefined,
+      cashAdvanceLimit: formData.cashAdvanceLimit ? parseFloat(formData.cashAdvanceLimit) : undefined,
+      employeeCode: formData.employeeCode || undefined,
+      firstName: formData.firstName,
+      lastName: formData.lastName,
+      displayName: formData.displayName || `${formData.firstName} ${formData.lastName}`,
+      email: formData.email || undefined,
+      phone: formData.phone || undefined,
+      designation: formData.designation || undefined,
+      department: formData.department,
+      employmentType: formData.employmentType,
+      hireDate: formData.hireDate || undefined,
+      confirmationDate: formData.confirmationDate || undefined,
+      probationEndDate: formData.probationEndDate || undefined,
+      terminationDate: formData.terminationDate || undefined,
+      terminationReason: formData.terminationReason || undefined,
+      reportsTo: formData.reportsTo || undefined,
+      defaultShiftStart: formData.defaultShiftStart || undefined,
+      defaultShiftEnd: formData.defaultShiftEnd || undefined,
+      weeklyOffDays: formData.weeklyOffDays.length > 0 ? formData.weeklyOffDays : undefined,
+      specializations: formData.specializations ? formData.specializations.split(',').map(s => s.trim()) : undefined,
+      skillLevel: formData.skillLevel,
+      certifications: formData.certifications ? formData.certifications.split(',').map(s => s.trim()) : undefined,
+      payType: formData.payType,
+      baseSalary: formData.baseSalary ? parseFloat(formData.baseSalary) : undefined,
+      hourlyRate: formData.hourlyRate ? parseFloat(formData.hourlyRate) : undefined,
+      dailyRate: formData.dailyRate ? parseFloat(formData.dailyRate) : undefined,
+      commissionEnabled: formData.commissionEnabled,
+      commissionPercentage: formData.commissionPercentage ? parseFloat(formData.commissionPercentage) : undefined,
+      commissionType: formData.commissionType,
+      tipEligible: formData.tipEligible,
+      tipPoolParticipant: formData.tipPoolParticipant,
+      bankName: formData.bankName || undefined,
+      bankAccountNumber: formData.bankAccountNumber || undefined,
+      bankIfscCode: formData.bankIfscCode || undefined,
+      bankAccountHolderName: formData.bankAccountHolderName || undefined,
+      resumeUrl: formData.resumeUrl || undefined,
+      idProofUrl: formData.idProofUrl || undefined,
+      addressProofUrl: formData.addressProofUrl || undefined,
+      photoUrl: formData.photoUrl || undefined,
+      status: formData.status,
+    };
 
     if (editingEmployee && onUpdateStaff) {
-       // Update existing
-       const updatedEmployee: Employee = {
-         ...editingEmployee,
-         name: formData.name,
-         roles: formData.roles,
-         role: formData.roles.includes(editingEmployee.role) ? editingEmployee.role : formData.roles[0], // Keep active role if valid, else switch
-         cashAdvanceLimit: limit
-       };
-       onUpdateStaff(updatedEmployee);
+      onUpdateStaff(employeeData);
     } else {
-       // Add new
-       const newEmployee: Employee = {
-         id: formData.id,
-         name: formData.name,
-         role: formData.roles[0],
-         roles: formData.roles,
-         cashAdvanceLimit: limit
-       };
-       onAddStaff(newEmployee);
+      onAddStaff(employeeData);
     }
 
     setIsAddMode(false);
-    setFormData({ name: '', id: '', roles: ['Barber'], role: 'Barber', cashAdvanceLimit: '' });
+    setFormData(initialFormData);
   };
 
   const filteredStaff = staff.filter(s => 
-    s.name.toLowerCase().includes(searchTerm.toLowerCase()) || 
-    s.id.toLowerCase().includes(searchTerm.toLowerCase())
+    (s.displayName || s.name || '').toLowerCase().includes(searchTerm.toLowerCase()) || 
+    (s.employeeCode || s.id || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+    (s.email || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+    (s.phone || '').includes(searchTerm)
   );
+
+  const tabs: { id: FormTab; label: string; icon: React.ReactNode }[] = [
+    { id: 'basic', label: 'Basic Info', icon: <User className="w-4 h-4" /> },
+    { id: 'employment', label: 'Employment', icon: <Briefcase className="w-4 h-4" /> },
+    { id: 'schedule', label: 'Schedule & Skills', icon: <Clock className="w-4 h-4" /> },
+    { id: 'compensation', label: 'Compensation', icon: <IndianRupee className="w-4 h-4" /> },
+    { id: 'banking', label: 'Banking', icon: <CreditCard className="w-4 h-4" /> },
+    { id: 'documents', label: 'Documents', icon: <FileText className="w-4 h-4" /> },
+  ];
+
+  const renderFormContent = () => {
+    switch (activeTab) {
+      case 'basic':
+        return (
+          <div className="space-y-4">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div>
+                <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">First Name *</label>
+                <input
+                  type="text"
+                  required
+                  value={formData.firstName}
+                  onChange={e => setFormData({...formData, firstName: e.target.value})}
+                  className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none"
+                  placeholder="Rajesh"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Last Name *</label>
+                <input
+                  type="text"
+                  required
+                  value={formData.lastName}
+                  onChange={e => setFormData({...formData, lastName: e.target.value})}
+                  className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none"
+                  placeholder="Kumar"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Display Name</label>
+                <input
+                  type="text"
+                  value={formData.displayName}
+                  onChange={e => setFormData({...formData, displayName: e.target.value})}
+                  className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none"
+                  placeholder="Rajesh Kumar"
+                />
+              </div>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Employee Code</label>
+                <input
+                  type="text"
+                  disabled={!!editingEmployee}
+                  value={formData.employeeCode}
+                  onChange={e => setFormData({...formData, employeeCode: e.target.value})}
+                  className={`w-full border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none ${editingEmployee ? 'bg-slate-800/50 text-slate-500 cursor-not-allowed' : 'bg-slate-800'}`}
+                  placeholder="SM-STF-001"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Designation</label>
+                <input
+                  type="text"
+                  value={formData.designation}
+                  onChange={e => setFormData({...formData, designation: e.target.value})}
+                  className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none"
+                  placeholder="Senior Stylist"
+                />
+              </div>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Email</label>
+                <input
+                  type="email"
+                  value={formData.email}
+                  onChange={e => setFormData({...formData, email: e.target.value})}
+                  className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none"
+                  placeholder="rajesh@salonmate.in"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Phone</label>
+                <input
+                  type="tel"
+                  value={formData.phone}
+                  onChange={e => setFormData({...formData, phone: e.target.value})}
+                  className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none"
+                  placeholder="+91 98765 43210"
+                />
+              </div>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Department</label>
+                <select
+                  value={formData.department}
+                  onChange={e => setFormData({...formData, department: e.target.value as Department})}
+                  className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none"
+                >
+                  {DEPARTMENTS.map(d => <option key={d.value} value={d.value}>{d.label}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Primary Store</label>
+                <select
+                  value={formData.primaryStoreId}
+                  onChange={e => setFormData({...formData, primaryStoreId: e.target.value})}
+                  className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none"
+                >
+                  <option value="">-- Select Store --</option>
+                  {stores.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+                </select>
+              </div>
+            </div>
+            <div>
+              <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Photo URL</label>
+              <input
+                type="url"
+                value={formData.photoUrl}
+                onChange={e => setFormData({...formData, photoUrl: e.target.value})}
+                className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none"
+                placeholder="https://..."
+              />
+            </div>
+          </div>
+        );
+      case 'employment':
+        return (
+          <div className="space-y-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Employment Type</label>
+                <select
+                  value={formData.employmentType}
+                  onChange={e => setFormData({...formData, employmentType: e.target.value as EmploymentType})}
+                  className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none"
+                >
+                  {EMPLOYMENT_TYPES.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Status</label>
+                <select
+                  value={formData.status}
+                  onChange={e => setFormData({...formData, status: e.target.value as StaffStatus})}
+                  className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none"
+                >
+                  {STAFF_STATUSES.map(s => <option key={s.value} value={s.value}>{s.label}</option>)}
+                </select>
+              </div>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div>
+                <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Hire Date</label>
+                <input
+                  type="date"
+                  value={formData.hireDate}
+                  onChange={e => setFormData({...formData, hireDate: e.target.value})}
+                  className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Confirmation Date</label>
+                <input
+                  type="date"
+                  value={formData.confirmationDate}
+                  onChange={e => setFormData({...formData, confirmationDate: e.target.value})}
+                  className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Probation End Date</label>
+                <input
+                  type="date"
+                  value={formData.probationEndDate}
+                  onChange={e => setFormData({...formData, probationEndDate: e.target.value})}
+                  className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none"
+                />
+              </div>
+            </div>
+            <div>
+              <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Reports To (Manager ID)</label>
+              <input
+                type="text"
+                value={formData.reportsTo}
+                onChange={e => setFormData({...formData, reportsTo: e.target.value})}
+                className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none"
+                placeholder="Manager's Employee ID"
+              />
+            </div>
+            {formData.status === 'terminated' && (
+              <div className="bg-red-900/20 border border-red-800 rounded-xl p-4 space-y-4">
+                <div>
+                  <label className="text-xs font-bold text-red-400 uppercase tracking-wider ml-1 mb-1 block">Termination Date</label>
+                  <input
+                    type="date"
+                    value={formData.terminationDate}
+                    onChange={e => setFormData({...formData, terminationDate: e.target.value})}
+                    className="w-full bg-slate-800 border border-red-700 rounded-xl py-3 px-4 text-white focus:border-red-500 outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-bold text-red-400 uppercase tracking-wider ml-1 mb-1 block">Termination Reason</label>
+                  <textarea
+                    value={formData.terminationReason}
+                    onChange={e => setFormData({...formData, terminationReason: e.target.value})}
+                    className="w-full bg-slate-800 border border-red-700 rounded-xl py-3 px-4 text-white focus:border-red-500 outline-none"
+                    rows={2}
+                    placeholder="Reason for termination..."
+                  />
+                </div>
+              </div>
+            )}
+          </div>
+        );
+      case 'schedule':
+        return (
+          <div className="space-y-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Default Shift Start</label>
+                <input
+                  type="time"
+                  value={formData.defaultShiftStart}
+                  onChange={e => setFormData({...formData, defaultShiftStart: e.target.value})}
+                  className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Default Shift End</label>
+                <input
+                  type="time"
+                  value={formData.defaultShiftEnd}
+                  onChange={e => setFormData({...formData, defaultShiftEnd: e.target.value})}
+                  className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none"
+                />
+              </div>
+            </div>
+            <div>
+              <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-2 block">Weekly Off Days</label>
+              <div className="flex flex-wrap gap-2">
+                {WEEKDAYS.map(day => (
+                  <button
+                    key={day}
+                    type="button"
+                    onClick={() => {
+                      const newDays = formData.weeklyOffDays.includes(day)
+                        ? formData.weeklyOffDays.filter(d => d !== day)
+                        : [...formData.weeklyOffDays, day];
+                      setFormData({...formData, weeklyOffDays: newDays});
+                    }}
+                    className={`px-3 py-2 rounded-lg text-sm font-bold border transition-all ${formData.weeklyOffDays.includes(day) ? 'bg-indigo-600 border-indigo-500 text-white' : 'bg-slate-800 border-slate-700 text-slate-400 hover:border-slate-600'}`}
+                  >
+                    {day.slice(0, 3)}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div>
+              <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Skill Level</label>
+              <select
+                value={formData.skillLevel}
+                onChange={e => setFormData({...formData, skillLevel: e.target.value as SkillLevel})}
+                className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none"
+              >
+                {SKILL_LEVELS.map(s => <option key={s.value} value={s.value}>{s.label}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Specializations (comma separated)</label>
+              <input
+                type="text"
+                value={formData.specializations}
+                onChange={e => setFormData({...formData, specializations: e.target.value})}
+                className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none"
+                placeholder="Hair Coloring, Bridal Makeup, Keratin Treatment"
+              />
+            </div>
+            <div>
+              <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Certifications (comma separated)</label>
+              <input
+                type="text"
+                value={formData.certifications}
+                onChange={e => setFormData({...formData, certifications: e.target.value})}
+                className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none"
+                placeholder="L'Oreal Color Expert, Wella Professional"
+              />
+            </div>
+          </div>
+        );
+      case 'compensation':
+        return (
+          <div className="space-y-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Pay Type</label>
+                <select
+                  value={formData.payType}
+                  onChange={e => setFormData({...formData, payType: e.target.value as PayType})}
+                  className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none"
+                >
+                  {PAY_TYPES.map(p => <option key={p.value} value={p.value}>{p.label}</option>)}
+                </select>
+              </div>
+              {formData.payType === 'monthly' && (
+                <div>
+                  <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Base Salary (INR)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={formData.baseSalary}
+                    onChange={e => setFormData({...formData, baseSalary: e.target.value})}
+                    className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none"
+                    placeholder="25000"
+                  />
+                </div>
+              )}
+              {formData.payType === 'hourly' && (
+                <div>
+                  <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Hourly Rate (INR)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={formData.hourlyRate}
+                    onChange={e => setFormData({...formData, hourlyRate: e.target.value})}
+                    className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none"
+                    placeholder="150"
+                  />
+                </div>
+              )}
+              {formData.payType === 'daily' && (
+                <div>
+                  <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Daily Rate (INR)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={formData.dailyRate}
+                    onChange={e => setFormData({...formData, dailyRate: e.target.value})}
+                    className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none"
+                    placeholder="1000"
+                  />
+                </div>
+              )}
+            </div>
+            <div className="bg-slate-800/50 border border-slate-700 rounded-xl p-4 space-y-4">
+              <div className="flex items-center justify-between">
+                <label className="text-sm font-bold text-white">Commission Enabled</label>
+                <button
+                  type="button"
+                  onClick={() => setFormData({...formData, commissionEnabled: !formData.commissionEnabled})}
+                  className={`w-12 h-6 rounded-full transition-all ${formData.commissionEnabled ? 'bg-indigo-600' : 'bg-slate-700'}`}
+                >
+                  <div className={`w-5 h-5 bg-white rounded-full transition-transform ${formData.commissionEnabled ? 'translate-x-6' : 'translate-x-0.5'}`} />
+                </button>
+              </div>
+              {formData.commissionEnabled && (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div>
+                    <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Commission Type</label>
+                    <select
+                      value={formData.commissionType}
+                      onChange={e => setFormData({...formData, commissionType: e.target.value as CommissionType})}
+                      className="w-full bg-slate-900 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none"
+                    >
+                      {COMMISSION_TYPES.map(c => <option key={c.value} value={c.value}>{c.label}</option>)}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Commission %</label>
+                    <input
+                      type="number"
+                      min="0"
+                      max="100"
+                      value={formData.commissionPercentage}
+                      onChange={e => setFormData({...formData, commissionPercentage: e.target.value})}
+                      className="w-full bg-slate-900 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none"
+                      placeholder="10"
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="flex items-center justify-between bg-slate-800/50 border border-slate-700 rounded-xl p-4">
+                <label className="text-sm font-bold text-white">Tip Eligible</label>
+                <button
+                  type="button"
+                  onClick={() => setFormData({...formData, tipEligible: !formData.tipEligible})}
+                  className={`w-12 h-6 rounded-full transition-all ${formData.tipEligible ? 'bg-green-600' : 'bg-slate-700'}`}
+                >
+                  <div className={`w-5 h-5 bg-white rounded-full transition-transform ${formData.tipEligible ? 'translate-x-6' : 'translate-x-0.5'}`} />
+                </button>
+              </div>
+              <div className="flex items-center justify-between bg-slate-800/50 border border-slate-700 rounded-xl p-4">
+                <label className="text-sm font-bold text-white">Tip Pool Participant</label>
+                <button
+                  type="button"
+                  onClick={() => setFormData({...formData, tipPoolParticipant: !formData.tipPoolParticipant})}
+                  className={`w-12 h-6 rounded-full transition-all ${formData.tipPoolParticipant ? 'bg-green-600' : 'bg-slate-700'}`}
+                >
+                  <div className={`w-5 h-5 bg-white rounded-full transition-transform ${formData.tipPoolParticipant ? 'translate-x-6' : 'translate-x-0.5'}`} />
+                </button>
+              </div>
+            </div>
+            <div>
+              <label className="text-xs font-bold text-indigo-400 uppercase tracking-wider ml-1 mb-1 block flex items-center gap-1">
+                <HandCoins className="w-3 h-3" /> Cash Advance Limit (INR)
+              </label>
+              <input
+                type="number"
+                min="0"
+                value={formData.cashAdvanceLimit}
+                onChange={e => setFormData({...formData, cashAdvanceLimit: e.target.value})}
+                className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none"
+                placeholder="5000"
+              />
+            </div>
+          </div>
+        );
+      case 'banking':
+        return (
+          <div className="space-y-4">
+            <div className="bg-amber-900/20 border border-amber-800 rounded-xl p-4 mb-4">
+              <p className="text-amber-400 text-sm">Banking details are used for salary disbursement. Please ensure accuracy.</p>
+            </div>
+            <div>
+              <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Bank Name</label>
+              <input
+                type="text"
+                value={formData.bankName}
+                onChange={e => setFormData({...formData, bankName: e.target.value})}
+                className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none"
+                placeholder="State Bank of India"
+              />
+            </div>
+            <div>
+              <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Account Holder Name</label>
+              <input
+                type="text"
+                value={formData.bankAccountHolderName}
+                onChange={e => setFormData({...formData, bankAccountHolderName: e.target.value})}
+                className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none"
+                placeholder="Rajesh Kumar"
+              />
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Account Number</label>
+                <input
+                  type="text"
+                  value={formData.bankAccountNumber}
+                  onChange={e => setFormData({...formData, bankAccountNumber: e.target.value})}
+                  className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none"
+                  placeholder="1234567890123"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">IFSC Code</label>
+                <input
+                  type="text"
+                  value={formData.bankIfscCode}
+                  onChange={e => setFormData({...formData, bankIfscCode: e.target.value.toUpperCase()})}
+                  className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none"
+                  placeholder="SBIN0001234"
+                />
+              </div>
+            </div>
+          </div>
+        );
+      case 'documents':
+        return (
+          <div className="space-y-4">
+            <div>
+              <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Resume URL</label>
+              <input
+                type="url"
+                value={formData.resumeUrl}
+                onChange={e => setFormData({...formData, resumeUrl: e.target.value})}
+                className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none"
+                placeholder="https://drive.google.com/..."
+              />
+            </div>
+            <div>
+              <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">ID Proof URL (Aadhar/PAN)</label>
+              <input
+                type="url"
+                value={formData.idProofUrl}
+                onChange={e => setFormData({...formData, idProofUrl: e.target.value})}
+                className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none"
+                placeholder="https://drive.google.com/..."
+              />
+            </div>
+            <div>
+              <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Address Proof URL</label>
+              <input
+                type="url"
+                value={formData.addressProofUrl}
+                onChange={e => setFormData({...formData, addressProofUrl: e.target.value})}
+                className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none"
+                placeholder="https://drive.google.com/..."
+              />
+            </div>
+          </div>
+        );
+      default:
+        return null;
+    }
+  };
+
+  const getStatusColor = (status?: StaffStatus) => {
+    switch (status) {
+      case 'active': return 'bg-green-500/10 text-green-500 border-green-500/20';
+      case 'on_leave': return 'bg-yellow-500/10 text-yellow-500 border-yellow-500/20';
+      case 'suspended': return 'bg-red-500/10 text-red-500 border-red-500/20';
+      case 'terminated': return 'bg-red-900/20 text-red-400 border-red-800/20';
+      case 'probation': return 'bg-orange-500/10 text-orange-500 border-orange-500/20';
+      default: return 'bg-slate-500/10 text-slate-500 border-slate-500/20';
+    }
+  };
 
   return (
     <div className="space-y-6 animate-in fade-in duration-500">
-      {/* Header */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
           <h2 className="text-2xl font-black text-white flex items-center gap-3">
@@ -101,162 +830,178 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({ staff, stores,
         </button>
       </div>
 
-      {/* Add/Edit Staff Modal */}
       {isAddMode && (
-        <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="bg-slate-900 w-full max-w-lg rounded-3xl shadow-2xl border border-slate-700 p-6">
-            <div className="flex justify-between items-center mb-6">
-               <h3 className="text-xl font-bold text-white flex items-center gap-2">
-                 {editingEmployee ? <Edit2 className="w-5 h-5 text-indigo-400" /> : <UserPlus className="w-5 h-5 text-indigo-400" />}
-                 {editingEmployee ? 'Edit Employee Profile' : 'Register New Employee'}
-               </h3>
-               <button onClick={() => setIsAddMode(false)} className="text-slate-500 hover:text-white"><X className="w-5 h-5" /></button>
+        <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-in fade-in duration-200 overflow-y-auto">
+          <div className="bg-slate-900 w-full max-w-4xl rounded-3xl shadow-2xl border border-slate-700 my-8">
+            <div className="flex justify-between items-center p-6 border-b border-slate-800">
+              <h3 className="text-xl font-bold text-white flex items-center gap-2">
+                {editingEmployee ? <Edit2 className="w-5 h-5 text-indigo-400" /> : <UserPlus className="w-5 h-5 text-indigo-400" />}
+                {editingEmployee ? 'Edit Employee Profile' : 'Register New Employee'}
+              </h3>
+              <button onClick={() => setIsAddMode(false)} className="text-slate-500 hover:text-white"><X className="w-5 h-5" /></button>
             </div>
             
-            <form onSubmit={handleSubmit} className="space-y-4">
-               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div>
-                    <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Full Name</label>
-                    <input
-                      type="text"
-                      required
-                      value={formData.name}
-                      onChange={e => setFormData({...formData, name: e.target.value})}
-                      className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none"
-                      placeholder="e.g. David Miller"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Employee ID</label>
-                    <input
-                      type="text"
-                      required
-                      disabled={!!editingEmployee}
-                      value={formData.id}
-                      onChange={e => setFormData({...formData, id: e.target.value})}
-                      className={`w-full border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none ${editingEmployee ? 'bg-slate-800/50 text-slate-500 cursor-not-allowed' : 'bg-slate-800'}`}
-                      placeholder="e.g. EMP-005"
-                    />
-                  </div>
-               </div>
-               
-               {/* Role Selection */}
-               <div>
-                  <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-2 block">Roles</label>
-                  <div className="flex gap-2">
-                     {['Barber', 'Manager', 'Owner'].map(role => (
-                        <button
-                          key={role}
-                          type="button"
-                          onClick={() => {
-                             const newRoles = formData.roles.includes(role) 
-                                ? formData.roles.filter(r => r !== role) 
-                                : [...formData.roles, role];
-                             // Ensure at least one role is selected
-                             if (newRoles.length > 0) setFormData({...formData, roles: newRoles});
-                          }}
-                          className={`px-4 py-2 rounded-xl text-sm font-bold border transition-all ${formData.roles.includes(role) ? 'bg-indigo-600 border-indigo-500 text-white' : 'bg-slate-800 border-slate-700 text-slate-400 hover:border-slate-600'}`}
-                        >
-                          {role}
-                        </button>
-                     ))}
-                  </div>
-               </div>
+            <div className="flex border-b border-slate-800 overflow-x-auto">
+              {tabs.map(tab => (
+                <button
+                  key={tab.id}
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`flex items-center gap-2 px-4 py-3 text-sm font-bold whitespace-nowrap border-b-2 transition-all ${activeTab === tab.id ? 'text-indigo-400 border-indigo-400' : 'text-slate-500 border-transparent hover:text-slate-300'}`}
+                >
+                  {tab.icon} {tab.label}
+                </button>
+              ))}
+            </div>
 
-               {/* Cash Advance Limit */}
-               <div className="bg-slate-800/50 p-4 rounded-xl border border-slate-700">
-                  <label className="text-xs font-bold text-indigo-400 uppercase tracking-wider ml-1 mb-1 block flex items-center gap-1">
-                     <HandCoins className="w-3 h-3" /> Cash Advance Limit ($)
-                  </label>
-                  <input
-                    type="number"
-                    min="0"
-                    value={formData.cashAdvanceLimit}
-                    onChange={e => setFormData({...formData, cashAdvanceLimit: e.target.value})}
-                    className="w-full bg-slate-900 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none"
-                    placeholder="No limit"
-                  />
-                  <p className="text-[10px] text-slate-500 mt-1">Maximum amount this employee can owe in advances at any time.</p>
-               </div>
+            <form onSubmit={handleSubmit}>
+              <div className="p-6 max-h-[60vh] overflow-y-auto">
+                {renderFormContent()}
+              </div>
 
-               <button
-                 type="submit"
-                 className="w-full px-6 py-4 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl font-bold flex items-center justify-center gap-2 shadow-lg mt-4"
-               >
-                 <Save className="w-5 h-5" /> {editingEmployee ? 'Save Changes' : 'Create Profile'}
-               </button>
+              <div className="flex justify-between items-center p-6 border-t border-slate-800">
+                <div className="flex gap-2">
+                  {activeTab !== 'basic' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const idx = tabs.findIndex(t => t.id === activeTab);
+                        if (idx > 0) setActiveTab(tabs[idx - 1].id);
+                      }}
+                      className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-white rounded-xl font-bold"
+                    >
+                      Previous
+                    </button>
+                  )}
+                  {activeTab !== 'documents' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const idx = tabs.findIndex(t => t.id === activeTab);
+                        if (idx < tabs.length - 1) setActiveTab(tabs[idx + 1].id);
+                      }}
+                      className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-white rounded-xl font-bold flex items-center gap-1"
+                    >
+                      Next <ChevronRight className="w-4 h-4" />
+                    </button>
+                  )}
+                </div>
+                <button
+                  type="submit"
+                  className="px-6 py-3 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl font-bold flex items-center gap-2 shadow-lg"
+                >
+                  <Save className="w-5 h-5" /> {editingEmployee ? 'Save Changes' : 'Create Profile'}
+                </button>
+              </div>
             </form>
           </div>
         </div>
       )}
 
-      {/* Search Bar */}
       <div className="relative">
         <Search className="absolute left-4 top-3.5 w-5 h-5 text-slate-500" />
         <input 
           type="text" 
-          placeholder="Search staff by name or ID..." 
+          placeholder="Search by name, ID, email, or phone..." 
           value={searchTerm}
           onChange={(e) => setSearchTerm(e.target.value)}
           className="w-full bg-slate-800 border border-slate-700 rounded-2xl py-3 pl-12 pr-4 text-white focus:border-indigo-500 outline-none"
         />
       </div>
 
-      {/* Staff List Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         {filteredStaff.map(employee => (
-          <div key={employee.id} className="bg-slate-800 border border-slate-700 rounded-2xl p-4 hover:border-slate-600 transition-all group relative">
-             {/* Edit Button */}
-             <button 
-                onClick={() => handleOpenEdit(employee)}
-                className="absolute top-4 right-4 p-2 bg-slate-700/50 hover:bg-indigo-600 text-slate-400 hover:text-white rounded-lg transition-colors"
-             >
-                <Edit2 className="w-4 h-4" />
-             </button>
+          <div key={employee.id} className="bg-slate-800 border border-slate-700 rounded-2xl p-5 hover:border-slate-600 transition-all group relative">
+            <button 
+              onClick={() => handleOpenEdit(employee)}
+              className="absolute top-4 right-4 p-2 bg-slate-700/50 hover:bg-indigo-600 text-slate-400 hover:text-white rounded-lg transition-colors"
+            >
+              <Edit2 className="w-4 h-4" />
+            </button>
 
-             <div className="flex justify-between items-start pr-12">
-                <div className="flex items-center gap-4">
-                   <div className="w-12 h-12 bg-slate-700 rounded-full flex items-center justify-center text-slate-300 font-bold text-lg">
-                      {employee.avatar ? <img src={employee.avatar} alt={employee.name} className="w-full h-full rounded-full object-cover" /> : <User className="w-6 h-6" />}
-                   </div>
-                   <div>
-                      <h3 className="font-bold text-white text-lg">{employee.name}</h3>
-                      <p className="text-xs font-bold text-slate-500 uppercase tracking-widest flex items-center gap-1">
-                        <BadgeCheck className="w-3 h-3" /> {employee.id}
-                      </p>
-                   </div>
+            <div className="flex items-start gap-4">
+              <div className="w-14 h-14 bg-slate-700 rounded-full flex items-center justify-center text-slate-300 font-bold text-lg flex-shrink-0">
+                {employee.profileImage || employee.photoUrl ? (
+                  <img src={employee.profileImage || employee.photoUrl} alt={employee.displayName || employee.name} className="w-full h-full rounded-full object-cover" />
+                ) : (
+                  <User className="w-7 h-7" />
+                )}
+              </div>
+              <div className="flex-1 min-w-0 pr-10">
+                <h3 className="font-bold text-white text-lg truncate">{employee.displayName || employee.name}</h3>
+                <p className="text-indigo-400 text-sm font-medium">{employee.designation || 'Staff'}</p>
+                <div className="flex items-center gap-2 mt-1">
+                  <span className="text-xs font-mono text-slate-500">{employee.employeeCode || employee.id}</span>
+                  <span className={`px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-wider border ${getStatusColor(employee.status)}`}>
+                    {employee.status || 'active'}
+                  </span>
                 </div>
-             </div>
-             
-             <div className="mt-4 pt-4 border-t border-slate-700/50 flex flex-col gap-2">
-                <div className="flex items-center gap-2 mb-2">
-                    {employee.roles.map(r => (
-                        <span key={r} className={`px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-wider border ${r === 'Owner' ? 'bg-yellow-500/10 text-yellow-500 border-yellow-500/20' : r === 'Manager' ? 'bg-orange-500/10 text-orange-500 border-orange-500/20' : 'bg-indigo-500/10 text-indigo-400 border-indigo-500/20'}`}>
-                           {r}
-                        </span>
-                    ))}
+              </div>
+            </div>
+            
+            <div className="mt-4 pt-4 border-t border-slate-700/50 grid grid-cols-2 gap-3 text-sm">
+              <div className="flex items-center gap-2 text-slate-400">
+                <Mail className="w-4 h-4" />
+                <span className="truncate">{employee.email || '-'}</span>
+              </div>
+              <div className="flex items-center gap-2 text-slate-400">
+                <Phone className="w-4 h-4" />
+                <span>{employee.phone || '-'}</span>
+              </div>
+              <div className="flex items-center gap-2 text-slate-400">
+                <Building2 className="w-4 h-4" />
+                <span className="truncate">{employee.stores?.[0]?.storeName || getStoreName(employee.storeId)}</span>
+              </div>
+              <div className="flex items-center gap-2 text-slate-400">
+                <Briefcase className="w-4 h-4" />
+                <span className="capitalize">{employee.employmentType?.replace('_', ' ') || 'Full Time'}</span>
+              </div>
+              {employee.baseSalary && (
+                <div className="flex items-center gap-2 text-slate-400">
+                  <IndianRupee className="w-4 h-4" />
+                  <span className="font-mono">{employee.baseSalary.toLocaleString('en-IN')}/mo</span>
                 </div>
-                <div className="flex items-center justify-between text-sm">
-                   <span className="text-slate-400 flex items-center gap-2"><Briefcase className="w-4 h-4" /> Store</span>
-                   <span className={`font-bold ${employee.storeId ? 'text-white' : 'text-slate-500 italic'}`}>
-                     {getStoreName(employee.storeId)}
-                   </span>
+              )}
+              {employee.commissionPercentage && (
+                <div className="flex items-center gap-2 text-green-400">
+                  <Award className="w-4 h-4" />
+                  <span>{employee.commissionPercentage}% commission</span>
                 </div>
-                <div className="flex items-center justify-between text-sm">
-                   <span className="text-slate-400 flex items-center gap-2"><HandCoins className="w-4 h-4" /> Advance Limit</span>
-                   <span className="text-indigo-300 font-mono font-bold">
-                     {employee.cashAdvanceLimit ? `$${employee.cashAdvanceLimit.toLocaleString()}` : 'No Limit'}
-                   </span>
+              )}
+              {employee.rating && (
+                <div className="flex items-center gap-2 text-yellow-400">
+                  <Star className="w-4 h-4 fill-current" />
+                  <span>{employee.rating.toFixed(1)} ({employee.totalReviews || 0} reviews)</span>
                 </div>
-             </div>
+              )}
+              {employee.hireDate && (
+                <div className="flex items-center gap-2 text-slate-400">
+                  <Calendar className="w-4 h-4" />
+                  <span>Since {new Date(employee.hireDate).toLocaleDateString('en-IN', { month: 'short', year: 'numeric' })}</span>
+                </div>
+              )}
+            </div>
+
+            {(employee.advanceBalance || employee.commissionPending || employee.tipsPending) && (
+              <div className="mt-3 pt-3 border-t border-slate-700/50 flex gap-4 text-xs">
+                {employee.advanceBalance && employee.advanceBalance > 0 && (
+                  <span className="text-red-400">Advance: ₹{employee.advanceBalance.toLocaleString('en-IN')}</span>
+                )}
+                {employee.commissionPending && employee.commissionPending > 0 && (
+                  <span className="text-green-400">Pending: ₹{employee.commissionPending.toLocaleString('en-IN')}</span>
+                )}
+                {employee.tipsPending && employee.tipsPending > 0 && (
+                  <span className="text-yellow-400">Tips: ₹{employee.tipsPending.toLocaleString('en-IN')}</span>
+                )}
+              </div>
+            )}
           </div>
         ))}
         
         {filteredStaff.length === 0 && (
-           <div className="col-span-1 md:col-span-2 text-center py-10 text-slate-500 bg-slate-800/30 rounded-2xl border border-dashed border-slate-700">
-              <Users className="w-10 h-10 mx-auto mb-3 opacity-50" />
-              <p>No staff members found matching your search.</p>
-           </div>
+          <div className="col-span-1 lg:col-span-2 text-center py-10 text-slate-500 bg-slate-800/30 rounded-2xl border border-dashed border-slate-700">
+            <Users className="w-10 h-10 mx-auto mb-3 opacity-50" />
+            <p>No staff members found matching your search.</p>
+          </div>
         )}
       </div>
     </div>

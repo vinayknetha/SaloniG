@@ -77,14 +77,87 @@ export interface ActiveSession {
   employeeName?: string; // Snapshot of barber name
 }
 
+export type EmploymentType = 'full_time' | 'part_time' | 'contract' | 'freelance' | 'intern' | 'trainee';
+export type PayType = 'monthly' | 'daily' | 'hourly' | 'commission_only';
+export type CommissionType = 'flat_per_service' | 'percentage_of_service' | 'tiered' | 'hybrid';
+export type SkillLevel = 'learning' | 'basic' | 'intermediate' | 'advanced' | 'expert' | 'master';
+export type StaffStatus = 'active' | 'inactive' | 'on_leave' | 'suspended' | 'terminated' | 'probation';
+export type AvailabilityStatus = 'available' | 'busy' | 'on_break' | 'off_duty' | 'on_leave';
+export type Department = 'hair' | 'beauty' | 'spa' | 'reception' | 'management' | 'housekeeping' | 'other';
+
+export interface StoreAssignment {
+  storeId: string;
+  storeName: string;
+  assignmentType: 'primary' | 'secondary' | 'floating' | 'temporary';
+}
+
 export interface Employee {
   id: string;
   name: string;
-  role: string; // The currently active role
-  roles: string[]; // All assigned roles
+  role: string;
+  roles: string[];
   avatar?: string;
-  storeId?: string; // ID of the store they are assigned to
-  cashAdvanceLimit?: number; // Maximum amount allowed for cash advances
+  storeId?: string;
+  cashAdvanceLimit?: number;
+  
+  employeeCode?: string;
+  firstName?: string;
+  lastName?: string;
+  displayName?: string;
+  email?: string;
+  phone?: string;
+  designation?: string;
+  department?: Department;
+  employmentType?: EmploymentType;
+  hireDate?: string;
+  confirmationDate?: string;
+  probationEndDate?: string;
+  terminationDate?: string;
+  terminationReason?: string;
+  reportsTo?: string;
+  
+  defaultShiftStart?: string;
+  defaultShiftEnd?: string;
+  weeklyOffDays?: string[];
+  
+  specializations?: string[];
+  skillLevel?: SkillLevel;
+  certifications?: string[];
+  
+  payType?: PayType;
+  baseSalary?: number;
+  hourlyRate?: number;
+  dailyRate?: number;
+  commissionEnabled?: boolean;
+  commissionPercentage?: number;
+  commissionType?: CommissionType;
+  
+  tipEligible?: boolean;
+  tipPoolParticipant?: boolean;
+  
+  bankName?: string;
+  bankAccountNumber?: string;
+  bankIfscCode?: string;
+  bankAccountHolderName?: string;
+  
+  resumeUrl?: string;
+  idProofUrl?: string;
+  addressProofUrl?: string;
+  photoUrl?: string;
+  profileImage?: string;
+  
+  rating?: number;
+  totalReviews?: number;
+  totalServicesCompleted?: number;
+  availabilityStatus?: AvailabilityStatus;
+  status?: StaffStatus;
+  
+  stores?: StoreAssignment[];
+  
+  advanceBalance?: number;
+  commissionPending?: number;
+  tipsPending?: number;
+  netBalance?: number;
 }
 
 export interface Store {
