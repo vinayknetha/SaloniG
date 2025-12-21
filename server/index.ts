@@ -1295,7 +1295,7 @@ app.patch('/api/store-operations/update-cash', async (req, res) => {
 });
 
 if (isProduction) {
-  app.get('*', (req, res) => {
+  app.get('/{*path}', (req, res) => {
     res.sendFile(path.join(__dirname, '../client/index.html'));
   });
 }
