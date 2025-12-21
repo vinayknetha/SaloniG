@@ -193,8 +193,8 @@ export const ClientSearch: React.FC<ClientSearchProps> = ({ onSelectClient, hist
             <div className="text-left">
               <p className="font-bold text-lg group-hover:text-indigo-400">{client.name}</p>
               <div className="flex gap-4 text-sm text-slate-400">
-                <span className="flex items-center gap-1"><Phone className="w-3 h-3" /> {client.phone}</span>
-                {client.email && client.email !== 'None' && <span className="flex items-center gap-1"><Mail className="w-3 h-3" /> {client.email}</span>}
+                <span className="flex items-center gap-1"><Phone className="w-3 h-3" /> {maskPhone(client.phone)}</span>
+                {client.email && client.email !== 'None' && <span className="flex items-center gap-1"><Mail className="w-3 h-3" /> {maskEmail(client.email)}</span>}
               </div>
             </div>
             <div className="flex items-center gap-3">
