@@ -296,39 +296,43 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
                     <div className="bg-slate-900/50 rounded-xl p-3">
                       <div className="flex items-center gap-2 text-slate-400 text-xs mb-1">
                         <IndianRupee className="w-3.5 h-3.5" />
-                        Opening Cash
+                        {isOpen ? 'Opening Cash' : 'Closing Cash'}
                       </div>
-                      <div className="flex items-center gap-1">
-                        <span className="text-white font-bold">₹</span>
-                        <input
-                          type="number"
-                          min="0"
-                          max="15000"
-                          value={editableCash[storeUuid] ?? (status?.openingCash || '')}
-                          onChange={(e) => {
-                            let val = parseFloat(e.target.value);
-                            if (val < 0) val = 0;
-                            if (val > 15000) val = 15000;
-                            setEditableCash(prev => ({ ...prev, [storeUuid]: isNaN(val) ? '' : String(val) }));
-                          }}
-                          onBlur={() => {
-                            let amount = parseFloat(editableCash[storeUuid] || '0');
-                            if (isNaN(amount) || amount < 0) amount = 0;
-                            if (amount > 15000) amount = 15000;
-                            handleUpdateOpeningCash(storeUuid, amount);
-                          }}
-                          placeholder="0"
-                          className="w-20 bg-transparent text-white font-bold focus:outline-none focus:bg-slate-800 rounded px-1 border-b border-transparent focus:border-indigo-500"
-                        />
-                      </div>
+                      {isOpen ? (
+                        <div className="flex items-center gap-1">
+                          <span className="text-white font-bold">₹</span>
+                          <input
+                            type="number"
+                            min="0"
+                            max="15000"
+                            value={editableCash[storeUuid] ?? (status?.openingCash || '')}
+                            onChange={(e) => {
+                              let val = parseFloat(e.target.value);
+                              if (val < 0) val = 0;
+                              if (val > 15000) val = 15000;
+                              setEditableCash(prev => ({ ...prev, [storeUuid]: isNaN(val) ? '' : String(val) }));
+                            }}
+                            onBlur={() => {
+                              let amount = parseFloat(editableCash[storeUuid] || '0');
+                              if (isNaN(amount) || amount < 0) amount = 0;
+                              if (amount > 15000) amount = 15000;
+                              handleUpdateOpeningCash(storeUuid, amount);
+                            }}
+                            placeholder="0"
+                            className="w-20 bg-transparent text-white font-bold focus:outline-none focus:bg-slate-800 rounded px-1 border-b border-transparent focus:border-indigo-500"
+                          />
+                        </div>
+                      ) : (
+                        <p className="text-white font-bold">₹ {(status?.openingCash || 0).toLocaleString('en-IN')}</p>
+                      )}
                     </div>
                     <div className="bg-slate-900/50 rounded-xl p-3">
                       <div className="flex items-center gap-2 text-slate-400 text-xs mb-1">
-                        {isOpen ? <CheckCircle2 className="w-3.5 h-3.5" /> : <AlertCircle className="w-3.5 h-3.5" />}
+                        {isOpen ? <CheckCircle2 className="w-3.5 h-3.5" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
                         Status
                       </div>
-                      <p className={`font-bold ${isOpen ? 'text-emerald-400' : 'text-amber-400'}`}>
-                        {isOpen ? 'Operational' : 'Not Open'}
+                      <p className={`font-bold ${isOpen ? 'text-emerald-400' : 'text-emerald-400'}`}>
+                        {isOpen ? 'Operational' : 'Successfully Closed'}
                       </p>
                     </div>
                   </div>
