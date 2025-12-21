@@ -35,6 +35,30 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({ stores, allStaff, on
   const [clientPhone, setClientPhone] = useState('');
   const [selectedServices, setSelectedServices] = useState<string[]>([]);
   const [selectedBarberId, setSelectedBarberId] = useState<string | null>(null);
+  const [selectedTime, setSelectedTime] = useState<string>('');
+  
+  // Generate available time slots for today (only future times)
+  const generateTimeSlots = () => {
+    const slots: string[] = [];
+    const now = new Date();
+    const currentHour = now.getHours();
+    const currentMinute = now.getMinutes();
+    
+    // Store hours: 9 AM to 9 PM
+    for (let hour = 9; hour <= 21; hour++) {
+      for (let minute = 0; minute < 60; minute += 30) {
+        // Skip past times
+        if (hour < currentHour || (hour === currentHour && minute <= currentMinute)) {
+          continue;
+        }
+        const timeStr = `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
+        slots.push(timeStr);
+      }
+    }
+    return slots;
+  };
+  
+  const availableTimeSlots = generateTimeSlots();
   
   // Customer lookup state
   const [isReturningCustomer, setIsReturningCustomer] = useState(false);
@@ -146,17 +170,17 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({ stores, allStaff, on
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedStore || !clientName || !clientPhone) return;
+    if (!selectedStore || !clientName || !clientPhone || !selectedTime) return;
 
     // Get selected services details
     const selectedServiceDetails = AVAILABLE_SERVICES.filter(s => selectedServices.includes(s.id));
     const totalDuration = selectedServiceDetails.reduce((acc, s) => acc + (s.duration || 15), 0);
     const estimatedAmount = selectedServiceDetails.reduce((acc, s) => acc + s.price, 0);
     
-    // Get current time for appointment
+    // Use selected time for appointment
     const now = new Date();
     const appointmentDate = now.toISOString().split('T')[0];
-    const appointmentStartTime = now.toTimeString().slice(0, 8);
+    const appointmentStartTime = `${selectedTime}:00`;
 
     try {
       // Save to database - auto-confirm if manager is creating the appointment
@@ -402,7 +426,38 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({ stores, allStaff, on
                           </div>
                       </div>
 
-                      {/* 3. Services Selection */}
+                      {/* 3. Select Time */}
+                      <div className="bg-slate-900 border border-slate-800 p-5 rounded-2xl space-y-4">
+                          <h3 className="font-bold text-white flex items-center gap-2">
+                              <Clock className="w-5 h-5 text-indigo-500" /> Select Time
+                          </h3>
+                          {availableTimeSlots.length > 0 ? (
+                              <div className="grid grid-cols-4 gap-2">
+                                  {availableTimeSlots.map(time => {
+                                      const [h, m] = time.split(':').map(Number);
+                                      const displayTime = `${h > 12 ? h - 12 : h}:${String(m).padStart(2, '0')} ${h >= 12 ? 'PM' : 'AM'}`;
+                                      return (
+                                          <button
+                                              key={time}
+                                              type="button"
+                                              onClick={() => setSelectedTime(time)}
+                                              className={`p-2 rounded-xl border text-center transition-all ${
+                                                  selectedTime === time 
+                                                  ? 'bg-indigo-600 border-indigo-500 text-white' 
+                                                  : 'bg-slate-800 border-slate-700 text-slate-400 hover:border-slate-600'
+                                              }`}
+                                          >
+                                              <span className="text-xs font-bold">{displayTime}</span>
+                                          </button>
+                                      );
+                                  })}
+                              </div>
+                          ) : (
+                              <p className="text-slate-500 text-sm text-center py-4">No available slots for today. Please try tomorrow.</p>
+                          )}
+                      </div>
+
+                      {/* 4. Services Selection */}
                       <div className="bg-slate-900 border border-slate-800 p-5 rounded-2xl space-y-4">
                           <h3 className="font-bold text-white flex items-center gap-2">
                               <Scissors className="w-5 h-5 text-indigo-500" /> Select Services (Optional)
@@ -426,8 +481,12 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({ stores, allStaff, on
                           </div>
                       </div>
 
-                      <button type="submit" className="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-black py-4 rounded-2xl shadow-lg shadow-indigo-600/20 transition-all active:scale-95">
-                          Check In Now
+                      <button 
+                          type="submit" 
+                          disabled={!selectedTime || availableTimeSlots.length === 0}
+                          className="w-full bg-indigo-600 hover:bg-indigo-500 disabled:bg-slate-700 disabled:cursor-not-allowed text-white font-black py-4 rounded-2xl shadow-lg shadow-indigo-600/20 transition-all active:scale-95"
+                      >
+                          Book and Confirm
                       </button>
                   </form>
               </div>
