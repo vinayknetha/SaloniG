@@ -16,41 +16,6 @@ type ViewMode = 'dashboard' | 'history' | 'stores' | 'staff' | 'cash';
 type AppMode = 'staff' | 'client';
 
 
-const MOCK_STORES: Store[] = [
-    { id: 'st1', name: 'Style Studio Calicut', address: 'SM Street, Kozhikode, Kerala 673001', phone: '0495-2721234', isActive: true, managerName: 'Anitha Krishnan' },
-    { id: 'st2', name: 'Royal Cuts Beach Road', address: 'Beach Road, Kozhikode, Kerala 673032', phone: '0495-2765432', isActive: true, managerName: 'Suresh Menon' },
-    { id: 'st3', name: 'Malabar Grooming Lounge', address: 'Mavoor Road, Kozhikode, Kerala 673004', phone: '0495-2734567', isActive: true, managerName: 'Fathima Beevi' },
-    { id: 'st4', name: 'Focus Mall Salon', address: 'Focus Mall, Arayidathupalam, Kozhikode 673004', phone: '0495-2789012', isActive: false, managerName: 'Vineeth Kumar' },
-    { id: 'st5', name: 'Karipur Airport Salon', address: 'Calicut International Airport, Karipur, Kerala 673647', phone: '0483-2712345', isActive: true, managerName: 'Raghunath Nair' },
-];
-
-const MOCK_STAFF: Employee[] = [
-    { id: 'EMP-001', name: 'Vijayan Nambiar', role: 'Owner', roles: ['Owner', 'Manager', 'Barber'], storeId: 'st1', cashAdvanceLimit: 50000 },
-    { id: 'EMP-002', name: 'Anitha Krishnan', role: 'Manager', roles: ['Manager', 'Barber'], storeId: 'st1', cashAdvanceLimit: 25000 },
-    { id: 'EMP-003', name: 'Suresh Menon', role: 'Barber', roles: ['Barber'], storeId: 'st2', cashAdvanceLimit: 10000 },
-    { id: 'EMP-004', name: 'Fathima Beevi', role: 'Manager', roles: ['Manager'], storeId: 'st3', cashAdvanceLimit: 25000 },
-    { id: 'EMP-005', name: 'Ramesh Pillai', role: 'Barber', roles: ['Barber'], storeId: 'st2', cashAdvanceLimit: 10000 },
-    { id: 'EMP-006', name: 'Lakshmi Devi', role: 'Barber', roles: ['Barber'], storeId: 'st1', cashAdvanceLimit: 10000 },
-    { id: 'EMP-007', name: 'Vineeth Kumar', role: 'Manager', roles: ['Manager'], storeId: 'st4', cashAdvanceLimit: 25000 },
-    { id: 'EMP-008', name: 'Raghunath Nair', role: 'Owner', roles: ['Owner'], storeId: 'st5', cashAdvanceLimit: 50000 },
-    { id: 'EMP-009', name: 'Deepa Mohan', role: 'Barber', roles: ['Barber'], storeId: 'st1', cashAdvanceLimit: 8000 },
-    { id: 'EMP-010', name: 'Arjun Varma', role: 'Barber', roles: ['Barber'], storeId: 'st1', cashAdvanceLimit: 10000 },
-    { id: 'EMP-011', name: 'Kavitha Nair', role: 'Barber', roles: ['Barber'], storeId: 'st2', cashAdvanceLimit: 10000 },
-    { id: 'EMP-012', name: 'Mohammed Rashid', role: 'Barber', roles: ['Barber'], storeId: 'st2', cashAdvanceLimit: 10000 },
-    { id: 'EMP-013', name: 'Preethi Thomas', role: 'Manager', roles: ['Manager', 'Barber'], storeId: 'st2', cashAdvanceLimit: 25000 },
-    { id: 'EMP-014', name: 'Santhosh Kumar', role: 'Barber', roles: ['Barber'], storeId: 'st3', cashAdvanceLimit: 10000 },
-    { id: 'EMP-015', name: 'Reshma Chandran', role: 'Barber', roles: ['Barber'], storeId: 'st3', cashAdvanceLimit: 10000 },
-    { id: 'EMP-016', name: 'Anil Raj', role: 'Barber', roles: ['Barber'], storeId: 'st3', cashAdvanceLimit: 10000 },
-    { id: 'EMP-017', name: 'Meera Krishnan', role: 'Barber', roles: ['Barber'], storeId: 'st3', cashAdvanceLimit: 10000 },
-    { id: 'EMP-018', name: 'Gopal Menon', role: 'Barber', roles: ['Barber'], storeId: 'st4', cashAdvanceLimit: 10000 },
-    { id: 'EMP-019', name: 'Shyama Pillai', role: 'Barber', roles: ['Barber'], storeId: 'st4', cashAdvanceLimit: 10000 },
-    { id: 'EMP-020', name: 'Abdul Hameed', role: 'Barber', roles: ['Barber'], storeId: 'st4', cashAdvanceLimit: 10000 },
-    { id: 'EMP-021', name: 'Divya Nambiar', role: 'Manager', roles: ['Manager', 'Barber'], storeId: 'st4', cashAdvanceLimit: 25000 },
-    { id: 'EMP-022', name: 'Jayesh Warrier', role: 'Manager', roles: ['Manager', 'Barber'], storeId: 'st5', cashAdvanceLimit: 25000 },
-    { id: 'EMP-023', name: 'Sowmya Prasad', role: 'Barber', roles: ['Barber'], storeId: 'st5', cashAdvanceLimit: 10000 },
-    { id: 'EMP-024', name: 'Murali Krishnan', role: 'Barber', roles: ['Barber'], storeId: 'st5', cashAdvanceLimit: 10000 },
-    { id: 'EMP-025', name: 'Nisha Mohan', role: 'Barber', roles: ['Barber'], storeId: 'st5', cashAdvanceLimit: 10000 },
-];
 
 const isSameDay = (d1: number, d2: number) => {
   const date1 = new Date(d1);
@@ -84,23 +49,34 @@ const App: React.FC = () => {
   const profileMenuRef = useRef<HTMLDivElement>(null);
 
 
-  // Fetch stores from API on mount
   useEffect(() => {
-    const fetchStores = async () => {
+    const fetchData = async () => {
       try {
-        const response = await fetch('/api/stores');
-        if (response.ok) {
-          const stores = await response.json();
-          setBarber(prev => ({ ...prev, stores, staff: prev.staff.length ? prev.staff : MOCK_STAFF }));
-        } else {
-          setBarber(prev => ({ ...prev, stores: MOCK_STORES, staff: MOCK_STAFF }));
-        }
+        const [storesRes, staffRes] = await Promise.all([
+          fetch('/api/stores'),
+          fetch('/api/staff')
+        ]);
+        
+        const stores = storesRes.ok ? await storesRes.json() : [];
+        const staffData = staffRes.ok ? await staffRes.json() : [];
+        
+        const staff: Employee[] = staffData.map((s: any) => ({
+          id: s.id,
+          name: s.displayName || `${s.firstName} ${s.lastName}`,
+          role: s.designation || 'Staff',
+          roles: s.designation ? [s.designation] : ['Staff'],
+          avatar: s.profileImage || s.photoUrl,
+          storeId: s.stores?.[0]?.storeId,
+          cashAdvanceLimit: s.cashAdvanceLimit,
+          ...s
+        }));
+        
+        setBarber(prev => ({ ...prev, stores, staff }));
       } catch (error) {
-        console.error('Failed to fetch stores from API, using fallback:', error);
-        setBarber(prev => ({ ...prev, stores: MOCK_STORES, staff: MOCK_STAFF }));
+        console.error('Failed to fetch stores/staff from API:', error);
       }
     };
-    fetchStores();
+    fetchData();
   }, []);
 
   // Fetch cash data from API on mount
@@ -375,18 +351,129 @@ const App: React.FC = () => {
       }
   };
 
-  const handleAddStaff = (newEmployee: Employee) => {
-     setBarber(prev => ({
-         ...prev,
-         staff: [...prev.staff, newEmployee]
-     }));
+  const handleAddStaff = async (newEmployee: Employee) => {
+    try {
+      const response = await fetch('/api/staff', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          employeeCode: newEmployee.employeeCode,
+          firstName: newEmployee.firstName,
+          lastName: newEmployee.lastName,
+          displayName: newEmployee.displayName || newEmployee.name,
+          email: newEmployee.email,
+          phone: newEmployee.phone,
+          designation: newEmployee.designation || newEmployee.role,
+          department: newEmployee.department,
+          employmentType: newEmployee.employmentType,
+          hireDate: newEmployee.hireDate,
+          confirmationDate: newEmployee.confirmationDate,
+          probationEndDate: newEmployee.probationEndDate,
+          terminationDate: newEmployee.terminationDate,
+          terminationReason: newEmployee.terminationReason,
+          reportsTo: newEmployee.reportsTo,
+          defaultShiftStart: newEmployee.defaultShiftStart,
+          defaultShiftEnd: newEmployee.defaultShiftEnd,
+          weeklyOffDays: newEmployee.weeklyOffDays,
+          specializations: newEmployee.specializations,
+          skillLevel: newEmployee.skillLevel,
+          certifications: newEmployee.certifications,
+          payType: newEmployee.payType,
+          baseSalary: newEmployee.baseSalary,
+          hourlyRate: newEmployee.hourlyRate,
+          dailyRate: newEmployee.dailyRate,
+          commissionEnabled: newEmployee.commissionEnabled,
+          commissionPercentage: newEmployee.commissionPercentage,
+          commissionType: newEmployee.commissionType,
+          tipEligible: newEmployee.tipEligible,
+          tipPoolParticipant: newEmployee.tipPoolParticipant,
+          bankName: newEmployee.bankName,
+          bankAccountNumber: newEmployee.bankAccountNumber,
+          bankIfscCode: newEmployee.bankIfscCode,
+          bankAccountHolderName: newEmployee.bankAccountHolderName,
+          resumeUrl: newEmployee.resumeUrl,
+          idProofUrl: newEmployee.idProofUrl,
+          addressProofUrl: newEmployee.addressProofUrl,
+          photoUrl: newEmployee.photoUrl,
+          status: newEmployee.status,
+          primaryStoreId: newEmployee.storeId
+        })
+      });
+      
+      if (response.ok) {
+        const result = await response.json();
+        const staffWithId = { ...newEmployee, id: result.id, employeeCode: result.employeeCode };
+        setBarber(prev => ({
+          ...prev,
+          staff: [...prev.staff, staffWithId]
+        }));
+      } else {
+        console.error('Failed to add staff');
+      }
+    } catch (error) {
+      console.error('Error adding staff:', error);
+    }
   };
 
-  const handleUpdateStaff = (updatedEmployee: Employee) => {
-     setBarber(prev => ({
-         ...prev,
-         staff: prev.staff.map(e => e.id === updatedEmployee.id ? updatedEmployee : e)
-     }));
+  const handleUpdateStaff = async (updatedEmployee: Employee) => {
+    try {
+      const response = await fetch(`/api/staff/${updatedEmployee.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          firstName: updatedEmployee.firstName,
+          lastName: updatedEmployee.lastName,
+          displayName: updatedEmployee.displayName || updatedEmployee.name,
+          email: updatedEmployee.email,
+          phone: updatedEmployee.phone,
+          designation: updatedEmployee.designation || updatedEmployee.role,
+          department: updatedEmployee.department,
+          employmentType: updatedEmployee.employmentType,
+          hireDate: updatedEmployee.hireDate,
+          confirmationDate: updatedEmployee.confirmationDate,
+          probationEndDate: updatedEmployee.probationEndDate,
+          terminationDate: updatedEmployee.terminationDate,
+          terminationReason: updatedEmployee.terminationReason,
+          reportsTo: updatedEmployee.reportsTo,
+          defaultShiftStart: updatedEmployee.defaultShiftStart,
+          defaultShiftEnd: updatedEmployee.defaultShiftEnd,
+          weeklyOffDays: updatedEmployee.weeklyOffDays,
+          specializations: updatedEmployee.specializations,
+          skillLevel: updatedEmployee.skillLevel,
+          certifications: updatedEmployee.certifications,
+          payType: updatedEmployee.payType,
+          baseSalary: updatedEmployee.baseSalary,
+          hourlyRate: updatedEmployee.hourlyRate,
+          dailyRate: updatedEmployee.dailyRate,
+          commissionEnabled: updatedEmployee.commissionEnabled,
+          commissionPercentage: updatedEmployee.commissionPercentage,
+          commissionType: updatedEmployee.commissionType,
+          tipEligible: updatedEmployee.tipEligible,
+          tipPoolParticipant: updatedEmployee.tipPoolParticipant,
+          bankName: updatedEmployee.bankName,
+          bankAccountNumber: updatedEmployee.bankAccountNumber,
+          bankIfscCode: updatedEmployee.bankIfscCode,
+          bankAccountHolderName: updatedEmployee.bankAccountHolderName,
+          resumeUrl: updatedEmployee.resumeUrl,
+          idProofUrl: updatedEmployee.idProofUrl,
+          addressProofUrl: updatedEmployee.addressProofUrl,
+          photoUrl: updatedEmployee.photoUrl,
+          status: updatedEmployee.status,
+          primaryStoreId: updatedEmployee.storeId
+        })
+      });
+      
+      if (response.ok) {
+        setBarber(prev => ({
+          ...prev,
+          staff: prev.staff.map(e => e.id === updatedEmployee.id ? updatedEmployee : e)
+        }));
+      } else {
+        console.error('Failed to update staff');
+      }
+    } catch (error) {
+      console.error('Error updating staff:', error);
+    }
   };
 
   const handleUpdateStaffStore = (employeeId: string, storeId: string | undefined) => {
