@@ -28,7 +28,8 @@ const ROLE_CONFIG = {
     hoverBg: 'hover:bg-orange-500/30',
     name: 'Vijayan Nambiar',
     username: 'vijayan',
-    password: 'manager123'
+    password: 'manager123',
+    roles: ['Manager', 'Barber']
   },
   Barber: {
     icon: Scissors,
@@ -71,12 +72,13 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin, onEnterClientPort
     if (username && password && selectedRole) {
       setIsLoading(true);
       const roleConfig = ROLE_CONFIG[selectedRole as keyof typeof ROLE_CONFIG];
+      const userRoles = 'roles' in roleConfig ? (roleConfig as any).roles : [selectedRole];
       setTimeout(() => {
         onLogin({
           id: `EMP-${username.toUpperCase()}`,
           name: roleConfig.name,
           role: selectedRole,
-          roles: [selectedRole],
+          roles: userRoles,
           storeId: 'dbf75943-4457-4e8d-b211-d4143b1b4893'
         });
       }, 500);
