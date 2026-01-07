@@ -1,0 +1,25 @@
+services:
+  # Web Service for the application
+  - type: web
+    name: salonmate-app
+    env: node
+    region: oregon
+    plan: starter
+    buildCommand: npm install && npm run build
+    startCommand: npm start
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+    healthCheckPath: /api/stores
+    autoDeploy: true
+
+databases:
+  # PostgreSQL Database
+  - name: salonmate-db
+    plan: starter
+    databaseName: salonmate
+    user: salonmate_user
