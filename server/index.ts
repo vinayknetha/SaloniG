@@ -1294,6 +1294,15 @@ app.patch('/api/store-operations/update-cash', async (req, res) => {
   }
 });
 
+// Health check endpoint that doesn't require database
+app.get('/health', (req, res) => {
+  res.status(200).json({ 
+    status: 'ok', 
+    timestamp: new Date().toISOString(),
+    service: 'salonmate-api'
+  });
+});
+
 if (isProduction) {
   app.get('/{*path}', (req, res) => {
     res.sendFile(path.join(__dirname, '../client/index.html'));

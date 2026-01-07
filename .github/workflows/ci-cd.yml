@@ -1,0 +1,79 @@
+name: CI/CD Pipeline
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Setup Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: '20'
+        cache: 'npm'
+
+    - name: Install dependencies
+      run: npm ci
+
+    - name: Build application
+      run: npm run build
+
+    - name: Check build output
+      run: |
+        ls -la dist/
+        ls -la dist/client/
+        ls -la dist/server/
+
+    - name: Verify server build
+      run: |
+        if [ ! -f "dist/server/index.js" ]; then
+          echo "Error: Server build failed"
+          exit 1
+        fi
+        echo "Server build successful"
+
+  validate-deployment-config:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Validate render.yaml
+      run: |
+        if [ ! -f "render.yaml" ]; then
+          echo "Error: render.yaml not found"
+          exit 1
+        fi
+        echo "render.yaml found"
+
+    - name: Validate Dockerfile
+      run: |
+        if [ ! -f "Dockerfile" ]; then
+          echo "Error: Dockerfile not found"
+          exit 1
+        fi
+        echo "Dockerfile found"
+
+    - name: Check deployment documentation
+      run: |
+        if [ ! -f "DEPLOYMENT.md" ]; then
+          echo "Error: DEPLOYMENT.md not found"
+          exit 1
+        fi
+        echo "Deployment documentation found"
