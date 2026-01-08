@@ -724,8 +724,8 @@ const App: React.FC = () => {
   }
 
   const isSuperAdmin = barber.currentUser?.role === 'SuperAdmin' || barber.currentUser?.roles?.includes('SuperAdmin');
-  const isManagementRole = barber.currentUser?.role === 'Owner' || barber.currentUser?.role === 'Manager' || isSuperAdmin;
-  const isOwner = barber.currentUser?.role === 'Owner' || isSuperAdmin;
+  const isManagementRole = !isSuperAdmin && (barber.currentUser?.role === 'Owner' || barber.currentUser?.role === 'Manager');
+  const isOwner = !isSuperAdmin && barber.currentUser?.role === 'Owner';
   const activeRole = barber.currentUser?.role || 'Barber';
   
   // Filter incoming sessions for the current user's store
@@ -759,50 +759,7 @@ const App: React.FC = () => {
           
           <div className="flex items-center gap-2 sm:gap-3">
             <div className="flex bg-slate-800 p-1 rounded-xl">
-                <button 
-                  onClick={() => setViewMode('dashboard')}
-                  className={`p-2 rounded-lg transition-all flex items-center gap-2 text-[10px] font-black uppercase tracking-widest ${viewMode === 'dashboard' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}`}
-                >
-                  {isManagementRole ? <BarChart3 className="w-3.5 h-3.5" /> : <LayoutDashboard className="w-3.5 h-3.5" />}
-                  <span className="hidden md:inline">{isManagementRole ? 'Dashboard' : 'Active'}</span>
-                </button>
-                
-                {isOwner && (
-                    <>
-                        <button 
-                            onClick={() => setViewMode('stores')}
-                            className={`p-2 rounded-lg transition-all flex items-center gap-2 text-[10px] font-black uppercase tracking-widest ${viewMode === 'stores' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}`}
-                        >
-                            <StoreIcon className="w-3.5 h-3.5" />
-                            <span className="hidden md:inline">Stores</span>
-                        </button>
-                        <button 
-                            onClick={() => setViewMode('staff')}
-                            className={`p-2 rounded-lg transition-all flex items-center gap-2 text-[10px] font-black uppercase tracking-widest ${viewMode === 'staff' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}`}
-                        >
-                            <Users className="w-3.5 h-3.5" />
-                            <span className="hidden md:inline">Staff</span>
-                        </button>
-                    </>
-                )}
-                
-                <button 
-                  onClick={() => setViewMode('cash')}
-                  className={`p-2 rounded-lg transition-all flex items-center gap-2 text-[10px] font-black uppercase tracking-widest ${viewMode === 'cash' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}`}
-                >
-                  <Wallet className="w-3.5 h-3.5" />
-                  <span className="hidden md:inline">Galla</span>
-                </button>
-
-                <button 
-                  onClick={() => setViewMode('storeOpen')}
-                  className={`p-2 rounded-lg transition-all flex items-center gap-2 text-[10px] font-black uppercase tracking-widest ${viewMode === 'storeOpen' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}`}
-                >
-                  <DoorOpen className="w-3.5 h-3.5" />
-                  <span className="hidden md:inline">Store Open</span>
-                </button>
-                
-                {isSuperAdmin && (
+                {isSuperAdmin ? (
                   <button 
                     onClick={() => setViewMode('superadmin')}
                     className={`p-2 rounded-lg transition-all flex items-center gap-2 text-[10px] font-black uppercase tracking-widest ${viewMode === 'superadmin' ? 'bg-purple-600 text-white' : 'text-slate-400 hover:text-white'}`}
@@ -810,26 +767,71 @@ const App: React.FC = () => {
                     <ShieldCheck className="w-3.5 h-3.5" />
                     <span className="hidden md:inline">Admin</span>
                   </button>
-                )}
+                ) : (
+                  <>
+                    <button 
+                      onClick={() => setViewMode('dashboard')}
+                      className={`p-2 rounded-lg transition-all flex items-center gap-2 text-[10px] font-black uppercase tracking-widest ${viewMode === 'dashboard' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}`}
+                    >
+                      {isManagementRole ? <BarChart3 className="w-3.5 h-3.5" /> : <LayoutDashboard className="w-3.5 h-3.5" />}
+                      <span className="hidden md:inline">{isManagementRole ? 'Dashboard' : 'Active'}</span>
+                    </button>
+                    
+                    {isOwner && (
+                        <>
+                            <button 
+                                onClick={() => setViewMode('stores')}
+                                className={`p-2 rounded-lg transition-all flex items-center gap-2 text-[10px] font-black uppercase tracking-widest ${viewMode === 'stores' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}`}
+                            >
+                                <StoreIcon className="w-3.5 h-3.5" />
+                                <span className="hidden md:inline">Stores</span>
+                            </button>
+                            <button 
+                                onClick={() => setViewMode('staff')}
+                                className={`p-2 rounded-lg transition-all flex items-center gap-2 text-[10px] font-black uppercase tracking-widest ${viewMode === 'staff' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}`}
+                            >
+                                <Users className="w-3.5 h-3.5" />
+                                <span className="hidden md:inline">Staff</span>
+                            </button>
+                        </>
+                    )}
+                    
+                    <button 
+                      onClick={() => setViewMode('cash')}
+                      className={`p-2 rounded-lg transition-all flex items-center gap-2 text-[10px] font-black uppercase tracking-widest ${viewMode === 'cash' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}`}
+                    >
+                      <Wallet className="w-3.5 h-3.5" />
+                      <span className="hidden md:inline">Galla</span>
+                    </button>
 
-                {isManagementRole && (
-                  <button 
-                    onClick={() => setViewMode('appointments')}
-                    className={`p-2 rounded-lg transition-all flex items-center gap-2 text-[10px] font-black uppercase tracking-widest ${viewMode === 'appointments' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}`}
-                  >
-                    <Calendar className="w-3.5 h-3.5" />
-                    <span className="hidden md:inline">Bookings</span>
-                  </button>
-                )}
+                    <button 
+                      onClick={() => setViewMode('storeOpen')}
+                      className={`p-2 rounded-lg transition-all flex items-center gap-2 text-[10px] font-black uppercase tracking-widest ${viewMode === 'storeOpen' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}`}
+                    >
+                      <DoorOpen className="w-3.5 h-3.5" />
+                      <span className="hidden md:inline">Store Open</span>
+                    </button>
 
-                {!isOwner && (
-                  <button 
-                    onClick={() => setViewMode('history')}
-                    className={`p-2 rounded-lg transition-all flex items-center gap-2 text-[10px] font-black uppercase tracking-widest ${viewMode === 'history' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}`}
-                  >
-                    <HistoryIcon className="w-3.5 h-3.5" />
-                    <span className="hidden md:inline">History</span>
-                  </button>
+                    {isManagementRole && (
+                      <button 
+                        onClick={() => setViewMode('appointments')}
+                        className={`p-2 rounded-lg transition-all flex items-center gap-2 text-[10px] font-black uppercase tracking-widest ${viewMode === 'appointments' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}`}
+                      >
+                        <Calendar className="w-3.5 h-3.5" />
+                        <span className="hidden md:inline">Bookings</span>
+                      </button>
+                    )}
+
+                    {!isOwner && (
+                      <button 
+                        onClick={() => setViewMode('history')}
+                        className={`p-2 rounded-lg transition-all flex items-center gap-2 text-[10px] font-black uppercase tracking-widest ${viewMode === 'history' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}`}
+                      >
+                        <HistoryIcon className="w-3.5 h-3.5" />
+                        <span className="hidden md:inline">History</span>
+                      </button>
+                    )}
+                  </>
                 )}
             </div>
             
