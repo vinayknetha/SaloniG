@@ -919,7 +919,6 @@ const App: React.FC = () => {
                 allStaff={barber.staff}
                 allStores={barber.stores}
                 globalHistory={barber.history}
-                onLogout={handleLogout}
              />
         ) : viewMode === 'appointments' && isManagementRole ? (
              <AppointmentsDashboard
