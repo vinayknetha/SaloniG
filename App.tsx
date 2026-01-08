@@ -202,7 +202,12 @@ const App: React.FC = () => {
       status: BarberStatus.IDLE
     }));
     
-    setViewMode('dashboard');
+    // Set default view based on role
+    if (activeRole === 'SuperAdmin' || employee.roles?.includes('SuperAdmin')) {
+      setViewMode('superadmin');
+    } else {
+      setViewMode('dashboard');
+    }
   };
 
   const handleLogout = (e?: React.MouseEvent) => {
@@ -718,9 +723,9 @@ const App: React.FC = () => {
     return <LoginPage onLogin={handleLogin} onEnterClientPortal={() => setAppMode('client')} />;
   }
 
-  const isManagementRole = barber.currentUser?.role === 'Owner' || barber.currentUser?.role === 'Manager';
-  const isOwner = barber.currentUser?.role === 'Owner';
   const isSuperAdmin = barber.currentUser?.role === 'SuperAdmin' || barber.currentUser?.roles?.includes('SuperAdmin');
+  const isManagementRole = barber.currentUser?.role === 'Owner' || barber.currentUser?.role === 'Manager' || isSuperAdmin;
+  const isOwner = barber.currentUser?.role === 'Owner' || isSuperAdmin;
   const activeRole = barber.currentUser?.role || 'Barber';
   
   // Filter incoming sessions for the current user's store
