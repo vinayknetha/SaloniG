@@ -1,6 +1,6 @@
 
 import React, { useState, useEffect, useRef } from 'react';
-import { BarberState, BarberStatus, Client, ActiveSession, PaymentMethod, Employee, SessionType, Store, CashRequest, CashOp, ClientCategory, ClientGender } from './types';
+import { BarberState, BarberStatus, Client, ActiveSession, PaymentMethod, Employee, SessionType, Store, CashRequest, CashOp, ClientCategory, ClientGender, Tenant } from './types';
 import { ClockPanel } from './components/ClockPanel';
 import { ClientSearch } from './components/ClientSearch';
 import { ActiveSessionView } from './components/ActiveSessionView';
@@ -12,9 +12,10 @@ import { CashManagement } from './components/CashManagement';
 import { ClientPortal } from './components/ClientPortal';
 import { AppointmentsDashboard } from './components/AppointmentsDashboard';
 import { StoreOpenDashboard } from './components/StoreOpenDashboard';
-import { Scissors, ClipboardList, CheckCircle, History as HistoryIcon, LayoutDashboard, LogOut, User, ChevronDown, BarChart3, Repeat, Store as StoreIcon, Users, Wallet, Globe, ArrowRight as ArrowRightIcon, Bell, Star, Calendar, DoorOpen } from 'lucide-react';
+import { SuperAdminDashboard } from './components/SuperAdminDashboard';
+import { Scissors, ClipboardList, CheckCircle, History as HistoryIcon, LayoutDashboard, LogOut, User, ChevronDown, BarChart3, Repeat, Store as StoreIcon, Users, Wallet, Globe, ArrowRight as ArrowRightIcon, Bell, Star, Calendar, DoorOpen, ShieldCheck } from 'lucide-react';
 
-type ViewMode = 'dashboard' | 'history' | 'stores' | 'staff' | 'cash' | 'appointments' | 'storeOpen';
+type ViewMode = 'dashboard' | 'history' | 'stores' | 'staff' | 'cash' | 'appointments' | 'storeOpen' | 'superadmin';
 type AppMode = 'staff' | 'client';
 
 
@@ -52,6 +53,11 @@ const App: React.FC = () => {
   const [myAppointments, setMyAppointments] = useState<any[]>([]);
   const [storeOpenStatus, setStoreOpenStatus] = useState<Record<string, boolean>>({});
   const [showStoreClosedModal, setShowStoreClosedModal] = useState(false);
+  const [tenants, setTenants] = useState<Tenant[]>([
+    { id: '1', name: 'SalonMate Calicut', contactEmail: 'calicut@salonmate.in', subscriptionPlan: 'PRO', status: 'ACTIVE', joinedAt: Date.now() - 180 * 24 * 60 * 60 * 1000 },
+    { id: '2', name: 'StyleCut Kochi', contactEmail: 'kochi@stylecut.in', subscriptionPlan: 'BASIC', status: 'ACTIVE', joinedAt: Date.now() - 90 * 24 * 60 * 60 * 1000 },
+    { id: '3', name: 'GroomZone Trivandrum', contactEmail: 'tvm@groomzone.in', subscriptionPlan: 'ENTERPRISE', status: 'ACTIVE', joinedAt: Date.now() - 30 * 24 * 60 * 60 * 1000 },
+  ]);
 
 
   useEffect(() => {
@@ -714,6 +720,7 @@ const App: React.FC = () => {
 
   const isManagementRole = barber.currentUser?.role === 'Owner' || barber.currentUser?.role === 'Manager';
   const isOwner = barber.currentUser?.role === 'Owner';
+  const isSuperAdmin = barber.currentUser?.role === 'SuperAdmin' || barber.currentUser?.roles?.includes('SuperAdmin');
   const activeRole = barber.currentUser?.role || 'Barber';
   
   // Filter incoming sessions for the current user's store
@@ -789,6 +796,16 @@ const App: React.FC = () => {
                   <DoorOpen className="w-3.5 h-3.5" />
                   <span className="hidden md:inline">Store Open</span>
                 </button>
+                
+                {isSuperAdmin && (
+                  <button 
+                    onClick={() => setViewMode('superadmin')}
+                    className={`p-2 rounded-lg transition-all flex items-center gap-2 text-[10px] font-black uppercase tracking-widest ${viewMode === 'superadmin' ? 'bg-purple-600 text-white' : 'text-slate-400 hover:text-white'}`}
+                  >
+                    <ShieldCheck className="w-3.5 h-3.5" />
+                    <span className="hidden md:inline">Admin</span>
+                  </button>
+                )}
 
                 {isManagementRole && (
                   <button 
@@ -888,6 +905,14 @@ const App: React.FC = () => {
                 stores={barber.stores}
                 staff={barber.staff}
                 currentUser={barber.currentUser}
+             />
+        ) : viewMode === 'superadmin' && isSuperAdmin ? (
+             <SuperAdminDashboard
+                tenants={tenants}
+                allStaff={barber.staff}
+                allStores={barber.stores}
+                globalHistory={barber.history}
+                onLogout={handleLogout}
              />
         ) : viewMode === 'appointments' && isManagementRole ? (
              <AppointmentsDashboard
