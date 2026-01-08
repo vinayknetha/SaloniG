@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Scissors, Lock, User, ArrowRight, UserPlus, ArrowLeft, BadgeCheck, Briefcase, Check, Crown, Globe } from 'lucide-react';
+import { Scissors, Lock, User, ArrowRight, UserPlus, ArrowLeft, BadgeCheck, Briefcase, Check, Crown, Globe, ShieldCheck } from 'lucide-react';
 import { Employee } from '../types';
 
 interface LoginPageProps {
@@ -8,6 +8,17 @@ interface LoginPageProps {
 }
 
 const ROLE_CONFIG = {
+  SuperAdmin: {
+    icon: ShieldCheck,
+    color: 'purple',
+    bgColor: 'bg-purple-500/20',
+    borderColor: 'border-purple-500/50',
+    textColor: 'text-purple-400',
+    hoverBg: 'hover:bg-purple-500/30',
+    name: 'System Admin',
+    username: 'admin',
+    password: 'admin123'
+  },
   Owner: {
     icon: Crown,
     color: 'yellow',
@@ -65,7 +76,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin, onEnterClientPort
     confirmPassword: ''
   });
 
-  const availableRoles = ['Owner', 'Manager', 'Barber'];
+  const availableRoles = ['SuperAdmin', 'Owner', 'Manager', 'Barber'];
 
   const handleLogin = (e: React.FormEvent) => {
     e.preventDefault();
