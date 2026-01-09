@@ -1,4 +1,3 @@
-
 import React, { useState, useEffect, useRef } from 'react';
 import { BarberState, BarberStatus, Client, ActiveSession, PaymentMethod, Employee, SessionType, Store, CashRequest, CashOp, ClientCategory, ClientGender } from './types';
 import { ClockPanel } from './components/ClockPanel';
@@ -12,6 +11,7 @@ import { CashManagement } from './components/CashManagement';
 import { ClientPortal } from './components/ClientPortal';
 import { AppointmentsDashboard } from './components/AppointmentsDashboard';
 import { StoreOpenDashboard } from './components/StoreOpenDashboard';
+import { useToast } from './src/contexts';
 import { Scissors, ClipboardList, CheckCircle, History as HistoryIcon, LayoutDashboard, LogOut, User, ChevronDown, BarChart3, Repeat, Store as StoreIcon, Users, Wallet, Globe, ArrowRight as ArrowRightIcon, Bell, Star, Calendar, DoorOpen } from 'lucide-react';
 
 type ViewMode = 'dashboard' | 'history' | 'stores' | 'staff' | 'cash' | 'appointments' | 'storeOpen';
@@ -29,8 +29,9 @@ const isSameDay = (d1: number, d2: number) => {
 
 
 const App: React.FC = () => {
+  const toast = useToast();
   const [appMode, setAppMode] = useState<AppMode>('staff');
-  
+
   const [barber, setBarber] = useState<BarberState>({
     isLoggedIn: false,
     status: BarberStatus.IDLE,
@@ -233,7 +234,7 @@ const App: React.FC = () => {
   // --- Clock In/Out Logic ---
   const handleClockIn = () => {
     if (barber.lastShiftCompletionTime && isSameDay(barber.lastShiftCompletionTime, Date.now())) {
-      alert("You have already completed a shift today. See you tomorrow!");
+      toast.warning('Shift Complete', 'You have already completed a shift today. See you tomorrow!');
       return;
     }
     
@@ -319,7 +320,7 @@ const App: React.FC = () => {
   // Logic for Staff accepting an online check-in
   const handleAcceptOnlineSession = (session: ActiveSession) => {
       if (barber.activeSession) {
-          alert("Please finish your current active session first.");
+          toast.warning('Session Active', 'Please finish your current active session first.');
           return;
       }
       
@@ -342,15 +343,15 @@ const App: React.FC = () => {
   // Logic for starting service from a confirmed appointment
   const handleStartAppointment = async (appointment: any) => {
       if (barber.activeSession) {
-          alert("Please finish your current active session first.");
+          toast.warning('Session Active', 'Please finish your current active session first.');
           return;
       }
 
       if (barber.status === BarberStatus.IDLE) {
-          alert("Please clock in first before starting a service.");
+          toast.warning('Not Clocked In', 'Please clock in first before starting a service.');
           return;
       }
-      
+
       // Update appointment status to in_progress
       try {
         const res = await fetch(`/api/appointments/${appointment.appointmentId}/status`, {
@@ -358,14 +359,14 @@ const App: React.FC = () => {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ status: 'in_progress' })
         });
-        
+
         if (!res.ok) {
-          alert("Failed to start appointment. Please try again.");
+          toast.error('Failed', 'Failed to start appointment. Please try again.');
           return;
         }
       } catch (error) {
         console.error('Failed to update appointment status:', error);
-        alert("Failed to start appointment. Please try again.");
+        toast.error('Failed', 'Failed to start appointment. Please try again.');
         return;
       }
 

@@ -3,6 +3,7 @@ import { BarberStatus, BarberState } from '../types';
 import { formatDuration } from '../utils/time';
 import { formatCurrency } from '../constants';
 import { Clock, Coffee, LogOut, Play, Calendar, CheckCircle } from 'lucide-react';
+import { useToast } from '../src/contexts';
 
 interface ClockPanelProps {
   state: BarberState;
@@ -20,6 +21,7 @@ const isSameDay = (d1: number, d2: number) => {
 };
 
 export const ClockPanel: React.FC<ClockPanelProps> = ({ state, onClockIn, onClockOut, onToggleBreak }) => {
+  const toast = useToast();
   const [elapsed, setElapsed] = useState(0);
   const [breakElapsed, setBreakElapsed] = useState(0);
 
@@ -46,7 +48,7 @@ export const ClockPanel: React.FC<ClockPanelProps> = ({ state, onClockIn, onCloc
     e.preventDefault();
     e.stopPropagation();
     if (state.activeSession) {
-      alert("⚠️ Cannot take a break while a session is active.\n\nPlease complete all in-progress services and finish the current session first.");
+      toast.warning('Session Active', 'Cannot take a break while a session is active. Please complete all in-progress services first.');
       return;
     }
     onToggleBreak();
@@ -56,7 +58,7 @@ export const ClockPanel: React.FC<ClockPanelProps> = ({ state, onClockIn, onCloc
     e.preventDefault();
     e.stopPropagation();
     if (state.activeSession) {
-      alert("⚠️ Cannot clock out while a session is active.\n\nPlease complete all in-progress services and finish the current session first.");
+      toast.warning('Session Active', 'Cannot clock out while a session is active. Please complete all in-progress services first.');
       return;
     }
     onClockOut();
