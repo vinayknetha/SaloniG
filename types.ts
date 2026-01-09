@@ -1,4 +1,19 @@
 
+export interface GeoLocation {
+  lat: number;
+  lng: number;
+}
+
+export interface Tenant {
+  id: string;
+  name: string;
+  contactEmail: string;
+  subscriptionPlan: 'BASIC' | 'PRO' | 'ENTERPRISE';
+  status: 'ACTIVE' | 'SUSPENDED';
+  joinedAt: number;
+  logo?: string;
+}
+
 export enum BarberStatus {
   IDLE = 'IDLE',
   CLOCKED_IN = 'CLOCKED_IN',
@@ -158,6 +173,11 @@ export interface Employee {
   commissionPending?: number;
   tipsPending?: number;
   netBalance?: number;
+  
+  tenantId?: string;
+  isOnline?: boolean;
+  currentLocation?: GeoLocation;
+  lastLocationUpdate?: number;
 }
 
 export interface Store {
