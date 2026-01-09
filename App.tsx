@@ -13,6 +13,7 @@ import { AppointmentsDashboard } from './components/AppointmentsDashboard';
 import { StoreOpenDashboard } from './components/StoreOpenDashboard';
 import { SuperAdminDashboard } from './components/SuperAdminDashboard';
 import { NotificationSettings } from './components/NotificationSettings';
+import { StoreStatusWidget } from './components/StoreStatusWidget';
 import { useToast } from './src/contexts';
 import { isSameDay } from './utils/date';
 import { Scissors, ClipboardList, CheckCircle, History as HistoryIcon, LayoutDashboard, LogOut, User, ChevronDown, BarChart3, Repeat, Store as StoreIcon, Users, Wallet, Globe, ArrowRight as ArrowRightIcon, Bell, Star, Calendar, DoorOpen, ShieldCheck, Settings } from 'lucide-react';
@@ -954,6 +955,16 @@ const App: React.FC = () => {
                         </div>
                         <h2 className="text-2xl sm:text-3xl font-black text-white mb-2">{activeRole} Dashboard</h2>
                         <p className="text-slate-400 max-w-md mx-auto mb-6">Overview of shop performance, revenue, and service history. Operational tools are disabled in this view.</p>
+
+                        {/* Store Status Widget - Owner Only */}
+                        {isOwner && (
+                          <div className="mb-6 text-left max-w-2xl mx-auto">
+                            <StoreStatusWidget
+                              stores={barber.stores}
+                              onViewDetails={() => setViewMode('storeOpen')}
+                            />
+                          </div>
+                        )}
                         
                         {/* Manager View: Combined Queues */}
                         {incomingForStore.length > 0 && (
