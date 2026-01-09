@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { ActiveSession, Employee, Store, PaymentMethod, CashRequest, CashOp } from '../types';
 import { formatCurrency } from '../constants';
+import { isSameDay } from '../utils/date';
 import { IndianRupee, CreditCard, Banknote, Calendar, ChevronLeft, ChevronRight, TrendingUp, Wallet, Building2, User, ArrowRight, HandCoins, ArrowDownCircle, ArrowUpCircle, Plus, Check, X, AlertCircle } from 'lucide-react';
 import { useToast } from '../src/contexts';
 
@@ -49,12 +50,6 @@ export const CashManagement: React.FC<CashManagementProps> = ({
   }, [selectedDate]);
 
   // --- Date Logic ---
-  const isSameDay = (d1: Date, d2: Date) => {
-    return d1.getFullYear() === d2.getFullYear() &&
-           d1.getMonth() === d2.getMonth() &&
-           d1.getDate() === d2.getDate();
-  };
-
   const handlePrevDay = () => {
     const prev = new Date(selectedDate);
     prev.setDate(prev.getDate() - 1);

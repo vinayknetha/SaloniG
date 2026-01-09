@@ -2,6 +2,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { ActiveSession, PaymentMethod } from '../types';
 import { formatDuration } from '../utils/time';
+import { isSameDay } from '../utils/date';
 import { formatCurrency } from '../constants';
 import { Calendar, Clock, User, Banknote, IndianRupee, CreditCard, Heart, ChevronRight, ChevronLeft, TrendingUp, Loader2 } from 'lucide-react';
 
@@ -38,12 +39,6 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ history: localHistory,
 
     fetchHistory();
   }, [employeeId, localHistory]);
-
-  const isSameDay = (d1: Date, d2: Date) => {
-    return d1.getFullYear() === d2.getFullYear() &&
-           d1.getMonth() === d2.getMonth() &&
-           d1.getDate() === d2.getDate();
-  };
 
   const handlePrevDay = () => {
     const prev = new Date(selectedDate);

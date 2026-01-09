@@ -1,7 +1,8 @@
 import React, { createContext, useContext, useState, useCallback, ReactNode } from 'react';
 import { BarberStatus, ActiveSession, Client, Service } from '../../types';
+import { isSameDay } from '../../utils/date';
 
-export type ViewMode = 'dashboard' | 'history' | 'stores' | 'staff' | 'cash' | 'appointments' | 'storeOpen';
+export type ViewMode = 'dashboard' | 'history' | 'stores' | 'staff' | 'cash' | 'appointments' | 'storeOpen' | 'earnings';
 export type AppMode = 'staff' | 'client';
 
 interface AppState {
@@ -67,14 +68,6 @@ export const AppStateProvider: React.FC<{ children: ReactNode }> = ({ children }
   }, []);
 
   // Check if user already completed a shift today
-  const isSameDay = (timestamp1: number, timestamp2: number): boolean => {
-    const d1 = new Date(timestamp1);
-    const d2 = new Date(timestamp2);
-    return d1.getFullYear() === d2.getFullYear() &&
-           d1.getMonth() === d2.getMonth() &&
-           d1.getDate() === d2.getDate();
-  };
-
   const canClockIn = useCallback((): boolean => {
     if (state.lastShiftCompletionTime && isSameDay(state.lastShiftCompletionTime, Date.now())) {
       return false;

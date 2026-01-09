@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { BarberStatus, BarberState } from '../types';
 import { formatDuration } from '../utils/time';
+import { isSameDay } from '../utils/date';
 import { formatCurrency } from '../constants';
 import { Clock, Coffee, LogOut, Play, Calendar, CheckCircle } from 'lucide-react';
 import { useToast } from '../src/contexts';
@@ -11,14 +12,6 @@ interface ClockPanelProps {
   onClockOut: () => void;
   onToggleBreak: () => void;
 }
-
-const isSameDay = (d1: number, d2: number) => {
-  const date1 = new Date(d1);
-  const date2 = new Date(d2);
-  return date1.getFullYear() === date2.getFullYear() &&
-         date1.getMonth() === date2.getMonth() &&
-         date1.getDate() === date2.getDate();
-};
 
 export const ClockPanel: React.FC<ClockPanelProps> = ({ state, onClockIn, onClockOut, onToggleBreak }) => {
   const toast = useToast();

@@ -12,21 +12,13 @@ import { ClientPortal } from './components/ClientPortal';
 import { AppointmentsDashboard } from './components/AppointmentsDashboard';
 import { StoreOpenDashboard } from './components/StoreOpenDashboard';
 import { SuperAdminDashboard } from './components/SuperAdminDashboard';
+import { NotificationSettings } from './components/NotificationSettings';
 import { useToast } from './src/contexts';
-import { Scissors, ClipboardList, CheckCircle, History as HistoryIcon, LayoutDashboard, LogOut, User, ChevronDown, BarChart3, Repeat, Store as StoreIcon, Users, Wallet, Globe, ArrowRight as ArrowRightIcon, Bell, Star, Calendar, DoorOpen, ShieldCheck } from 'lucide-react';
+import { isSameDay } from './utils/date';
+import { Scissors, ClipboardList, CheckCircle, History as HistoryIcon, LayoutDashboard, LogOut, User, ChevronDown, BarChart3, Repeat, Store as StoreIcon, Users, Wallet, Globe, ArrowRight as ArrowRightIcon, Bell, Star, Calendar, DoorOpen, ShieldCheck, Settings } from 'lucide-react';
 
-type ViewMode = 'dashboard' | 'history' | 'stores' | 'staff' | 'cash' | 'appointments' | 'storeOpen' | 'superadmin';
+type ViewMode = 'dashboard' | 'history' | 'stores' | 'staff' | 'cash' | 'appointments' | 'storeOpen' | 'superadmin' | 'settings';
 type AppMode = 'staff' | 'client';
-
-
-
-const isSameDay = (d1: number, d2: number) => {
-  const date1 = new Date(d1);
-  const date2 = new Date(d2);
-  return date1.getFullYear() === date2.getFullYear() &&
-         date1.getMonth() === date2.getMonth() &&
-         date1.getDate() === date2.getDate();
-};
 
 
 const App: React.FC = () => {
@@ -780,19 +772,26 @@ const App: React.FC = () => {
                     
                     {isOwner && (
                         <>
-                            <button 
+                            <button
                                 onClick={() => setViewMode('stores')}
                                 className={`p-2 rounded-lg transition-all flex items-center gap-2 text-[10px] font-black uppercase tracking-widest ${viewMode === 'stores' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}`}
                             >
                                 <StoreIcon className="w-3.5 h-3.5" />
                                 <span className="hidden md:inline">Stores</span>
                             </button>
-                            <button 
+                            <button
                                 onClick={() => setViewMode('staff')}
                                 className={`p-2 rounded-lg transition-all flex items-center gap-2 text-[10px] font-black uppercase tracking-widest ${viewMode === 'staff' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}`}
                             >
                                 <Users className="w-3.5 h-3.5" />
                                 <span className="hidden md:inline">Staff</span>
+                            </button>
+                            <button
+                                onClick={() => setViewMode('settings')}
+                                className={`p-2 rounded-lg transition-all flex items-center gap-2 text-[10px] font-black uppercase tracking-widest ${viewMode === 'settings' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}`}
+                            >
+                                <Settings className="w-3.5 h-3.5" />
+                                <span className="hidden md:inline">Settings</span>
                             </button>
                         </>
                     )}
@@ -921,6 +920,8 @@ const App: React.FC = () => {
                 allStores={barber.stores}
                 globalHistory={barber.history}
              />
+        ) : viewMode === 'settings' && isOwner ? (
+             <NotificationSettings />
         ) : viewMode === 'appointments' && isManagementRole ? (
              <AppointmentsDashboard
                 stores={barber.stores}

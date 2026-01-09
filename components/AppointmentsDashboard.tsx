@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Calendar, Clock, User, Phone, CheckCircle, XCircle, AlertCircle, RefreshCw, Filter, ChevronDown, Scissors, MapPin } from 'lucide-react';
 import { Store, Employee } from '../types';
+import { STATUS_COLORS, STATUS_LABELS, BOOKING_SOURCE_LABELS, getStatusColor } from '../constants/status';
 
 interface Appointment {
   appointmentId: string;
@@ -29,34 +30,6 @@ interface Props {
   staff: Employee[];
   currentUser?: Employee;
 }
-
-const STATUS_COLORS: Record<string, { bg: string; text: string; border: string }> = {
-  pending: { bg: 'bg-amber-500/10', text: 'text-amber-400', border: 'border-amber-500/30' },
-  confirmed: { bg: 'bg-blue-500/10', text: 'text-blue-400', border: 'border-blue-500/30' },
-  checked_in: { bg: 'bg-indigo-500/10', text: 'text-indigo-400', border: 'border-indigo-500/30' },
-  in_progress: { bg: 'bg-purple-500/10', text: 'text-purple-400', border: 'border-purple-500/30' },
-  completed: { bg: 'bg-green-500/10', text: 'text-green-400', border: 'border-green-500/30' },
-  cancelled: { bg: 'bg-red-500/10', text: 'text-red-400', border: 'border-red-500/30' },
-  no_show: { bg: 'bg-slate-500/10', text: 'text-slate-400', border: 'border-slate-500/30' }
-};
-
-const STATUS_LABELS: Record<string, string> = {
-  pending: 'Pending',
-  confirmed: 'Confirmed',
-  checked_in: 'Checked In',
-  in_progress: 'In Progress',
-  completed: 'Completed',
-  cancelled: 'Cancelled',
-  no_show: 'No Show'
-};
-
-const BOOKING_SOURCE_LABELS: Record<string, string> = {
-  online_website: 'Website',
-  online_app: 'App',
-  phone: 'Phone',
-  walk_in: 'Walk-in',
-  social_media: 'Social'
-};
 
 export const AppointmentsDashboard: React.FC<Props> = ({ stores, staff, currentUser }) => {
   const [appointments, setAppointments] = useState<Appointment[]>([]);
