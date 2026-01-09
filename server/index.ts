@@ -1,8 +1,56 @@
 import express from 'express';
-import cors from 'cors';
+import helmet from 'helmet';
 import { Pool } from 'pg';
 import path from 'path';
 import { fileURLToPath } from 'url';
+
+// Middleware imports
+import { corsConfig } from './middleware/corsConfig.js';
+import { apiLimiter, writeLimiter } from './middleware/rateLimiter.js';
+import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
+import { validate } from './middleware/validation.js';
+
+// Schema imports
+import {
+  createStoreSchema,
+  updateStoreSchema,
+  storeQuerySchema
+} from './schemas/store.schema.js';
+import {
+  createStaffSchema,
+  updateStaffSchema,
+  staffQuerySchema,
+  staffAvailabilityQuerySchema
+} from './schemas/staff.schema.js';
+import {
+  createAppointmentSchema,
+  updateAppointmentStatusSchema,
+  appointmentQuerySchema
+} from './schemas/appointment.schema.js';
+import {
+  createCashRequestSchema,
+  processCashRequestSchema,
+  cashRequestQuerySchema,
+  createCashOpSchema,
+  cashOpQuerySchema
+} from './schemas/cash.schema.js';
+import { paginationSchema } from './schemas/common.schema.js';
+
+// Utility imports
+import {
+  sendSuccess,
+  sendCreated,
+  sendError,
+  sendNotFound,
+  sendBadRequest,
+  sendInternalError
+} from './utils/response.js';
+import {
+  parsePaginationParams,
+  buildOrderByClause,
+  executePaginatedQuery,
+  DEFAULT_LIMIT
+} from './utils/pagination.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -11,9 +59,17 @@ const app = express();
 const isProduction = process.env.NODE_ENV === 'production';
 const port = isProduction ? 5000 : 3001;
 
-app.use(cors());
-app.use(express.json());
+// Security middleware
+app.use(helmet({
+  contentSecurityPolicy: isProduction ? undefined : false // Disable CSP in dev for hot reload
+}));
+app.use(corsConfig);
+app.use(express.json({ limit: '10mb' }));
 
+// Rate limiting
+app.use('/api/', apiLimiter);
+
+// Static files in production
 if (isProduction) {
   app.use(express.static(path.join(__dirname, '../client')));
 }
@@ -29,106 +85,162 @@ const isValidUUID = (str: string): boolean => {
 
 app.get('/api/stores', async (req, res) => {
   try {
-    const result = await pool.query(`
-      SELECT legacy_id as id, store_name as name, address_line1 as address, store_phone as phone, 
+    const pagination = parsePaginationParams(req.query);
+    const { isActive } = req.query;
+
+    let whereClause = '';
+    const params: any[] = [];
+
+    if (isActive !== undefined) {
+      params.push(isActive === 'true');
+      whereClause = `WHERE is_active = $${params.length}`;
+    }
+
+    const orderBy = buildOrderByClause(pagination, 'stores', 'store_name');
+
+    // Data query with pagination
+    const dataQuery = `
+      SELECT legacy_id as id, store_name as name, address_line1 as address, store_phone as phone,
              is_active as "isActive", manager_name as "managerName", store_id as "storeId"
-      FROM stores ORDER BY store_name
-    `);
-    res.json(result.rows);
+      FROM stores ${whereClause}
+      ${orderBy}
+      LIMIT $${params.length + 1} OFFSET $${params.length + 2}
+    `;
+
+    // Count query
+    const countQuery = `SELECT COUNT(*) FROM stores ${whereClause}`;
+
+    const { rows, total } = await executePaginatedQuery(
+      pool,
+      dataQuery,
+      countQuery,
+      [...params, pagination.limit, pagination.offset],
+      params
+    );
+
+    sendSuccess(res, rows, undefined, { limit: pagination.limit, offset: pagination.offset, total });
   } catch (error) {
     console.error('Error fetching stores:', error);
-    res.status(500).json({ error: 'Failed to fetch stores' });
+    sendInternalError(res, 'Failed to fetch stores');
   }
 });
 
-app.post('/api/stores', async (req, res) => {
+app.post('/api/stores', writeLimiter, validate(createStoreSchema), async (req, res) => {
   try {
     const { name, address, phone, isActive, managerName } = req.body;
-    
-    if (!name || !address) {
-      return res.status(400).json({ error: 'Name and address are required' });
-    }
-    
+
     const legacyId = `st${Date.now()}`;
     const businessResult = await pool.query('SELECT business_id FROM business_entities LIMIT 1');
     const businessId = businessResult.rows[0]?.business_id;
-    
+
     if (!businessId) {
-      return res.status(500).json({ error: 'No business entity found' });
+      return sendInternalError(res, 'No business entity found');
     }
-    
+
     const result = await pool.query(
-      `INSERT INTO stores (business_id, store_code, store_name, address_line1, city, state, pincode, store_phone, is_active, manager_name, legacy_id) 
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) 
+      `INSERT INTO stores (business_id, store_code, store_name, address_line1, city, state, pincode, store_phone, is_active, manager_name, legacy_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
        RETURNING legacy_id as id, store_name as name, address_line1 as address, store_phone as phone, is_active as "isActive", manager_name as "managerName", store_id as "storeId"`,
       [businessId, legacyId, name, address, 'Kozhikode', 'Kerala', '673001', phone || '', isActive ?? true, managerName || '', legacyId]
     );
-    res.json(result.rows[0]);
+
+    sendCreated(res, result.rows[0], 'Store created successfully');
   } catch (error) {
     console.error('Error creating store:', error);
-    res.status(500).json({ error: 'Failed to create store' });
+    sendInternalError(res, 'Failed to create store');
   }
 });
 
-app.put('/api/stores/:id', async (req, res) => {
+app.put('/api/stores/:id', writeLimiter, validate(updateStoreSchema), async (req, res) => {
   try {
     const { id } = req.params;
     const { name, address, phone, isActive, managerName } = req.body;
-    
+
     if (!name || !address) {
-      return res.status(400).json({ error: 'Name and address are required' });
+      return sendBadRequest(res, 'Name and address are required');
     }
-    
+
     const result = await pool.query(
-      `UPDATE stores SET store_name = $1, address_line1 = $2, store_phone = $3, is_active = $4, manager_name = $5, updated_at = CURRENT_TIMESTAMP 
-       WHERE legacy_id = $6 
+      `UPDATE stores SET store_name = $1, address_line1 = $2, store_phone = $3, is_active = $4, manager_name = $5, updated_at = CURRENT_TIMESTAMP
+       WHERE legacy_id = $6
        RETURNING legacy_id as id, store_name as name, address_line1 as address, store_phone as phone, is_active as "isActive", manager_name as "managerName", store_id as "storeId"`,
       [name, address, phone || '', isActive, managerName || '', id]
     );
+
     if (result.rows.length === 0) {
-      return res.status(404).json({ error: 'Store not found' });
+      return sendNotFound(res, 'Store');
     }
-    res.json(result.rows[0]);
+
+    sendSuccess(res, result.rows[0], 'Store updated successfully');
   } catch (error) {
     console.error('Error updating store:', error);
-    res.status(500).json({ error: 'Failed to update store' });
+    sendInternalError(res, 'Failed to update store');
   }
 });
 
-app.delete('/api/stores/:id', async (req, res) => {
+app.delete('/api/stores/:id', writeLimiter, async (req, res) => {
   try {
     const { id } = req.params;
-    await pool.query('DELETE FROM stores WHERE legacy_id = $1', [id]);
-    res.json({ success: true });
+    const result = await pool.query('DELETE FROM stores WHERE legacy_id = $1 RETURNING legacy_id', [id]);
+
+    if (result.rowCount === 0) {
+      return sendNotFound(res, 'Store');
+    }
+
+    sendSuccess(res, { deleted: true }, 'Store deleted successfully');
   } catch (error) {
     console.error('Error deleting store:', error);
-    res.status(500).json({ error: 'Failed to delete store' });
+    sendInternalError(res, 'Failed to delete store');
   }
 });
 
 app.get('/api/service-history', async (req, res) => {
   try {
-    const { employeeId } = req.query;
-    let query = `
-      SELECT id, client_id as "clientId", client_name as "clientName", client_phone as "clientPhone", 
+    const { employeeId, storeId } = req.query;
+    const pagination = parsePaginationParams(req.query);
+
+    let whereClause = '';
+    const params: any[] = [];
+
+    const conditions: string[] = [];
+    if (employeeId) {
+      params.push(employeeId);
+      conditions.push(`employee_id = $${params.length}`);
+    }
+    if (storeId) {
+      params.push(storeId);
+      conditions.push(`store_id = $${params.length}`);
+    }
+
+    if (conditions.length > 0) {
+      whereClause = `WHERE ${conditions.join(' AND ')}`;
+    }
+
+    const orderBy = buildOrderByClause(pagination, 'service-history', 'start_time');
+
+    const dataQuery = `
+      SELECT id, client_id as "clientId", client_name as "clientName", client_phone as "clientPhone",
              client_email as "clientEmail", services, start_time as "startTime", end_time as "endTime",
              total_amount as "totalAmount", tip_amount as "tipAmount", payment_method as "paymentMethod",
-             session_type as "sessionType", store_id as "storeId", employee_id as "employeeId", 
+             session_type as "sessionType", store_id as "storeId", employee_id as "employeeId",
              employee_name as "employeeName"
       FROM service_history
+      ${whereClause}
+      ${orderBy}
+      LIMIT $${params.length + 1} OFFSET $${params.length + 2}
     `;
-    const params: string[] = [];
-    
-    if (employeeId) {
-      query += ' WHERE employee_id = $1';
-      params.push(employeeId as string);
-    }
-    
-    query += ' ORDER BY start_time DESC';
-    
-    const result = await pool.query(query, params);
-    
-    const sessions = result.rows.map(row => ({
+
+    const countQuery = `SELECT COUNT(*) FROM service_history ${whereClause}`;
+
+    const { rows, total } = await executePaginatedQuery(
+      pool,
+      dataQuery,
+      countQuery,
+      [...params, pagination.limit, pagination.offset],
+      params
+    );
+
+    const sessions = rows.map(row => ({
       id: row.id,
       clientId: row.clientId,
       client: {
@@ -148,11 +260,11 @@ app.get('/api/service-history', async (req, res) => {
       employeeId: row.employeeId,
       employeeName: row.employeeName
     }));
-    
-    res.json(sessions);
+
+    sendSuccess(res, sessions, undefined, { limit: pagination.limit, offset: pagination.offset, total });
   } catch (error) {
     console.error('Error fetching sessions:', error);
-    res.status(500).json({ error: 'Failed to fetch sessions' });
+    sendInternalError(res, 'Failed to fetch sessions');
   }
 });
 
@@ -1296,19 +1408,29 @@ app.patch('/api/store-operations/update-cash', async (req, res) => {
 
 // Health check endpoint that doesn't require database
 app.get('/health', (req, res) => {
-  res.status(200).json({ 
-    status: 'ok', 
-    timestamp: new Date().toISOString(),
-    service: 'salonmate-api'
+  res.status(200).json({
+    success: true,
+    data: {
+      status: 'ok',
+      timestamp: new Date().toISOString(),
+      service: 'salonmate-api',
+      version: '1.0.0'
+    }
   });
 });
 
+// SPA fallback for production
 if (isProduction) {
   app.get('/{*path}', (req, res) => {
     res.sendFile(path.join(__dirname, '../client/index.html'));
   });
 }
 
+// Error handling middleware (must be after all routes)
+app.use(notFoundHandler);
+app.use(errorHandler);
+
 app.listen(port, '0.0.0.0', () => {
   console.log(`Server running on port ${port}`);
+  console.log(`Environment: ${isProduction ? 'production' : 'development'}`);
 });

@@ -1,8 +1,8 @@
-
 import React, { useState, useMemo, useEffect } from 'react';
 import { ActiveSession, Employee, Store, PaymentMethod, CashRequest, CashOp } from '../types';
 import { formatCurrency } from '../constants';
 import { IndianRupee, CreditCard, Banknote, Calendar, ChevronLeft, ChevronRight, TrendingUp, Wallet, Building2, User, ArrowRight, HandCoins, ArrowDownCircle, ArrowUpCircle, Plus, Check, X, AlertCircle } from 'lucide-react';
+import { useToast } from '../src/contexts';
 
 interface CashManagementProps {
   currentUser: Employee;
@@ -14,10 +14,11 @@ interface CashManagementProps {
   onAddOp: (op: CashOp) => void;
 }
 
-export const CashManagement: React.FC<CashManagementProps> = ({ 
+export const CashManagement: React.FC<CashManagementProps> = ({
   currentUser, stores, requests, ops,
-  onRequestAdvance, onProcessRequest, onAddOp 
+  onRequestAdvance, onProcessRequest, onAddOp
 }) => {
+  const toast = useToast();
   const [activeTab, setActiveTab] = useState<'overview' | 'advances' | 'expenses'>('overview');
   const [selectedDate, setSelectedDate] = useState(new Date());
   const [selectedStoreId, setSelectedStoreId] = useState<string | null>(null);
@@ -157,14 +158,14 @@ export const CashManagement: React.FC<CashManagementProps> = ({
   const submitRequest = (e: React.FormEvent) => {
     e.preventDefault();
     if (!requestForm.amount || !requestForm.reason) return;
-    
+
     const amount = parseFloat(requestForm.amount);
 
     if (amount <= 0) {
-        alert("Please enter a valid positive amount.");
+        toast.warning('Invalid Amount', 'Please enter a valid positive amount.');
         return;
     }
-    
+
     // Check Limits
     if (currentUser.cashAdvanceLimit) {
         // Calculate current outstanding (Approved + Pending)
@@ -172,9 +173,9 @@ export const CashManagement: React.FC<CashManagementProps> = ({
         const currentExposure = myRequests
             .filter(r => r.status === 'APPROVED' || r.status === 'PENDING')
             .reduce((sum, r) => sum + r.amount, 0);
-        
+
         if (currentExposure + amount > currentUser.cashAdvanceLimit) {
-            alert(`Request denied. This amount exceeds your Cash Advance Limit.\n\nLimit: ${formatCurrency(currentUser.cashAdvanceLimit)}\nCurrent Exposure: ${formatCurrency(currentExposure)}\nRemaining: ${formatCurrency(Math.max(0, currentUser.cashAdvanceLimit - currentExposure))}`);
+            toast.error('Limit Exceeded', `This amount exceeds your Cash Advance Limit. Limit: ${formatCurrency(currentUser.cashAdvanceLimit)}, Current: ${formatCurrency(currentExposure)}, Remaining: ${formatCurrency(Math.max(0, currentUser.cashAdvanceLimit - currentExposure))}`);
             return;
         }
     }
@@ -200,7 +201,7 @@ export const CashManagement: React.FC<CashManagementProps> = ({
 
     const amount = parseFloat(opForm.amount);
     if (amount <= 0) {
-         alert("Please enter a valid positive amount.");
+         toast.warning('Invalid Amount', 'Please enter a valid positive amount.');
          return;
     }
 

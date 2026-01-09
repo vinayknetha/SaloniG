@@ -1,0 +1,32 @@
+import { z } from 'zod';
+import { optionalPhoneSchema, paginationSchema } from './common.schema.js';
+
+// Create store schema
+export const createStoreSchema = z.object({
+  name: z.string()
+    .min(2, 'Store name must be at least 2 characters')
+    .max(100, 'Store name must be less than 100 characters'),
+  address: z.string()
+    .min(5, 'Address must be at least 5 characters')
+    .max(200, 'Address must be less than 200 characters'),
+  phone: optionalPhoneSchema,
+  isActive: z.boolean().default(true),
+  managerName: z.string().max(100, 'Manager name must be less than 100 characters').optional()
+});
+
+// Update store schema (all fields optional)
+export const updateStoreSchema = createStoreSchema.partial();
+
+// Store query params
+export const storeQuerySchema = paginationSchema.extend({
+  isActive: z.enum(['true', 'false']).transform(val => val === 'true').optional()
+});
+
+// Store ID param
+export const storeIdParamSchema = z.object({
+  id: z.string().min(1, 'Store ID is required')
+});
+
+export type CreateStoreInput = z.infer<typeof createStoreSchema>;
+export type UpdateStoreInput = z.infer<typeof updateStoreSchema>;
+export type StoreQueryInput = z.infer<typeof storeQuerySchema>;

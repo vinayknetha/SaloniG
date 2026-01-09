@@ -1,6 +1,7 @@
 import React, { ReactElement } from 'react';
 import { render, RenderOptions } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { ToastProvider } from '../../src/contexts/ToastContext';
 
 /**
  * Custom render function that wraps components with necessary providers
@@ -10,8 +11,11 @@ const customRender = (
   options?: Omit<RenderOptions, 'wrapper'>
 ) => {
   const AllProviders = ({ children }: { children: React.ReactNode }) => {
-    // Add any providers here (e.g., context providers, theme providers)
-    return <>{children}</>;
+    return (
+      <ToastProvider>
+        {children}
+      </ToastProvider>
+    );
   };
 
   return {

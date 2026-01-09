@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Scissors, Lock, User, ArrowRight, UserPlus, ArrowLeft, BadgeCheck, Briefcase, Check, Crown, Globe } from 'lucide-react';
 import { Employee } from '../types';
+import { useToast } from '../src/contexts';
 
 interface LoginPageProps {
   onLogin: (employee: Employee) => void;
@@ -45,6 +46,7 @@ const ROLE_CONFIG = {
 };
 
 export const LoginPage: React.FC<LoginPageProps> = ({ onLogin, onEnterClientPortal }) => {
+  const toast = useToast();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [selectedRole, setSelectedRole] = useState<string | null>(null);
@@ -87,14 +89,14 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin, onEnterClientPort
 
   const handleSignUp = (e: React.FormEvent) => {
     e.preventDefault();
-    
+
     if (!signUpData.name || !signUpData.id || signUpData.roles.length === 0 || !signUpData.password) {
-      alert("Please fill in all fields and select at least one role");
+      toast.warning('Missing Fields', 'Please fill in all fields and select at least one role');
       return;
     }
 
     if (signUpData.password !== signUpData.confirmPassword) {
-      alert("Passwords do not match");
+      toast.error('Password Mismatch', 'Passwords do not match');
       return;
     }
 
