@@ -34,7 +34,44 @@ import {
   createCashOpSchema,
   cashOpQuerySchema
 } from './schemas/cash.schema.js';
+import {
+  calculateCommissionSchema,
+  createCommissionEntrySchema,
+  updateCommissionStatusSchema,
+  commissionQuerySchema,
+  earningsSummarySchema,
+  createPayoutSchema,
+  processPayoutSchema,
+  payoutQuerySchema
+} from './schemas/commission.schema.js';
+import {
+  sendNotificationSchema,
+  sendTestNotificationSchema,
+  scheduleNotificationSchema,
+  createTemplateSchema,
+  updateTemplateSchema,
+  notificationLogQuerySchema,
+  updatePreferencesSchema
+} from './schemas/notification.schema.js';
+import {
+  createRecurringSeriesSchema,
+  updateRecurringSeriesSchema,
+  generateOccurrencesSchema,
+  checkConflictsSchema,
+  addExceptionSchema,
+  skipOccurrenceSchema,
+  recurringSeriesQuerySchema,
+  calculateNextDatesSchema
+} from './schemas/recurring.schema.js';
+import {
+  updateNotificationSettingsSchema
+} from './schemas/businessSettings.schema.js';
 import { paginationSchema } from './schemas/common.schema.js';
+
+// Service imports
+import { CommissionService } from './services/commissionService.js';
+import { NotificationService } from './services/notificationService.js';
+import { RecurringAppointmentService } from './services/recurringAppointmentService.js';
 
 // Utility imports
 import {
@@ -77,6 +114,11 @@ if (isProduction) {
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
 });
+
+// Initialize services
+const commissionService = new CommissionService(pool);
+const notificationService = new NotificationService(pool);
+const recurringService = new RecurringAppointmentService(pool);
 
 const isValidUUID = (str: string): boolean => {
   const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -1403,6 +1445,1394 @@ app.patch('/api/store-operations/update-cash', async (req, res) => {
   } catch (error) {
     console.error('Error updating opening cash:', error);
     res.status(500).json({ error: 'Failed to update opening cash' });
+  }
+});
+
+// ============= COMMISSION API ENDPOINTS =============
+
+// Get commission entries with filters
+app.get('/api/commissions', async (req, res) => {
+  try {
+    const { staffId, storeId, status, sourceType, dateFrom, dateTo, payoutId } = req.query;
+    const pagination = parsePaginationParams(req.query);
+
+    let query = `
+      SELECT
+        ce.entry_id as "entryId",
+        ce.staff_id as "staffId",
+        ce.store_id as "storeId",
+        ce.source_type as "sourceType",
+        ce.source_id as "sourceId",
+        ce.service_amount as "serviceAmount",
+        ce.tip_amount as "tipAmount",
+        ce.commission_type as "commissionType",
+        ce.commission_rate as "commissionRate",
+        ce.commission_amount as "commissionAmount",
+        ce.entry_date as "entryDate",
+        ce.description,
+        ce.status,
+        ce.payout_id as "payoutId",
+        ce.created_at as "createdAt",
+        u.display_name as "staffName",
+        s.store_name as "storeName"
+      FROM commission_entries ce
+      LEFT JOIN staff st ON ce.staff_id = st.staff_id
+      LEFT JOIN users u ON st.user_id = u.user_id
+      LEFT JOIN stores s ON ce.store_id = s.store_id
+      WHERE ce.is_deleted = false
+    `;
+    const params: any[] = [];
+    const conditions: string[] = [];
+
+    if (staffId) {
+      params.push(staffId);
+      conditions.push(`ce.staff_id = $${params.length}`);
+    }
+    if (storeId) {
+      params.push(storeId);
+      conditions.push(`ce.store_id = $${params.length}`);
+    }
+    if (status) {
+      params.push(status);
+      conditions.push(`ce.status = $${params.length}`);
+    }
+    if (sourceType) {
+      params.push(sourceType);
+      conditions.push(`ce.source_type = $${params.length}`);
+    }
+    if (dateFrom) {
+      params.push(dateFrom);
+      conditions.push(`ce.entry_date >= $${params.length}`);
+    }
+    if (dateTo) {
+      params.push(dateTo);
+      conditions.push(`ce.entry_date <= $${params.length}`);
+    }
+    if (payoutId) {
+      params.push(payoutId);
+      conditions.push(`ce.payout_id = $${params.length}`);
+    }
+
+    if (conditions.length > 0) {
+      query += ' AND ' + conditions.join(' AND ');
+    }
+
+    query += ' ORDER BY ce.entry_date DESC, ce.created_at DESC';
+    query += ` LIMIT $${params.length + 1} OFFSET $${params.length + 2}`;
+    params.push(pagination.limit, pagination.offset);
+
+    const result = await pool.query(query, params);
+
+    // Get total count
+    let countQuery = `SELECT COUNT(*) FROM commission_entries ce WHERE ce.is_deleted = false`;
+    if (conditions.length > 0) {
+      countQuery += ' AND ' + conditions.join(' AND ').replace(/\$(\d+)/g, (_, n) => `$${n}`);
+    }
+    const countResult = await pool.query(countQuery, params.slice(0, -2));
+
+    sendSuccess(res, result.rows.map(row => ({
+      ...row,
+      serviceAmount: parseFloat(row.serviceAmount),
+      tipAmount: parseFloat(row.tipAmount),
+      commissionRate: row.commissionRate ? parseFloat(row.commissionRate) : null,
+      commissionAmount: parseFloat(row.commissionAmount)
+    })), undefined, {
+      limit: pagination.limit,
+      offset: pagination.offset,
+      total: parseInt(countResult.rows[0].count)
+    });
+  } catch (error) {
+    console.error('Error fetching commission entries:', error);
+    sendInternalError(res, 'Failed to fetch commission entries');
+  }
+});
+
+// Process service history to create commission entries
+app.post('/api/commissions/calculate', writeLimiter, validate(calculateCommissionSchema), async (req, res) => {
+  try {
+    const { staffId, storeId, dateFrom, dateTo } = req.body;
+
+    const result = await commissionService.processServiceHistoryCommissions(
+      storeId,
+      dateFrom,
+      dateTo,
+      staffId
+    );
+
+    sendSuccess(res, result, `Processed ${result.processed} service records`);
+  } catch (error) {
+    console.error('Error calculating commissions:', error);
+    sendInternalError(res, 'Failed to calculate commissions');
+  }
+});
+
+// Create manual commission entry (bonus/deduction)
+app.post('/api/commissions', writeLimiter, validate(createCommissionEntrySchema), async (req, res) => {
+  try {
+    const {
+      staffId, storeId, sourceType, sourceId, serviceAmount, tipAmount,
+      commissionType, commissionRate, commissionAmount, entryDate, description, status
+    } = req.body;
+
+    const result = await pool.query(`
+      INSERT INTO commission_entries (
+        staff_id, store_id, source_type, source_id, service_amount, tip_amount,
+        commission_type, commission_rate, commission_amount, entry_date, description, status
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+      RETURNING entry_id as "entryId"
+    `, [
+      staffId, storeId, sourceType, sourceId || null, serviceAmount || 0, tipAmount || 0,
+      commissionType, commissionRate || null, commissionAmount,
+      entryDate || new Date().toISOString().split('T')[0], description || null, status || 'pending'
+    ]);
+
+    sendCreated(res, { entryId: result.rows[0].entryId }, 'Commission entry created');
+  } catch (error) {
+    console.error('Error creating commission entry:', error);
+    sendInternalError(res, 'Failed to create commission entry');
+  }
+});
+
+// Update commission entry status
+app.patch('/api/commissions/:id/status', writeLimiter, async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { status, approvedBy } = req.body;
+
+    let query = 'UPDATE commission_entries SET status = $1, updated_at = CURRENT_TIMESTAMP';
+    const params: any[] = [status];
+
+    if (status === 'approved' && approvedBy) {
+      params.push(approvedBy);
+      query += `, approved_by = $${params.length}, approved_at = CURRENT_TIMESTAMP`;
+    }
+
+    params.push(id);
+    query += ` WHERE entry_id = $${params.length} RETURNING entry_id`;
+
+    const result = await pool.query(query, params);
+
+    if (result.rows.length === 0) {
+      return sendNotFound(res, 'Commission entry');
+    }
+
+    sendSuccess(res, { entryId: id }, 'Commission entry updated');
+  } catch (error) {
+    console.error('Error updating commission entry:', error);
+    sendInternalError(res, 'Failed to update commission entry');
+  }
+});
+
+// Get earnings summary for a staff member
+app.get('/api/commissions/staff/:staffId/earnings', async (req, res) => {
+  try {
+    const { staffId } = req.params;
+    const { period, date, dateFrom, dateTo } = req.query;
+
+    const summary = await commissionService.getEarningsSummary(
+      staffId,
+      (period as any) || 'monthly',
+      date as string,
+      dateFrom as string,
+      dateTo as string
+    );
+
+    sendSuccess(res, summary);
+  } catch (error) {
+    console.error('Error fetching earnings summary:', error);
+    sendInternalError(res, 'Failed to fetch earnings summary');
+  }
+});
+
+// Get all payouts
+app.get('/api/commissions/payouts', async (req, res) => {
+  try {
+    const { staffId, storeId, status, periodFrom, periodTo } = req.query;
+    const pagination = parsePaginationParams(req.query);
+
+    let query = `
+      SELECT
+        cp.payout_id as "payoutId",
+        cp.staff_id as "staffId",
+        cp.store_id as "storeId",
+        cp.period_start as "periodStart",
+        cp.period_end as "periodEnd",
+        cp.total_services as "totalServices",
+        cp.total_commission as "totalCommission",
+        cp.total_tips as "totalTips",
+        cp.deductions,
+        cp.bonuses,
+        cp.net_amount as "netAmount",
+        cp.payment_method as "paymentMethod",
+        cp.payment_reference as "paymentReference",
+        cp.status,
+        cp.approved_at as "approvedAt",
+        cp.paid_at as "paidAt",
+        cp.created_at as "createdAt",
+        u.display_name as "staffName",
+        s.store_name as "storeName"
+      FROM commission_payouts cp
+      LEFT JOIN staff st ON cp.staff_id = st.staff_id
+      LEFT JOIN users u ON st.user_id = u.user_id
+      LEFT JOIN stores s ON cp.store_id = s.store_id
+      WHERE cp.is_deleted = false
+    `;
+    const params: any[] = [];
+    const conditions: string[] = [];
+
+    if (staffId) {
+      params.push(staffId);
+      conditions.push(`cp.staff_id = $${params.length}`);
+    }
+    if (storeId) {
+      params.push(storeId);
+      conditions.push(`cp.store_id = $${params.length}`);
+    }
+    if (status) {
+      params.push(status);
+      conditions.push(`cp.status = $${params.length}`);
+    }
+    if (periodFrom) {
+      params.push(periodFrom);
+      conditions.push(`cp.period_start >= $${params.length}`);
+    }
+    if (periodTo) {
+      params.push(periodTo);
+      conditions.push(`cp.period_end <= $${params.length}`);
+    }
+
+    if (conditions.length > 0) {
+      query += ' AND ' + conditions.join(' AND ');
+    }
+
+    query += ' ORDER BY cp.created_at DESC';
+    query += ` LIMIT $${params.length + 1} OFFSET $${params.length + 2}`;
+    params.push(pagination.limit, pagination.offset);
+
+    const result = await pool.query(query, params);
+
+    sendSuccess(res, result.rows.map(row => ({
+      ...row,
+      totalServices: parseFloat(row.totalServices),
+      totalCommission: parseFloat(row.totalCommission),
+      totalTips: parseFloat(row.totalTips),
+      deductions: parseFloat(row.deductions),
+      bonuses: parseFloat(row.bonuses),
+      netAmount: parseFloat(row.netAmount)
+    })));
+  } catch (error) {
+    console.error('Error fetching payouts:', error);
+    sendInternalError(res, 'Failed to fetch payouts');
+  }
+});
+
+// Create a payout batch
+app.post('/api/commissions/payouts', writeLimiter, validate(createPayoutSchema), async (req, res) => {
+  try {
+    const { staffId, storeId, periodStart, periodEnd, deductions, bonuses, paymentMethod, notes } = req.body;
+
+    const result = await commissionService.createPayout(staffId, periodStart, periodEnd, {
+      storeId,
+      deductions,
+      bonuses,
+      paymentMethod,
+      notes
+    });
+
+    sendCreated(res, result, 'Payout created successfully');
+  } catch (error: any) {
+    console.error('Error creating payout:', error);
+    if (error.message?.includes('No commission entries')) {
+      return sendBadRequest(res, error.message);
+    }
+    sendInternalError(res, 'Failed to create payout');
+  }
+});
+
+// Process payout (approve/pay/cancel)
+app.patch('/api/commissions/payouts/:id/process', writeLimiter, validate(processPayoutSchema), async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { status, processedBy, paymentMethod, paymentReference, notes } = req.body;
+
+    await commissionService.processPayout(id, status, processedBy, {
+      paymentMethod,
+      paymentReference,
+      notes
+    });
+
+    sendSuccess(res, { payoutId: id }, `Payout ${status} successfully`);
+  } catch (error) {
+    console.error('Error processing payout:', error);
+    sendInternalError(res, 'Failed to process payout');
+  }
+});
+
+// Get commission rules
+app.get('/api/commissions/rules', async (req, res) => {
+  try {
+    const { staffId, storeId, activeOnly } = req.query;
+
+    let query = `
+      SELECT
+        rule_id as "ruleId",
+        staff_id as "staffId",
+        store_id as "storeId",
+        rule_name as "ruleName",
+        commission_type as "commissionType",
+        base_percentage as "basePercentage",
+        flat_amount as "flatAmount",
+        min_service_amount as "minServiceAmount",
+        tier_structure as "tierStructure",
+        tip_share_percentage as "tipSharePercentage",
+        is_active as "isActive",
+        effective_from as "effectiveFrom",
+        effective_to as "effectiveTo",
+        priority,
+        created_at as "createdAt"
+      FROM commission_rules
+      WHERE is_deleted = false
+    `;
+    const params: any[] = [];
+
+    if (staffId) {
+      params.push(staffId);
+      query += ` AND (staff_id = $${params.length} OR staff_id IS NULL)`;
+    }
+    if (storeId) {
+      params.push(storeId);
+      query += ` AND (store_id = $${params.length} OR store_id IS NULL)`;
+    }
+    if (activeOnly === 'true') {
+      query += ` AND is_active = true AND effective_from <= CURRENT_DATE AND (effective_to IS NULL OR effective_to >= CURRENT_DATE)`;
+    }
+
+    query += ' ORDER BY priority DESC, created_at DESC';
+
+    const result = await pool.query(query, params);
+
+    sendSuccess(res, result.rows.map(row => ({
+      ...row,
+      basePercentage: row.basePercentage ? parseFloat(row.basePercentage) : null,
+      flatAmount: row.flatAmount ? parseFloat(row.flatAmount) : null,
+      minServiceAmount: row.minServiceAmount ? parseFloat(row.minServiceAmount) : null,
+      tipSharePercentage: parseFloat(row.tipSharePercentage)
+    })));
+  } catch (error) {
+    console.error('Error fetching commission rules:', error);
+    sendInternalError(res, 'Failed to fetch commission rules');
+  }
+});
+
+// Create commission rule
+app.post('/api/commissions/rules', writeLimiter, async (req, res) => {
+  try {
+    const {
+      staffId, storeId, ruleName, commissionType, basePercentage, flatAmount,
+      minServiceAmount, tierStructure, tipSharePercentage, effectiveFrom, effectiveTo, priority
+    } = req.body;
+
+    const result = await pool.query(`
+      INSERT INTO commission_rules (
+        staff_id, store_id, rule_name, commission_type, base_percentage, flat_amount,
+        min_service_amount, tier_structure, tip_share_percentage, effective_from, effective_to, priority
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+      RETURNING rule_id as "ruleId"
+    `, [
+      staffId || null,
+      storeId || null,
+      ruleName,
+      commissionType,
+      basePercentage || null,
+      flatAmount || null,
+      minServiceAmount || null,
+      tierStructure ? JSON.stringify(tierStructure) : null,
+      tipSharePercentage ?? 100,
+      effectiveFrom || new Date().toISOString().split('T')[0],
+      effectiveTo || null,
+      priority ?? 0
+    ]);
+
+    sendCreated(res, { ruleId: result.rows[0].ruleId }, 'Commission rule created');
+  } catch (error) {
+    console.error('Error creating commission rule:', error);
+    sendInternalError(res, 'Failed to create commission rule');
+  }
+});
+
+// Update commission rule
+app.put('/api/commissions/rules/:id', writeLimiter, async (req, res) => {
+  try {
+    const { id } = req.params;
+    const {
+      ruleName, commissionType, basePercentage, flatAmount, minServiceAmount,
+      tierStructure, tipSharePercentage, effectiveFrom, effectiveTo, priority, isActive
+    } = req.body;
+
+    const result = await pool.query(`
+      UPDATE commission_rules SET
+        rule_name = COALESCE($1, rule_name),
+        commission_type = COALESCE($2, commission_type),
+        base_percentage = $3,
+        flat_amount = $4,
+        min_service_amount = $5,
+        tier_structure = $6,
+        tip_share_percentage = COALESCE($7, tip_share_percentage),
+        effective_from = COALESCE($8, effective_from),
+        effective_to = $9,
+        priority = COALESCE($10, priority),
+        is_active = COALESCE($11, is_active),
+        updated_at = CURRENT_TIMESTAMP
+      WHERE rule_id = $12
+      RETURNING rule_id
+    `, [
+      ruleName,
+      commissionType,
+      basePercentage,
+      flatAmount,
+      minServiceAmount,
+      tierStructure ? JSON.stringify(tierStructure) : null,
+      tipSharePercentage,
+      effectiveFrom,
+      effectiveTo,
+      priority,
+      isActive,
+      id
+    ]);
+
+    if (result.rows.length === 0) {
+      return sendNotFound(res, 'Commission rule');
+    }
+
+    sendSuccess(res, { ruleId: id }, 'Commission rule updated');
+  } catch (error) {
+    console.error('Error updating commission rule:', error);
+    sendInternalError(res, 'Failed to update commission rule');
+  }
+});
+
+// Delete commission rule (soft delete)
+app.delete('/api/commissions/rules/:id', writeLimiter, async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    const result = await pool.query(`
+      UPDATE commission_rules SET is_deleted = true, is_active = false, updated_at = CURRENT_TIMESTAMP
+      WHERE rule_id = $1 RETURNING rule_id
+    `, [id]);
+
+    if (result.rows.length === 0) {
+      return sendNotFound(res, 'Commission rule');
+    }
+
+    sendSuccess(res, { deleted: true }, 'Commission rule deleted');
+  } catch (error) {
+    console.error('Error deleting commission rule:', error);
+    sendInternalError(res, 'Failed to delete commission rule');
+  }
+});
+
+// ============= NOTIFICATION API ENDPOINTS =============
+
+// Send notification using template
+app.post('/api/notifications/send', writeLimiter, validate(sendNotificationSchema), async (req, res) => {
+  try {
+    const { templateCode, recipientPhone, recipientEmail, recipientName, variables, entityType, entityId } = req.body;
+
+    const result = await notificationService.sendNotification({
+      templateCode,
+      recipientPhone,
+      recipientEmail,
+      recipientName,
+      variables,
+      entityType,
+      entityId
+    });
+
+    if (result.success) {
+      sendSuccess(res, {
+        smsSent: result.smsSent,
+        emailSent: result.emailSent,
+        smsMessageId: result.smsMessageId,
+        emailMessageId: result.emailMessageId
+      }, 'Notification sent successfully');
+    } else {
+      sendBadRequest(res, result.errors.join('; '));
+    }
+  } catch (error: any) {
+    console.error('Error sending notification:', error);
+    sendInternalError(res, 'Failed to send notification');
+  }
+});
+
+// Send test notification
+app.post('/api/notifications/test', writeLimiter, validate(sendTestNotificationSchema), async (req, res) => {
+  try {
+    const { templateCode, recipientPhone, recipientEmail } = req.body;
+
+    const result = await notificationService.sendNotification({
+      templateCode,
+      recipientPhone,
+      recipientEmail,
+      variables: {
+        customerName: 'Test Customer',
+        storeName: 'Test Store',
+        storePhone: '9876543210',
+        storeAddress: 'Test Address',
+        date: new Date().toLocaleDateString('en-IN'),
+        time: '10:00 AM',
+        appointmentNumber: 'TEST123'
+      },
+      entityType: 'test',
+      entityId: `test_${Date.now()}`
+    });
+
+    sendSuccess(res, result, 'Test notification sent');
+  } catch (error: any) {
+    console.error('Error sending test notification:', error);
+    sendInternalError(res, 'Failed to send test notification');
+  }
+});
+
+// Schedule notification
+app.post('/api/notifications/schedule', writeLimiter, validate(scheduleNotificationSchema), async (req, res) => {
+  try {
+    const { entityType, entityId, templateCode, recipientPhone, recipientEmail, variables, scheduledFor } = req.body;
+
+    const scheduleId = await notificationService.scheduleNotification({
+      entityType,
+      entityId,
+      templateCode,
+      recipientPhone,
+      recipientEmail,
+      variables,
+      scheduledFor: new Date(scheduledFor)
+    });
+
+    sendCreated(res, { scheduleId }, 'Notification scheduled');
+  } catch (error: any) {
+    console.error('Error scheduling notification:', error);
+    sendInternalError(res, error.message || 'Failed to schedule notification');
+  }
+});
+
+// Send appointment confirmation
+app.post('/api/notifications/appointment/:appointmentId/confirm', writeLimiter, async (req, res) => {
+  try {
+    const { appointmentId } = req.params;
+
+    const result = await notificationService.sendAppointmentConfirmation(appointmentId);
+
+    if (result.success) {
+      sendSuccess(res, result, 'Confirmation sent');
+    } else {
+      sendBadRequest(res, result.errors.join('; '));
+    }
+  } catch (error: any) {
+    console.error('Error sending confirmation:', error);
+    sendInternalError(res, 'Failed to send confirmation');
+  }
+});
+
+// Send no-show follow-up
+app.post('/api/notifications/appointment/:appointmentId/noshow', writeLimiter, async (req, res) => {
+  try {
+    const { appointmentId } = req.params;
+
+    const result = await notificationService.sendNoShowFollowup(appointmentId);
+
+    if (result.success) {
+      sendSuccess(res, result, 'No-show follow-up sent');
+    } else {
+      sendBadRequest(res, result.errors.join('; '));
+    }
+  } catch (error: any) {
+    console.error('Error sending no-show follow-up:', error);
+    sendInternalError(res, 'Failed to send no-show follow-up');
+  }
+});
+
+// Cancel scheduled notifications for an entity
+app.delete('/api/notifications/scheduled/:entityType/:entityId', writeLimiter, async (req, res) => {
+  try {
+    const { entityType, entityId } = req.params;
+
+    const cancelled = await notificationService.cancelScheduledNotifications(entityType, entityId);
+
+    sendSuccess(res, { cancelled }, `Cancelled ${cancelled} scheduled notifications`);
+  } catch (error: any) {
+    console.error('Error cancelling notifications:', error);
+    sendInternalError(res, 'Failed to cancel notifications');
+  }
+});
+
+// Get notification logs
+app.get('/api/notifications/logs', async (req, res) => {
+  try {
+    const { entityType, entityId, notificationType, status, dateFrom, dateTo, recipientPhone, recipientEmail } = req.query;
+    const pagination = parsePaginationParams(req.query);
+
+    let query = `
+      SELECT
+        log_id as "logId",
+        entity_type as "entityType",
+        entity_id as "entityId",
+        notification_type as "notificationType",
+        template_code as "templateCode",
+        recipient_name as "recipientName",
+        recipient_phone as "recipientPhone",
+        recipient_email as "recipientEmail",
+        subject,
+        status,
+        provider,
+        error_message as "errorMessage",
+        sent_at as "sentAt",
+        created_at as "createdAt"
+      FROM notification_logs
+      WHERE 1=1
+    `;
+    const params: any[] = [];
+
+    if (entityType) {
+      params.push(entityType);
+      query += ` AND entity_type = $${params.length}`;
+    }
+    if (entityId) {
+      params.push(entityId);
+      query += ` AND entity_id = $${params.length}`;
+    }
+    if (notificationType) {
+      params.push(notificationType);
+      query += ` AND notification_type = $${params.length}`;
+    }
+    if (status) {
+      params.push(status);
+      query += ` AND status = $${params.length}`;
+    }
+    if (dateFrom) {
+      params.push(dateFrom);
+      query += ` AND DATE(created_at) >= $${params.length}`;
+    }
+    if (dateTo) {
+      params.push(dateTo);
+      query += ` AND DATE(created_at) <= $${params.length}`;
+    }
+    if (recipientPhone) {
+      params.push(recipientPhone);
+      query += ` AND recipient_phone = $${params.length}`;
+    }
+    if (recipientEmail) {
+      params.push(recipientEmail);
+      query += ` AND recipient_email = $${params.length}`;
+    }
+
+    // Get total count
+    const countQuery = query.replace(/SELECT[\s\S]*?FROM/, 'SELECT COUNT(*) FROM');
+    const countResult = await pool.query(countQuery, params);
+    const total = parseInt(countResult.rows[0].count, 10);
+
+    query += ' ORDER BY created_at DESC';
+    query += ` LIMIT $${params.length + 1} OFFSET $${params.length + 2}`;
+    params.push(pagination.limit, pagination.offset);
+
+    const result = await pool.query(query, params);
+
+    sendSuccess(res, result.rows, undefined, {
+      limit: pagination.limit,
+      offset: pagination.offset,
+      total
+    });
+  } catch (error: any) {
+    console.error('Error fetching notification logs:', error);
+    sendInternalError(res, 'Failed to fetch notification logs');
+  }
+});
+
+// Get entity notification logs
+app.get('/api/notifications/logs/:entityType/:entityId', async (req, res) => {
+  try {
+    const { entityType, entityId } = req.params;
+
+    const logs = await notificationService.getNotificationLogs(entityType, entityId);
+
+    sendSuccess(res, logs);
+  } catch (error: any) {
+    console.error('Error fetching entity notification logs:', error);
+    sendInternalError(res, 'Failed to fetch notification logs');
+  }
+});
+
+// Get notification templates
+app.get('/api/notifications/templates', async (req, res) => {
+  try {
+    const { notificationType, activeOnly } = req.query;
+
+    let query = `
+      SELECT
+        template_id as "templateId",
+        template_code as "templateCode",
+        notification_type as "notificationType",
+        template_name as "templateName",
+        subject,
+        body_template as "bodyTemplate",
+        msg91_template_id as "msg91TemplateId",
+        variables,
+        is_active as "isActive",
+        is_system as "isSystem",
+        created_at as "createdAt"
+      FROM notification_templates
+      WHERE 1=1
+    `;
+    const params: any[] = [];
+
+    if (notificationType) {
+      params.push(notificationType);
+      query += ` AND notification_type = $${params.length}`;
+    }
+    if (activeOnly === 'true') {
+      query += ' AND is_active = true';
+    }
+
+    query += ' ORDER BY template_code';
+
+    const result = await pool.query(query, params);
+
+    sendSuccess(res, result.rows);
+  } catch (error: any) {
+    console.error('Error fetching templates:', error);
+    sendInternalError(res, 'Failed to fetch templates');
+  }
+});
+
+// Create notification template
+app.post('/api/notifications/templates', writeLimiter, validate(createTemplateSchema), async (req, res) => {
+  try {
+    const { templateCode, notificationType, templateName, subject, bodyTemplate, msg91TemplateId, variables } = req.body;
+
+    const result = await pool.query(`
+      INSERT INTO notification_templates (
+        template_code, notification_type, template_name, subject,
+        body_template, msg91_template_id, variables
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7)
+      RETURNING template_id as "templateId"
+    `, [
+      templateCode,
+      notificationType,
+      templateName,
+      subject || null,
+      bodyTemplate,
+      msg91TemplateId || null,
+      variables ? JSON.stringify(variables) : null
+    ]);
+
+    // Clear template cache
+    notificationService.clearTemplateCache();
+
+    sendCreated(res, { templateId: result.rows[0].templateId }, 'Template created');
+  } catch (error: any) {
+    console.error('Error creating template:', error);
+    if (error.code === '23505') {
+      return sendBadRequest(res, 'Template with this code already exists');
+    }
+    sendInternalError(res, 'Failed to create template');
+  }
+});
+
+// Update notification template
+app.put('/api/notifications/templates/:id', writeLimiter, async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { templateName, notificationType, subject, bodyTemplate, msg91TemplateId, variables, isActive } = req.body;
+
+    // Check if system template
+    const checkResult = await pool.query(
+      'SELECT is_system FROM notification_templates WHERE template_id = $1',
+      [id]
+    );
+
+    if (checkResult.rows.length === 0) {
+      return sendNotFound(res, 'Template');
+    }
+
+    if (checkResult.rows[0].is_system) {
+      return sendBadRequest(res, 'System templates cannot be modified');
+    }
+
+    const result = await pool.query(`
+      UPDATE notification_templates SET
+        template_name = COALESCE($1, template_name),
+        notification_type = COALESCE($2, notification_type),
+        subject = $3,
+        body_template = COALESCE($4, body_template),
+        msg91_template_id = $5,
+        variables = $6,
+        is_active = COALESCE($7, is_active),
+        updated_at = CURRENT_TIMESTAMP
+      WHERE template_id = $8
+      RETURNING template_id
+    `, [
+      templateName,
+      notificationType,
+      subject,
+      bodyTemplate,
+      msg91TemplateId,
+      variables ? JSON.stringify(variables) : null,
+      isActive,
+      id
+    ]);
+
+    // Clear template cache
+    notificationService.clearTemplateCache();
+
+    sendSuccess(res, { templateId: id }, 'Template updated');
+  } catch (error: any) {
+    console.error('Error updating template:', error);
+    sendInternalError(res, 'Failed to update template');
+  }
+});
+
+// Delete notification template
+app.delete('/api/notifications/templates/:id', writeLimiter, async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    // Check if system template
+    const checkResult = await pool.query(
+      'SELECT is_system FROM notification_templates WHERE template_id = $1',
+      [id]
+    );
+
+    if (checkResult.rows.length === 0) {
+      return sendNotFound(res, 'Template');
+    }
+
+    if (checkResult.rows[0].is_system) {
+      return sendBadRequest(res, 'System templates cannot be deleted');
+    }
+
+    await pool.query('DELETE FROM notification_templates WHERE template_id = $1', [id]);
+
+    // Clear template cache
+    notificationService.clearTemplateCache();
+
+    sendSuccess(res, { deleted: true }, 'Template deleted');
+  } catch (error: any) {
+    console.error('Error deleting template:', error);
+    sendInternalError(res, 'Failed to delete template');
+  }
+});
+
+// Get/Update notification preferences
+app.get('/api/notifications/preferences/:entityType/:entityId', async (req, res) => {
+  try {
+    const { entityType, entityId } = req.params;
+
+    const result = await pool.query(`
+      SELECT
+        preference_id as "preferenceId",
+        entity_type as "entityType",
+        entity_id as "entityId",
+        sms_enabled as "smsEnabled",
+        email_enabled as "emailEnabled",
+        reminder_1day as "reminder1day",
+        reminder_1hour as "reminder1hour",
+        promotional
+      FROM notification_preferences
+      WHERE entity_type = $1 AND entity_id = $2
+    `, [entityType, entityId]);
+
+    if (result.rows.length === 0) {
+      // Return default preferences
+      return sendSuccess(res, {
+        entityType,
+        entityId,
+        smsEnabled: true,
+        emailEnabled: true,
+        reminder1day: true,
+        reminder1hour: true,
+        promotional: false
+      });
+    }
+
+    sendSuccess(res, result.rows[0]);
+  } catch (error: any) {
+    console.error('Error fetching preferences:', error);
+    sendInternalError(res, 'Failed to fetch preferences');
+  }
+});
+
+app.put('/api/notifications/preferences', writeLimiter, validate(updatePreferencesSchema), async (req, res) => {
+  try {
+    const { entityType, entityId, smsEnabled, emailEnabled, reminder1day, reminder1hour, promotional } = req.body;
+
+    const result = await pool.query(`
+      INSERT INTO notification_preferences (
+        entity_type, entity_id, sms_enabled, email_enabled,
+        reminder_1day, reminder_1hour, promotional
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7)
+      ON CONFLICT (entity_type, entity_id) DO UPDATE SET
+        sms_enabled = COALESCE($3, notification_preferences.sms_enabled),
+        email_enabled = COALESCE($4, notification_preferences.email_enabled),
+        reminder_1day = COALESCE($5, notification_preferences.reminder_1day),
+        reminder_1hour = COALESCE($6, notification_preferences.reminder_1hour),
+        promotional = COALESCE($7, notification_preferences.promotional),
+        updated_at = CURRENT_TIMESTAMP
+      RETURNING preference_id as "preferenceId"
+    `, [
+      entityType,
+      entityId,
+      smsEnabled ?? true,
+      emailEnabled ?? true,
+      reminder1day ?? true,
+      reminder1hour ?? true,
+      promotional ?? false
+    ]);
+
+    sendSuccess(res, { preferenceId: result.rows[0].preferenceId }, 'Preferences updated');
+  } catch (error: any) {
+    console.error('Error updating preferences:', error);
+    sendInternalError(res, 'Failed to update preferences');
+  }
+});
+
+// Process scheduled notifications (called by cron or manually)
+app.post('/api/notifications/process-scheduled', writeLimiter, async (req, res) => {
+  try {
+    const result = await notificationService.processScheduledNotifications();
+    sendSuccess(res, result, `Processed ${result.processed} notifications`);
+  } catch (error: any) {
+    console.error('Error processing scheduled notifications:', error);
+    sendInternalError(res, 'Failed to process scheduled notifications');
+  }
+});
+
+// ================================================
+// RECURRING APPOINTMENTS ENDPOINTS
+// ================================================
+
+// Create recurring series
+app.post('/api/appointments/recurring', writeLimiter, validate(createRecurringSeriesSchema), async (req, res) => {
+  try {
+    const series = await recurringService.createSeries(req.body);
+    sendCreated(res, series, 'Recurring series created');
+  } catch (error: any) {
+    console.error('Error creating recurring series:', error);
+    sendInternalError(res, 'Failed to create recurring series');
+  }
+});
+
+// Get recurring series list
+app.get('/api/appointments/recurring', async (req, res) => {
+  try {
+    const { storeId, status, staffId, customerPhone, limit, offset } = req.query;
+
+    if (!storeId) {
+      return sendBadRequest(res, 'storeId is required');
+    }
+
+    const result = await recurringService.getSeriesByStore(storeId as string, {
+      status: status as string,
+      staffId: staffId as string,
+      customerPhone: customerPhone as string,
+      limit: limit ? parseInt(limit as string, 10) : 20,
+      offset: offset ? parseInt(offset as string, 10) : 0
+    });
+
+    sendSuccess(res, result.series, undefined, {
+      limit: limit ? parseInt(limit as string, 10) : 20,
+      offset: offset ? parseInt(offset as string, 10) : 0,
+      total: result.total
+    });
+  } catch (error: any) {
+    console.error('Error fetching recurring series:', error);
+    sendInternalError(res, 'Failed to fetch recurring series');
+  }
+});
+
+// Get single recurring series with occurrences
+app.get('/api/appointments/recurring/:seriesId', async (req, res) => {
+  try {
+    const { seriesId } = req.params;
+    const { includeCompleted } = req.query;
+
+    const series = await recurringService.getSeriesById(seriesId);
+    if (!series) {
+      return sendNotFound(res, 'Recurring series');
+    }
+
+    const occurrences = await recurringService.getSeriesOccurrences(seriesId, {
+      includeCompleted: includeCompleted === 'true',
+      limit: 50
+    });
+
+    sendSuccess(res, { ...series, occurrences });
+  } catch (error: any) {
+    console.error('Error fetching recurring series:', error);
+    sendInternalError(res, 'Failed to fetch recurring series');
+  }
+});
+
+// Update recurring series
+app.put('/api/appointments/recurring/:seriesId', writeLimiter, validate(updateRecurringSeriesSchema), async (req, res) => {
+  try {
+    const { seriesId } = req.params;
+
+    const series = await recurringService.updateSeries(seriesId, req.body);
+    if (!series) {
+      return sendNotFound(res, 'Recurring series');
+    }
+
+    sendSuccess(res, series, 'Series updated');
+  } catch (error: any) {
+    console.error('Error updating recurring series:', error);
+    sendInternalError(res, 'Failed to update recurring series');
+  }
+});
+
+// Cancel recurring series
+app.delete('/api/appointments/recurring/:seriesId', writeLimiter, async (req, res) => {
+  try {
+    const { seriesId } = req.params;
+    const { reason } = req.query;
+
+    await recurringService.cancelSeries(seriesId, reason as string);
+
+    sendSuccess(res, { cancelled: true }, 'Series cancelled');
+  } catch (error: any) {
+    console.error('Error cancelling recurring series:', error);
+    sendInternalError(res, 'Failed to cancel recurring series');
+  }
+});
+
+// Generate more occurrences for a series
+app.post('/api/appointments/recurring/:seriesId/generate', writeLimiter, validate(generateOccurrencesSchema), async (req, res) => {
+  try {
+    const { seriesId } = req.params;
+    const { count, fromDate } = req.body;
+
+    const appointments = await recurringService.generateOccurrences(seriesId, count || 10, fromDate);
+
+    sendSuccess(res, appointments, `Generated ${appointments.length} occurrences`);
+  } catch (error: any) {
+    console.error('Error generating occurrences:', error);
+    if (error.message.includes('not found')) {
+      return sendNotFound(res, 'Recurring series');
+    }
+    if (error.message.includes('inactive')) {
+      return sendBadRequest(res, error.message);
+    }
+    sendInternalError(res, 'Failed to generate occurrences');
+  }
+});
+
+// Add exception to series (skip, modify, cancel specific occurrence)
+app.post('/api/appointments/recurring/:seriesId/exceptions', writeLimiter, validate(addExceptionSchema), async (req, res) => {
+  try {
+    const { seriesId } = req.params;
+
+    const exceptionId = await recurringService.addException({
+      seriesId,
+      ...req.body
+    });
+
+    sendCreated(res, { exceptionId }, 'Exception added');
+  } catch (error: any) {
+    console.error('Error adding exception:', error);
+    sendInternalError(res, 'Failed to add exception');
+  }
+});
+
+// Skip a single occurrence by appointment ID
+app.patch('/api/appointments/:appointmentId/skip', writeLimiter, validate(skipOccurrenceSchema), async (req, res) => {
+  try {
+    const { appointmentId } = req.params;
+    const { reason } = req.body;
+
+    await recurringService.skipOccurrence(appointmentId, reason);
+
+    sendSuccess(res, { skipped: true }, 'Occurrence skipped');
+  } catch (error: any) {
+    console.error('Error skipping occurrence:', error);
+    if (error.message.includes('not found')) {
+      return sendNotFound(res, 'Recurring appointment');
+    }
+    sendInternalError(res, 'Failed to skip occurrence');
+  }
+});
+
+// Check for conflicts on given dates
+app.post('/api/appointments/check-conflicts', validate(checkConflictsSchema), async (req, res) => {
+  try {
+    const { storeId, staffId, dates, time, durationMinutes } = req.body;
+
+    const conflicts = await recurringService.checkConflicts(
+      storeId,
+      staffId,
+      dates,
+      time,
+      durationMinutes
+    );
+
+    const hasAnyConflict = conflicts.some(c => c.hasConflict);
+
+    sendSuccess(res, { conflicts, hasAnyConflict });
+  } catch (error: any) {
+    console.error('Error checking conflicts:', error);
+    sendInternalError(res, 'Failed to check conflicts');
+  }
+});
+
+// Calculate next dates based on recurrence pattern (preview)
+app.post('/api/appointments/recurring/preview-dates', validate(calculateNextDatesSchema), async (req, res) => {
+  try {
+    const { recurrenceType, recurrenceInterval, recurrenceDaysOfWeek, dayOfMonth, startDate, count, endDate } = req.body;
+
+    const dates = recurringService.calculateNextDates(
+      recurrenceType,
+      recurrenceInterval || 1,
+      recurrenceDaysOfWeek,
+      dayOfMonth,
+      startDate,
+      count || 10,
+      endDate
+    );
+
+    sendSuccess(res, { dates, count: dates.length });
+  } catch (error: any) {
+    console.error('Error calculating dates:', error);
+    sendInternalError(res, 'Failed to calculate dates');
+  }
+});
+
+// Process auto-creation for all active series (called by cron or manually)
+app.post('/api/appointments/recurring/process-auto-creation', writeLimiter, async (req, res) => {
+  try {
+    const result = await recurringService.processAutoCreation();
+    sendSuccess(res, result, `Processed ${result.processed} series, created ${result.created} appointments`);
+  } catch (error: any) {
+    console.error('Error processing auto-creation:', error);
+    sendInternalError(res, 'Failed to process auto-creation');
+  }
+});
+
+// ================================================
+// BUSINESS NOTIFICATION SETTINGS ENDPOINTS
+// ================================================
+
+// Get business notification settings
+app.get('/api/settings/notifications', async (req, res) => {
+  try {
+    // First, try to get existing settings
+    let result = await pool.query(`
+      SELECT
+        setting_id as "settingId",
+        business_id as "businessId",
+        notifications_enabled as "notificationsEnabled",
+        customer_sms_enabled as "customerSmsEnabled",
+        customer_email_enabled as "customerEmailEnabled",
+        customer_appointment_confirmation as "customerAppointmentConfirmation",
+        customer_reminder_1day as "customerReminder1day",
+        customer_reminder_1hour as "customerReminder1hour",
+        customer_noshow_followup as "customerNoshowFollowup",
+        customer_promotional as "customerPromotional",
+        staff_sms_enabled as "staffSmsEnabled",
+        staff_email_enabled as "staffEmailEnabled",
+        staff_schedule_updates as "staffScheduleUpdates",
+        staff_appointment_alerts as "staffAppointmentAlerts",
+        reminder_1day_time as "reminder1dayTime",
+        reminder_1hour_enabled_hours as "reminder1hourEnabledHours",
+        max_sms_per_customer_day as "maxSmsPerCustomerDay",
+        max_email_per_customer_day as "maxEmailPerCustomerDay",
+        quiet_hours_enabled as "quietHoursEnabled",
+        quiet_hours_start as "quietHoursStart",
+        quiet_hours_end as "quietHoursEnd",
+        updated_at as "updatedAt"
+      FROM business_notification_settings
+      LIMIT 1
+    `);
+
+    // If no settings exist, create default settings
+    if (result.rows.length === 0) {
+      result = await pool.query(`
+        INSERT INTO business_notification_settings (business_id)
+        VALUES (NULL)
+        RETURNING
+          setting_id as "settingId",
+          business_id as "businessId",
+          notifications_enabled as "notificationsEnabled",
+          customer_sms_enabled as "customerSmsEnabled",
+          customer_email_enabled as "customerEmailEnabled",
+          customer_appointment_confirmation as "customerAppointmentConfirmation",
+          customer_reminder_1day as "customerReminder1day",
+          customer_reminder_1hour as "customerReminder1hour",
+          customer_noshow_followup as "customerNoshowFollowup",
+          customer_promotional as "customerPromotional",
+          staff_sms_enabled as "staffSmsEnabled",
+          staff_email_enabled as "staffEmailEnabled",
+          staff_schedule_updates as "staffScheduleUpdates",
+          staff_appointment_alerts as "staffAppointmentAlerts",
+          reminder_1day_time as "reminder1dayTime",
+          reminder_1hour_enabled_hours as "reminder1hourEnabledHours",
+          max_sms_per_customer_day as "maxSmsPerCustomerDay",
+          max_email_per_customer_day as "maxEmailPerCustomerDay",
+          quiet_hours_enabled as "quietHoursEnabled",
+          quiet_hours_start as "quietHoursStart",
+          quiet_hours_end as "quietHoursEnd",
+          updated_at as "updatedAt"
+      `);
+    }
+
+    sendSuccess(res, result.rows[0]);
+  } catch (error: any) {
+    console.error('Error fetching notification settings:', error);
+    sendInternalError(res, 'Failed to fetch notification settings');
+  }
+});
+
+// Update business notification settings
+app.put('/api/settings/notifications', writeLimiter, validate(updateNotificationSettingsSchema), async (req, res) => {
+  try {
+    const {
+      notificationsEnabled,
+      customerSmsEnabled,
+      customerEmailEnabled,
+      customerAppointmentConfirmation,
+      customerReminder1day,
+      customerReminder1hour,
+      customerNoshowFollowup,
+      customerPromotional,
+      staffSmsEnabled,
+      staffEmailEnabled,
+      staffScheduleUpdates,
+      staffAppointmentAlerts,
+      reminder1dayTime,
+      reminder1hourEnabledHours,
+      maxSmsPerCustomerDay,
+      maxEmailPerCustomerDay,
+      quietHoursEnabled,
+      quietHoursStart,
+      quietHoursEnd
+    } = req.body;
+
+    // Build dynamic update query
+    const updates: string[] = [];
+    const params: any[] = [];
+    let paramIndex = 1;
+
+    const fieldMap: Record<string, string> = {
+      notificationsEnabled: 'notifications_enabled',
+      customerSmsEnabled: 'customer_sms_enabled',
+      customerEmailEnabled: 'customer_email_enabled',
+      customerAppointmentConfirmation: 'customer_appointment_confirmation',
+      customerReminder1day: 'customer_reminder_1day',
+      customerReminder1hour: 'customer_reminder_1hour',
+      customerNoshowFollowup: 'customer_noshow_followup',
+      customerPromotional: 'customer_promotional',
+      staffSmsEnabled: 'staff_sms_enabled',
+      staffEmailEnabled: 'staff_email_enabled',
+      staffScheduleUpdates: 'staff_schedule_updates',
+      staffAppointmentAlerts: 'staff_appointment_alerts',
+      reminder1dayTime: 'reminder_1day_time',
+      reminder1hourEnabledHours: 'reminder_1hour_enabled_hours',
+      maxSmsPerCustomerDay: 'max_sms_per_customer_day',
+      maxEmailPerCustomerDay: 'max_email_per_customer_day',
+      quietHoursEnabled: 'quiet_hours_enabled',
+      quietHoursStart: 'quiet_hours_start',
+      quietHoursEnd: 'quiet_hours_end'
+    };
+
+    for (const [key, dbColumn] of Object.entries(fieldMap)) {
+      const value = req.body[key];
+      if (value !== undefined) {
+        updates.push(`${dbColumn} = $${paramIndex}`);
+        params.push(key === 'reminder1hourEnabledHours' ? JSON.stringify(value) : value);
+        paramIndex++;
+      }
+    }
+
+    if (updates.length === 0) {
+      return sendBadRequest(res, 'No settings to update');
+    }
+
+    // First ensure a settings row exists
+    await pool.query(`
+      INSERT INTO business_notification_settings (business_id)
+      SELECT NULL WHERE NOT EXISTS (SELECT 1 FROM business_notification_settings)
+    `);
+
+    // Update settings
+    const result = await pool.query(`
+      UPDATE business_notification_settings
+      SET ${updates.join(', ')}
+      RETURNING
+        setting_id as "settingId",
+        notifications_enabled as "notificationsEnabled",
+        customer_sms_enabled as "customerSmsEnabled",
+        customer_email_enabled as "customerEmailEnabled",
+        customer_appointment_confirmation as "customerAppointmentConfirmation",
+        customer_reminder_1day as "customerReminder1day",
+        customer_reminder_1hour as "customerReminder1hour",
+        customer_noshow_followup as "customerNoshowFollowup",
+        customer_promotional as "customerPromotional",
+        staff_sms_enabled as "staffSmsEnabled",
+        staff_email_enabled as "staffEmailEnabled",
+        staff_schedule_updates as "staffScheduleUpdates",
+        staff_appointment_alerts as "staffAppointmentAlerts",
+        quiet_hours_enabled as "quietHoursEnabled",
+        updated_at as "updatedAt"
+    `, params);
+
+    sendSuccess(res, result.rows[0], 'Notification settings updated');
+  } catch (error: any) {
+    console.error('Error updating notification settings:', error);
+    sendInternalError(res, 'Failed to update notification settings');
+  }
+});
+
+// Quick toggle endpoint for common settings
+app.patch('/api/settings/notifications/toggle/:setting', writeLimiter, async (req, res) => {
+  try {
+    const { setting } = req.params;
+    const { enabled } = req.body;
+
+    if (typeof enabled !== 'boolean') {
+      return sendBadRequest(res, 'enabled must be a boolean');
+    }
+
+    const allowedSettings: Record<string, string> = {
+      'notifications': 'notifications_enabled',
+      'customer-sms': 'customer_sms_enabled',
+      'customer-email': 'customer_email_enabled',
+      'customer-reminders': 'customer_reminder_1day',
+      'staff-sms': 'staff_sms_enabled',
+      'staff-email': 'staff_email_enabled',
+      'quiet-hours': 'quiet_hours_enabled'
+    };
+
+    const dbColumn = allowedSettings[setting];
+    if (!dbColumn) {
+      return sendBadRequest(res, `Invalid setting: ${setting}`);
+    }
+
+    // Ensure settings row exists
+    await pool.query(`
+      INSERT INTO business_notification_settings (business_id)
+      SELECT NULL WHERE NOT EXISTS (SELECT 1 FROM business_notification_settings)
+    `);
+
+    const result = await pool.query(`
+      UPDATE business_notification_settings
+      SET ${dbColumn} = $1
+      RETURNING setting_id as "settingId", ${dbColumn} as "value"
+    `, [enabled]);
+
+    sendSuccess(res, {
+      setting,
+      enabled: result.rows[0].value
+    }, `${setting} ${enabled ? 'enabled' : 'disabled'}`);
+  } catch (error: any) {
+    console.error('Error toggling notification setting:', error);
+    sendInternalError(res, 'Failed to toggle notification setting');
   }
 });
 
