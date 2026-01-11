@@ -14,11 +14,12 @@ import { StoreOpenDashboard } from './components/StoreOpenDashboard';
 import { SuperAdminDashboard } from './components/SuperAdminDashboard';
 import { NotificationSettings } from './components/NotificationSettings';
 import { StoreStatusWidget } from './components/StoreStatusWidget';
+import { LiveTrackingMap } from './components/LiveTrackingMap';
 import { useToast } from './src/contexts';
 import { isSameDay } from './utils/date';
-import { Scissors, ClipboardList, CheckCircle, History as HistoryIcon, LayoutDashboard, LogOut, User, ChevronDown, BarChart3, Repeat, Store as StoreIcon, Users, Wallet, Globe, ArrowRight as ArrowRightIcon, Bell, Star, Calendar, DoorOpen, ShieldCheck, Settings } from 'lucide-react';
+import { Scissors, ClipboardList, CheckCircle, History as HistoryIcon, LayoutDashboard, LogOut, User, ChevronDown, BarChart3, Repeat, Store as StoreIcon, Users, Wallet, Globe, ArrowRight as ArrowRightIcon, Bell, Star, Calendar, DoorOpen, ShieldCheck, Settings, MapPin } from 'lucide-react';
 
-type ViewMode = 'dashboard' | 'history' | 'stores' | 'staff' | 'cash' | 'appointments' | 'storeOpen' | 'superadmin' | 'settings';
+type ViewMode = 'dashboard' | 'history' | 'stores' | 'staff' | 'cash' | 'appointments' | 'storeOpen' | 'superadmin' | 'settings' | 'liveTracking';
 type AppMode = 'staff' | 'client';
 
 
@@ -788,6 +789,13 @@ const App: React.FC = () => {
                                 <span className="hidden md:inline">Staff</span>
                             </button>
                             <button
+                                onClick={() => setViewMode('liveTracking')}
+                                className={`p-2 rounded-lg transition-all flex items-center gap-2 text-[10px] font-black uppercase tracking-widest ${viewMode === 'liveTracking' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}`}
+                            >
+                                <MapPin className="w-3.5 h-3.5" />
+                                <span className="hidden md:inline">Live Track</span>
+                            </button>
+                            <button
                                 onClick={() => setViewMode('settings')}
                                 className={`p-2 rounded-lg transition-all flex items-center gap-2 text-[10px] font-black uppercase tracking-widest ${viewMode === 'settings' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}`}
                             >
@@ -923,6 +931,10 @@ const App: React.FC = () => {
              />
         ) : viewMode === 'settings' && isOwner ? (
              <NotificationSettings />
+        ) : viewMode === 'liveTracking' && isOwner ? (
+             <LiveTrackingMap
+                stores={barber.stores}
+             />
         ) : viewMode === 'appointments' && isManagementRole ? (
              <AppointmentsDashboard
                 stores={barber.stores}

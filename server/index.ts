@@ -67,11 +67,23 @@ import {
   updateNotificationSettingsSchema
 } from './schemas/businessSettings.schema.js';
 import { paginationSchema } from './schemas/common.schema.js';
+import {
+  locationUpdateSchema,
+  startTrackingSchema,
+  endTrackingSchema,
+  geofenceCheckSchema,
+  storeOpeningDutySchema,
+  trackingConfigSchema,
+  locationHistoryQuerySchema,
+  violationQuerySchema,
+  acknowledgeViolationSchema
+} from './schemas/location.schema.js';
 
 // Service imports
 import { CommissionService } from './services/commissionService.js';
 import { NotificationService } from './services/notificationService.js';
 import { RecurringAppointmentService } from './services/recurringAppointmentService.js';
+import { LocationTrackingService } from './services/locationTrackingService.js';
 
 // Utility imports
 import {
@@ -119,6 +131,7 @@ const pool = new Pool({
 const commissionService = new CommissionService(pool);
 const notificationService = new NotificationService(pool);
 const recurringService = new RecurringAppointmentService(pool);
+const locationTrackingService = new LocationTrackingService(pool);
 
 const isValidUUID = (str: string): boolean => {
   const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -2833,6 +2846,358 @@ app.patch('/api/settings/notifications/toggle/:setting', writeLimiter, async (re
   } catch (error: any) {
     console.error('Error toggling notification setting:', error);
     sendInternalError(res, 'Failed to toggle notification setting');
+  }
+});
+
+// ==========================================
+// LOCATION TRACKING ENDPOINTS
+// ==========================================
+
+// Check if employee should be tracked (called on app launch/clock-in)
+app.get('/api/location/tracking-eligibility/:staffId', async (req, res) => {
+  try {
+    const { staffId } = req.params;
+    
+    if (!isValidUUID(staffId)) {
+      return sendBadRequest(res, 'Invalid staff ID');
+    }
+
+    const eligibility = await locationTrackingService.checkTrackingEligibility(staffId);
+    sendSuccess(res, eligibility);
+  } catch (error: any) {
+    console.error('Error checking tracking eligibility:', error);
+    sendInternalError(res, 'Failed to check tracking eligibility');
+  }
+});
+
+// Get active tracking session
+app.get('/api/location/session/:staffId', async (req, res) => {
+  try {
+    const { staffId } = req.params;
+    
+    if (!isValidUUID(staffId)) {
+      return sendBadRequest(res, 'Invalid staff ID');
+    }
+
+    const session = await locationTrackingService.getActiveSession(staffId);
+    sendSuccess(res, session);
+  } catch (error: any) {
+    console.error('Error getting tracking session:', error);
+    sendInternalError(res, 'Failed to get tracking session');
+  }
+});
+
+// Start tracking session
+app.post('/api/location/session/start/:staffId', writeLimiter, validate(startTrackingSchema), async (req, res) => {
+  try {
+    const { staffId } = req.params;
+    const { storeId, reason, clockRecordId, scheduledShiftStart } = req.body;
+    
+    if (!isValidUUID(staffId)) {
+      return sendBadRequest(res, 'Invalid staff ID');
+    }
+
+    const session = await locationTrackingService.startTrackingSession(
+      staffId,
+      storeId,
+      reason,
+      clockRecordId,
+      scheduledShiftStart ? new Date(scheduledShiftStart) : undefined
+    );
+
+    sendCreated(res, session, 'Tracking session started');
+  } catch (error: any) {
+    console.error('Error starting tracking session:', error);
+    sendInternalError(res, 'Failed to start tracking session');
+  }
+});
+
+// End tracking session
+app.post('/api/location/session/end/:staffId', writeLimiter, validate(endTrackingSchema), async (req, res) => {
+  try {
+    const { staffId } = req.params;
+    const { reason } = req.body;
+    
+    if (!isValidUUID(staffId)) {
+      return sendBadRequest(res, 'Invalid staff ID');
+    }
+
+    await locationTrackingService.endTrackingSession(staffId, reason);
+    sendSuccess(res, { ended: true }, 'Tracking session ended');
+  } catch (error: any) {
+    console.error('Error ending tracking session:', error);
+    sendInternalError(res, 'Failed to end tracking session');
+  }
+});
+
+// Log location update (main tracking endpoint)
+app.post('/api/location/update/:staffId', writeLimiter, validate(locationUpdateSchema), async (req, res) => {
+  try {
+    const { staffId } = req.params;
+    
+    if (!isValidUUID(staffId)) {
+      return sendBadRequest(res, 'Invalid staff ID');
+    }
+
+    const result = await locationTrackingService.logLocation({
+      staffId,
+      ...req.body
+    });
+
+    sendSuccess(res, result);
+  } catch (error: any) {
+    console.error('Error logging location:', error);
+    sendInternalError(res, 'Failed to log location');
+  }
+});
+
+// Check geofence status without logging
+app.post('/api/location/geofence-check', validate(geofenceCheckSchema), async (req, res) => {
+  try {
+    const { storeId, latitude, longitude } = req.body;
+
+    const status = await locationTrackingService.checkGeofence(
+      { latitude, longitude },
+      storeId
+    );
+
+    sendSuccess(res, status);
+  } catch (error: any) {
+    console.error('Error checking geofence:', error);
+    sendInternalError(res, 'Failed to check geofence');
+  }
+});
+
+// Get location history for an employee
+app.get('/api/location/history/:staffId', validate(locationHistoryQuerySchema, 'query'), async (req, res) => {
+  try {
+    const { staffId } = req.params;
+    const validatedQuery = (req as any).validatedQuery;
+    
+    if (!isValidUUID(staffId)) {
+      return sendBadRequest(res, 'Invalid staff ID');
+    }
+
+    const history = await locationTrackingService.getLocationHistory(
+      staffId,
+      new Date(validatedQuery.startDate),
+      new Date(validatedQuery.endDate),
+      validatedQuery.limit || 100
+    );
+
+    sendSuccess(res, history);
+  } catch (error: any) {
+    console.error('Error getting location history:', error);
+    sendInternalError(res, 'Failed to get location history');
+  }
+});
+
+// Get violation summary for an employee
+app.get('/api/location/violations/:staffId', async (req, res) => {
+  try {
+    const { staffId } = req.params;
+    const { startDate, endDate } = req.query;
+    
+    if (!isValidUUID(staffId)) {
+      return sendBadRequest(res, 'Invalid staff ID');
+    }
+
+    const start = startDate ? new Date(startDate as string) : new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+    const end = endDate ? new Date(endDate as string) : new Date();
+
+    const summary = await locationTrackingService.getViolationSummary(staffId, start, end);
+    sendSuccess(res, summary);
+  } catch (error: any) {
+    console.error('Error getting violation summary:', error);
+    sendInternalError(res, 'Failed to get violation summary');
+  }
+});
+
+// Acknowledge a geofence violation
+app.patch('/api/location/violations/:violationId/acknowledge', writeLimiter, validate(acknowledgeViolationSchema), async (req, res) => {
+  try {
+    const { violationId } = req.params;
+    const { explanation } = req.body;
+    const acknowledgedBy = req.headers['x-user-id'] as string;
+    
+    if (!isValidUUID(violationId)) {
+      return sendBadRequest(res, 'Invalid violation ID');
+    }
+
+    const result = await pool.query(`
+      UPDATE geofence_violations
+      SET acknowledged = TRUE,
+          acknowledged_at = CURRENT_TIMESTAMP,
+          acknowledged_by = $2,
+          explanation = $3,
+          status = 'excused'
+      WHERE violation_id = $1
+      RETURNING violation_id as "violationId", acknowledged, explanation
+    `, [violationId, acknowledgedBy || null, explanation]);
+
+    if (result.rows.length === 0) {
+      return sendNotFound(res, 'Violation');
+    }
+
+    sendSuccess(res, result.rows[0], 'Violation acknowledged');
+  } catch (error: any) {
+    console.error('Error acknowledging violation:', error);
+    sendInternalError(res, 'Failed to acknowledge violation');
+  }
+});
+
+// Assign store opening duty
+app.post('/api/location/store-opening-duty', writeLimiter, validate(storeOpeningDutySchema), async (req, res) => {
+  try {
+    const { staffId, storeId, dayOfWeek, preShiftMinutes } = req.body;
+
+    const result = await locationTrackingService.assignStoreOpeningDuty(
+      staffId,
+      storeId,
+      dayOfWeek,
+      preShiftMinutes
+    );
+
+    sendCreated(res, result, 'Store opening duty assigned');
+  } catch (error: any) {
+    console.error('Error assigning store opening duty:', error);
+    sendInternalError(res, 'Failed to assign store opening duty');
+  }
+});
+
+// Get store opening duties for a store
+app.get('/api/location/store-opening-duties/:storeId', async (req, res) => {
+  try {
+    const { storeId } = req.params;
+    
+    if (!isValidUUID(storeId)) {
+      return sendBadRequest(res, 'Invalid store ID');
+    }
+
+    const result = await pool.query(`
+      SELECT 
+        sod.duty_id as "dutyId",
+        sod.staff_id as "staffId",
+        sod.day_of_week as "dayOfWeek",
+        sod.pre_shift_tracking_minutes as "preShiftTrackingMinutes",
+        sod.effective_from as "effectiveFrom",
+        sod.effective_until as "effectiveUntil",
+        s.employee_code as "employeeCode",
+        COALESCE(u.first_name || ' ' || u.last_name, s.employee_code) as "employeeName"
+      FROM store_opening_duties sod
+      JOIN staff s ON s.staff_id = sod.staff_id
+      LEFT JOIN users u ON u.user_id = s.user_id
+      WHERE sod.store_id = $1 AND sod.is_active = TRUE
+      ORDER BY sod.day_of_week
+    `, [storeId]);
+
+    sendSuccess(res, result.rows);
+  } catch (error: any) {
+    console.error('Error getting store opening duties:', error);
+    sendInternalError(res, 'Failed to get store opening duties');
+  }
+});
+
+// Remove store opening duty
+app.delete('/api/location/store-opening-duty/:dutyId', writeLimiter, async (req, res) => {
+  try {
+    const { dutyId } = req.params;
+    
+    if (!isValidUUID(dutyId)) {
+      return sendBadRequest(res, 'Invalid duty ID');
+    }
+
+    await pool.query(`
+      UPDATE store_opening_duties
+      SET is_active = FALSE, updated_at = CURRENT_TIMESTAMP
+      WHERE duty_id = $1
+    `, [dutyId]);
+
+    sendSuccess(res, { deleted: true }, 'Store opening duty removed');
+  } catch (error: any) {
+    console.error('Error removing store opening duty:', error);
+    sendInternalError(res, 'Failed to remove store opening duty');
+  }
+});
+
+// Get tracking config for a store
+app.get('/api/location/config/:storeId', async (req, res) => {
+  try {
+    const { storeId } = req.params;
+    
+    if (!isValidUUID(storeId)) {
+      return sendBadRequest(res, 'Invalid store ID');
+    }
+
+    const config = await locationTrackingService.getTrackingConfig(storeId);
+    sendSuccess(res, config);
+  } catch (error: any) {
+    console.error('Error getting tracking config:', error);
+    sendInternalError(res, 'Failed to get tracking config');
+  }
+});
+
+// Update tracking config for a store
+app.put('/api/location/config/:storeId', writeLimiter, validate(trackingConfigSchema), async (req, res) => {
+  try {
+    const { storeId } = req.params;
+    
+    if (!isValidUUID(storeId)) {
+      return sendBadRequest(res, 'Invalid store ID');
+    }
+
+    const config = await locationTrackingService.updateTrackingConfig(storeId, req.body);
+    sendSuccess(res, config, 'Tracking config updated');
+  } catch (error: any) {
+    console.error('Error updating tracking config:', error);
+    sendInternalError(res, 'Failed to update tracking config');
+  }
+});
+
+// ==========================================
+// OWNER LIVE TRACKING ENDPOINTS
+// ==========================================
+
+// Get live employee locations for a single store (Owner only)
+app.get('/api/location/live/:storeId', async (req, res) => {
+  try {
+    const { storeId } = req.params;
+    
+    if (!isValidUUID(storeId)) {
+      return sendBadRequest(res, 'Invalid store ID');
+    }
+
+    // TODO: Add role check - only owners should access this
+    // For now, we'll rely on frontend to restrict access
+
+    const liveData = await locationTrackingService.getLiveEmployeeLocations(storeId);
+    sendSuccess(res, liveData);
+  } catch (error: any) {
+    console.error('Error getting live locations:', error);
+    sendInternalError(res, 'Failed to get live locations');
+  }
+});
+
+// Get live tracking summary for multiple stores (Owner dashboard overview)
+app.get('/api/location/live-summary', async (req, res) => {
+  try {
+    const { storeIds } = req.query;
+    
+    if (!storeIds || typeof storeIds !== 'string') {
+      return sendBadRequest(res, 'storeIds query parameter required (comma-separated UUIDs)');
+    }
+
+    const storeIdArray = storeIds.split(',').filter(id => isValidUUID(id.trim()));
+    
+    if (storeIdArray.length === 0) {
+      return sendBadRequest(res, 'No valid store IDs provided');
+    }
+
+    const summary = await locationTrackingService.getLiveLocationsAllStores(storeIdArray);
+    sendSuccess(res, summary);
+  } catch (error: any) {
+    console.error('Error getting live summary:', error);
+    sendInternalError(res, 'Failed to get live tracking summary');
   }
 });
 
