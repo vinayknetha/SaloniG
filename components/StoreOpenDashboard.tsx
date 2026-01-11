@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Store, Employee, GeofenceStatus } from '../types';
-import { DoorOpen, DoorClosed, Clock, CheckCircle2, AlertCircle, Loader2, IndianRupee, MapPin, Navigation } from 'lucide-react';
+import { DoorOpen, DoorClosed, Clock, CheckCircle2, AlertCircle, Loader2, IndianRupee, MapPin, Navigation, History } from 'lucide-react';
+import { StoreOperationsHistory } from './StoreOperationsHistory';
 
 interface StoreOpenDashboardProps {
   stores: Store[];
@@ -24,6 +25,7 @@ interface StoreStatus {
 }
 
 export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, staff, currentUser }) => {
+  const [activeTab, setActiveTab] = useState<'current' | 'history'>('current');
   const [storeStatuses, setStoreStatuses] = useState<Record<string, StoreStatus>>({});
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
@@ -315,8 +317,72 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
     );
   }
 
+  // Render history tab
+  if (activeTab === 'history') {
+    return (
+      <div className="animate-in fade-in duration-500">
+        {/* Tab Navigation */}
+        <div className="flex gap-2 bg-slate-800/50 p-1 rounded-xl w-fit mb-6">
+          <button
+            onClick={() => setActiveTab('current')}
+            className={`flex items-center gap-2 px-4 py-2 rounded-lg font-bold text-sm transition-colors ${
+              activeTab === 'current'
+                ? 'bg-indigo-600 text-white'
+                : 'text-slate-400 hover:text-white hover:bg-slate-700'
+            }`}
+          >
+            <DoorOpen className="w-4 h-4" />
+            Today's Status
+          </button>
+          <button
+            onClick={() => setActiveTab('history')}
+            className={`flex items-center gap-2 px-4 py-2 rounded-lg font-bold text-sm transition-colors ${
+              activeTab === 'history'
+                ? 'bg-purple-600 text-white'
+                : 'text-slate-400 hover:text-white hover:bg-slate-700'
+            }`}
+          >
+            <History className="w-4 h-4" />
+            History
+          </button>
+        </div>
+
+        <StoreOperationsHistory
+          stores={stores}
+          selectedStoreId={managerStoreId || undefined}
+        />
+      </div>
+    );
+  }
+
   return (
     <div className="animate-in fade-in duration-500">
+      {/* Tab Navigation */}
+      <div className="flex gap-2 bg-slate-800/50 p-1 rounded-xl w-fit mb-6">
+        <button
+          onClick={() => setActiveTab('current')}
+          className={`flex items-center gap-2 px-4 py-2 rounded-lg font-bold text-sm transition-colors ${
+            activeTab === 'current'
+              ? 'bg-indigo-600 text-white'
+              : 'text-slate-400 hover:text-white hover:bg-slate-700'
+          }`}
+        >
+          <DoorOpen className="w-4 h-4" />
+          Today's Status
+        </button>
+        <button
+          onClick={() => setActiveTab('history')}
+          className={`flex items-center gap-2 px-4 py-2 rounded-lg font-bold text-sm transition-colors ${
+            activeTab === 'history'
+              ? 'bg-purple-600 text-white'
+              : 'text-slate-400 hover:text-white hover:bg-slate-700'
+          }`}
+        >
+          <History className="w-4 h-4" />
+          History
+        </button>
+      </div>
+
       <div className="bg-slate-900/50 border border-indigo-500/20 rounded-3xl p-6 sm:p-8 mb-6">
         <div className="flex items-center justify-between mb-6">
           <div>
