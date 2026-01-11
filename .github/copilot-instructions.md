@@ -74,8 +74,31 @@ Domain logic separated into service classes:
 - `CommissionService` - Tiered commission calculations, earnings summaries
 - `NotificationService` - Email/SMS via MSG91
 - `RecurringAppointmentService` - Recurring booking patterns
+- `LocationTrackingService` - Employee geofencing and live location tracking
 
 Services receive `Pool` instance via constructor injection.
+
+## Location Tracking System
+
+Employee location tracking with geofencing for shift management:
+
+### Tracking Rules
+- Employees tracked after clock-in during active shifts
+- Pre-shift tracking (configurable, default 60 mins) for store opening duties
+- Tracking stops on clock-out or store close
+- Geofence radius configurable per store (default 100m with 20m buffer)
+
+### Key Components
+- **Backend**: `server/services/locationTrackingService.ts` - Haversine distance calculation, session management
+- **Frontend Hook**: `src/hooks/useLocationTracking.ts` - Geolocation API integration
+- **Owner Dashboard**: `components/LiveTrackingMap.tsx` - Live employee map (Owner role only)
+- **Migration**: `database/migrations/008_employee_location_tracking.sql`
+
+### API Endpoints (Location)
+- `GET /api/location/tracking-eligibility/:staffId` - Check if employee should be tracked
+- `POST /api/location/update/:staffId` - Log location update with geofence check
+- `GET /api/location/live/:storeId` - Owner: Get live employee locations for store
+- `GET /api/location/live-summary?storeIds=` - Owner: Multi-store tracking summary
 
 ### Database Migrations
 

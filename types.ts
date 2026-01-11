@@ -234,3 +234,88 @@ export interface BarberState {
   cashRequests: CashRequest[];
   cashOps: CashOp[];
 }
+
+// ==========================================
+// LOCATION TRACKING TYPES
+// ==========================================
+
+export interface GeoCoordinates {
+  latitude: number;
+  longitude: number;
+}
+
+export interface LocationUpdate {
+  storeId: string;
+  latitude: number;
+  longitude: number;
+  accuracy?: number;
+  altitude?: number;
+  heading?: number;
+  speed?: number;
+  deviceId?: string;
+  deviceType?: 'android' | 'ios' | 'web';
+  batteryLevel?: number;
+  isMockLocation?: boolean;
+}
+
+export interface TrackingSession {
+  sessionId: string;
+  staffId: string;
+  storeId: string;
+  startedAt: Date;
+  trackingReason: 'clock_in' | 'store_opening_duty' | 'manual';
+  isPreShift: boolean;
+  status: 'active' | 'paused' | 'ended';
+}
+
+export interface TrackingEligibility {
+  shouldTrack: boolean;
+  reason: string;
+  trackingType?: 'clock_in' | 'store_opening_duty' | 'none';
+  storeId?: string;
+  scheduledShiftStart?: Date;
+}
+
+export interface GeofenceStatus {
+  isWithinGeofence: boolean;
+  distanceFromStoreMeters: number;
+  storeLocation: GeoCoordinates;
+  geofenceRadiusMeters: number;
+}
+
+export interface TrackingConfig {
+  geofenceRadiusMeters: number;
+  geofenceBufferMeters: number;
+  locationUpdateIntervalSeconds: number;
+  preShiftTrackingEnabled: boolean;
+  preShiftTrackingMinutes: number;
+  stopTrackingOnClockOut: boolean;
+  stopTrackingOnStoreClose: boolean;
+  gracePeriodAfterShiftMinutes: number;
+  notifyOnGeofenceExit: boolean;
+  violationThresholdMinutes: number;
+}
+
+export interface GeofenceViolation {
+  violationId: string;
+  staffId: string;
+  storeId: string;
+  startedAt: Date;
+  endedAt?: Date;
+  durationMinutes?: number;
+  exitDistanceMeters: number;
+  status: 'active' | 'resolved' | 'excused';
+  acknowledged: boolean;
+  explanation?: string;
+}
+
+export interface StoreOpeningDuty {
+  dutyId: string;
+  staffId: string;
+  storeId: string;
+  dayOfWeek: number; // 0=Sunday, 6=Saturday
+  preShiftTrackingMinutes: number;
+  effectiveFrom: Date;
+  effectiveUntil?: Date;
+  isActive: boolean;
+}

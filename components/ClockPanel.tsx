@@ -1,10 +1,11 @@
-import React, { useState, useEffect } from 'react';
-import { BarberStatus, BarberState } from '../types';
+import React, { useState, useEffect, useCallback } from 'react';
+import { BarberStatus, BarberState, GeofenceStatus } from '../types';
 import { formatDuration } from '../utils/time';
 import { isSameDay } from '../utils/date';
 import { formatCurrency } from '../constants';
-import { Clock, Coffee, LogOut, Play, Calendar, CheckCircle } from 'lucide-react';
+import { Clock, Coffee, LogOut, Play, Calendar, CheckCircle, MapPin, AlertTriangle, Navigation } from 'lucide-react';
 import { useToast } from '../src/contexts';
+import { useLocationTracking } from '../src/hooks';
 
 interface ClockPanelProps {
   state: BarberState;
@@ -17,6 +18,59 @@ export const ClockPanel: React.FC<ClockPanelProps> = ({ state, onClockIn, onCloc
   const toast = useToast();
   const [elapsed, setElapsed] = useState(0);
   const [breakElapsed, setBreakElapsed] = useState(0);
+
+  // Get staff ID and store ID from state
+  const staffId = state.currentUser?.id || '';
+  const storeId = state.currentUser?.storeId || state.stores?.[0]?.id || '';
+
+  // Handle geofence exit
+  const handleGeofenceExit = useCallback((status: GeofenceStatus) => {
+    toast.warning(
+      'Outside Work Area',
+      `You are ${Math.round(status.distanceFromStoreMeters)}m away from the store. Please return within ${status.geofenceRadiusMeters}m.`
+    );
+  }, [toast]);
+
+  // Handle geofence enter
+  const handleGeofenceEnter = useCallback((_status: GeofenceStatus) => {
+    toast.success('Back in Work Area', 'You are now within the store geofence.');
+  }, [toast]);
+
+  // Handle location tracking errors
+  const handleLocationError = useCallback((error: GeolocationPositionError | Error) => {
+    if (error instanceof GeolocationPositionError) {
+      switch (error.code) {
+        case error.PERMISSION_DENIED:
+          toast.error('Location Access Denied', 'Please enable location access to track your shift.');
+          break;
+        case error.POSITION_UNAVAILABLE:
+          toast.warning('Location Unavailable', 'Unable to determine your location.');
+          break;
+        case error.TIMEOUT:
+          toast.warning('Location Timeout', 'Location request timed out. Retrying...');
+          break;
+      }
+    }
+  }, [toast]);
+
+  // Location tracking hook
+  const {
+    isTracking,
+    geofenceStatus,
+    isGeolocationAvailable,
+    startTracking,
+    stopTracking,
+    checkGeofence,
+    eligibility,
+    error: locationError
+  } = useLocationTracking({
+    staffId,
+    storeId,
+    enabled: state.status !== BarberStatus.IDLE,
+    onGeofenceExit: handleGeofenceExit,
+    onGeofenceEnter: handleGeofenceEnter,
+    onError: handleLocationError
+  });
 
   useEffect(() => {
     let interval: number;
