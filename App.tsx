@@ -15,6 +15,7 @@ import { SuperAdminDashboard } from './components/SuperAdminDashboard';
 import { NotificationSettings } from './components/NotificationSettings';
 import { StoreStatusWidget } from './components/StoreStatusWidget';
 import { LiveTrackingMap } from './components/LiveTrackingMap';
+import { FirstArrivalStoreOpen } from './components/FirstArrivalStoreOpen';
 import { useToast } from './src/contexts';
 import { isSameDay } from './utils/date';
 import { Scissors, ClipboardList, CheckCircle, History as HistoryIcon, LayoutDashboard, LogOut, User, ChevronDown, BarChart3, Repeat, Store as StoreIcon, Users, Wallet, Globe, ArrowRight as ArrowRightIcon, Bell, Star, Calendar, DoorOpen, ShieldCheck, Settings, MapPin } from 'lucide-react';
@@ -48,6 +49,8 @@ const App: React.FC = () => {
   const [myAppointments, setMyAppointments] = useState<any[]>([]);
   const [storeOpenStatus, setStoreOpenStatus] = useState<Record<string, boolean>>({});
   const [showStoreClosedModal, setShowStoreClosedModal] = useState(false);
+  const [showFirstArrivalModal, setShowFirstArrivalModal] = useState(false);
+  const [pendingClockIn, setPendingClockIn] = useState(false);
   const [tenants, setTenants] = useState<Tenant[]>([
     { id: '1', name: 'SalonMate Calicut', contactEmail: 'calicut@salonmate.in', subscriptionPlan: 'PRO', status: 'ACTIVE', joinedAt: Date.now() - 180 * 24 * 60 * 60 * 1000 },
     { id: '2', name: 'StyleCut Kochi', contactEmail: 'kochi@stylecut.in', subscriptionPlan: 'BASIC', status: 'ACTIVE', joinedAt: Date.now() - 90 * 24 * 60 * 60 * 1000 },
@@ -242,20 +245,90 @@ const App: React.FC = () => {
       toast.warning('Shift Complete', 'You have already completed a shift today. See you tomorrow!');
       return;
     }
-    
+
     // Check if employee's store is open
     const employeeStoreId = barber.currentUser?.storeId;
     if (employeeStoreId && !storeOpenStatus[employeeStoreId]) {
-      setShowStoreClosedModal(true);
+      // Check if employee can open the store (first-to-arrive logic)
+      const canOpen = barber.currentUser?.canOpenStore ||
+        barber.currentUser?.role === 'Owner' ||
+        barber.currentUser?.role === 'Manager' ||
+        barber.currentUser?.roles?.includes('Owner') ||
+        barber.currentUser?.roles?.includes('Manager');
+
+      if (canOpen) {
+        // Show first arrival modal for employees who can open stores
+        setShowFirstArrivalModal(true);
+      } else {
+        // Show regular store closed modal for others
+        setShowStoreClosedModal(true);
+      }
       return;
     }
-    
+
+    performClockIn();
+  };
+
+  const performClockIn = () => {
     setBarber(prev => ({
       ...prev,
       status: BarberStatus.CLOCKED_IN,
       shiftStartTime: prev.shiftStartTime || Date.now(),
       lastClockIn: Date.now()
     }));
+  };
+
+  const handleFirstArrivalStoreOpen = async (openingCash: number, notes: string): Promise<boolean> => {
+    const employeeStoreId = barber.currentUser?.storeId;
+    if (!employeeStoreId) return false;
+
+    try {
+      const res = await fetch('/api/store-operations/open', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          storeId: employeeStoreId,
+          openedBy: barber.currentUser?.id,
+          openedByName: barber.currentUser?.name,
+          openingCash,
+          notes
+        })
+      });
+
+      if (res.ok) {
+        // Update local store status
+        setStoreOpenStatus(prev => ({ ...prev, [employeeStoreId]: true }));
+        setShowFirstArrivalModal(false);
+        toast.success('Store Opened', `${getEmployeeStoreName()} is now open for business!`);
+        return true;
+      } else {
+        const error = await res.json();
+        toast.error('Failed', error.message || 'Failed to open store');
+        return false;
+      }
+    } catch (error) {
+      console.error('Failed to open store:', error);
+      toast.error('Failed', 'Failed to open store. Please try again.');
+      return false;
+    }
+  };
+
+  const handleClockInAfterStoreOpen = () => {
+    setShowFirstArrivalModal(false);
+    performClockIn();
+  };
+
+  const getEmployeeStoreName = (): string => {
+    const employeeStoreId = barber.currentUser?.storeId;
+    if (!employeeStoreId) return 'Store';
+    const store = barber.stores.find(s => s.storeId === employeeStoreId || s.id === employeeStoreId);
+    return store?.name || 'Store';
+  };
+
+  const getEmployeeStore = (): Store | undefined => {
+    const employeeStoreId = barber.currentUser?.storeId;
+    if (!employeeStoreId) return undefined;
+    return barber.stores.find(s => s.storeId === employeeStoreId || s.id === employeeStoreId);
   };
 
   const handleClockOut = () => {
@@ -1237,6 +1310,16 @@ const App: React.FC = () => {
             </div>
           </div>
         </div>
+      )}
+
+      {showFirstArrivalModal && barber.currentUser && getEmployeeStore() && (
+        <FirstArrivalStoreOpen
+          store={getEmployeeStore()!}
+          currentUser={barber.currentUser}
+          onOpenStore={handleFirstArrivalStoreOpen}
+          onCancel={() => setShowFirstArrivalModal(false)}
+          onClockInAfterOpen={handleClockInAfterStoreOpen}
+        />
       )}
 
       {showStoreClosedModal && (

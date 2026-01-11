@@ -178,6 +178,10 @@ export interface Employee {
   isOnline?: boolean;
   currentLocation?: GeoLocation;
   lastLocationUpdate?: number;
+
+  // Store operations permissions
+  canOpenStore?: boolean;
+  canCloseStore?: boolean;
 }
 
 export interface Store {
