@@ -1465,6 +1465,130 @@ app.patch('/api/store-operations/update-cash', async (req, res) => {
   }
 });
 
+// Get store operations history
+app.get('/api/store-operations/history', async (req, res) => {
+  try {
+    const { storeId, startDate, endDate, status } = req.query;
+    const pagination = parsePaginationParams(req.query);
+
+    let query = `
+      SELECT
+        sdo.id,
+        sdo.store_id as "storeId",
+        s.name as "storeName",
+        sdo.operation_date as "operationDate",
+        sdo.opened_at as "openedAt",
+        sdo.closed_at as "closedAt",
+        sdo.total_cash_collected as "openingCash",
+        sdo.actual_closing_balance as "closingCash",
+        sdo.expected_closing_balance as "expectedClosingBalance",
+        sdo.cash_variance as "cashVariance",
+        sdo.opening_notes as "openingNotes",
+        sdo.closing_notes as "closingNotes",
+        sdo.status,
+        sdo.opening_responsibility_accepted as "openingResponsibilityAccepted",
+        sdo.closing_responsibility_accepted as "closingResponsibilityAccepted",
+        sdo.created_at as "createdAt"
+      FROM store_daily_operations sdo
+      LEFT JOIN stores s ON sdo.store_id = s.store_id
+      WHERE 1=1
+    `;
+    const params: any[] = [];
+    let paramIndex = 1;
+
+    if (storeId) {
+      query += ` AND sdo.store_id = $${paramIndex++}`;
+      params.push(storeId);
+    }
+
+    if (startDate) {
+      query += ` AND sdo.operation_date >= $${paramIndex++}`;
+      params.push(startDate);
+    }
+
+    if (endDate) {
+      query += ` AND sdo.operation_date <= $${paramIndex++}`;
+      params.push(endDate);
+    }
+
+    if (status) {
+      query += ` AND sdo.status = $${paramIndex++}`;
+      params.push(status);
+    }
+
+    // Get total count
+    const countQuery = query.replace(/SELECT[\s\S]*?FROM/, 'SELECT COUNT(*) FROM');
+    const countResult = await pool.query(countQuery, params);
+    const total = parseInt(countResult.rows[0]?.count || '0');
+
+    // Add ordering and pagination
+    query += ` ORDER BY sdo.operation_date DESC, sdo.opened_at DESC`;
+    query += ` LIMIT $${paramIndex++} OFFSET $${paramIndex++}`;
+    params.push(pagination.limit, pagination.offset);
+
+    const result = await pool.query(query, params);
+
+    res.json({
+      data: result.rows,
+      pagination: {
+        ...pagination,
+        total,
+        totalPages: Math.ceil(total / pagination.limit)
+      }
+    });
+  } catch (error) {
+    console.error('Error fetching store operations history:', error);
+    res.status(500).json({ error: 'Failed to fetch store operations history' });
+  }
+});
+
+// Get store operations summary statistics
+app.get('/api/store-operations/stats', async (req, res) => {
+  try {
+    const { storeId, startDate, endDate } = req.query;
+
+    let params: any[] = [];
+    let paramIndex = 1;
+    let whereClause = 'WHERE 1=1';
+
+    if (storeId) {
+      whereClause += ` AND store_id = $${paramIndex++}`;
+      params.push(storeId);
+    }
+
+    if (startDate) {
+      whereClause += ` AND operation_date >= $${paramIndex++}`;
+      params.push(startDate);
+    }
+
+    if (endDate) {
+      whereClause += ` AND operation_date <= $${paramIndex++}`;
+      params.push(endDate);
+    }
+
+    const query = `
+      SELECT
+        COUNT(*) as "totalOperations",
+        COUNT(CASE WHEN status = 'closed' THEN 1 END) as "completedOperations",
+        COUNT(CASE WHEN status = 'opened' THEN 1 END) as "pendingOperations",
+        COALESCE(SUM(total_cash_collected), 0) as "totalOpeningCash",
+        COALESCE(SUM(actual_closing_balance), 0) as "totalClosingCash",
+        COALESCE(SUM(COALESCE(cash_variance, 0)), 0) as "totalVariance",
+        COUNT(CASE WHEN COALESCE(cash_variance, 0) < 0 THEN 1 END) as "negativeVarianceCount",
+        COUNT(CASE WHEN COALESCE(cash_variance, 0) > 0 THEN 1 END) as "positiveVarianceCount",
+        COALESCE(AVG(EXTRACT(EPOCH FROM (closed_at - opened_at)) / 3600), 0) as "avgStoreHours"
+      FROM store_daily_operations
+      ${whereClause}
+    `;
+
+    const result = await pool.query(query, params);
+    res.json({ data: result.rows[0] });
+  } catch (error) {
+    console.error('Error fetching store operations stats:', error);
+    res.status(500).json({ error: 'Failed to fetch store operations stats' });
+  }
+});
+
 // ============= COMMISSION API ENDPOINTS =============
 
 // Get commission entries with filters

@@ -1,6 +1,6 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { Store } from '../types';
-import { MapPin, Users, AlertTriangle, RefreshCw, Navigation, Clock, Circle, User, ChevronDown, Eye, FileWarning } from 'lucide-react';
+import { MapPin, Users, AlertTriangle, RefreshCw, Navigation, Clock, Circle, User, ChevronDown, Eye, FileWarning, Search, Filter, ArrowUpDown, X, UserCheck, UserX } from 'lucide-react';
 import { TrackingAnomalies } from './TrackingAnomalies';
 
 interface EmployeeLocation {
@@ -65,6 +65,14 @@ export const LiveTrackingMap: React.FC<LiveTrackingMapProps> = ({
   const [refreshInterval, setRefreshInterval] = useState(30); // seconds
   const [lastRefresh, setLastRefresh] = useState<Date | null>(null);
   const intervalRef = useRef<NodeJS.Timeout | null>(null);
+
+  // Employee filters
+  const [searchQuery, setSearchQuery] = useState('');
+  const [geofenceFilter, setGeofenceFilter] = useState<'all' | 'inside' | 'outside'>('all');
+  const [designationFilter, setDesignationFilter] = useState<string>('all');
+  const [sortBy, setSortBy] = useState<'name' | 'distance' | 'time'>('name');
+  const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc');
+  const [showFilters, setShowFilters] = useState(false);
 
   // Fetch live data for a single store
   const fetchStoreLiveData = useCallback(async (storeId: string) => {
@@ -143,6 +151,73 @@ export const LiveTrackingMap: React.FC<LiveTrackingMapProps> = ({
       fetchAllStoresSummary();
     }
   };
+
+  // Get unique designations from employee data
+  const uniqueDesignations = useMemo(() => {
+    if (!liveData?.employees) return [];
+    const designations = new Set(liveData.employees.map(e => e.designation || 'Staff'));
+    return Array.from(designations).sort();
+  }, [liveData?.employees]);
+
+  // Filter and sort employees
+  const filteredEmployees = useMemo(() => {
+    if (!liveData?.employees) return [];
+
+    let filtered = [...liveData.employees];
+
+    // Search filter
+    if (searchQuery) {
+      const query = searchQuery.toLowerCase();
+      filtered = filtered.filter(e =>
+        e.employeeName.toLowerCase().includes(query) ||
+        e.employeeCode.toLowerCase().includes(query) ||
+        (e.designation || '').toLowerCase().includes(query)
+      );
+    }
+
+    // Geofence filter
+    if (geofenceFilter === 'inside') {
+      filtered = filtered.filter(e => e.isWithinGeofence);
+    } else if (geofenceFilter === 'outside') {
+      filtered = filtered.filter(e => !e.isWithinGeofence);
+    }
+
+    // Designation filter
+    if (designationFilter !== 'all') {
+      filtered = filtered.filter(e => (e.designation || 'Staff') === designationFilter);
+    }
+
+    // Sorting
+    filtered.sort((a, b) => {
+      let comparison = 0;
+      switch (sortBy) {
+        case 'name':
+          comparison = a.employeeName.localeCompare(b.employeeName);
+          break;
+        case 'distance':
+          comparison = a.distanceFromStoreMeters - b.distanceFromStoreMeters;
+          break;
+        case 'time':
+          comparison = new Date(b.lastUpdated).getTime() - new Date(a.lastUpdated).getTime();
+          break;
+      }
+      return sortOrder === 'asc' ? comparison : -comparison;
+    });
+
+    return filtered;
+  }, [liveData?.employees, searchQuery, geofenceFilter, designationFilter, sortBy, sortOrder]);
+
+  // Reset filters
+  const resetFilters = () => {
+    setSearchQuery('');
+    setGeofenceFilter('all');
+    setDesignationFilter('all');
+    setSortBy('name');
+    setSortOrder('asc');
+  };
+
+  // Check if any filters are active
+  const hasActiveFilters = searchQuery || geofenceFilter !== 'all' || designationFilter !== 'all';
 
   // Calculate time since last update
   const getTimeSinceUpdate = (date: Date) => {
@@ -272,28 +347,155 @@ export const LiveTrackingMap: React.FC<LiveTrackingMapProps> = ({
     const { storeInfo, employees } = liveData;
     const insideCount = employees.filter(e => e.isWithinGeofence).length;
     const outsideCount = employees.filter(e => !e.isWithinGeofence).length;
+    const violationCount = employees.filter(e => e.hasActiveViolation).length;
 
     return (
       <div className="bg-slate-900 border border-slate-800 rounded-3xl overflow-hidden">
         {/* Map Header */}
-        <div className="p-4 border-b border-slate-800 flex items-center justify-between">
-          <div className="flex items-center gap-3">
+        <div className="p-4 border-b border-slate-800">
+          <div className="flex items-center justify-between mb-3">
+            <div className="flex items-center gap-3">
+              <button
+                onClick={() => onStoreSelect?.('')}
+                className="text-slate-400 hover:text-white transition-colors"
+              >
+                ← Back to all stores
+              </button>
+            </div>
+            <h2 className="text-white font-bold">{storeInfo.storeName}</h2>
+            <div className="flex items-center gap-4 text-xs">
+              <span className="text-green-400 flex items-center gap-1">
+                <Circle className="w-2 h-2 fill-current" /> {insideCount} inside
+              </span>
+              <span className="text-orange-400 flex items-center gap-1">
+                <Circle className="w-2 h-2 fill-current" /> {outsideCount} outside
+              </span>
+              {violationCount > 0 && (
+                <span className="text-red-400 flex items-center gap-1">
+                  <AlertTriangle className="w-3 h-3" /> {violationCount} violations
+                </span>
+              )}
+            </div>
+          </div>
+
+          {/* Employee Filters */}
+          <div className="flex flex-wrap items-center gap-3">
+            {/* Search */}
+            <div className="relative flex-1 min-w-[200px]">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+              <input
+                type="text"
+                placeholder="Search by name or code..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="w-full bg-slate-800 border border-slate-700 rounded-xl pl-10 pr-4 py-2 text-white text-sm placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              />
+              {searchQuery && (
+                <button
+                  onClick={() => setSearchQuery('')}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              )}
+            </div>
+
+            {/* Quick Geofence Filters */}
+            <div className="flex gap-1 bg-slate-800 rounded-xl p-1">
+              <button
+                onClick={() => setGeofenceFilter('all')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                  geofenceFilter === 'all' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                All ({employees.length})
+              </button>
+              <button
+                onClick={() => setGeofenceFilter('inside')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors flex items-center gap-1 ${
+                  geofenceFilter === 'inside' ? 'bg-green-600 text-white' : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                <UserCheck className="w-3 h-3" />
+                Inside ({insideCount})
+              </button>
+              <button
+                onClick={() => setGeofenceFilter('outside')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors flex items-center gap-1 ${
+                  geofenceFilter === 'outside' ? 'bg-orange-600 text-white' : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                <UserX className="w-3 h-3" />
+                Outside ({outsideCount})
+              </button>
+            </div>
+
+            {/* More Filters Toggle */}
             <button
-              onClick={() => onStoreSelect?.('')}
-              className="text-slate-400 hover:text-white transition-colors"
+              onClick={() => setShowFilters(!showFilters)}
+              className={`flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold transition-colors ${
+                showFilters || hasActiveFilters ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-400 hover:text-white'
+              }`}
             >
-              ← Back to all stores
+              <Filter className="w-4 h-4" />
+              Filters
+              {hasActiveFilters && (
+                <span className="w-2 h-2 rounded-full bg-orange-400" />
+              )}
             </button>
           </div>
-          <h2 className="text-white font-bold">{storeInfo.storeName}</h2>
-          <div className="flex items-center gap-4 text-xs">
-            <span className="text-green-400 flex items-center gap-1">
-              <Circle className="w-2 h-2 fill-current" /> {insideCount} inside
-            </span>
-            <span className="text-orange-400 flex items-center gap-1">
-              <Circle className="w-2 h-2 fill-current" /> {outsideCount} outside
-            </span>
-          </div>
+
+          {/* Extended Filters Panel */}
+          {showFilters && (
+            <div className="mt-3 p-3 bg-slate-800/50 rounded-xl border border-slate-700 flex flex-wrap items-center gap-4">
+              {/* Designation Filter */}
+              <div className="flex items-center gap-2">
+                <label className="text-slate-400 text-xs font-bold">Role:</label>
+                <select
+                  value={designationFilter}
+                  onChange={(e) => setDesignationFilter(e.target.value)}
+                  className="bg-slate-700 text-white text-xs rounded-lg px-3 py-1.5 border-none outline-none"
+                >
+                  <option value="all">All Roles</option>
+                  {uniqueDesignations.map(d => (
+                    <option key={d} value={d}>{d}</option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Sort Options */}
+              <div className="flex items-center gap-2">
+                <label className="text-slate-400 text-xs font-bold">Sort by:</label>
+                <select
+                  value={sortBy}
+                  onChange={(e) => setSortBy(e.target.value as 'name' | 'distance' | 'time')}
+                  className="bg-slate-700 text-white text-xs rounded-lg px-3 py-1.5 border-none outline-none"
+                >
+                  <option value="name">Name</option>
+                  <option value="distance">Distance</option>
+                  <option value="time">Last Update</option>
+                </select>
+                <button
+                  onClick={() => setSortOrder(sortOrder === 'asc' ? 'desc' : 'asc')}
+                  className="p-1.5 bg-slate-700 rounded-lg text-slate-400 hover:text-white transition-colors"
+                  title={sortOrder === 'asc' ? 'Ascending' : 'Descending'}
+                >
+                  <ArrowUpDown className={`w-4 h-4 ${sortOrder === 'desc' ? 'rotate-180' : ''}`} />
+                </button>
+              </div>
+
+              {/* Reset Filters */}
+              {hasActiveFilters && (
+                <button
+                  onClick={resetFilters}
+                  className="ml-auto text-xs text-orange-400 hover:text-orange-300 font-bold flex items-center gap-1"
+                >
+                  <X className="w-3 h-3" />
+                  Reset Filters
+                </button>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Visual Map Placeholder - In production, integrate with Leaflet or Google Maps */}
@@ -312,21 +514,21 @@ export const LiveTrackingMap: React.FC<LiveTrackingMapProps> = ({
             </div>
             
             {/* Employee dots positioned around the circle */}
-            {employees.map((emp, idx) => {
-              const angle = (idx / employees.length) * 2 * Math.PI;
+            {filteredEmployees.map((emp, idx) => {
+              const angle = (idx / Math.max(filteredEmployees.length, 1)) * 2 * Math.PI;
               const radius = emp.isWithinGeofence ? 60 : 110; // Inside or outside the visual circle
               const x = Math.cos(angle) * radius;
               const y = Math.sin(angle) * radius;
-              
+
               return (
                 <div
                   key={emp.staffId}
                   className={`absolute w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold text-white transform -translate-x-1/2 -translate-y-1/2 cursor-pointer transition-transform hover:scale-125 ${
                     emp.isWithinGeofence ? 'bg-green-500' : 'bg-orange-500'
                   } ${emp.hasActiveViolation ? 'ring-2 ring-red-500 ring-offset-2 ring-offset-slate-950' : ''}`}
-                  style={{ 
-                    left: `calc(50% + ${x}px)`, 
-                    top: `calc(50% + ${y}px)` 
+                  style={{
+                    left: `calc(50% + ${x}px)`,
+                    top: `calc(50% + ${y}px)`
                   }}
                   title={`${emp.employeeName} - ${emp.isWithinGeofence ? 'Inside' : `${Math.round(emp.distanceFromStoreMeters)}m away`}`}
                 >
@@ -360,18 +562,37 @@ export const LiveTrackingMap: React.FC<LiveTrackingMapProps> = ({
 
         {/* Employee List */}
         <div className="p-4 border-t border-slate-800">
-          <h3 className="text-slate-400 text-xs font-bold uppercase tracking-wider mb-3">
-            Tracked Employees ({employees.length})
-          </h3>
-          
+          <div className="flex items-center justify-between mb-3">
+            <h3 className="text-slate-400 text-xs font-bold uppercase tracking-wider">
+              Tracked Employees
+            </h3>
+            <span className="text-slate-500 text-xs">
+              {hasActiveFilters
+                ? `Showing ${filteredEmployees.length} of ${employees.length}`
+                : `${employees.length} employees`
+              }
+            </span>
+          </div>
+
           {employees.length === 0 ? (
             <div className="text-center py-8 text-slate-500">
               <Users className="w-8 h-8 mx-auto mb-2 opacity-50" />
               <p>No employees currently being tracked</p>
             </div>
+          ) : filteredEmployees.length === 0 ? (
+            <div className="text-center py-8 text-slate-500">
+              <Search className="w-8 h-8 mx-auto mb-2 opacity-50" />
+              <p>No employees match your filters</p>
+              <button
+                onClick={resetFilters}
+                className="text-indigo-400 hover:text-indigo-300 text-sm mt-2"
+              >
+                Clear filters
+              </button>
+            </div>
           ) : (
             <div className="space-y-2 max-h-64 overflow-y-auto">
-              {employees.map(emp => renderEmployeeMarker(emp, storeInfo))}
+              {filteredEmployees.map(emp => renderEmployeeMarker(emp, storeInfo))}
             </div>
           )}
         </div>
