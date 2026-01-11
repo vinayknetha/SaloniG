@@ -3205,6 +3205,253 @@ app.get('/api/location/live-summary', async (req, res) => {
   }
 });
 
+// ==========================================
+// TRACKING ANOMALY ENDPOINTS
+// ==========================================
+
+// Log a tracking anomaly (when employee declines break while outside geofence)
+app.post('/api/tracking/anomaly', writeLimiter, async (req, res) => {
+  try {
+    const {
+      staffId,
+      storeId,
+      anomalyType = 'geofence_exit_no_break',
+      latitude,
+      longitude,
+      distanceFromStoreMeters,
+      breakOffered,
+      breakDeclined,
+      employeeResponse,
+      deviceId,
+      deviceType,
+      batteryLevel
+    } = req.body;
+
+    if (!staffId || !storeId) {
+      return sendBadRequest(res, 'staffId and storeId are required');
+    }
+
+    // Get active tracking session
+    const sessionResult = await pool.query(`
+      SELECT session_id, clock_record_id FROM employee_tracking_sessions
+      WHERE staff_id = $1 AND status = 'active'
+      ORDER BY started_at DESC LIMIT 1
+    `, [staffId]);
+
+    const sessionId = sessionResult.rows[0]?.session_id;
+    const clockRecordId = sessionResult.rows[0]?.clock_record_id;
+
+    // Determine severity based on distance
+    let severity = 'low';
+    if (distanceFromStoreMeters > 500) severity = 'high';
+    else if (distanceFromStoreMeters > 200) severity = 'medium';
+
+    // Insert anomaly
+    const result = await pool.query(`
+      INSERT INTO tracking_anomalies (
+        staff_id, store_id, tracking_session_id, clock_record_id,
+        anomaly_type, latitude, longitude, distance_from_store_meters,
+        break_offered, break_declined, employee_response,
+        device_id, device_type, battery_level, severity
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+      RETURNING anomaly_id, detected_at
+    `, [
+      staffId, storeId, sessionId, clockRecordId,
+      anomalyType, latitude, longitude, distanceFromStoreMeters,
+      breakOffered, breakDeclined, employeeResponse,
+      deviceId, deviceType, batteryLevel, severity
+    ]);
+
+    sendCreated(res, {
+      anomalyId: result.rows[0].anomaly_id,
+      detectedAt: result.rows[0].detected_at,
+      severity,
+      message: 'Anomaly logged successfully'
+    });
+  } catch (error: any) {
+    console.error('Error logging tracking anomaly:', error);
+    sendInternalError(res, 'Failed to log tracking anomaly');
+  }
+});
+
+// Get tracking anomalies for a store (manager view)
+app.get('/api/tracking/anomalies/:storeId', async (req, res) => {
+  try {
+    const { storeId } = req.params;
+    const {
+      status,
+      reviewed,
+      startDate,
+      endDate,
+      staffId,
+      limit = '50',
+      offset = '0'
+    } = req.query;
+
+    let query = `
+      SELECT
+        ta.anomaly_id as "anomalyId",
+        ta.staff_id as "staffId",
+        ta.store_id as "storeId",
+        ta.anomaly_type as "anomalyType",
+        ta.detected_at as "detectedAt",
+        ta.resolved_at as "resolvedAt",
+        ta.duration_minutes as "durationMinutes",
+        ta.latitude,
+        ta.longitude,
+        ta.distance_from_store_meters as "distanceFromStoreMeters",
+        ta.break_offered as "breakOffered",
+        ta.break_declined as "breakDeclined",
+        ta.employee_response as "employeeResponse",
+        ta.reviewed,
+        ta.reviewed_at as "reviewedAt",
+        ta.review_notes as "reviewNotes",
+        ta.action_taken as "actionTaken",
+        ta.severity,
+        ta.status,
+        COALESCE(u.first_name || ' ' || u.last_name, s.employee_code) as "employeeName",
+        s.employee_code as "employeeCode",
+        s.photo_url as "photoUrl"
+      FROM tracking_anomalies ta
+      JOIN staff s ON s.staff_id = ta.staff_id
+      LEFT JOIN users u ON u.user_id = s.user_id
+      WHERE ta.store_id = $1
+    `;
+    const params: any[] = [storeId];
+    let paramIndex = 2;
+
+    if (status) {
+      query += ` AND ta.status = $${paramIndex}`;
+      params.push(status);
+      paramIndex++;
+    }
+
+    if (reviewed !== undefined) {
+      query += ` AND ta.reviewed = $${paramIndex}`;
+      params.push(reviewed === 'true');
+      paramIndex++;
+    }
+
+    if (startDate) {
+      query += ` AND ta.detected_at >= $${paramIndex}`;
+      params.push(startDate);
+      paramIndex++;
+    }
+
+    if (endDate) {
+      query += ` AND ta.detected_at <= $${paramIndex}`;
+      params.push(endDate);
+      paramIndex++;
+    }
+
+    if (staffId) {
+      query += ` AND ta.staff_id = $${paramIndex}`;
+      params.push(staffId);
+      paramIndex++;
+    }
+
+    query += ` ORDER BY ta.detected_at DESC LIMIT $${paramIndex} OFFSET $${paramIndex + 1}`;
+    params.push(parseInt(limit as string), parseInt(offset as string));
+
+    const result = await pool.query(query, params);
+
+    // Get total count for pagination
+    const countResult = await pool.query(`
+      SELECT COUNT(*) as total FROM tracking_anomalies WHERE store_id = $1
+    `, [storeId]);
+
+    sendSuccess(res, {
+      anomalies: result.rows,
+      total: parseInt(countResult.rows[0].total),
+      limit: parseInt(limit as string),
+      offset: parseInt(offset as string)
+    });
+  } catch (error: any) {
+    console.error('Error fetching tracking anomalies:', error);
+    sendInternalError(res, 'Failed to fetch tracking anomalies');
+  }
+});
+
+// Get anomaly summary for an employee
+app.get('/api/tracking/anomalies/employee/:staffId', async (req, res) => {
+  try {
+    const { staffId } = req.params;
+    const { startDate, endDate } = req.query;
+
+    const start = startDate || new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
+    const end = endDate || new Date().toISOString();
+
+    const result = await pool.query(`
+      SELECT
+        COUNT(*) as "totalAnomalies",
+        COUNT(*) FILTER (WHERE break_declined = TRUE) as "breakDeclinedCount",
+        COUNT(*) FILTER (WHERE status = 'active') as "activeAnomalies",
+        COUNT(*) FILTER (WHERE reviewed = FALSE) as "unreviewedCount",
+        AVG(distance_from_store_meters) as "avgDistanceMeters",
+        MAX(distance_from_store_meters) as "maxDistanceMeters"
+      FROM tracking_anomalies
+      WHERE staff_id = $1 AND detected_at >= $2 AND detected_at <= $3
+    `, [staffId, start, end]);
+
+    const recentResult = await pool.query(`
+      SELECT
+        anomaly_id as "anomalyId",
+        anomaly_type as "anomalyType",
+        detected_at as "detectedAt",
+        distance_from_store_meters as "distanceFromStoreMeters",
+        severity,
+        status
+      FROM tracking_anomalies
+      WHERE staff_id = $1
+      ORDER BY detected_at DESC
+      LIMIT 10
+    `, [staffId]);
+
+    sendSuccess(res, {
+      summary: {
+        ...result.rows[0],
+        avgDistanceMeters: Math.round(parseFloat(result.rows[0].avgDistanceMeters) || 0),
+        maxDistanceMeters: Math.round(parseFloat(result.rows[0].maxDistanceMeters) || 0)
+      },
+      recentAnomalies: recentResult.rows
+    });
+  } catch (error: any) {
+    console.error('Error fetching employee anomaly summary:', error);
+    sendInternalError(res, 'Failed to fetch anomaly summary');
+  }
+});
+
+// Review/update a tracking anomaly (manager action)
+app.patch('/api/tracking/anomaly/:anomalyId', writeLimiter, async (req, res) => {
+  try {
+    const { anomalyId } = req.params;
+    const { reviewedBy, reviewNotes, actionTaken, status } = req.body;
+
+    const result = await pool.query(`
+      UPDATE tracking_anomalies
+      SET
+        reviewed = TRUE,
+        reviewed_at = CURRENT_TIMESTAMP,
+        reviewed_by = $2,
+        review_notes = $3,
+        action_taken = $4,
+        status = COALESCE($5, status),
+        updated_at = CURRENT_TIMESTAMP
+      WHERE anomaly_id = $1
+      RETURNING anomaly_id as "anomalyId", reviewed_at as "reviewedAt", status
+    `, [anomalyId, reviewedBy, reviewNotes, actionTaken, status]);
+
+    if (result.rows.length === 0) {
+      return sendNotFound(res, 'Anomaly not found');
+    }
+
+    sendSuccess(res, result.rows[0]);
+  } catch (error: any) {
+    console.error('Error updating tracking anomaly:', error);
+    sendInternalError(res, 'Failed to update tracking anomaly');
+  }
+});
+
 // Health check endpoint that doesn't require database
 app.get('/health', (req, res) => {
   res.status(200).json({

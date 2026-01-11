@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Store } from '../types';
-import { MapPin, Users, AlertTriangle, RefreshCw, Navigation, Clock, Circle, User, ChevronDown, Eye } from 'lucide-react';
+import { MapPin, Users, AlertTriangle, RefreshCw, Navigation, Clock, Circle, User, ChevronDown, Eye, FileWarning } from 'lucide-react';
+import { TrackingAnomalies } from './TrackingAnomalies';
 
 interface EmployeeLocation {
   staffId: string;
@@ -46,13 +47,16 @@ interface LiveTrackingMapProps {
   stores: Store[];
   selectedStoreId?: string;
   onStoreSelect?: (storeId: string) => void;
+  currentUserId?: string;
 }
 
-export const LiveTrackingMap: React.FC<LiveTrackingMapProps> = ({ 
-  stores, 
+export const LiveTrackingMap: React.FC<LiveTrackingMapProps> = ({
+  stores,
   selectedStoreId,
-  onStoreSelect 
+  onStoreSelect,
+  currentUserId
 }) => {
+  const [activeTab, setActiveTab] = useState<'map' | 'anomalies'>('map');
   const [liveData, setLiveData] = useState<LiveTrackingData | null>(null);
   const [storeSummaries, setStoreSummaries] = useState<StoreSummary[]>([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -393,35 +397,65 @@ export const LiveTrackingMap: React.FC<LiveTrackingMapProps> = ({
 
         <div className="flex items-center gap-3">
           {/* Auto-refresh toggle */}
-          <div className="flex items-center gap-2 bg-slate-800 rounded-xl px-3 py-2">
-            <button
-              onClick={() => setAutoRefresh(!autoRefresh)}
-              className={`text-xs font-bold ${autoRefresh ? 'text-green-400' : 'text-slate-400'}`}
-            >
-              Auto-refresh: {autoRefresh ? 'ON' : 'OFF'}
-            </button>
-            {autoRefresh && (
-              <select
-                value={refreshInterval}
-                onChange={(e) => setRefreshInterval(Number(e.target.value))}
-                className="bg-slate-700 text-white text-xs rounded-lg px-2 py-1 border-none outline-none"
+          {activeTab === 'map' && (
+            <div className="flex items-center gap-2 bg-slate-800 rounded-xl px-3 py-2">
+              <button
+                onClick={() => setAutoRefresh(!autoRefresh)}
+                className={`text-xs font-bold ${autoRefresh ? 'text-green-400' : 'text-slate-400'}`}
               >
-                <option value={15}>15s</option>
-                <option value={30}>30s</option>
-                <option value={60}>1m</option>
-              </select>
-            )}
-          </div>
+                Auto-refresh: {autoRefresh ? 'ON' : 'OFF'}
+              </button>
+              {autoRefresh && (
+                <select
+                  value={refreshInterval}
+                  onChange={(e) => setRefreshInterval(Number(e.target.value))}
+                  className="bg-slate-700 text-white text-xs rounded-lg px-2 py-1 border-none outline-none"
+                >
+                  <option value={15}>15s</option>
+                  <option value={30}>30s</option>
+                  <option value={60}>1m</option>
+                </select>
+              )}
+            </div>
+          )}
 
           {/* Manual refresh */}
-          <button
-            onClick={handleRefresh}
-            disabled={isLoading}
-            className="bg-slate-800 hover:bg-slate-700 text-white p-2 rounded-xl transition-colors disabled:opacity-50"
-          >
-            <RefreshCw className={`w-5 h-5 ${isLoading ? 'animate-spin' : ''}`} />
-          </button>
+          {activeTab === 'map' && (
+            <button
+              onClick={handleRefresh}
+              disabled={isLoading}
+              className="bg-slate-800 hover:bg-slate-700 text-white p-2 rounded-xl transition-colors disabled:opacity-50"
+            >
+              <RefreshCw className={`w-5 h-5 ${isLoading ? 'animate-spin' : ''}`} />
+            </button>
+          )}
         </div>
+      </div>
+
+      {/* Tab Navigation */}
+      <div className="flex gap-2 bg-slate-800/50 p-1 rounded-xl w-fit">
+        <button
+          onClick={() => setActiveTab('map')}
+          className={`flex items-center gap-2 px-4 py-2 rounded-lg font-bold text-sm transition-colors ${
+            activeTab === 'map'
+              ? 'bg-indigo-600 text-white'
+              : 'text-slate-400 hover:text-white hover:bg-slate-700'
+          }`}
+        >
+          <MapPin className="w-4 h-4" />
+          Live Map
+        </button>
+        <button
+          onClick={() => setActiveTab('anomalies')}
+          className={`flex items-center gap-2 px-4 py-2 rounded-lg font-bold text-sm transition-colors ${
+            activeTab === 'anomalies'
+              ? 'bg-orange-600 text-white'
+              : 'text-slate-400 hover:text-white hover:bg-slate-700'
+          }`}
+        >
+          <FileWarning className="w-4 h-4" />
+          Anomalies
+        </button>
       </div>
 
       {/* Last refresh indicator */}
@@ -440,20 +474,37 @@ export const LiveTrackingMap: React.FC<LiveTrackingMapProps> = ({
       )}
 
       {/* Content */}
-      {selectedStoreId && liveData ? (
-        renderVisualMap()
+      {activeTab === 'map' ? (
+        // Live Map Tab
+        selectedStoreId && liveData ? (
+          renderVisualMap()
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {storeSummaries.length === 0 && !isLoading ? (
+              <div className="col-span-full text-center py-12 text-slate-500">
+                <MapPin className="w-12 h-12 mx-auto mb-3 opacity-50" />
+                <p className="text-lg font-medium">No store tracking data available</p>
+                <p className="text-sm mt-1">Location tracking will appear when employees clock in</p>
+              </div>
+            ) : (
+              storeSummaries.map(renderStoreCard)
+            )}
+          </div>
+        )
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {storeSummaries.length === 0 && !isLoading ? (
-            <div className="col-span-full text-center py-12 text-slate-500">
-              <MapPin className="w-12 h-12 mx-auto mb-3 opacity-50" />
-              <p className="text-lg font-medium">No store tracking data available</p>
-              <p className="text-sm mt-1">Location tracking will appear when employees clock in</p>
-            </div>
-          ) : (
-            storeSummaries.map(renderStoreCard)
-          )}
-        </div>
+        // Anomalies Tab
+        selectedStoreId ? (
+          <TrackingAnomalies
+            storeId={selectedStoreId}
+            currentUserId={currentUserId || ''}
+          />
+        ) : (
+          <div className="text-center py-12">
+            <FileWarning className="w-12 h-12 mx-auto mb-3 text-slate-500 opacity-50" />
+            <p className="text-slate-400 font-medium">Select a store to view anomalies</p>
+            <p className="text-slate-500 text-sm mt-1">Choose a store from the Live Map tab first</p>
+          </div>
+        )
       )}
     </div>
   );
