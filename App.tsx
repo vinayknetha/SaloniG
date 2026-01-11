@@ -16,6 +16,8 @@ import { NotificationSettings } from './components/NotificationSettings';
 import { StoreStatusWidget } from './components/StoreStatusWidget';
 import { LiveTrackingMap } from './components/LiveTrackingMap';
 import { FirstArrivalStoreOpen } from './components/FirstArrivalStoreOpen';
+import { GeofenceExitPrompt, useGeofenceExitMonitor } from './components/GeofenceExitPrompt';
+import { useLocationTracking } from './src/hooks/useLocationTracking';
 import { useToast } from './src/contexts';
 import { isSameDay } from './utils/date';
 import { Scissors, ClipboardList, CheckCircle, History as HistoryIcon, LayoutDashboard, LogOut, User, ChevronDown, BarChart3, Repeat, Store as StoreIcon, Users, Wallet, Globe, ArrowRight as ArrowRightIcon, Bell, Star, Calendar, DoorOpen, ShieldCheck, Settings, MapPin } from 'lucide-react';
@@ -51,6 +53,38 @@ const App: React.FC = () => {
   const [showStoreClosedModal, setShowStoreClosedModal] = useState(false);
   const [showFirstArrivalModal, setShowFirstArrivalModal] = useState(false);
   const [pendingClockIn, setPendingClockIn] = useState(false);
+
+  // Location tracking for geofence monitoring
+  const employeeStoreId = barber.currentUser?.storeId;
+  const locationTracking = useLocationTracking({
+    staffId: barber.currentUser?.id || '',
+    storeId: employeeStoreId,
+    enabled: barber.status === BarberStatus.CLOCKED_IN && !!barber.currentUser?.id,
+    onGeofenceExit: (status) => {
+      console.log('Geofence exit detected:', status);
+    },
+    onGeofenceEnter: (status) => {
+      console.log('Returned to geofence:', status);
+    }
+  });
+
+  // Geofence exit monitoring - prompts employee when outside store
+  const geofenceMonitor = useGeofenceExitMonitor({
+    staffId: barber.currentUser?.id || '',
+    storeId: employeeStoreId || '',
+    isOnBreak: barber.status === BarberStatus.ON_BREAK,
+    isClockedIn: barber.status === BarberStatus.CLOCKED_IN,
+    geofenceStatus: locationTracking.geofenceStatus,
+    onTakeBreak: () => {
+      // Start break when employee chooses to take a break
+      setBarber(prev => ({
+        ...prev,
+        status: BarberStatus.ON_BREAK,
+        breakStartTime: Date.now()
+      }));
+    }
+  });
+
   const [tenants, setTenants] = useState<Tenant[]>([
     { id: '1', name: 'SalonMate Calicut', contactEmail: 'calicut@salonmate.in', subscriptionPlan: 'PRO', status: 'ACTIVE', joinedAt: Date.now() - 180 * 24 * 60 * 60 * 1000 },
     { id: '2', name: 'StyleCut Kochi', contactEmail: 'kochi@stylecut.in', subscriptionPlan: 'BASIC', status: 'ACTIVE', joinedAt: Date.now() - 90 * 24 * 60 * 60 * 1000 },
@@ -1007,6 +1041,7 @@ const App: React.FC = () => {
         ) : viewMode === 'liveTracking' && isOwner ? (
              <LiveTrackingMap
                 stores={barber.stores}
+                currentUserId={barber.currentUser?.id}
              />
         ) : viewMode === 'appointments' && isManagementRole ? (
              <AppointmentsDashboard
@@ -1321,6 +1356,16 @@ const App: React.FC = () => {
           onClockInAfterOpen={handleClockInAfterStoreOpen}
         />
       )}
+
+      {/* Geofence Exit Prompt - asks employee to take break when outside store */}
+      <GeofenceExitPrompt
+        isVisible={geofenceMonitor.showPrompt}
+        geofenceStatus={locationTracking.geofenceStatus}
+        storeName={getEmployeeStoreName()}
+        onTakeBreak={geofenceMonitor.handleTakeBreak}
+        onDeclineBreak={geofenceMonitor.handleDeclineBreak}
+        onDismiss={geofenceMonitor.handleDismiss}
+      />
 
       {showStoreClosedModal && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-in fade-in duration-200">
