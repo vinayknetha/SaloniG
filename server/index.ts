@@ -827,9 +827,9 @@ app.get('/api/staff', async (req, res) => {
   try {
     const { storeId } = req.query;
     let query = `
-      SELECT s.staff_id as id, s.employee_code as "employeeCode", 
-             u.first_name as "firstName", u.last_name as "lastName", u.display_name as "displayName", 
-             u.email, u.phone, s.designation, s.department, s.employment_type as "employmentType", 
+      SELECT s.staff_id as id, s.employee_code as "employeeCode",
+             u.first_name as "firstName", u.last_name as "lastName", u.display_name as "displayName",
+             u.email, u.phone, s.designation, s.department, s.employment_type as "employmentType",
              s.hire_date as "hireDate", s.confirmation_date as "confirmationDate",
              s.probation_end_date as "probationEndDate", s.termination_date as "terminationDate",
              s.termination_reason as "terminationReason", s.reports_to as "reportsTo",
@@ -847,14 +847,16 @@ app.get('/api/staff', async (req, res) => {
              s.rating, s.total_reviews as "totalReviews", s.total_services_completed as "totalServicesCompleted",
              s.availability_status as "availabilityStatus", s.status,
              u.profile_photo_url as "profileImage",
+             COALESCE(s.can_open_store, FALSE) as "canOpenStore",
+             COALESCE(s.can_close_store, FALSE) as "canCloseStore",
              eb.advance_balance as "advanceBalance", eb.commission_pending as "commissionPending",
              eb.tips_pending as "tipsPending", eb.net_balance as "netBalance",
              (SELECT json_agg(json_build_object(
                'storeId', st.store_id,
                'storeName', st.store_name,
                'assignmentType', ssa.assignment_type
-             )) FROM staff_store_assignments ssa 
-             JOIN stores st ON ssa.store_id = st.store_id 
+             )) FROM staff_store_assignments ssa
+             JOIN stores st ON ssa.store_id = st.store_id
              WHERE ssa.staff_id = s.staff_id AND ssa.status = 'active') as stores
       FROM staff s
       JOIN users u ON s.user_id = u.user_id
@@ -895,9 +897,9 @@ app.get('/api/staff/:id', async (req, res) => {
   try {
     const { id } = req.params;
     const result = await pool.query(`
-      SELECT s.staff_id as id, s.employee_code as "employeeCode", 
-             u.first_name as "firstName", u.last_name as "lastName", u.display_name as "displayName", 
-             u.email, u.phone, s.designation, s.department, s.employment_type as "employmentType", 
+      SELECT s.staff_id as id, s.employee_code as "employeeCode",
+             u.first_name as "firstName", u.last_name as "lastName", u.display_name as "displayName",
+             u.email, u.phone, s.designation, s.department, s.employment_type as "employmentType",
              s.hire_date as "hireDate", s.confirmation_date as "confirmationDate",
              s.probation_end_date as "probationEndDate", s.termination_date as "terminationDate",
              s.termination_reason as "terminationReason", s.reports_to as "reportsTo",
@@ -915,14 +917,16 @@ app.get('/api/staff/:id', async (req, res) => {
              s.rating, s.total_reviews as "totalReviews", s.total_services_completed as "totalServicesCompleted",
              s.availability_status as "availabilityStatus", s.status,
              u.profile_photo_url as "profileImage",
+             COALESCE(s.can_open_store, FALSE) as "canOpenStore",
+             COALESCE(s.can_close_store, FALSE) as "canCloseStore",
              eb.advance_balance as "advanceBalance", eb.commission_pending as "commissionPending",
              eb.tips_pending as "tipsPending", eb.net_balance as "netBalance",
              (SELECT json_agg(json_build_object(
                'storeId', st.store_id,
                'storeName', st.store_name,
                'assignmentType', ssa.assignment_type
-             )) FROM staff_store_assignments ssa 
-             JOIN stores st ON ssa.store_id = st.store_id 
+             )) FROM staff_store_assignments ssa
+             JOIN stores st ON ssa.store_id = st.store_id
              WHERE ssa.staff_id = s.staff_id AND ssa.status = 'active') as stores
       FROM staff s
       JOIN users u ON s.user_id = u.user_id

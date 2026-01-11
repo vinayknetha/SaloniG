@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { Store, Employee } from '../types';
-import { DoorOpen, DoorClosed, Clock, CheckCircle2, AlertCircle, Loader2, IndianRupee } from 'lucide-react';
+import { Store, Employee, GeofenceStatus } from '../types';
+import { DoorOpen, DoorClosed, Clock, CheckCircle2, AlertCircle, Loader2, IndianRupee, MapPin, Navigation } from 'lucide-react';
 
 interface StoreOpenDashboardProps {
   stores: Store[];
@@ -38,6 +38,94 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
   const [closingResponsibility, setClosingResponsibility] = useState(false);
   const [varianceReason, setVarianceReason] = useState('');
   const [expectedBalance, setExpectedBalance] = useState<number>(0);
+  const [locationVerifying, setLocationVerifying] = useState(false);
+  const [locationStatus, setLocationStatus] = useState<'idle' | 'checking' | 'verified' | 'failed'>('idle');
+  const [geofenceStatus, setGeofenceStatus] = useState<GeofenceStatus | null>(null);
+  const [locationError, setLocationError] = useState<string | null>(null);
+
+  // Check if employee has permission to open/close stores
+  const canOpenStore = currentUser?.canOpenStore ||
+    currentUser?.role === 'Owner' ||
+    currentUser?.role === 'Manager' ||
+    currentUser?.roles?.includes('Owner') ||
+    currentUser?.roles?.includes('Manager');
+
+  const canCloseStore = currentUser?.canCloseStore ||
+    currentUser?.role === 'Owner' ||
+    currentUser?.role === 'Manager' ||
+    currentUser?.roles?.includes('Owner') ||
+    currentUser?.roles?.includes('Manager');
+
+  // Verify location before store operations
+  const verifyLocation = async (storeId: string): Promise<boolean> => {
+    if (!('geolocation' in navigator)) {
+      setLocationError('Location services are not available');
+      return false;
+    }
+
+    setLocationVerifying(true);
+    setLocationStatus('checking');
+    setLocationError(null);
+
+    try {
+      const position = await new Promise<GeolocationPosition>((resolve, reject) => {
+        navigator.geolocation.getCurrentPosition(resolve, reject, {
+          enableHighAccuracy: true,
+          timeout: 15000,
+          maximumAge: 0
+        });
+      });
+
+      const response = await fetch('/api/location/geofence-check', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          storeId,
+          latitude: position.coords.latitude,
+          longitude: position.coords.longitude
+        })
+      });
+
+      if (response.ok) {
+        const data = await response.json();
+        const status = data.data as GeofenceStatus;
+        setGeofenceStatus(status);
+
+        if (status.isWithinGeofence) {
+          setLocationStatus('verified');
+          return true;
+        } else {
+          setLocationStatus('failed');
+          setLocationError(`You are ${Math.round(status.distanceFromStoreMeters)}m away from the store. Please be at the store location to perform this operation.`);
+          return false;
+        }
+      } else {
+        throw new Error('Failed to verify location');
+      }
+    } catch (error) {
+      setLocationStatus('failed');
+      if (error instanceof GeolocationPositionError) {
+        switch (error.code) {
+          case error.PERMISSION_DENIED:
+            setLocationError('Location permission denied. Please enable location access.');
+            break;
+          case error.POSITION_UNAVAILABLE:
+            setLocationError('Location unavailable. Please try again.');
+            break;
+          case error.TIMEOUT:
+            setLocationError('Location request timed out. Please try again.');
+            break;
+          default:
+            setLocationError('Failed to get location.');
+        }
+      } else {
+        setLocationError('Failed to verify location.');
+      }
+      return false;
+    } finally {
+      setLocationVerifying(false);
+    }
+  };
 
   const managerStoreId = currentUser?.storeId && currentUser.storeId.includes('-') 
     ? currentUser.storeId 
@@ -316,16 +404,22 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
                   <div className="flex gap-3">
                     {isOpen ? (
                       <button
-                        onClick={() => openCloseModal(store)}
-                        disabled={actionLoading === storeUuid}
+                        onClick={async () => {
+                          const storeIdToCheck = store.storeId || store.id;
+                          const isAtLocation = await verifyLocation(storeIdToCheck);
+                          if (isAtLocation) {
+                            openCloseModal(store);
+                          }
+                        }}
+                        disabled={actionLoading === storeUuid || locationVerifying || !canCloseStore}
                         className="flex-1 py-3 px-4 bg-red-600 hover:bg-red-500 text-white font-bold rounded-xl transition-all disabled:opacity-50 flex items-center justify-center gap-2"
                       >
-                        {actionLoading === storeUuid ? (
+                        {actionLoading === storeUuid || locationVerifying ? (
                           <Loader2 className="w-5 h-5 animate-spin" />
                         ) : (
                           <>
                             <DoorClosed className="w-5 h-5" />
-                            Close Store
+                            {!canCloseStore ? 'No Permission' : 'Close Store'}
                           </>
                         )}
                       </button>
@@ -358,16 +452,22 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
                       </div>
                     ) : (
                       <button
-                        onClick={() => setShowOpenModal(store)}
-                        disabled={actionLoading === storeUuid}
+                        onClick={async () => {
+                          const storeIdToCheck = store.storeId || store.id;
+                          const isAtLocation = await verifyLocation(storeIdToCheck);
+                          if (isAtLocation) {
+                            setShowOpenModal(store);
+                          }
+                        }}
+                        disabled={actionLoading === storeUuid || locationVerifying || !canOpenStore}
                         className="flex-1 py-3 px-4 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl transition-all disabled:opacity-50 flex items-center justify-center gap-2"
                       >
-                        {actionLoading === storeUuid ? (
+                        {actionLoading === storeUuid || locationVerifying ? (
                           <Loader2 className="w-5 h-5 animate-spin" />
                         ) : (
                           <>
                             <DoorOpen className="w-5 h-5" />
-                            Open Store
+                            {!canOpenStore ? 'No Permission' : 'Open Store'}
                           </>
                         )}
                       </button>
@@ -387,7 +487,20 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
               <DoorOpen className="w-6 h-6 text-emerald-400" />
               Open Store
             </h3>
-            <p className="text-slate-400 mb-6">Opening {showOpenModal.name}</p>
+            <p className="text-slate-400 mb-4">Opening {showOpenModal.name}</p>
+
+            {/* Location Verified Indicator */}
+            {locationStatus === 'verified' && geofenceStatus && (
+              <div className="bg-emerald-900/20 border border-emerald-500/30 rounded-xl p-3 mb-4 flex items-center gap-3">
+                <CheckCircle2 className="w-5 h-5 text-emerald-400 flex-shrink-0" />
+                <div>
+                  <p className="text-emerald-400 font-bold text-sm">Location Verified</p>
+                  <p className="text-slate-400 text-xs">
+                    {Math.round(geofenceStatus.distanceFromStoreMeters)}m from store center
+                  </p>
+                </div>
+              </div>
+            )}
 
             <div className="space-y-4">
               <div>
@@ -434,6 +547,8 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
                   setOpeningCash('');
                   setNotes('');
                   setOpeningResponsibility(false);
+                  setLocationStatus('idle');
+                  setGeofenceStatus(null);
                 }}
                 className="flex-1 py-3 px-4 bg-slate-700 hover:bg-slate-600 text-white font-bold rounded-xl transition-colors"
               >
@@ -458,7 +573,20 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
                 <DoorClosed className="w-6 h-6 text-red-400" />
                 Close Store
               </h3>
-              <p className="text-slate-400 mb-6">Closing {showCloseModal.name}</p>
+              <p className="text-slate-400 mb-4">Closing {showCloseModal.name}</p>
+
+              {/* Location Verified Indicator */}
+              {locationStatus === 'verified' && geofenceStatus && (
+                <div className="bg-emerald-900/20 border border-emerald-500/30 rounded-xl p-3 mb-4 flex items-center gap-3">
+                  <CheckCircle2 className="w-5 h-5 text-emerald-400 flex-shrink-0" />
+                  <div>
+                    <p className="text-emerald-400 font-bold text-sm">Location Verified</p>
+                    <p className="text-slate-400 text-xs">
+                      {Math.round(geofenceStatus.distanceFromStoreMeters)}m from store center
+                    </p>
+                  </div>
+                </div>
+              )}
 
               <div className="space-y-4">
                 <div>
@@ -507,6 +635,8 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
                     setClosingCash('');
                     setNotes('');
                     setClosingResponsibility(false);
+                    setLocationStatus('idle');
+                    setGeofenceStatus(null);
                   }}
                   className="flex-1 py-3 px-4 bg-slate-700 hover:bg-slate-600 text-white font-bold rounded-xl transition-colors"
                 >
@@ -522,6 +652,38 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
               </div>
             </div>
           </div>
+      )}
+
+      {locationError && (
+        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+          <div className="bg-slate-800 rounded-3xl p-6 w-full max-w-md border border-slate-700">
+            <div className="text-center mb-6">
+              <div className="w-16 h-16 bg-orange-500/10 rounded-full flex items-center justify-center mx-auto mb-4">
+                <MapPin className="w-8 h-8 text-orange-400" />
+              </div>
+              <h3 className="text-xl font-bold text-white mb-2">Location Required</h3>
+              <p className="text-slate-400">{locationError}</p>
+              {geofenceStatus && !geofenceStatus.isWithinGeofence && (
+                <div className="mt-4 bg-slate-900/50 rounded-xl p-3">
+                  <div className="flex items-center justify-center gap-2 text-orange-400 font-bold">
+                    <Navigation className="w-4 h-4" />
+                    {Math.round(geofenceStatus.distanceFromStoreMeters)}m from store
+                  </div>
+                </div>
+              )}
+            </div>
+            <button
+              onClick={() => {
+                setLocationError(null);
+                setLocationStatus('idle');
+                setGeofenceStatus(null);
+              }}
+              className="w-full py-3 px-4 bg-indigo-600 hover:bg-indigo-500 text-white font-bold rounded-xl transition-colors"
+            >
+              OK, Got It
+            </button>
+          </div>
+        </div>
       )}
 
       {errorMessage && (
