@@ -1,7 +1,8 @@
 import React, { useState, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Client, ActiveSession, SessionService, SessionType, ClientGender, ClientCategory } from '../types';
 import { MOCK_CLIENTS, formatCurrency } from '../constants';
-import { Search, UserPlus, Phone, Mail, X, Calendar, Clock, FileText, ChevronRight, History as HistoryIcon, StickyNote, Play, Smartphone, Globe, Footprints, User, Baby, Users, Save, Check, AlertCircle, Scissors } from 'lucide-react';
+import { Search, UserPlus, Phone, Mail, X, Calendar, Clock, FileText, ChevronRight, History as HistoryIcon, StickyNote, Play, Smartphone, Globe, Footprints, User, Baby, Users, Save, Check, AlertCircle, Scissors, ExternalLink } from 'lucide-react';
 
 interface ClientSearchProps {
   onSelectClient: (client: Client, type: SessionType) => void;
@@ -23,6 +24,7 @@ const maskEmail = (email: string): string => {
 };
 
 export const ClientSearch: React.FC<ClientSearchProps> = ({ onSelectClient, history }) => {
+  const navigate = useNavigate();
   const [query, setQuery] = useState('');
   const [viewingClient, setViewingClient] = useState<Client | null>(null);
   const [sessionType, setSessionType] = useState<SessionType>(SessionType.WALK_IN);
@@ -426,6 +428,16 @@ export const ClientSearch: React.FC<ClientSearchProps> = ({ onSelectClient, hist
                    className="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-black py-4 rounded-2xl flex items-center justify-center gap-2 shadow-lg shadow-indigo-600/20 active:scale-95 transition-all"
                  >
                    <Play className="w-5 h-5" /> Start New Session
+                 </button>
+
+                 <button
+                   onClick={() => {
+                     setViewingClient(null);
+                     navigate(`/client/${encodeURIComponent(viewingClient.phone)}`);
+                   }}
+                   className="w-full bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white font-bold py-3 rounded-xl flex items-center justify-center gap-2 border border-slate-700 transition-all"
+                 >
+                   <ExternalLink className="w-4 h-4" /> View Full Profile
                  </button>
                </div>
 

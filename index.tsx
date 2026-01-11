@@ -1,6 +1,8 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
+import { BrowserRouter, Routes, Route } from 'react-router-dom';
 import App from './App';
+import { ClientProfilePage } from './components/clients';
 import { AppProviders } from './src/contexts';
 import { ToastContainer } from './src/components/ui';
 import { ErrorBoundary } from './src/components/ErrorBoundary';
@@ -14,10 +16,15 @@ const root = ReactDOM.createRoot(rootElement);
 root.render(
   <React.StrictMode>
     <ErrorBoundary>
-      <AppProviders>
-        <App />
-        <ToastContainer />
-      </AppProviders>
+      <BrowserRouter>
+        <AppProviders>
+          <Routes>
+            <Route path="/client/:phone" element={<ClientProfilePage />} />
+            <Route path="/*" element={<App />} />
+          </Routes>
+          <ToastContainer />
+        </AppProviders>
+      </BrowserRouter>
     </ErrorBoundary>
   </React.StrictMode>
 );
