@@ -188,6 +188,8 @@ export interface Store {
   phone: string;
   isActive: boolean;
   managerName?: string;
+  openingTime?: string; // e.g., "09:00"
+  closingTime?: string; // e.g., "21:00"
 }
 
 export interface CashRequest {
