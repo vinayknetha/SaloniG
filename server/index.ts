@@ -429,6 +429,569 @@ app.get('/api/customers/lookup', async (req, res) => {
   }
 });
 
+// ============= CLIENT PROFILE API ENDPOINTS =============
+
+// Get client profile by phone
+app.get('/api/clients/:phone', async (req, res) => {
+  try {
+    const { phone } = req.params;
+
+    // Get profile
+    const profileResult = await pool.query(`
+      SELECT
+        cp.*,
+        s.full_name as "preferredStaffName"
+      FROM client_profiles cp
+      LEFT JOIN staff s ON cp.preferred_staff_id = s.staff_id
+      WHERE cp.client_phone = $1
+    `, [phone]);
+
+    if (profileResult.rows.length === 0) {
+      // Profile doesn't exist, try to build from service history
+      const historyResult = await pool.query(`
+        SELECT
+          client_phone, client_name, client_email,
+          COUNT(*) as total_visits,
+          SUM(total_amount) as total_spent,
+          AVG(total_amount) as avg_ticket,
+          MIN(start_time) as first_visit,
+          MAX(start_time) as last_visit
+        FROM service_history
+        WHERE client_phone = $1
+        GROUP BY client_phone, client_name, client_email
+      `, [phone]);
+
+      if (historyResult.rows.length === 0) {
+        return res.status(404).json({ error: 'Client not found' });
+      }
+
+      const history = historyResult.rows[0];
+      return res.json({
+        data: {
+          clientPhone: history.client_phone,
+          clientName: history.client_name,
+          clientEmail: history.client_email,
+          totalVisits: parseInt(history.total_visits) || 0,
+          totalSpent: parseFloat(history.total_spent) || 0,
+          avgTicket: parseFloat(history.avg_ticket) || 0,
+          firstVisitDate: history.first_visit,
+          lastVisitDate: history.last_visit,
+          isNewProfile: true
+        }
+      });
+    }
+
+    res.json({ data: profileResult.rows[0] });
+  } catch (error) {
+    console.error('Error fetching client profile:', error);
+    res.status(500).json({ error: 'Failed to fetch client profile' });
+  }
+});
+
+// Create or update client profile
+app.post('/api/clients', async (req, res) => {
+  try {
+    const {
+      clientPhone, clientName, clientEmail, gender, category,
+      dateOfBirth, preferredStaffId, preferredCommunication,
+      marketingOptIn, stylePreferences, allergies, sensitivities,
+      medicalNotes, isVip, businessId, primaryStoreId, createdBy
+    } = req.body;
+
+    if (!clientPhone) {
+      return res.status(400).json({ error: 'Client phone is required' });
+    }
+
+    const result = await pool.query(`
+      INSERT INTO client_profiles (
+        client_phone, client_name, client_email, gender, category,
+        date_of_birth, preferred_staff_id, preferred_communication,
+        marketing_opt_in, style_preferences, allergies, sensitivities,
+        medical_notes, is_vip, business_id, primary_store_id, created_by
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
+      ON CONFLICT (client_phone) DO UPDATE SET
+        client_name = COALESCE(EXCLUDED.client_name, client_profiles.client_name),
+        client_email = COALESCE(EXCLUDED.client_email, client_profiles.client_email),
+        gender = COALESCE(EXCLUDED.gender, client_profiles.gender),
+        category = COALESCE(EXCLUDED.category, client_profiles.category),
+        date_of_birth = COALESCE(EXCLUDED.date_of_birth, client_profiles.date_of_birth),
+        preferred_staff_id = COALESCE(EXCLUDED.preferred_staff_id, client_profiles.preferred_staff_id),
+        preferred_communication = COALESCE(EXCLUDED.preferred_communication, client_profiles.preferred_communication),
+        marketing_opt_in = COALESCE(EXCLUDED.marketing_opt_in, client_profiles.marketing_opt_in),
+        style_preferences = COALESCE(EXCLUDED.style_preferences, client_profiles.style_preferences),
+        allergies = COALESCE(EXCLUDED.allergies, client_profiles.allergies),
+        sensitivities = COALESCE(EXCLUDED.sensitivities, client_profiles.sensitivities),
+        medical_notes = COALESCE(EXCLUDED.medical_notes, client_profiles.medical_notes),
+        is_vip = COALESCE(EXCLUDED.is_vip, client_profiles.is_vip),
+        updated_at = CURRENT_TIMESTAMP
+      RETURNING *
+    `, [
+      clientPhone, clientName, clientEmail, gender, category || 'adult',
+      dateOfBirth, preferredStaffId, preferredCommunication || 'sms',
+      marketingOptIn !== false, stylePreferences ? JSON.stringify(stylePreferences) : '{}',
+      allergies, sensitivities, medicalNotes, isVip || false,
+      businessId, primaryStoreId, createdBy
+    ]);
+
+    res.status(201).json({ data: result.rows[0] });
+  } catch (error) {
+    console.error('Error creating/updating client profile:', error);
+    res.status(500).json({ error: 'Failed to save client profile' });
+  }
+});
+
+// Update client profile
+app.put('/api/clients/:phone', async (req, res) => {
+  try {
+    const { phone } = req.params;
+    const updates = req.body;
+
+    // Build dynamic update query
+    const allowedFields = [
+      'client_name', 'client_email', 'gender', 'category', 'date_of_birth',
+      'preferred_staff_id', 'preferred_communication', 'marketing_opt_in',
+      'style_preferences', 'allergies', 'sensitivities', 'medical_notes',
+      'is_vip', 'status', 'profile_photo_url'
+    ];
+
+    const setClauses: string[] = [];
+    const values: any[] = [];
+    let paramIndex = 1;
+
+    Object.entries(updates).forEach(([key, value]) => {
+      // Convert camelCase to snake_case
+      const snakeKey = key.replace(/([A-Z])/g, '_$1').toLowerCase();
+      if (allowedFields.includes(snakeKey)) {
+        setClauses.push(`${snakeKey} = $${paramIndex++}`);
+        values.push(snakeKey === 'style_preferences' ? JSON.stringify(value) : value);
+      }
+    });
+
+    if (setClauses.length === 0) {
+      return res.status(400).json({ error: 'No valid fields to update' });
+    }
+
+    setClauses.push(`updated_at = CURRENT_TIMESTAMP`);
+    values.push(phone);
+
+    const result = await pool.query(`
+      UPDATE client_profiles
+      SET ${setClauses.join(', ')}
+      WHERE client_phone = $${paramIndex}
+      RETURNING *
+    `, values);
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: 'Client not found' });
+    }
+
+    res.json({ data: result.rows[0] });
+  } catch (error) {
+    console.error('Error updating client profile:', error);
+    res.status(500).json({ error: 'Failed to update client profile' });
+  }
+});
+
+// Get client service history
+app.get('/api/clients/:phone/history', async (req, res) => {
+  try {
+    const { phone } = req.params;
+    const { limit = 20, offset = 0 } = req.query;
+
+    const result = await pool.query(`
+      SELECT
+        session_id as "sessionId",
+        client_name as "clientName",
+        services,
+        start_time as "startTime",
+        end_time as "endTime",
+        total_amount as "totalAmount",
+        tip_amount as "tipAmount",
+        payment_method as "paymentMethod",
+        employee_id as "staffId",
+        employee_name as "staffName",
+        store_id as "storeId",
+        session_type as "sessionType"
+      FROM service_history
+      WHERE client_phone = $1
+      ORDER BY start_time DESC
+      LIMIT $2 OFFSET $3
+    `, [phone, limit, offset]);
+
+    const countResult = await pool.query(
+      'SELECT COUNT(*) FROM service_history WHERE client_phone = $1',
+      [phone]
+    );
+
+    res.json({
+      data: result.rows,
+      pagination: {
+        total: parseInt(countResult.rows[0].count),
+        limit: parseInt(limit as string),
+        offset: parseInt(offset as string)
+      }
+    });
+  } catch (error) {
+    console.error('Error fetching client history:', error);
+    res.status(500).json({ error: 'Failed to fetch client history' });
+  }
+});
+
+// Get client notes
+app.get('/api/clients/:phone/notes', async (req, res) => {
+  try {
+    const { phone } = req.params;
+
+    const result = await pool.query(`
+      SELECT
+        note_id as "noteId",
+        session_id as "sessionId",
+        note_type as "noteType",
+        content,
+        is_pinned as "isPinned",
+        is_important as "isImportant",
+        created_by as "createdBy",
+        created_by_name as "createdByName",
+        created_at as "createdAt"
+      FROM client_notes
+      WHERE client_phone = $1
+      ORDER BY is_pinned DESC, created_at DESC
+    `, [phone]);
+
+    res.json({ data: result.rows });
+  } catch (error) {
+    console.error('Error fetching client notes:', error);
+    res.status(500).json({ error: 'Failed to fetch client notes' });
+  }
+});
+
+// Add client note
+app.post('/api/clients/:phone/notes', async (req, res) => {
+  try {
+    const { phone } = req.params;
+    const { sessionId, noteType, content, isPinned, isImportant, createdBy, createdByName, storeId } = req.body;
+
+    if (!content) {
+      return res.status(400).json({ error: 'Note content is required' });
+    }
+
+    const result = await pool.query(`
+      INSERT INTO client_notes (
+        client_phone, session_id, store_id, note_type, content,
+        is_pinned, is_important, created_by, created_by_name
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+      RETURNING *
+    `, [phone, sessionId, storeId, noteType || 'general', content, isPinned || false, isImportant || false, createdBy, createdByName]);
+
+    res.status(201).json({ data: result.rows[0] });
+  } catch (error) {
+    console.error('Error creating client note:', error);
+    res.status(500).json({ error: 'Failed to create note' });
+  }
+});
+
+// Update client note
+app.put('/api/clients/notes/:noteId', async (req, res) => {
+  try {
+    const { noteId } = req.params;
+    const { content, noteType, isPinned, isImportant } = req.body;
+
+    const result = await pool.query(`
+      UPDATE client_notes
+      SET content = COALESCE($1, content),
+          note_type = COALESCE($2, note_type),
+          is_pinned = COALESCE($3, is_pinned),
+          is_important = COALESCE($4, is_important),
+          updated_at = CURRENT_TIMESTAMP
+      WHERE note_id = $5
+      RETURNING *
+    `, [content, noteType, isPinned, isImportant, noteId]);
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: 'Note not found' });
+    }
+
+    res.json({ data: result.rows[0] });
+  } catch (error) {
+    console.error('Error updating client note:', error);
+    res.status(500).json({ error: 'Failed to update note' });
+  }
+});
+
+// Delete client note
+app.delete('/api/clients/notes/:noteId', async (req, res) => {
+  try {
+    const { noteId } = req.params;
+
+    const result = await pool.query(
+      'DELETE FROM client_notes WHERE note_id = $1 RETURNING note_id',
+      [noteId]
+    );
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: 'Note not found' });
+    }
+
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Error deleting client note:', error);
+    res.status(500).json({ error: 'Failed to delete note' });
+  }
+});
+
+// Get client photos
+app.get('/api/clients/:phone/photos', async (req, res) => {
+  try {
+    const { phone } = req.params;
+
+    const result = await pool.query(`
+      SELECT
+        photo_id as "photoId",
+        session_id as "sessionId",
+        photo_type as "photoType",
+        photo_url as "photoUrl",
+        thumbnail_url as "thumbnailUrl",
+        caption,
+        service_name as "serviceName",
+        staff_id as "staffId",
+        staff_name as "staffName",
+        taken_at as "takenAt",
+        is_favorite as "isFavorite"
+      FROM service_photos
+      WHERE client_phone = $1
+      ORDER BY is_favorite DESC, taken_at DESC
+    `, [phone]);
+
+    res.json({ data: result.rows });
+  } catch (error) {
+    console.error('Error fetching client photos:', error);
+    res.status(500).json({ error: 'Failed to fetch client photos' });
+  }
+});
+
+// Add client photo
+app.post('/api/clients/:phone/photos', async (req, res) => {
+  try {
+    const { phone } = req.params;
+    const { sessionId, storeId, photoType, photoUrl, thumbnailUrl, caption, serviceName, staffId, staffName, consentGiven } = req.body;
+
+    if (!photoUrl) {
+      return res.status(400).json({ error: 'Photo URL is required' });
+    }
+
+    const result = await pool.query(`
+      INSERT INTO service_photos (
+        client_phone, session_id, store_id, photo_type, photo_url,
+        thumbnail_url, caption, service_name, staff_id, staff_name, consent_given
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+      RETURNING *
+    `, [phone, sessionId, storeId, photoType || 'result', photoUrl, thumbnailUrl, caption, serviceName, staffId, staffName, consentGiven !== false]);
+
+    res.status(201).json({ data: result.rows[0] });
+  } catch (error) {
+    console.error('Error adding client photo:', error);
+    res.status(500).json({ error: 'Failed to add photo' });
+  }
+});
+
+// Toggle photo favorite
+app.put('/api/clients/photos/:photoId/favorite', async (req, res) => {
+  try {
+    const { photoId } = req.params;
+
+    const result = await pool.query(`
+      UPDATE service_photos
+      SET is_favorite = NOT is_favorite
+      WHERE photo_id = $1
+      RETURNING *
+    `, [photoId]);
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: 'Photo not found' });
+    }
+
+    res.json({ data: result.rows[0] });
+  } catch (error) {
+    console.error('Error toggling photo favorite:', error);
+    res.status(500).json({ error: 'Failed to update photo' });
+  }
+});
+
+// Delete client photo
+app.delete('/api/clients/photos/:photoId', async (req, res) => {
+  try {
+    const { photoId } = req.params;
+
+    const result = await pool.query(
+      'DELETE FROM service_photos WHERE photo_id = $1 RETURNING photo_id',
+      [photoId]
+    );
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: 'Photo not found' });
+    }
+
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Error deleting client photo:', error);
+    res.status(500).json({ error: 'Failed to delete photo' });
+  }
+});
+
+// Get client tags
+app.get('/api/clients/:phone/tags', async (req, res) => {
+  try {
+    const { phone } = req.params;
+
+    const result = await pool.query(`
+      SELECT
+        ct.tag_id as "tagId",
+        ct.tag_name as "tagName",
+        ct.tag_color as "tagColor",
+        ct.description,
+        cta.assigned_at as "assignedAt"
+      FROM client_tag_assignments cta
+      JOIN client_tags ct ON cta.tag_id = ct.tag_id
+      WHERE cta.client_phone = $1
+    `, [phone]);
+
+    res.json({ data: result.rows });
+  } catch (error) {
+    console.error('Error fetching client tags:', error);
+    res.status(500).json({ error: 'Failed to fetch client tags' });
+  }
+});
+
+// Assign tag to client
+app.post('/api/clients/:phone/tags', async (req, res) => {
+  try {
+    const { phone } = req.params;
+    const { tagId, assignedBy } = req.body;
+
+    if (!tagId) {
+      return res.status(400).json({ error: 'Tag ID is required' });
+    }
+
+    const result = await pool.query(`
+      INSERT INTO client_tag_assignments (client_phone, tag_id, assigned_by)
+      VALUES ($1, $2, $3)
+      ON CONFLICT (client_phone, tag_id) DO NOTHING
+      RETURNING *
+    `, [phone, tagId, assignedBy]);
+
+    res.status(201).json({ data: result.rows[0] });
+  } catch (error) {
+    console.error('Error assigning tag to client:', error);
+    res.status(500).json({ error: 'Failed to assign tag' });
+  }
+});
+
+// Remove tag from client
+app.delete('/api/clients/:phone/tags/:tagId', async (req, res) => {
+  try {
+    const { phone, tagId } = req.params;
+
+    await pool.query(
+      'DELETE FROM client_tag_assignments WHERE client_phone = $1 AND tag_id = $2',
+      [phone, tagId]
+    );
+
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Error removing tag from client:', error);
+    res.status(500).json({ error: 'Failed to remove tag' });
+  }
+});
+
+// List all available tags
+app.get('/api/client-tags', async (req, res) => {
+  try {
+    const { businessId } = req.query;
+
+    const result = await pool.query(`
+      SELECT
+        tag_id as "tagId",
+        tag_name as "tagName",
+        tag_color as "tagColor",
+        description
+      FROM client_tags
+      WHERE business_id IS NULL OR business_id = $1
+      ORDER BY tag_name
+    `, [businessId]);
+
+    res.json({ data: result.rows });
+  } catch (error) {
+    console.error('Error fetching client tags:', error);
+    res.status(500).json({ error: 'Failed to fetch tags' });
+  }
+});
+
+// Create new tag
+app.post('/api/client-tags', async (req, res) => {
+  try {
+    const { businessId, tagName, tagColor, description } = req.body;
+
+    if (!tagName) {
+      return res.status(400).json({ error: 'Tag name is required' });
+    }
+
+    const result = await pool.query(`
+      INSERT INTO client_tags (business_id, tag_name, tag_color, description)
+      VALUES ($1, $2, $3, $4)
+      RETURNING *
+    `, [businessId, tagName, tagColor || '#6366f1', description]);
+
+    res.status(201).json({ data: result.rows[0] });
+  } catch (error) {
+    console.error('Error creating client tag:', error);
+    res.status(500).json({ error: 'Failed to create tag' });
+  }
+});
+
+// Search clients
+app.get('/api/clients', async (req, res) => {
+  try {
+    const { search, status, isVip, limit = 20, offset = 0 } = req.query;
+
+    let query = `
+      SELECT
+        cp.*,
+        s.full_name as "preferredStaffName"
+      FROM client_profiles cp
+      LEFT JOIN staff s ON cp.preferred_staff_id = s.staff_id
+      WHERE 1=1
+    `;
+    const params: any[] = [];
+    let paramIndex = 1;
+
+    if (search) {
+      query += ` AND (cp.client_name ILIKE $${paramIndex} OR cp.client_phone ILIKE $${paramIndex} OR cp.client_email ILIKE $${paramIndex})`;
+      params.push(`%${search}%`);
+      paramIndex++;
+    }
+
+    if (status) {
+      query += ` AND cp.status = $${paramIndex++}`;
+      params.push(status);
+    }
+
+    if (isVip === 'true') {
+      query += ` AND cp.is_vip = true`;
+    }
+
+    query += ` ORDER BY cp.last_visit_date DESC NULLS LAST`;
+    query += ` LIMIT $${paramIndex++} OFFSET $${paramIndex++}`;
+    params.push(limit, offset);
+
+    const result = await pool.query(query, params);
+
+    res.json({ data: result.rows });
+  } catch (error) {
+    console.error('Error searching clients:', error);
+    res.status(500).json({ error: 'Failed to search clients' });
+  }
+});
+
 // Staff availability for a store/date
 app.get('/api/staff/availability', async (req, res) => {
   try {
@@ -3573,6 +4136,1190 @@ app.patch('/api/tracking/anomaly/:anomalyId', writeLimiter, async (req, res) => 
   } catch (error: any) {
     console.error('Error updating tracking anomaly:', error);
     sendInternalError(res, 'Failed to update tracking anomaly');
+  }
+});
+
+// ==========================================
+// ADVANCED ANALYTICS ENDPOINTS
+// ==========================================
+
+// Get KPI summary with period comparison
+app.get('/api/analytics/kpis', async (req, res) => {
+  try {
+    const { storeId, startDate, endDate, compareWith = 'previous_period' } = req.query;
+
+    if (!storeId) {
+      return sendBadRequest(res, 'Store ID is required');
+    }
+
+    const start = startDate ? new Date(startDate as string) : new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+    const end = endDate ? new Date(endDate as string) : new Date();
+    const daysDiff = Math.ceil((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24));
+
+    // Previous period for comparison
+    const prevStart = new Date(start.getTime() - daysDiff * 24 * 60 * 60 * 1000);
+    const prevEnd = new Date(start.getTime() - 1);
+
+    // Current period stats
+    const currentResult = await pool.query(`
+      SELECT
+        COUNT(DISTINCT session_id) as total_sessions,
+        COALESCE(SUM(total_amount), 0) as total_revenue,
+        COALESCE(SUM(tip_amount), 0) as total_tips,
+        COUNT(DISTINCT client_phone) as unique_clients,
+        COALESCE(AVG(total_amount), 0) as avg_ticket,
+        COUNT(DISTINCT employee_id) as active_staff,
+        COUNT(DISTINCT CASE WHEN session_type = 'WALK_IN' THEN session_id END) as walk_in_sessions,
+        COUNT(DISTINCT CASE WHEN session_type = 'ONLINE_BOOKING' THEN session_id END) as online_sessions
+      FROM service_history
+      WHERE store_id = $1
+        AND completed_at >= $2 AND completed_at <= $3
+    `, [storeId, start.toISOString(), end.toISOString()]);
+
+    // Previous period stats
+    const prevResult = await pool.query(`
+      SELECT
+        COUNT(DISTINCT session_id) as total_sessions,
+        COALESCE(SUM(total_amount), 0) as total_revenue,
+        COUNT(DISTINCT client_phone) as unique_clients,
+        COALESCE(AVG(total_amount), 0) as avg_ticket
+      FROM service_history
+      WHERE store_id = $1
+        AND completed_at >= $2 AND completed_at <= $3
+    `, [storeId, prevStart.toISOString(), prevEnd.toISOString()]);
+
+    // New clients in current period (first-time visitors)
+    const newClientsResult = await pool.query(`
+      WITH first_visits AS (
+        SELECT client_phone, MIN(completed_at) as first_visit
+        FROM service_history
+        WHERE store_id = $1
+        GROUP BY client_phone
+      )
+      SELECT COUNT(*) as new_clients
+      FROM first_visits
+      WHERE first_visit >= $2 AND first_visit <= $3
+    `, [storeId, start.toISOString(), end.toISOString()]);
+
+    const current = currentResult.rows[0];
+    const prev = prevResult.rows[0];
+
+    const calculateChange = (curr: number, previous: number) => {
+      if (previous === 0) return curr > 0 ? 100 : 0;
+      return Math.round(((curr - previous) / previous) * 100 * 10) / 10;
+    };
+
+    sendSuccess(res, {
+      period: {
+        start: start.toISOString().split('T')[0],
+        end: end.toISOString().split('T')[0],
+        days: daysDiff
+      },
+      kpis: {
+        revenue: {
+          value: parseFloat(current.total_revenue) || 0,
+          previousValue: parseFloat(prev.total_revenue) || 0,
+          change: calculateChange(parseFloat(current.total_revenue) || 0, parseFloat(prev.total_revenue) || 0)
+        },
+        sessions: {
+          value: parseInt(current.total_sessions) || 0,
+          previousValue: parseInt(prev.total_sessions) || 0,
+          change: calculateChange(parseInt(current.total_sessions) || 0, parseInt(prev.total_sessions) || 0)
+        },
+        avgTicket: {
+          value: parseFloat(current.avg_ticket) || 0,
+          previousValue: parseFloat(prev.avg_ticket) || 0,
+          change: calculateChange(parseFloat(current.avg_ticket) || 0, parseFloat(prev.avg_ticket) || 0)
+        },
+        uniqueClients: {
+          value: parseInt(current.unique_clients) || 0,
+          previousValue: parseInt(prev.unique_clients) || 0,
+          change: calculateChange(parseInt(current.unique_clients) || 0, parseInt(prev.unique_clients) || 0)
+        },
+        newClients: {
+          value: parseInt(newClientsResult.rows[0].new_clients) || 0
+        },
+        tips: {
+          value: parseFloat(current.total_tips) || 0
+        },
+        walkInSessions: parseInt(current.walk_in_sessions) || 0,
+        onlineSessions: parseInt(current.online_sessions) || 0
+      }
+    });
+  } catch (error: any) {
+    console.error('Error fetching analytics KPIs:', error);
+    sendInternalError(res, 'Failed to fetch KPIs');
+  }
+});
+
+// Get staff performance comparison
+app.get('/api/analytics/staff-comparison', async (req, res) => {
+  try {
+    const { storeId, startDate, endDate } = req.query;
+
+    if (!storeId) {
+      return sendBadRequest(res, 'Store ID is required');
+    }
+
+    const start = startDate ? new Date(startDate as string) : new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+    const end = endDate ? new Date(endDate as string) : new Date();
+
+    const result = await pool.query(`
+      SELECT
+        sh.employee_id as "staffId",
+        sh.employee_name as "staffName",
+        s.avatar_url as "avatar",
+        COUNT(DISTINCT sh.session_id) as "totalSessions",
+        COALESCE(SUM(sh.total_amount), 0) as "totalRevenue",
+        COALESCE(SUM(sh.tip_amount), 0) as "totalTips",
+        COALESCE(AVG(sh.total_amount), 0) as "avgTicket",
+        COUNT(DISTINCT sh.client_phone) as "uniqueClients"
+      FROM service_history sh
+      LEFT JOIN staff s ON sh.employee_id::uuid = s.staff_id
+      WHERE sh.store_id = $1
+        AND sh.completed_at >= $2 AND sh.completed_at <= $3
+        AND sh.employee_id IS NOT NULL
+      GROUP BY sh.employee_id, sh.employee_name, s.avatar_url
+      ORDER BY "totalRevenue" DESC
+    `, [storeId, start.toISOString(), end.toISOString()]);
+
+    // Calculate rankings
+    const staffData = result.rows.map((row, index) => ({
+      ...row,
+      rank: index + 1,
+      totalRevenue: parseFloat(row.totalRevenue) || 0,
+      totalTips: parseFloat(row.totalTips) || 0,
+      avgTicket: parseFloat(row.avgTicket) || 0,
+      totalSessions: parseInt(row.totalSessions) || 0,
+      uniqueClients: parseInt(row.uniqueClients) || 0
+    }));
+
+    sendSuccess(res, {
+      period: {
+        start: start.toISOString().split('T')[0],
+        end: end.toISOString().split('T')[0]
+      },
+      staff: staffData,
+      totals: {
+        totalRevenue: staffData.reduce((sum, s) => sum + s.totalRevenue, 0),
+        totalSessions: staffData.reduce((sum, s) => sum + s.totalSessions, 0),
+        staffCount: staffData.length
+      }
+    });
+  } catch (error: any) {
+    console.error('Error fetching staff comparison:', error);
+    sendInternalError(res, 'Failed to fetch staff comparison');
+  }
+});
+
+// Get individual staff deep dive
+app.get('/api/analytics/staff/:staffId', async (req, res) => {
+  try {
+    const { staffId } = req.params;
+    const { startDate, endDate, storeId } = req.query;
+
+    const start = startDate ? new Date(startDate as string) : new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+    const end = endDate ? new Date(endDate as string) : new Date();
+
+    // Overall stats
+    let query = `
+      SELECT
+        COUNT(DISTINCT session_id) as "totalSessions",
+        COALESCE(SUM(total_amount), 0) as "totalRevenue",
+        COALESCE(SUM(tip_amount), 0) as "totalTips",
+        COALESCE(AVG(total_amount), 0) as "avgTicket",
+        COUNT(DISTINCT client_phone) as "uniqueClients",
+        COUNT(DISTINCT DATE(completed_at)) as "activeDays"
+      FROM service_history
+      WHERE employee_id = $1
+        AND completed_at >= $2 AND completed_at <= $3
+    `;
+    const params: any[] = [staffId, start.toISOString(), end.toISOString()];
+
+    if (storeId) {
+      query += ` AND store_id = $4`;
+      params.push(storeId);
+    }
+
+    const statsResult = await pool.query(query, params);
+
+    // Daily breakdown
+    let dailyQuery = `
+      SELECT
+        DATE(completed_at) as date,
+        COUNT(DISTINCT session_id) as sessions,
+        COALESCE(SUM(total_amount), 0) as revenue,
+        COALESCE(SUM(tip_amount), 0) as tips
+      FROM service_history
+      WHERE employee_id = $1
+        AND completed_at >= $2 AND completed_at <= $3
+    `;
+    const dailyParams: any[] = [staffId, start.toISOString(), end.toISOString()];
+
+    if (storeId) {
+      dailyQuery += ` AND store_id = $4`;
+      dailyParams.push(storeId);
+    }
+
+    dailyQuery += ` GROUP BY DATE(completed_at) ORDER BY date`;
+
+    const dailyResult = await pool.query(dailyQuery, dailyParams);
+
+    // Top services
+    let servicesQuery = `
+      SELECT
+        jsonb_array_elements(services)->>'name' as service_name,
+        COUNT(*) as count,
+        COALESCE(SUM((jsonb_array_elements(services)->>'price')::numeric), 0) as revenue
+      FROM service_history
+      WHERE employee_id = $1
+        AND completed_at >= $2 AND completed_at <= $3
+    `;
+    const servicesParams: any[] = [staffId, start.toISOString(), end.toISOString()];
+
+    if (storeId) {
+      servicesQuery += ` AND store_id = $4`;
+      servicesParams.push(storeId);
+    }
+
+    servicesQuery += ` GROUP BY service_name ORDER BY count DESC LIMIT 10`;
+
+    const servicesResult = await pool.query(servicesQuery, servicesParams);
+
+    const stats = statsResult.rows[0];
+
+    sendSuccess(res, {
+      staffId,
+      period: {
+        start: start.toISOString().split('T')[0],
+        end: end.toISOString().split('T')[0]
+      },
+      summary: {
+        totalSessions: parseInt(stats.totalSessions) || 0,
+        totalRevenue: parseFloat(stats.totalRevenue) || 0,
+        totalTips: parseFloat(stats.totalTips) || 0,
+        avgTicket: parseFloat(stats.avgTicket) || 0,
+        uniqueClients: parseInt(stats.uniqueClients) || 0,
+        activeDays: parseInt(stats.activeDays) || 0,
+        avgRevenuePerDay: stats.activeDays > 0
+          ? Math.round((parseFloat(stats.totalRevenue) || 0) / parseInt(stats.activeDays))
+          : 0
+      },
+      dailyData: dailyResult.rows.map(r => ({
+        date: r.date,
+        sessions: parseInt(r.sessions),
+        revenue: parseFloat(r.revenue),
+        tips: parseFloat(r.tips)
+      })),
+      topServices: servicesResult.rows.map(r => ({
+        name: r.service_name,
+        count: parseInt(r.count),
+        revenue: parseFloat(r.revenue)
+      }))
+    });
+  } catch (error: any) {
+    console.error('Error fetching staff analytics:', error);
+    sendInternalError(res, 'Failed to fetch staff analytics');
+  }
+});
+
+// Get customer retention metrics
+app.get('/api/analytics/retention', async (req, res) => {
+  try {
+    const { storeId, startDate, endDate } = req.query;
+
+    if (!storeId) {
+      return sendBadRequest(res, 'Store ID is required');
+    }
+
+    const end = endDate ? new Date(endDate as string) : new Date();
+    const start = startDate ? new Date(startDate as string) : new Date(end.getTime() - 30 * 24 * 60 * 60 * 1000);
+    const lookbackStart = new Date(start.getTime() - 60 * 24 * 60 * 60 * 1000);
+
+    // Get clients from previous period (60 days before current period)
+    const prevClientsResult = await pool.query(`
+      SELECT DISTINCT client_phone
+      FROM service_history
+      WHERE store_id = $1
+        AND completed_at >= $2 AND completed_at < $3
+    `, [storeId, lookbackStart.toISOString(), start.toISOString()]);
+
+    const previousClientPhones = new Set(prevClientsResult.rows.map(r => r.client_phone));
+
+    // Get clients in current period
+    const currentClientsResult = await pool.query(`
+      SELECT
+        client_phone,
+        MIN(completed_at) as first_visit,
+        MAX(completed_at) as last_visit,
+        COUNT(DISTINCT session_id) as visits,
+        COALESCE(SUM(total_amount), 0) as total_spent
+      FROM service_history
+      WHERE store_id = $1
+        AND completed_at >= $2 AND completed_at <= $3
+      GROUP BY client_phone
+    `, [storeId, start.toISOString(), end.toISOString()]);
+
+    let returningClients = 0;
+    let newClients = 0;
+    let totalVisits = 0;
+    let totalRevenue = 0;
+
+    currentClientsResult.rows.forEach(client => {
+      if (previousClientPhones.has(client.client_phone)) {
+        returningClients++;
+      } else {
+        newClients++;
+      }
+      totalVisits += parseInt(client.visits);
+      totalRevenue += parseFloat(client.total_spent);
+    });
+
+    const totalCurrentClients = currentClientsResult.rows.length;
+    const retentionRate = previousClientPhones.size > 0
+      ? Math.round((returningClients / previousClientPhones.size) * 100 * 10) / 10
+      : 0;
+
+    sendSuccess(res, {
+      period: {
+        start: start.toISOString().split('T')[0],
+        end: end.toISOString().split('T')[0]
+      },
+      metrics: {
+        totalClients: totalCurrentClients,
+        newClients,
+        returningClients,
+        previousPeriodClients: previousClientPhones.size,
+        retentionRate,
+        churnRate: 100 - retentionRate,
+        avgVisitsPerClient: totalCurrentClients > 0
+          ? Math.round((totalVisits / totalCurrentClients) * 10) / 10
+          : 0,
+        avgRevenuePerClient: totalCurrentClients > 0
+          ? Math.round(totalRevenue / totalCurrentClients)
+          : 0,
+        totalRevenue: Math.round(totalRevenue)
+      }
+    });
+  } catch (error: any) {
+    console.error('Error fetching retention analytics:', error);
+    sendInternalError(res, 'Failed to fetch retention analytics');
+  }
+});
+
+// Get service trends
+app.get('/api/analytics/services-trend', async (req, res) => {
+  try {
+    const { storeId, startDate, endDate, limit = 10 } = req.query;
+
+    if (!storeId) {
+      return sendBadRequest(res, 'Store ID is required');
+    }
+
+    const start = startDate ? new Date(startDate as string) : new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+    const end = endDate ? new Date(endDate as string) : new Date();
+    const daysDiff = Math.ceil((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24));
+    const prevStart = new Date(start.getTime() - daysDiff * 24 * 60 * 60 * 1000);
+    const prevEnd = new Date(start.getTime() - 1);
+
+    // Current period services
+    const currentResult = await pool.query(`
+      SELECT
+        jsonb_array_elements(services)->>'name' as service_name,
+        COUNT(*) as count,
+        COALESCE(SUM((jsonb_array_elements(services)->>'price')::numeric), 0) as revenue
+      FROM service_history
+      WHERE store_id = $1
+        AND completed_at >= $2 AND completed_at <= $3
+      GROUP BY service_name
+      ORDER BY count DESC
+      LIMIT $4
+    `, [storeId, start.toISOString(), end.toISOString(), limit]);
+
+    // Previous period for comparison
+    const prevResult = await pool.query(`
+      SELECT
+        jsonb_array_elements(services)->>'name' as service_name,
+        COUNT(*) as count
+      FROM service_history
+      WHERE store_id = $1
+        AND completed_at >= $2 AND completed_at <= $3
+      GROUP BY service_name
+    `, [storeId, prevStart.toISOString(), prevEnd.toISOString()]);
+
+    const prevCounts: Record<string, number> = {};
+    prevResult.rows.forEach(r => {
+      prevCounts[r.service_name] = parseInt(r.count);
+    });
+
+    const trends = currentResult.rows.map(row => {
+      const prevCount = prevCounts[row.service_name] || 0;
+      const currCount = parseInt(row.count);
+      let trendDirection = 'stable';
+      let trendPercent = 0;
+
+      if (prevCount > 0) {
+        trendPercent = Math.round(((currCount - prevCount) / prevCount) * 100);
+        if (trendPercent > 5) trendDirection = 'up';
+        else if (trendPercent < -5) trendDirection = 'down';
+      } else if (currCount > 0) {
+        trendDirection = 'up';
+        trendPercent = 100;
+      }
+
+      return {
+        serviceName: row.service_name,
+        count: currCount,
+        revenue: parseFloat(row.revenue),
+        previousCount: prevCount,
+        trendDirection,
+        trendPercent
+      };
+    });
+
+    sendSuccess(res, {
+      period: {
+        start: start.toISOString().split('T')[0],
+        end: end.toISOString().split('T')[0]
+      },
+      services: trends
+    });
+  } catch (error: any) {
+    console.error('Error fetching service trends:', error);
+    sendInternalError(res, 'Failed to fetch service trends');
+  }
+});
+
+// Get revenue forecast (simple linear projection)
+app.get('/api/analytics/forecast', async (req, res) => {
+  try {
+    const { storeId, days = 7 } = req.query;
+
+    if (!storeId) {
+      return sendBadRequest(res, 'Store ID is required');
+    }
+
+    // Get last 30 days of data for trend calculation
+    const historicalResult = await pool.query(`
+      SELECT
+        DATE(completed_at) as date,
+        COALESCE(SUM(total_amount), 0) as revenue,
+        COUNT(DISTINCT session_id) as sessions
+      FROM service_history
+      WHERE store_id = $1
+        AND completed_at >= NOW() - INTERVAL '30 days'
+      GROUP BY DATE(completed_at)
+      ORDER BY date
+    `, [storeId]);
+
+    const data = historicalResult.rows.map(r => ({
+      date: r.date,
+      revenue: parseFloat(r.revenue),
+      sessions: parseInt(r.sessions)
+    }));
+
+    if (data.length < 7) {
+      return sendSuccess(res, {
+        message: 'Insufficient data for forecast',
+        historical: data,
+        forecast: []
+      });
+    }
+
+    // Simple linear regression for revenue
+    const n = data.length;
+    const sumX = (n * (n - 1)) / 2;
+    const sumY = data.reduce((sum, d) => sum + d.revenue, 0);
+    const sumXY = data.reduce((sum, d, i) => sum + i * d.revenue, 0);
+    const sumX2 = (n * (n - 1) * (2 * n - 1)) / 6;
+
+    const slope = (n * sumXY - sumX * sumY) / (n * sumX2 - sumX * sumX);
+    const intercept = (sumY - slope * sumX) / n;
+
+    // Generate forecast
+    const forecast = [];
+    const forecastDays = parseInt(days as string);
+    const lastDate = new Date(data[data.length - 1].date);
+
+    for (let i = 1; i <= forecastDays; i++) {
+      const forecastDate = new Date(lastDate);
+      forecastDate.setDate(forecastDate.getDate() + i);
+
+      const predictedRevenue = Math.max(0, intercept + slope * (n + i - 1));
+      const avgSessionRevenue = sumY / data.reduce((sum, d) => sum + d.sessions, 0);
+      const predictedSessions = avgSessionRevenue > 0
+        ? Math.round(predictedRevenue / avgSessionRevenue)
+        : 0;
+
+      forecast.push({
+        date: forecastDate.toISOString().split('T')[0],
+        predictedRevenue: Math.round(predictedRevenue),
+        predictedSessions,
+        confidence: Math.max(0.5, 0.9 - (i * 0.05)) // Confidence decreases with time
+      });
+    }
+
+    // Calculate trend
+    const avgDailyRevenue = sumY / n;
+    const trend = slope > 0 ? 'up' : slope < 0 ? 'down' : 'stable';
+    const dailyGrowthRate = avgDailyRevenue > 0 ? (slope / avgDailyRevenue) * 100 : 0;
+
+    sendSuccess(res, {
+      historical: data.slice(-14), // Last 14 days for chart
+      forecast,
+      summary: {
+        trend,
+        avgDailyRevenue: Math.round(avgDailyRevenue),
+        dailyGrowthRate: Math.round(dailyGrowthRate * 10) / 10,
+        projectedWeeklyRevenue: Math.round(forecast.reduce((sum, f) => sum + f.predictedRevenue, 0))
+      }
+    });
+  } catch (error: any) {
+    console.error('Error generating forecast:', error);
+    sendInternalError(res, 'Failed to generate forecast');
+  }
+});
+
+// ==========================================
+// STAFF SCHEDULING ENDPOINTS
+// ==========================================
+
+// Get shifts for a store/date range
+app.get('/api/shifts', async (req, res) => {
+  try {
+    const { storeId, startDate, endDate, staffId, status } = req.query;
+
+    if (!storeId) {
+      return sendBadRequest(res, 'Store ID is required');
+    }
+
+    let query = `
+      SELECT
+        ss.shift_id as "shiftId",
+        ss.staff_id as "staffId",
+        s.full_name as "staffName",
+        s.avatar_url as "avatar",
+        ss.store_id as "storeId",
+        ss.shift_date as "shiftDate",
+        ss.start_time as "startTime",
+        ss.end_time as "endTime",
+        ss.break_minutes as "breakMinutes",
+        ss.status,
+        ss.is_opening_shift as "isOpeningShift",
+        ss.is_closing_shift as "isClosingShift",
+        ss.position_type as "positionType",
+        ss.notes,
+        ss.actual_start_time as "actualStartTime",
+        ss.actual_end_time as "actualEndTime"
+      FROM staff_shifts ss
+      LEFT JOIN staff s ON ss.staff_id = s.staff_id
+      WHERE ss.store_id = $1
+    `;
+    const params: any[] = [storeId];
+    let paramIndex = 2;
+
+    if (startDate) {
+      query += ` AND ss.shift_date >= $${paramIndex++}`;
+      params.push(startDate);
+    }
+
+    if (endDate) {
+      query += ` AND ss.shift_date <= $${paramIndex++}`;
+      params.push(endDate);
+    }
+
+    if (staffId) {
+      query += ` AND ss.staff_id = $${paramIndex++}`;
+      params.push(staffId);
+    }
+
+    if (status) {
+      query += ` AND ss.status = $${paramIndex++}`;
+      params.push(status);
+    }
+
+    query += ` ORDER BY ss.shift_date, ss.start_time`;
+
+    const result = await pool.query(query, params);
+    sendSuccess(res, { shifts: result.rows });
+  } catch (error: any) {
+    console.error('Error fetching shifts:', error);
+    sendInternalError(res, 'Failed to fetch shifts');
+  }
+});
+
+// Create a new shift
+app.post('/api/shifts', writeLimiter, async (req, res) => {
+  try {
+    const {
+      staffId, storeId, shiftDate, startTime, endTime,
+      breakMinutes, isOpeningShift, isClosingShift, positionType, notes, createdBy
+    } = req.body;
+
+    if (!staffId || !storeId || !shiftDate || !startTime || !endTime) {
+      return sendBadRequest(res, 'Missing required fields');
+    }
+
+    const result = await pool.query(`
+      INSERT INTO staff_shifts (
+        staff_id, store_id, shift_date, start_time, end_time,
+        break_minutes, is_opening_shift, is_closing_shift, position_type, notes, created_by
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+      RETURNING shift_id as "shiftId"
+    `, [
+      staffId, storeId, shiftDate, startTime, endTime,
+      breakMinutes || 0, isOpeningShift || false, isClosingShift || false,
+      positionType, notes, createdBy
+    ]);
+
+    res.status(201).json({ success: true, data: result.rows[0] });
+  } catch (error: any) {
+    if (error.code === '23505') {
+      return sendBadRequest(res, 'Shift already exists for this staff member on this date');
+    }
+    console.error('Error creating shift:', error);
+    sendInternalError(res, 'Failed to create shift');
+  }
+});
+
+// Update a shift
+app.put('/api/shifts/:shiftId', writeLimiter, async (req, res) => {
+  try {
+    const { shiftId } = req.params;
+    const {
+      startTime, endTime, breakMinutes, status,
+      isOpeningShift, isClosingShift, positionType, notes,
+      actualStartTime, actualEndTime
+    } = req.body;
+
+    const result = await pool.query(`
+      UPDATE staff_shifts
+      SET
+        start_time = COALESCE($2, start_time),
+        end_time = COALESCE($3, end_time),
+        break_minutes = COALESCE($4, break_minutes),
+        status = COALESCE($5, status),
+        is_opening_shift = COALESCE($6, is_opening_shift),
+        is_closing_shift = COALESCE($7, is_closing_shift),
+        position_type = COALESCE($8, position_type),
+        notes = COALESCE($9, notes),
+        actual_start_time = COALESCE($10, actual_start_time),
+        actual_end_time = COALESCE($11, actual_end_time),
+        updated_at = CURRENT_TIMESTAMP
+      WHERE shift_id = $1
+      RETURNING shift_id as "shiftId", status
+    `, [
+      shiftId, startTime, endTime, breakMinutes, status,
+      isOpeningShift, isClosingShift, positionType, notes,
+      actualStartTime, actualEndTime
+    ]);
+
+    if (result.rows.length === 0) {
+      return sendNotFound(res, 'Shift not found');
+    }
+
+    sendSuccess(res, result.rows[0]);
+  } catch (error: any) {
+    console.error('Error updating shift:', error);
+    sendInternalError(res, 'Failed to update shift');
+  }
+});
+
+// Delete a shift
+app.delete('/api/shifts/:shiftId', writeLimiter, async (req, res) => {
+  try {
+    const { shiftId } = req.params;
+
+    const result = await pool.query(`
+      DELETE FROM staff_shifts WHERE shift_id = $1 RETURNING shift_id
+    `, [shiftId]);
+
+    if (result.rows.length === 0) {
+      return sendNotFound(res, 'Shift not found');
+    }
+
+    sendSuccess(res, { deleted: true });
+  } catch (error: any) {
+    console.error('Error deleting shift:', error);
+    sendInternalError(res, 'Failed to delete shift');
+  }
+});
+
+// Get weekly schedule view
+app.get('/api/shifts/weekly/:storeId', async (req, res) => {
+  try {
+    const { storeId } = req.params;
+    const { weekStart } = req.query;
+
+    const startDate = weekStart ? new Date(weekStart as string) : new Date();
+    // Adjust to Monday
+    const dayOfWeek = startDate.getDay();
+    const mondayOffset = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
+    startDate.setDate(startDate.getDate() + mondayOffset);
+
+    const endDate = new Date(startDate);
+    endDate.setDate(endDate.getDate() + 6);
+
+    const result = await pool.query(`
+      SELECT
+        ss.shift_id as "shiftId",
+        ss.staff_id as "staffId",
+        s.full_name as "staffName",
+        s.avatar_url as "avatar",
+        ss.shift_date as "shiftDate",
+        ss.start_time as "startTime",
+        ss.end_time as "endTime",
+        ss.status,
+        ss.is_opening_shift as "isOpeningShift",
+        ss.is_closing_shift as "isClosingShift"
+      FROM staff_shifts ss
+      LEFT JOIN staff s ON ss.staff_id = s.staff_id
+      WHERE ss.store_id = $1
+        AND ss.shift_date >= $2
+        AND ss.shift_date <= $3
+      ORDER BY ss.shift_date, ss.start_time
+    `, [storeId, startDate.toISOString().split('T')[0], endDate.toISOString().split('T')[0]]);
+
+    // Group by date
+    const weekSchedule: Record<string, any[]> = {};
+    for (let i = 0; i < 7; i++) {
+      const date = new Date(startDate);
+      date.setDate(date.getDate() + i);
+      weekSchedule[date.toISOString().split('T')[0]] = [];
+    }
+
+    result.rows.forEach(shift => {
+      const dateKey = new Date(shift.shiftDate).toISOString().split('T')[0];
+      if (weekSchedule[dateKey]) {
+        weekSchedule[dateKey].push(shift);
+      }
+    });
+
+    sendSuccess(res, {
+      weekStart: startDate.toISOString().split('T')[0],
+      weekEnd: endDate.toISOString().split('T')[0],
+      schedule: weekSchedule
+    });
+  } catch (error: any) {
+    console.error('Error fetching weekly schedule:', error);
+    sendInternalError(res, 'Failed to fetch weekly schedule');
+  }
+});
+
+// Get shift swap requests
+app.get('/api/shift-swaps', async (req, res) => {
+  try {
+    const { storeId, staffId, status } = req.query;
+
+    let query = `
+      SELECT
+        sr.swap_id as "swapId",
+        sr.original_shift_id as "originalShiftId",
+        sr.requesting_staff_id as "requestingStaffId",
+        rs.full_name as "requestingStaffName",
+        sr.swap_type as "swapType",
+        sr.target_staff_id as "targetStaffId",
+        ts.full_name as "targetStaffName",
+        sr.status,
+        sr.reason,
+        sr.expires_at as "expiresAt",
+        sr.created_at as "createdAt",
+        os.shift_date as "shiftDate",
+        os.start_time as "startTime",
+        os.end_time as "endTime"
+      FROM shift_swap_requests sr
+      JOIN staff_shifts os ON sr.original_shift_id = os.shift_id
+      LEFT JOIN staff rs ON sr.requesting_staff_id = rs.staff_id
+      LEFT JOIN staff ts ON sr.target_staff_id = ts.staff_id
+      WHERE 1=1
+    `;
+    const params: any[] = [];
+    let paramIndex = 1;
+
+    if (storeId) {
+      query += ` AND os.store_id = $${paramIndex++}`;
+      params.push(storeId);
+    }
+
+    if (staffId) {
+      query += ` AND (sr.requesting_staff_id = $${paramIndex} OR sr.target_staff_id = $${paramIndex++})`;
+      params.push(staffId);
+    }
+
+    if (status) {
+      query += ` AND sr.status = $${paramIndex++}`;
+      params.push(status);
+    }
+
+    query += ` ORDER BY sr.created_at DESC`;
+
+    const result = await pool.query(query, params);
+    sendSuccess(res, { swapRequests: result.rows });
+  } catch (error: any) {
+    console.error('Error fetching swap requests:', error);
+    sendInternalError(res, 'Failed to fetch swap requests');
+  }
+});
+
+// Create shift swap request
+app.post('/api/shift-swaps', writeLimiter, async (req, res) => {
+  try {
+    const {
+      originalShiftId, requestingStaffId, swapType, targetStaffId,
+      targetShiftId, reason, expiresAt
+    } = req.body;
+
+    if (!originalShiftId || !requestingStaffId || !swapType) {
+      return sendBadRequest(res, 'Missing required fields');
+    }
+
+    const result = await pool.query(`
+      INSERT INTO shift_swap_requests (
+        original_shift_id, requesting_staff_id, swap_type,
+        target_staff_id, target_shift_id, reason, expires_at
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7)
+      RETURNING swap_id as "swapId"
+    `, [
+      originalShiftId, requestingStaffId, swapType,
+      targetStaffId, targetShiftId, reason, expiresAt
+    ]);
+
+    res.status(201).json({ success: true, data: result.rows[0] });
+  } catch (error: any) {
+    console.error('Error creating swap request:', error);
+    sendInternalError(res, 'Failed to create swap request');
+  }
+});
+
+// Update swap request status
+app.put('/api/shift-swaps/:swapId', writeLimiter, async (req, res) => {
+  try {
+    const { swapId } = req.params;
+    const { status, respondedBy, responderNotes, approvedBy } = req.body;
+
+    const result = await pool.query(`
+      UPDATE shift_swap_requests
+      SET
+        status = COALESCE($2, status),
+        responded_by = COALESCE($3, responded_by),
+        responded_at = CASE WHEN $3 IS NOT NULL THEN CURRENT_TIMESTAMP ELSE responded_at END,
+        responder_notes = COALESCE($4, responder_notes),
+        approved_by = COALESCE($5, approved_by),
+        approved_at = CASE WHEN $5 IS NOT NULL THEN CURRENT_TIMESTAMP ELSE approved_at END,
+        updated_at = CURRENT_TIMESTAMP
+      WHERE swap_id = $1
+      RETURNING swap_id as "swapId", status
+    `, [swapId, status, respondedBy, responderNotes, approvedBy]);
+
+    if (result.rows.length === 0) {
+      return sendNotFound(res, 'Swap request not found');
+    }
+
+    sendSuccess(res, result.rows[0]);
+  } catch (error: any) {
+    console.error('Error updating swap request:', error);
+    sendInternalError(res, 'Failed to update swap request');
+  }
+});
+
+// Get leave requests
+app.get('/api/leaves', async (req, res) => {
+  try {
+    const { storeId, staffId, status, startDate, endDate } = req.query;
+
+    let query = `
+      SELECT
+        lr.leave_id as "leaveId",
+        lr.staff_id as "staffId",
+        s.full_name as "staffName",
+        lr.leave_type as "leaveType",
+        lr.start_date as "startDate",
+        lr.end_date as "endDate",
+        lr.half_day_start as "halfDayStart",
+        lr.half_day_end as "halfDayEnd",
+        lr.total_days as "totalDays",
+        lr.reason,
+        lr.status,
+        lr.reviewed_by as "reviewedBy",
+        r.full_name as "reviewedByName",
+        lr.reviewed_at as "reviewedAt",
+        lr.review_notes as "reviewNotes",
+        lr.created_at as "createdAt"
+      FROM leave_requests lr
+      LEFT JOIN staff s ON lr.staff_id = s.staff_id
+      LEFT JOIN staff r ON lr.reviewed_by = r.staff_id
+      WHERE 1=1
+    `;
+    const params: any[] = [];
+    let paramIndex = 1;
+
+    if (storeId) {
+      query += ` AND lr.store_id = $${paramIndex++}`;
+      params.push(storeId);
+    }
+
+    if (staffId) {
+      query += ` AND lr.staff_id = $${paramIndex++}`;
+      params.push(staffId);
+    }
+
+    if (status) {
+      query += ` AND lr.status = $${paramIndex++}`;
+      params.push(status);
+    }
+
+    if (startDate) {
+      query += ` AND lr.end_date >= $${paramIndex++}`;
+      params.push(startDate);
+    }
+
+    if (endDate) {
+      query += ` AND lr.start_date <= $${paramIndex++}`;
+      params.push(endDate);
+    }
+
+    query += ` ORDER BY lr.start_date DESC`;
+
+    const result = await pool.query(query, params);
+    sendSuccess(res, { leaves: result.rows });
+  } catch (error: any) {
+    console.error('Error fetching leave requests:', error);
+    sendInternalError(res, 'Failed to fetch leave requests');
+  }
+});
+
+// Create leave request
+app.post('/api/leaves', writeLimiter, async (req, res) => {
+  try {
+    const {
+      staffId, storeId, leaveType, startDate, endDate,
+      halfDayStart, halfDayEnd, reason
+    } = req.body;
+
+    if (!staffId || !leaveType || !startDate || !endDate) {
+      return sendBadRequest(res, 'Missing required fields');
+    }
+
+    // Calculate total days
+    const start = new Date(startDate);
+    const end = new Date(endDate);
+    let totalDays = Math.ceil((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24)) + 1;
+    if (halfDayStart) totalDays -= 0.5;
+    if (halfDayEnd) totalDays -= 0.5;
+
+    const result = await pool.query(`
+      INSERT INTO leave_requests (
+        staff_id, store_id, leave_type, start_date, end_date,
+        half_day_start, half_day_end, total_days, reason
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+      RETURNING leave_id as "leaveId"
+    `, [
+      staffId, storeId, leaveType, startDate, endDate,
+      halfDayStart || false, halfDayEnd || false, totalDays, reason
+    ]);
+
+    res.status(201).json({ success: true, data: result.rows[0] });
+  } catch (error: any) {
+    console.error('Error creating leave request:', error);
+    sendInternalError(res, 'Failed to create leave request');
+  }
+});
+
+// Update leave request status
+app.put('/api/leaves/:leaveId/status', writeLimiter, async (req, res) => {
+  try {
+    const { leaveId } = req.params;
+    const { status, reviewedBy, reviewNotes } = req.body;
+
+    if (!status || !['approved', 'rejected', 'cancelled'].includes(status)) {
+      return sendBadRequest(res, 'Invalid status');
+    }
+
+    const result = await pool.query(`
+      UPDATE leave_requests
+      SET
+        status = $2,
+        reviewed_by = $3,
+        reviewed_at = CURRENT_TIMESTAMP,
+        review_notes = $4,
+        updated_at = CURRENT_TIMESTAMP
+      WHERE leave_id = $1
+      RETURNING leave_id as "leaveId", status
+    `, [leaveId, status, reviewedBy, reviewNotes]);
+
+    if (result.rows.length === 0) {
+      return sendNotFound(res, 'Leave request not found');
+    }
+
+    sendSuccess(res, result.rows[0]);
+  } catch (error: any) {
+    console.error('Error updating leave status:', error);
+    sendInternalError(res, 'Failed to update leave status');
+  }
+});
+
+// Get leave balances for a staff member
+app.get('/api/leaves/balances/:staffId', async (req, res) => {
+  try {
+    const { staffId } = req.params;
+    const { year } = req.query;
+
+    const currentYear = year || new Date().getFullYear();
+
+    const result = await pool.query(`
+      SELECT
+        leave_type as "leaveType",
+        allocated_days as "allocatedDays",
+        used_days as "usedDays",
+        pending_days as "pendingDays",
+        carried_over_days as "carriedOverDays",
+        remaining_days as "remainingDays"
+      FROM leave_balances
+      WHERE staff_id = $1 AND year = $2
+      ORDER BY leave_type
+    `, [staffId, currentYear]);
+
+    sendSuccess(res, { balances: result.rows });
+  } catch (error: any) {
+    console.error('Error fetching leave balances:', error);
+    sendInternalError(res, 'Failed to fetch leave balances');
+  }
+});
+
+// Get coverage status for a store
+app.get('/api/coverage/:storeId', async (req, res) => {
+  try {
+    const { storeId } = req.params;
+    const { date } = req.query;
+
+    const targetDate = date ? new Date(date as string) : new Date();
+    const dayOfWeek = targetDate.getDay();
+
+    // Get requirements
+    const reqResult = await pool.query(`
+      SELECT
+        start_time as "startTime",
+        end_time as "endTime",
+        min_staff as "minStaff",
+        ideal_staff as "idealStaff",
+        position_type as "positionType",
+        is_critical as "isCritical"
+      FROM coverage_requirements
+      WHERE store_id = $1 AND day_of_week = $2
+      ORDER BY start_time
+    `, [storeId, dayOfWeek]);
+
+    // Get scheduled shifts for that date
+    const shiftResult = await pool.query(`
+      SELECT
+        start_time as "startTime",
+        end_time as "endTime",
+        COUNT(*) as "scheduledCount"
+      FROM staff_shifts
+      WHERE store_id = $1
+        AND shift_date = $2
+        AND status IN ('scheduled', 'confirmed', 'in_progress')
+      GROUP BY start_time, end_time
+    `, [storeId, targetDate.toISOString().split('T')[0]]);
+
+    const scheduledMap: Record<string, number> = {};
+    shiftResult.rows.forEach(s => {
+      scheduledMap[`${s.startTime}-${s.endTime}`] = parseInt(s.scheduledCount);
+    });
+
+    const coverage = reqResult.rows.map(req => {
+      const key = `${req.startTime}-${req.endTime}`;
+      const scheduled = scheduledMap[key] || 0;
+      let status = 'adequate';
+      if (scheduled < req.minStaff) {
+        status = req.isCritical ? 'critical' : 'warning';
+      }
+      return {
+        ...req,
+        scheduled,
+        status
+      };
+    });
+
+    sendSuccess(res, {
+      date: targetDate.toISOString().split('T')[0],
+      coverage
+    });
+  } catch (error: any) {
+    console.error('Error fetching coverage:', error);
+    sendInternalError(res, 'Failed to fetch coverage');
+  }
+});
+
+// Get peak hours heatmap data
+app.get('/api/analytics/peak-hours', async (req, res) => {
+  try {
+    const { storeId, startDate, endDate } = req.query;
+
+    if (!storeId) {
+      return sendBadRequest(res, 'Store ID is required');
+    }
+
+    const start = startDate ? new Date(startDate as string) : new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+    const end = endDate ? new Date(endDate as string) : new Date();
+
+    const result = await pool.query(`
+      SELECT
+        EXTRACT(DOW FROM completed_at) as day_of_week,
+        EXTRACT(HOUR FROM completed_at) as hour,
+        COUNT(DISTINCT session_id) as sessions,
+        COALESCE(SUM(total_amount), 0) as revenue
+      FROM service_history
+      WHERE store_id = $1
+        AND completed_at >= $2 AND completed_at <= $3
+      GROUP BY EXTRACT(DOW FROM completed_at), EXTRACT(HOUR FROM completed_at)
+      ORDER BY day_of_week, hour
+    `, [storeId, start.toISOString(), end.toISOString()]);
+
+    // Create heatmap grid (7 days x 24 hours)
+    const heatmap: any[][] = Array(7).fill(null).map(() =>
+      Array(24).fill(null).map(() => ({ sessions: 0, revenue: 0 }))
+    );
+
+    let maxSessions = 0;
+    result.rows.forEach(row => {
+      const day = parseInt(row.day_of_week);
+      const hour = parseInt(row.hour);
+      const sessions = parseInt(row.sessions);
+      heatmap[day][hour] = {
+        sessions,
+        revenue: parseFloat(row.revenue)
+      };
+      if (sessions > maxSessions) maxSessions = sessions;
+    });
+
+    // Find peak hours
+    const peakHours: any[] = [];
+    result.rows
+      .sort((a, b) => parseInt(b.sessions) - parseInt(a.sessions))
+      .slice(0, 5)
+      .forEach(row => {
+        const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+        peakHours.push({
+          day: dayNames[parseInt(row.day_of_week)],
+          hour: `${row.hour}:00`,
+          sessions: parseInt(row.sessions),
+          revenue: parseFloat(row.revenue)
+        });
+      });
+
+    sendSuccess(res, {
+      period: {
+        start: start.toISOString().split('T')[0],
+        end: end.toISOString().split('T')[0]
+      },
+      heatmap,
+      maxSessions,
+      peakHours
+    });
+  } catch (error: any) {
+    console.error('Error fetching peak hours:', error);
+    sendInternalError(res, 'Failed to fetch peak hours data');
   }
 });
 

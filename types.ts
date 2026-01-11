@@ -323,3 +323,127 @@ export interface StoreOpeningDuty {
   effectiveUntil?: Date;
   isActive: boolean;
 }
+
+// ==========================================
+// CLIENT PROFILE TYPES
+// ==========================================
+
+export interface ClientProfile {
+  profileId: string;
+  clientPhone: string;
+  clientName?: string;
+  clientEmail?: string;
+  gender?: string;
+  category?: 'adult' | 'child';
+  dateOfBirth?: string;
+  profilePhotoUrl?: string;
+
+  businessId?: string;
+  primaryStoreId?: string;
+
+  preferredStaffId?: string;
+  preferredStaffName?: string;
+  preferredCommunication?: 'sms' | 'whatsapp' | 'email' | 'call';
+  marketingOptIn?: boolean;
+
+  stylePreferences?: {
+    hairLength?: string;
+    preferredStyles?: string[];
+    colorPreference?: string;
+    [key: string]: any;
+  };
+
+  allergies?: string;
+  sensitivities?: string;
+  medicalNotes?: string;
+
+  totalVisits: number;
+  totalSpent: number;
+  avgTicket: number;
+  firstVisitDate?: string;
+  lastVisitDate?: string;
+  daysSinceLastVisit?: number;
+
+  isVip: boolean;
+  vipSince?: string;
+  status: 'active' | 'inactive' | 'blocked';
+
+  createdAt: string;
+  updatedAt: string;
+
+  tags?: ClientTag[];
+}
+
+export interface ServicePhoto {
+  photoId: string;
+  clientPhone: string;
+  sessionId?: string;
+  storeId?: string;
+  photoType: 'before' | 'after' | 'inspiration' | 'result';
+  photoUrl: string;
+  thumbnailUrl?: string;
+  caption?: string;
+
+  serviceName?: string;
+  staffId?: string;
+  staffName?: string;
+
+  takenAt: string;
+  isFavorite: boolean;
+  isPublic: boolean;
+  consentGiven: boolean;
+
+  createdAt: string;
+}
+
+export interface ClientNote {
+  noteId: string;
+  clientPhone: string;
+  sessionId?: string;
+  storeId?: string;
+  noteType: 'general' | 'style' | 'preference' | 'issue' | 'followup' | 'allergy';
+  content: string;
+
+  isPinned: boolean;
+  isImportant: boolean;
+
+  createdBy?: string;
+  createdByName?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ClientTag {
+  tagId: string;
+  businessId?: string;
+  tagName: string;
+  tagColor: string;
+  description?: string;
+  createdAt: string;
+}
+
+export interface ClientVisitHistory {
+  visitId: string;
+  clientPhone: string;
+  clientName?: string;
+  storeId?: string;
+  storeName?: string;
+  staffId?: string;
+  staffName?: string;
+  visitDate: string;
+  sessionId?: string;
+
+  totalSpent: number;
+  tipAmount: number;
+  servicesCount: number;
+  servicesList: {
+    name: string;
+    price: number;
+  }[];
+
+  isFirstVisit: boolean;
+  daysSinceLastVisit?: number;
+  visitNumber: number;
+
+  createdAt: string;
+}
