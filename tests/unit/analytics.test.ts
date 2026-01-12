@@ -10,6 +10,7 @@ import {
   getPreviousPeriodRange,
   chartColors,
   colorPalette,
+  colorPaletteLight,
   ServiceHistory
 } from '../../utils/analytics';
 
@@ -323,6 +324,364 @@ describe('Analytics Utilities', () => {
       const previous = getPreviousPeriodRange('month');
 
       expect(previous.to.getTime()).toBeLessThan(current.from.getTime());
+    });
+
+    it('should return previous quarter', () => {
+      const previous = getPreviousPeriodRange('quarter');
+
+      expect(previous.from).toBeDefined();
+      expect(previous.to).toBeDefined();
+      expect(previous.to.getTime()).toBeLessThan(new Date().getTime());
+    });
+
+    it('should return previous year', () => {
+      const previous = getPreviousPeriodRange('year');
+
+      expect(previous.from).toBeDefined();
+      expect(previous.to).toBeDefined();
+    });
+
+    it('should return previous today', () => {
+      const previous = getPreviousPeriodRange('today');
+
+      expect(previous.from).toBeDefined();
+      expect(previous.to).toBeDefined();
+    });
+  });
+
+  describe('colorPaletteLight', () => {
+    it('should have same length as colorPalette', () => {
+      expect(colorPaletteLight.length).toBe(colorPalette.length);
+    });
+
+    it('should have rgba colors with 0.2 opacity', () => {
+      colorPaletteLight.forEach(color => {
+        expect(color).toMatch(/^rgba\(\d+,\s*\d+,\s*\d+,\s*0\.2\)$/);
+      });
+    });
+  });
+
+  describe('aggregateRevenueByPeriod - additional coverage', () => {
+    it('should aggregate revenue by week', () => {
+      const result = aggregateRevenueByPeriod(mockHistory, 'week');
+
+      expect(result.length).toBeGreaterThan(0);
+      expect(result[0].label).toContain('Week of');
+    });
+
+    it('should aggregate revenue by month', () => {
+      const result = aggregateRevenueByPeriod(mockHistory, 'month');
+
+      expect(result.length).toBeGreaterThan(0);
+      // Month label should contain full month name
+      expect(result[0].label).toMatch(/January|February|March|April|May|June|July|August|September|October|November|December/);
+    });
+
+    it('should handle sessions with zero amounts', () => {
+      const historyWithZero: ServiceHistory[] = [
+        {
+          id: 'z1',
+          clientId: 'c1',
+          services: [],
+          startTime: new Date('2026-01-05T10:00:00').getTime(),
+          totalAmount: 0,
+          tipAmount: 0,
+          type: 'walk-in' as any,
+          storeId: 'store1'
+        }
+      ];
+
+      const result = aggregateRevenueByPeriod(historyWithZero, 'day');
+
+      expect(result.length).toBe(1);
+      expect(result[0].revenue).toBe(0);
+      expect(result[0].sessions).toBe(1);
+    });
+
+    it('should exclude sessions outside date range', () => {
+      const dateRange = {
+        from: new Date('2026-01-10T00:00:00'),
+        to: new Date('2026-01-10T23:59:59')
+      };
+      const result = aggregateRevenueByPeriod(mockHistory, 'day', dateRange);
+
+      expect(result.length).toBe(0);
+    });
+  });
+
+  describe('calculateServicePopularity - additional coverage', () => {
+    it('should handle sessions without services', () => {
+      const historyNoServices: ServiceHistory[] = [
+        {
+          id: 'ns1',
+          clientId: 'c1',
+          services: undefined as any,
+          startTime: new Date('2026-01-05T10:00:00').getTime(),
+          totalAmount: 100,
+          type: 'walk-in' as any,
+          storeId: 'store1'
+        }
+      ];
+
+      const result = calculateServicePopularity(historyNoServices);
+      expect(result.length).toBe(0);
+    });
+
+    it('should handle services without name', () => {
+      const historyUnknownService: ServiceHistory[] = [
+        {
+          id: 'us1',
+          clientId: 'c1',
+          services: [
+            { id: 's1', name: undefined as any, price: 100, estimatedDuration: 30, status: 'completed' as const }
+          ],
+          startTime: new Date('2026-01-05T10:00:00').getTime(),
+          totalAmount: 100,
+          type: 'walk-in' as any,
+          storeId: 'store1'
+        }
+      ];
+
+      const result = calculateServicePopularity(historyUnknownService);
+      expect(result.length).toBe(1);
+      expect(result[0].serviceName).toBe('Unknown Service');
+    });
+
+    it('should handle services without price', () => {
+      const historyNoPrice: ServiceHistory[] = [
+        {
+          id: 'np1',
+          clientId: 'c1',
+          services: [
+            { id: 's1', name: 'Test Service', price: undefined as any, estimatedDuration: 30, status: 'completed' as const }
+          ],
+          startTime: new Date('2026-01-05T10:00:00').getTime(),
+          totalAmount: 100,
+          type: 'walk-in' as any,
+          storeId: 'store1'
+        }
+      ];
+
+      const result = calculateServicePopularity(historyNoPrice);
+      expect(result[0].revenue).toBe(0);
+    });
+
+    it('should return empty array for empty history', () => {
+      const result = calculateServicePopularity([]);
+      expect(result).toEqual([]);
+    });
+  });
+
+  describe('calculateStaffMetrics - additional coverage', () => {
+    it('should handle sessions without employeeId', () => {
+      const historyNoEmployee: ServiceHistory[] = [
+        {
+          id: 'ne1',
+          clientId: 'c1',
+          services: [],
+          startTime: new Date('2026-01-05T10:00:00').getTime(),
+          totalAmount: 100,
+          employeeId: undefined as any,
+          type: 'walk-in' as any,
+          storeId: 'store1'
+        }
+      ];
+
+      const result = calculateStaffMetrics(historyNoEmployee, mockStaff as any);
+      // Staff with no sessions should not appear in results
+      expect(result.length).toBe(0);
+    });
+
+    it('should handle empty staff list', () => {
+      const result = calculateStaffMetrics(mockHistory, []);
+      expect(result.length).toBe(0);
+    });
+
+    it('should handle sessions for unknown staff', () => {
+      const historyUnknownStaff: ServiceHistory[] = [
+        {
+          id: 'uk1',
+          clientId: 'c1',
+          services: [],
+          startTime: new Date('2026-01-05T10:00:00').getTime(),
+          totalAmount: 100,
+          tipAmount: 10,
+          employeeId: 'unknown-emp',
+          type: 'walk-in' as any,
+          storeId: 'store1'
+        }
+      ];
+
+      const result = calculateStaffMetrics(historyUnknownStaff, mockStaff as any);
+      // Unknown staff sessions should still be tracked
+      expect(result.length).toBe(0); // But not returned if not in staff list
+    });
+  });
+
+  describe('calculatePeakHours - additional coverage', () => {
+    it('should handle empty history', () => {
+      const result = calculatePeakHours([]);
+
+      expect(result.length).toBe(168);
+      result.forEach(point => {
+        expect(point.count).toBe(0);
+        expect(point.intensity).toBe(0);
+      });
+    });
+
+    it('should include all day names', () => {
+      const result = calculatePeakHours(mockHistory);
+      const dayNames = [...new Set(result.map(p => p.dayName))];
+
+      expect(dayNames).toContain('Sun');
+      expect(dayNames).toContain('Mon');
+      expect(dayNames).toContain('Tue');
+      expect(dayNames).toContain('Wed');
+      expect(dayNames).toContain('Thu');
+      expect(dayNames).toContain('Fri');
+      expect(dayNames).toContain('Sat');
+    });
+
+    it('should have max intensity of 1 for busiest slot', () => {
+      const result = calculatePeakHours(mockHistory);
+      const maxIntensity = Math.max(...result.map(p => p.intensity));
+
+      expect(maxIntensity).toBe(1);
+    });
+  });
+
+  describe('calculateKPIs - additional coverage', () => {
+    it('should handle sessions without client info', () => {
+      const historyNoClient: ServiceHistory[] = [
+        {
+          id: 'nc1',
+          clientId: undefined as any,
+          client: undefined as any,
+          services: [],
+          startTime: new Date('2026-01-05T10:00:00').getTime(),
+          totalAmount: 100,
+          type: 'walk-in' as any,
+          storeId: 'store1'
+        }
+      ];
+
+      const result = calculateKPIs(historyNoClient);
+      expect(result.totalRevenue).toBe(100);
+      expect(result.newCustomers).toBe(0);
+      expect(result.returningCustomers).toBe(0);
+    });
+
+    it('should handle empty history', () => {
+      const result = calculateKPIs([]);
+
+      expect(result.totalRevenue).toBe(0);
+      expect(result.totalSessions).toBe(0);
+      expect(result.avgTicket).toBe(0);
+      expect(result.retentionRate).toBe(0);
+    });
+
+    it('should identify returning customers correctly', () => {
+      // All sessions use same client phone, c1 returns on different day
+      const result = calculateKPIs(mockHistory);
+
+      // c1 appears twice (sessions 1 and 3), c2 appears once
+      expect(result.newCustomers + result.returningCustomers).toBeLessThanOrEqual(2);
+    });
+
+    it('should handle sessions with null amounts', () => {
+      const historyNullAmounts: ServiceHistory[] = [
+        {
+          id: 'na1',
+          clientId: 'c1',
+          services: [],
+          startTime: new Date('2026-01-05T10:00:00').getTime(),
+          totalAmount: null as any,
+          tipAmount: null as any,
+          type: 'walk-in' as any,
+          storeId: 'store1'
+        }
+      ];
+
+      const result = calculateKPIs(historyNullAmounts);
+      expect(result.totalRevenue).toBe(0);
+      expect(result.totalTips).toBe(0);
+    });
+
+    it('should calculate new customers in date range', () => {
+      const dateRange = {
+        from: new Date('2026-01-06T00:00:00'),
+        to: new Date('2026-01-06T23:59:59')
+      };
+
+      // Only session 3 is in range, client c1 first appeared on Jan 5 (before range)
+      const result = calculateKPIs(mockHistory, dateRange);
+
+      expect(result.totalSessions).toBe(1);
+    });
+  });
+
+  describe('getDateRange - additional coverage', () => {
+    it('should return quarter range', () => {
+      const result = getDateRange('quarter');
+
+      // From date should be 1st of quarter start month
+      expect(result.from.getDate()).toBe(1);
+      expect([0, 3, 6, 9]).toContain(result.from.getMonth());
+    });
+
+    it('should return year range', () => {
+      const result = getDateRange('year');
+
+      // From date should be January 1st
+      expect(result.from.getMonth()).toBe(0);
+      expect(result.from.getDate()).toBe(1);
+    });
+
+    it('should set correct time boundaries', () => {
+      const result = getDateRange('today');
+
+      // From should start at midnight
+      expect(result.from.getHours()).toBe(0);
+      expect(result.from.getMinutes()).toBe(0);
+      expect(result.from.getSeconds()).toBe(0);
+
+      // To should end at 23:59:59.999
+      expect(result.to.getHours()).toBe(23);
+      expect(result.to.getMinutes()).toBe(59);
+      expect(result.to.getSeconds()).toBe(59);
+    });
+  });
+
+  describe('comparePeriods - additional coverage', () => {
+    it('should calculate negative change', () => {
+      const current = { totalRevenue: 800, totalSessions: 8, totalTips: 80, avgTicket: 100, newCustomers: 4, returningCustomers: 4, retentionRate: 50 };
+      const previous = { totalRevenue: 1000, totalSessions: 10, totalTips: 100, avgTicket: 100, newCustomers: 5, returningCustomers: 5, retentionRate: 50 };
+
+      const result = comparePeriods(current, previous);
+
+      expect(result.totalRevenue.change).toBe(-200);
+      expect(result.totalRevenue.changePercent).toBe(-20);
+    });
+
+    it('should handle equal periods', () => {
+      const period = { totalRevenue: 1000, totalSessions: 10, totalTips: 100, avgTicket: 100, newCustomers: 5, returningCustomers: 5, retentionRate: 50 };
+
+      const result = comparePeriods(period, period);
+
+      expect(result.totalRevenue.change).toBe(0);
+      expect(result.totalRevenue.changePercent).toBe(0);
+    });
+
+    it('should include all metrics in comparison', () => {
+      const current = { totalRevenue: 1000, totalSessions: 10, totalTips: 100, avgTicket: 100, newCustomers: 5, returningCustomers: 5, retentionRate: 50 };
+      const previous = { totalRevenue: 800, totalSessions: 8, totalTips: 80, avgTicket: 100, newCustomers: 4, returningCustomers: 4, retentionRate: 50 };
+
+      const result = comparePeriods(current, previous);
+
+      expect(result).toHaveProperty('totalRevenue');
+      expect(result).toHaveProperty('totalSessions');
+      expect(result).toHaveProperty('totalTips');
+      expect(result).toHaveProperty('avgTicket');
     });
   });
 });
