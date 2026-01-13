@@ -29,7 +29,15 @@ ALTER TABLE service_history
     ADD COLUMN IF NOT EXISTS split_payments JSONB DEFAULT '[]';
 
 -- ============================================================================
--- 4. STORE_DAILY_OPERATIONS - Add missing columns
+-- 4. APPOINTMENTS - Add missing column
+-- ============================================================================
+ALTER TABLE appointments
+    ADD COLUMN IF NOT EXISTS assigned_staff_id UUID REFERENCES staff(staff_id);
+
+CREATE INDEX IF NOT EXISTS idx_appointments_assigned_staff ON appointments(assigned_staff_id);
+
+-- ============================================================================
+-- 5. STORE_DAILY_OPERATIONS - Add missing columns
 -- ============================================================================
 ALTER TABLE store_daily_operations
     ADD COLUMN IF NOT EXISTS business_id UUID REFERENCES business_entities(business_id),
@@ -37,7 +45,7 @@ ALTER TABLE store_daily_operations
     ADD COLUMN IF NOT EXISTS opening_responsibility_accepted BOOLEAN DEFAULT FALSE;
 
 -- ============================================================================
--- 5. CASH_OPS - New table for cash operations tracking
+-- 6. CASH_OPS - New table for cash operations tracking
 -- ============================================================================
 CREATE TABLE IF NOT EXISTS cash_ops (
     id VARCHAR(100) PRIMARY KEY DEFAULT gen_random_uuid()::text,
