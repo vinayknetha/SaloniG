@@ -1463,11 +1463,12 @@ const App: React.FC = () => {
                 )}
 
                 {barber.activeSession && (selectedClient || barber.activeSession.client) && (
-                  <ActiveSessionView 
+                  <ActiveSessionView
                     session={barber.activeSession}
                     client={selectedClient || barber.activeSession.client!}
                     onUpdateSession={handleUpdateSession}
                     onCompleteSession={handleCompleteSession}
+                    storeId={barber.currentUser?.storeId}
                   />
                 )}
                 
