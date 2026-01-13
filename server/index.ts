@@ -1799,8 +1799,43 @@ app.delete('/api/staff/:id', async (req, res) => {
 
 app.get('/api/services', async (req, res) => {
   try {
+    const { storeId } = req.query;
+
+    // If storeId provided, check if store has specific services configured
+    if (storeId) {
+      const storeServicesCheck = await pool.query(
+        'SELECT COUNT(*) FROM store_services WHERE store_id = $1 AND is_available = TRUE',
+        [storeId]
+      );
+
+      // If store has services configured, return only those
+      if (parseInt(storeServicesCheck.rows[0].count) > 0) {
+        const result = await pool.query(`
+          SELECT s.service_id as id, s.service_code as code, s.service_name as name,
+                 s.service_description as description, s.duration_minutes as duration,
+                 COALESCE(ss.custom_price, s.base_price) as price,
+                 s.member_price as "memberPrice", s.status,
+                 sc.category_name as category, sc.category_code as "categoryCode"
+          FROM services s
+          JOIN service_categories sc ON s.category_id = sc.category_id
+          JOIN store_services ss ON s.service_id = ss.service_id
+          WHERE s.status = 'active'
+            AND ss.store_id = $1
+            AND ss.is_available = TRUE
+          ORDER BY ss.display_order, sc.display_order, s.service_name
+        `, [storeId]);
+
+        return res.json(result.rows.map(row => ({
+          ...row,
+          price: parseFloat(row.price),
+          memberPrice: row.memberPrice ? parseFloat(row.memberPrice) : null
+        })));
+      }
+    }
+
+    // Default: return all active services
     const result = await pool.query(`
-      SELECT s.service_id as id, s.service_code as code, s.service_name as name, 
+      SELECT s.service_id as id, s.service_code as code, s.service_name as name,
              s.service_description as description, s.duration_minutes as duration,
              s.base_price as price, s.member_price as "memberPrice", s.status,
              sc.category_name as category, sc.category_code as "categoryCode"

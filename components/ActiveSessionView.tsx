@@ -2,26 +2,31 @@ import React, { useState, useEffect } from 'react';
 import { ActiveSession, Client, ServiceStatus, Service, SessionService, PaymentMethod, SessionType } from '../types';
 import { AVAILABLE_SERVICES, formatCurrency } from '../constants';
 import { formatDuration } from '../utils/time';
-import { CheckCircle2, Circle, Clock, Plus, IndianRupee, CreditCard, Banknote, Send, Check, Heart, Coins, AlertCircle, Trash2, UserX, XCircle, StickyNote, FileText, Mail, MessageSquare, Smartphone, X, Save, Receipt } from 'lucide-react';
+import { CheckCircle2, Circle, Clock, Plus, IndianRupee, CreditCard, Banknote, Send, Check, Heart, Coins, AlertCircle, Trash2, UserX, XCircle, StickyNote, FileText, Mail, MessageSquare, Smartphone, X, Save, Receipt, Loader2 } from 'lucide-react';
 
 interface ActiveSessionViewProps {
   session: ActiveSession;
   client: Client;
   onUpdateSession: (session: ActiveSession) => void;
   onCompleteSession: (method: PaymentMethod, sendReview: boolean) => void; // Keeps original signature but we pass primary method
+  storeId?: string; // Optional store ID to filter services
 }
 
-export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, client, onUpdateSession, onCompleteSession }) => {
+export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, client, onUpdateSession, onCompleteSession, storeId }) => {
   const [totalElapsed, setTotalElapsed] = useState(0);
   const [showAddService, setShowAddService] = useState(false);
   const [tipAmount, setTipAmount] = useState<number>(session.tipAmount || 0);
   const [customTip, setCustomTip] = useState('');
   const [activeNoteId, setActiveNoteId] = useState<string | null>(null);
-  
+
+  // Services state - load from API
+  const [availableServices, setAvailableServices] = useState<Service[]>(AVAILABLE_SERVICES);
+  const [loadingServices, setLoadingServices] = useState(false);
+
   // Toggles & Completion State
   const [sendReview, setSendReview] = useState(true);
   const [sendReceipt, setSendReceipt] = useState(true);
-  
+
   // Contact Prompt Modal State
   const [missingContactType, setMissingContactType] = useState<'email' | 'phone' | null>(null);
   const [contactUpdateValue, setContactUpdateValue] = useState('');
@@ -34,6 +39,35 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
     [PaymentMethod.ONLINE]: session.splitPayments?.[PaymentMethod.ONLINE] || 0,
     [PaymentMethod.NO_SHOW]: 0,
   });
+
+  // Fetch services from API based on store
+  useEffect(() => {
+    const fetchServices = async () => {
+      setLoadingServices(true);
+      try {
+        const url = storeId ? `/api/services?storeId=${storeId}` : '/api/services';
+        const response = await fetch(url);
+        if (response.ok) {
+          const data = await response.json();
+          if (data.length > 0) {
+            // Map API response to Service format
+            setAvailableServices(data.map((s: any) => ({
+              id: s.id,
+              name: s.name,
+              price: s.price,
+              estimatedDuration: s.duration || 30,
+              category: s.category
+            })));
+          }
+        }
+      } catch (error) {
+        console.error('Failed to fetch services:', error);
+      } finally {
+        setLoadingServices(false);
+      }
+    };
+    fetchServices();
+  }, [storeId]);
 
   useEffect(() => {
     const interval = setInterval(() => {
@@ -673,18 +707,33 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
               <button onClick={() => setShowAddService(false)} className="text-slate-500 hover:text-white text-2xl">&times;</button>
             </div>
             <div className="space-y-3">
-              {AVAILABLE_SERVICES.map(s => {
-                const isAlreadyAdded = session.services.some(existing => existing.id === s.id);
-                return (
-                  <button key={s.id} onClick={() => !isAlreadyAdded && addService(s)} disabled={isAlreadyAdded} className={`w-full p-3 sm:p-4 border rounded-xl flex justify-between items-center transition-all group ${isAlreadyAdded ? 'bg-slate-800/50 border-slate-700 text-slate-500 cursor-not-allowed opacity-60' : 'bg-slate-700/50 hover:bg-indigo-600 border-slate-600 hover:border-indigo-400'}`}>
-                    <div className="flex items-center gap-3 text-left">
-                      {isAlreadyAdded ? <Check className="w-5 h-5 text-green-500 shrink-0" /> : <div className="w-5 h-5 shrink-0" />}
-                      <div><span className="font-bold block text-sm sm:text-base">{s.name}</span>{isAlreadyAdded && <span className="text-[10px] uppercase tracking-wider text-green-500 font-bold">Already Added</span>}</div>
-                    </div>
-                    <span className={`font-mono font-bold text-sm sm:text-base ${isAlreadyAdded ? 'text-slate-600' : 'group-hover:text-white text-indigo-400'}`}>{formatCurrency(s.price)}</span>
-                  </button>
-                );
-              })}
+              {loadingServices ? (
+                <div className="flex items-center justify-center py-8">
+                  <Loader2 className="w-6 h-6 text-indigo-400 animate-spin" />
+                  <span className="ml-2 text-slate-400">Loading services...</span>
+                </div>
+              ) : availableServices.length === 0 ? (
+                <div className="text-center py-8 text-slate-500">
+                  <p>No services available for this store</p>
+                </div>
+              ) : (
+                availableServices.map(s => {
+                  const isAlreadyAdded = session.services.some(existing => existing.id === s.id);
+                  return (
+                    <button key={s.id} onClick={() => !isAlreadyAdded && addService(s)} disabled={isAlreadyAdded} className={`w-full p-3 sm:p-4 border rounded-xl flex justify-between items-center transition-all group ${isAlreadyAdded ? 'bg-slate-800/50 border-slate-700 text-slate-500 cursor-not-allowed opacity-60' : 'bg-slate-700/50 hover:bg-indigo-600 border-slate-600 hover:border-indigo-400'}`}>
+                      <div className="flex items-center gap-3 text-left">
+                        {isAlreadyAdded ? <Check className="w-5 h-5 text-green-500 shrink-0" /> : <div className="w-5 h-5 shrink-0" />}
+                        <div>
+                          <span className="font-bold block text-sm sm:text-base">{s.name}</span>
+                          {s.category && <span className="text-[10px] text-slate-400">{s.category}</span>}
+                          {isAlreadyAdded && <span className="text-[10px] uppercase tracking-wider text-green-500 font-bold ml-2">Already Added</span>}
+                        </div>
+                      </div>
+                      <span className={`font-mono font-bold text-sm sm:text-base ${isAlreadyAdded ? 'text-slate-600' : 'group-hover:text-white text-indigo-400'}`}>{formatCurrency(s.price)}</span>
+                    </button>
+                  );
+                })
+              )}
             </div>
           </div>
         </div>
