@@ -1943,6 +1943,143 @@ app.put('/api/stores/:storeId/services', async (req, res) => {
   }
 });
 
+// ============================================================================
+// SERVICE CATALOG MANAGEMENT (Owner Only)
+// ============================================================================
+
+// Get all service categories
+app.get('/api/services/categories', async (req, res) => {
+  try {
+    const result = await pool.query(`
+      SELECT category_id as id, category_code as code, category_name as name,
+             category_description as description, display_order as "displayOrder"
+      FROM service_categories
+      WHERE is_active = TRUE
+      ORDER BY display_order, category_name
+    `);
+    res.json(result.rows);
+  } catch (error) {
+    console.error('Error fetching categories:', error);
+    res.status(500).json({ error: 'Failed to fetch categories' });
+  }
+});
+
+// Get full service catalog (all services with categories)
+app.get('/api/services/catalog', async (req, res) => {
+  try {
+    const result = await pool.query(`
+      SELECT s.service_id as id, s.service_code as code, s.service_name as name,
+             s.service_description as description, s.duration_minutes as duration,
+             s.base_price as price, s.member_price as "memberPrice", s.status,
+             s.gender_applicable as "genderApplicable",
+             sc.category_id as "categoryId", sc.category_name as category,
+             sc.category_code as "categoryCode"
+      FROM services s
+      LEFT JOIN service_categories sc ON s.category_id = sc.category_id
+      WHERE s.is_deleted = FALSE
+      ORDER BY sc.display_order, s.service_name
+    `);
+    res.json(result.rows.map(row => ({
+      ...row,
+      price: parseFloat(row.price),
+      memberPrice: row.memberPrice ? parseFloat(row.memberPrice) : null
+    })));
+  } catch (error) {
+    console.error('Error fetching service catalog:', error);
+    res.status(500).json({ error: 'Failed to fetch service catalog' });
+  }
+});
+
+// Create a new service
+app.post('/api/services', async (req, res) => {
+  try {
+    const { name, description, duration, price, memberPrice, categoryId, genderApplicable, status } = req.body;
+
+    // Generate service code
+    const codeResult = await pool.query(`
+      SELECT COUNT(*) + 1 as num FROM services WHERE business_id = 'b1000001-0000-0000-0000-000000000001'
+    `);
+    const serviceCode = `SVC-${String(codeResult.rows[0].num).padStart(3, '0')}`;
+
+    const result = await pool.query(`
+      INSERT INTO services (
+        business_id, service_code, service_name, service_description,
+        duration_minutes, base_price, member_price, category_id,
+        gender_applicable, status
+      ) VALUES (
+        'b1000001-0000-0000-0000-000000000001', $1, $2, $3, $4, $5, $6, $7, $8, $9
+      ) RETURNING service_id as id
+    `, [serviceCode, name, description, duration, price, memberPrice || null, categoryId, genderApplicable, status || 'active']);
+
+    res.json({ success: true, id: result.rows[0].id, code: serviceCode });
+  } catch (error) {
+    console.error('Error creating service:', error);
+    res.status(500).json({ error: 'Failed to create service' });
+  }
+});
+
+// Update a service
+app.put('/api/services/:serviceId', async (req, res) => {
+  try {
+    const { serviceId } = req.params;
+    const { name, description, duration, price, memberPrice, categoryId, genderApplicable, status } = req.body;
+
+    await pool.query(`
+      UPDATE services SET
+        service_name = $1,
+        service_description = $2,
+        duration_minutes = $3,
+        base_price = $4,
+        member_price = $5,
+        category_id = $6,
+        gender_applicable = $7,
+        status = $8,
+        updated_at = CURRENT_TIMESTAMP
+      WHERE service_id = $9
+    `, [name, description, duration, price, memberPrice || null, categoryId, genderApplicable, status, serviceId]);
+
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Error updating service:', error);
+    res.status(500).json({ error: 'Failed to update service' });
+  }
+});
+
+// Toggle service status
+app.patch('/api/services/:serviceId/status', async (req, res) => {
+  try {
+    const { serviceId } = req.params;
+    const { status } = req.body;
+
+    await pool.query(`
+      UPDATE services SET status = $1, updated_at = CURRENT_TIMESTAMP
+      WHERE service_id = $2
+    `, [status, serviceId]);
+
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Error updating service status:', error);
+    res.status(500).json({ error: 'Failed to update service status' });
+  }
+});
+
+// Delete a service (soft delete)
+app.delete('/api/services/:serviceId', async (req, res) => {
+  try {
+    const { serviceId } = req.params;
+
+    await pool.query(`
+      UPDATE services SET is_deleted = TRUE, deleted_at = CURRENT_TIMESTAMP
+      WHERE service_id = $1
+    `, [serviceId]);
+
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Error deleting service:', error);
+    res.status(500).json({ error: 'Failed to delete service' });
+  }
+});
+
 app.get('/api/sessions', async (req, res) => {
   try {
     const { storeId, date, status } = req.query;
