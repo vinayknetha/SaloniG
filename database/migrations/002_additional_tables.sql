@@ -252,32 +252,8 @@ CREATE INDEX IF NOT EXISTS idx_location_tracking_clock ON employee_location_trac
 
 -- ============================================================================
 -- 8. TRACKING ANOMALIES
+-- Note: This table is created in 009_tracking_anomalies.sql with full geofence-specific columns
 -- ============================================================================
-CREATE TABLE IF NOT EXISTS tracking_anomalies (
-    anomaly_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    staff_id UUID NOT NULL REFERENCES staff(staff_id),
-    store_id UUID REFERENCES stores(store_id),
-    clock_record_id UUID REFERENCES employee_clock_records(clock_id),
-    tracking_id UUID REFERENCES employee_location_tracking(tracking_id),
-    anomaly_type VARCHAR(50) NOT NULL,
-    severity VARCHAR(20) DEFAULT 'medium',
-    description TEXT,
-    expected_value VARCHAR(100),
-    actual_value VARCHAR(100),
-    detected_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    reviewed_by UUID REFERENCES users(user_id),
-    reviewed_at TIMESTAMP,
-    review_notes TEXT,
-    status VARCHAR(50) DEFAULT 'pending',
-    is_deleted BOOLEAN DEFAULT FALSE,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-);
-
-CREATE INDEX IF NOT EXISTS idx_anomalies_staff ON tracking_anomalies(staff_id);
-CREATE INDEX IF NOT EXISTS idx_anomalies_store ON tracking_anomalies(store_id);
-CREATE INDEX IF NOT EXISTS idx_anomalies_type ON tracking_anomalies(anomaly_type);
-CREATE INDEX IF NOT EXISTS idx_anomalies_status ON tracking_anomalies(status);
 
 -- ============================================================================
 -- 9. ROLES
