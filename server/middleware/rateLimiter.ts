@@ -5,20 +5,21 @@ const isDev = process.env.NODE_ENV === 'development';
 /**
  * General API rate limiter
  * Limits each IP to 100 requests per 15-minute window
- * Disabled in development mode
+ * High limit in development mode
  */
 export const apiLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
-  max: isDev ? 0 : 100, // 0 = disabled in dev, 100 in production
+  max: isDev ? 10000 : 100, // High limit in dev, 100 in production
   message: {
     success: false,
     error: 'RATE_LIMIT_EXCEEDED',
     message: 'Too many requests, please try again later'
   },
-  standardHeaders: true, // Return rate limit info in the `RateLimit-*` headers
-  legacyHeaders: false, // Disable the `X-RateLimit-*` headers
+  standardHeaders: true,
+  legacyHeaders: false,
   skipSuccessfulRequests: false,
   skipFailedRequests: false,
+  validate: { xForwardedForHeader: false },
 });
 
 /**
@@ -27,7 +28,7 @@ export const apiLimiter = rateLimit({
  */
 export const writeLimiter = rateLimit({
   windowMs: 60 * 1000, // 1 minute
-  max: isDev ? 0 : 20, // 0 = disabled in dev
+  max: isDev ? 10000 : 20, // High limit in dev
   message: {
     success: false,
     error: 'WRITE_RATE_LIMIT_EXCEEDED',
@@ -35,6 +36,7 @@ export const writeLimiter = rateLimit({
   },
   standardHeaders: true,
   legacyHeaders: false,
+  validate: { xForwardedForHeader: false },
 });
 
 /**
@@ -43,7 +45,7 @@ export const writeLimiter = rateLimit({
  */
 export const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
-  max: isDev ? 0 : 5, // 0 = disabled in dev
+  max: isDev ? 10000 : 5, // High limit in dev
   message: {
     success: false,
     error: 'AUTH_RATE_LIMIT_EXCEEDED',
@@ -51,7 +53,8 @@ export const authLimiter = rateLimit({
   },
   standardHeaders: true,
   legacyHeaders: false,
-  skipSuccessfulRequests: true, // Don't count successful logins
+  skipSuccessfulRequests: true,
+  validate: { xForwardedForHeader: false },
 });
 
 /**
@@ -60,7 +63,7 @@ export const authLimiter = rateLimit({
  */
 export const burstLimiter = rateLimit({
   windowMs: 1000, // 1 second
-  max: isDev ? 0 : 10, // 0 = disabled in dev
+  max: isDev ? 10000 : 10, // High limit in dev
   message: {
     success: false,
     error: 'BURST_LIMIT_EXCEEDED',
@@ -68,4 +71,5 @@ export const burstLimiter = rateLimit({
   },
   standardHeaders: true,
   legacyHeaders: false,
+  validate: { xForwardedForHeader: false },
 });
