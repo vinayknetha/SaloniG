@@ -76,17 +76,9 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
   const [locationError, setLocationError] = useState<string | null>(null);
 
   // Check if employee has permission to open/close stores
-  const canOpenStore = currentUser?.canOpenStore ||
-    currentUser?.role === 'Owner' ||
-    currentUser?.role === 'Manager' ||
-    currentUser?.roles?.includes('Owner') ||
-    currentUser?.roles?.includes('Manager');
-
-  const canCloseStore = currentUser?.canCloseStore ||
-    currentUser?.role === 'Owner' ||
-    currentUser?.role === 'Manager' ||
-    currentUser?.roles?.includes('Owner') ||
-    currentUser?.roles?.includes('Manager');
+  // Any staff member can open/close unless explicitly disabled (canOpenStore === false)
+  const canOpenStore = currentUser?.canOpenStore !== false;
+  const canCloseStore = currentUser?.canCloseStore !== false;
 
   // Verify location before store operations
   const verifyLocation = async (storeId: string): Promise<boolean> => {
@@ -567,6 +559,68 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
                   storeId={storeId}
                   onCloseStore={() => setShowCloseModal(store)}
                 />
+              )}
+
+              {/* Quick Action for Today - Shows when store is not open */}
+              {!isOpen && !status?.alreadyClosedToday && canOpenStore && (
+                <div className="bg-emerald-500/10 border border-emerald-500/30 rounded-xl p-4 mb-4">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <p className="text-emerald-400 font-bold">Store Not Open Yet</p>
+                      <p className="text-slate-400 text-sm">Open the store to start today's operations</p>
+                    </div>
+                    <button
+                      onClick={async () => {
+                        const isAtLocation = await verifyLocation(storeId);
+                        if (isAtLocation) {
+                          setShowOpenModal(store);
+                        }
+                      }}
+                      disabled={actionLoading === storeId || locationVerifying}
+                      className="px-6 py-3 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl transition-colors disabled:opacity-50 flex items-center gap-2"
+                    >
+                      {locationVerifying ? (
+                        <Loader2 className="w-5 h-5 animate-spin" />
+                      ) : (
+                        <>
+                          <DoorOpen className="w-5 h-5" />
+                          Open Store
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* Quick Action for Today - Shows when store is open */}
+              {isOpen && canCloseStore && (
+                <div className="bg-orange-500/10 border border-orange-500/30 rounded-xl p-4 mb-4">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <p className="text-orange-400 font-bold">Store is Open</p>
+                      <p className="text-slate-400 text-sm">Opened at {formatTime(status?.openedAt)} by {status?.openedBy || 'Unknown'}</p>
+                    </div>
+                    <button
+                      onClick={async () => {
+                        const isAtLocation = await verifyLocation(storeId);
+                        if (isAtLocation) {
+                          openCloseModal(store);
+                        }
+                      }}
+                      disabled={actionLoading === storeId || locationVerifying}
+                      className="px-6 py-3 bg-red-600 hover:bg-red-500 text-white font-bold rounded-xl transition-colors disabled:opacity-50 flex items-center gap-2"
+                    >
+                      {locationVerifying ? (
+                        <Loader2 className="w-5 h-5 animate-spin" />
+                      ) : (
+                        <>
+                          <DoorClosed className="w-5 h-5" />
+                          Close Store
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </div>
               )}
 
               {/* Weekly Grid */}
