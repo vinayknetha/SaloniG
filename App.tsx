@@ -16,13 +16,14 @@ import { NotificationSettings } from './components/NotificationSettings';
 import { StoreStatusWidget } from './components/StoreStatusWidget';
 import { LiveTrackingMap } from './components/LiveTrackingMap';
 import { FirstArrivalStoreOpen } from './components/FirstArrivalStoreOpen';
+import { ServicesList } from './components/ServicesList';
 import { GeofenceExitPrompt, useGeofenceExitMonitor } from './components/GeofenceExitPrompt';
 import { useLocationTracking } from './src/hooks/useLocationTracking';
 import { useToast } from './src/contexts';
 import { isSameDay } from './utils/date';
 import { Scissors, ClipboardList, CheckCircle, History as HistoryIcon, LayoutDashboard, LogOut, User, ChevronDown, BarChart3, Repeat, Store as StoreIcon, Users, Wallet, Globe, ArrowRight as ArrowRightIcon, Bell, Star, Calendar, DoorOpen, ShieldCheck, Settings, MapPin } from 'lucide-react';
 
-type ViewMode = 'dashboard' | 'history' | 'stores' | 'staff' | 'cash' | 'appointments' | 'storeOpen' | 'superadmin' | 'settings' | 'liveTracking';
+type ViewMode = 'dashboard' | 'history' | 'stores' | 'staff' | 'cash' | 'appointments' | 'storeOpen' | 'superadmin' | 'settings' | 'liveTracking' | 'services';
 type AppMode = 'staff' | 'client';
 
 
@@ -1114,7 +1115,7 @@ const App: React.FC = () => {
                     )}
 
                     {!isOwner && (
-                      <button 
+                      <button
                         onClick={() => setViewMode('history')}
                         className={`p-2 rounded-lg transition-all flex items-center gap-2 text-[10px] font-black uppercase tracking-widest ${viewMode === 'history' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}`}
                       >
@@ -1122,6 +1123,14 @@ const App: React.FC = () => {
                         <span className="hidden md:inline">History</span>
                       </button>
                     )}
+
+                    <button
+                      onClick={() => setViewMode('services')}
+                      className={`p-2 rounded-lg transition-all flex items-center gap-2 text-[10px] font-black uppercase tracking-widest ${viewMode === 'services' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}`}
+                    >
+                      <Scissors className="w-3.5 h-3.5" />
+                      <span className="hidden md:inline">Services</span>
+                    </button>
                   </>
                 )}
             </div>
@@ -1209,6 +1218,11 @@ const App: React.FC = () => {
                 stores={barber.stores}
                 staff={barber.staff}
                 currentUser={barber.currentUser}
+             />
+        ) : viewMode === 'services' ? (
+             <ServicesList
+                storeId={barber.currentUser?.storeId}
+                storeName={barber.currentUser?.storeName}
              />
         ) : viewMode === 'superadmin' && isSuperAdmin ? (
              <SuperAdminDashboard
