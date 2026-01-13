@@ -418,5 +418,5 @@ CROSS JOIN (
         ('sick', 10.0),
         ('personal', 3.0)
 ) AS lt(leave_type, default_days)
-WHERE s.is_active = TRUE AND s.is_deleted = FALSE
+WHERE s.status = 'active' AND s.is_deleted = FALSE
 ON CONFLICT (staff_id, leave_type, year) DO NOTHING;

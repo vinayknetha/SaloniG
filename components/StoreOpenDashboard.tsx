@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { Store, Employee, GeofenceStatus } from '../types';
-import { DoorOpen, DoorClosed, Clock, CheckCircle2, AlertCircle, Loader2, IndianRupee, MapPin, Navigation, History } from 'lucide-react';
+import { DoorOpen, DoorClosed, Clock, CheckCircle2, AlertCircle, Loader2, IndianRupee, MapPin, Navigation, History, User } from 'lucide-react';
 import { StoreOperationsHistory } from './StoreOperationsHistory';
+import { StoreClosingBanner } from './StoreClosingBanner';
 
 interface StoreOpenDashboardProps {
   stores: Store[];
@@ -22,6 +23,14 @@ interface StoreStatus {
   status?: string;
   alreadyOpenedToday?: boolean;
   alreadyClosedToday?: boolean;
+  closingTime?: string;
+  openingTime?: string;
+  autoClosed?: boolean;
+  lastClosedAt?: string;
+  lastClosedDate?: string;
+  lastClosingCash?: number;
+  lastClosedBy?: string;
+  lastAutoClosed?: boolean;
 }
 
 export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, staff, currentUser }) => {
@@ -60,14 +69,33 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
 
   // Verify location before store operations
   const verifyLocation = async (storeId: string): Promise<boolean> => {
-    if (!('geolocation' in navigator)) {
-      setLocationError('Location services are not available');
-      return false;
-    }
-
     setLocationVerifying(true);
     setLocationStatus('checking');
     setLocationError(null);
+
+    try {
+      // First check if geofencing is required
+      const settingsResponse = await fetch('/api/settings/notifications');
+      if (settingsResponse.ok) {
+        const settingsData = await settingsResponse.json();
+        const isGeofenceRequired = settingsData.data?.geofenceRequiredForStoreOpen ?? true;
+
+        // If geofence is not required, skip location check
+        if (!isGeofenceRequired) {
+          setLocationStatus('verified');
+          setLocationVerifying(false);
+          return true;
+        }
+      }
+    } catch (error) {
+      console.error('Failed to fetch settings, proceeding with geofence check:', error);
+    }
+
+    if (!('geolocation' in navigator)) {
+      setLocationError('Location services are not available');
+      setLocationVerifying(false);
+      return false;
+    }
 
     try {
       const position = await new Promise<GeolocationPosition>((resolve, reject) => {
@@ -425,22 +453,41 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
                       </div>
                     </div>
                     <div className={`px-3 py-1.5 rounded-full text-xs font-bold uppercase tracking-wide ${
-                      isOpen 
-                        ? 'bg-emerald-500/20 text-emerald-400' 
+                      isOpen
+                        ? 'bg-emerald-500/20 text-emerald-400'
                         : 'bg-slate-700 text-slate-400'
                     }`}>
-                      {isOpen ? 'Open' : 'Closed'}
+                      {isOpen ? 'Open' : status?.autoClosed ? 'Auto-Closed' : 'Closed'}
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-3 gap-4 mb-4">
+                  {/* Store Closing Banner - show when open and has closing time */}
+                  {isOpen && status?.closingTime && canCloseStore && (
+                    <StoreClosingBanner
+                      storeName={store.name}
+                      closingTime={status.closingTime}
+                      storeId={storeUuid}
+                      onCloseStore={() => setShowCloseModal(store)}
+                    />
+                  )}
+
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">
                     <div className="bg-slate-900/50 rounded-xl p-3">
                       <div className="flex items-center gap-2 text-slate-400 text-xs mb-1">
                         <Clock className="w-3.5 h-3.5" />
                         {isOpen ? 'Opened At' : 'Last Closed'}
                       </div>
                       <p className="text-white font-bold text-sm">
-                        {isOpen ? formatTime(status?.openedAt) : formatDateTime(status?.closedAt)}
+                        {isOpen ? formatTime(status?.openedAt) : formatDateTime(status?.closedAt || status?.lastClosedAt)}
+                      </p>
+                    </div>
+                    <div className="bg-slate-900/50 rounded-xl p-3">
+                      <div className="flex items-center gap-2 text-slate-400 text-xs mb-1">
+                        <User className="w-3.5 h-3.5" />
+                        {isOpen ? 'Opened By' : 'Closed By'}
+                      </div>
+                      <p className="text-white font-bold text-sm truncate">
+                        {isOpen ? (status?.openedBy || '-') : (status?.lastClosedBy || '-')}
                       </p>
                     </div>
                     <div className="bg-slate-900/50 rounded-xl p-3">
@@ -448,18 +495,45 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
                         <IndianRupee className="w-3.5 h-3.5" />
                         {isOpen ? 'Opening Cash' : 'Closing Cash'}
                       </div>
-                      <p className="text-white font-bold">₹ {(status?.openingCash || 0).toLocaleString('en-IN')}</p>
+                      <p className="text-white font-bold">₹ {(isOpen ? (status?.openingCash || 0) : (status?.lastClosingCash || status?.closingCash || 0)).toLocaleString('en-IN')}</p>
                     </div>
                     <div className="bg-slate-900/50 rounded-xl p-3">
                       <div className="flex items-center gap-2 text-slate-400 text-xs mb-1">
                         {isOpen ? <CheckCircle2 className="w-3.5 h-3.5" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
                         Status
                       </div>
-                      <p className={`font-bold ${isOpen ? 'text-emerald-400' : 'text-emerald-400'}`}>
-                        {isOpen ? 'Operational' : 'Successfully Closed'}
+                      <p className={`font-bold ${isOpen ? 'text-emerald-400' : status?.lastAutoClosed ? 'text-amber-400' : 'text-emerald-400'}`}>
+                        {isOpen ? 'Operational' : status?.lastAutoClosed ? 'Auto-Closed' : 'Closed'}
                       </p>
                     </div>
                   </div>
+
+                  {/* Show last closed info when store is currently open */}
+                  {isOpen && status?.lastClosedAt && (
+                    <div className="bg-slate-900/30 border border-slate-700/50 rounded-xl p-3 mb-4">
+                      <div className="text-xs text-slate-400 mb-2 font-medium">Previous Session</div>
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                        <div>
+                          <div className="text-xs text-slate-500">Last Closed</div>
+                          <div className="text-sm text-white font-medium">{formatDateTime(status.lastClosedAt)}</div>
+                        </div>
+                        <div>
+                          <div className="text-xs text-slate-500">Closed By</div>
+                          <div className="text-sm text-white font-medium truncate">{status.lastClosedBy || '-'}</div>
+                        </div>
+                        <div>
+                          <div className="text-xs text-slate-500">Closing Cash</div>
+                          <div className="text-sm text-white font-medium">₹ {(status.lastClosingCash || 0).toLocaleString('en-IN')}</div>
+                        </div>
+                        <div>
+                          <div className="text-xs text-slate-500">Close Type</div>
+                          <div className={`text-sm font-medium ${status.lastAutoClosed ? 'text-amber-400' : 'text-emerald-400'}`}>
+                            {status.lastAutoClosed ? 'Auto-Closed' : 'Manual'}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  )}
 
                   {status?.notes && (
                     <div className="bg-slate-900/50 rounded-xl p-3 mb-4">
@@ -500,6 +574,10 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
                             <div className="bg-slate-900/50 rounded-lg p-3">
                               <div className="text-slate-400 text-xs mb-1">Opened At</div>
                               <div className="text-white font-bold">{formatDateTime(status.openedAt)}</div>
+                            </div>
+                            <div className="bg-slate-900/50 rounded-lg p-3">
+                              <div className="text-slate-400 text-xs mb-1">Opened By</div>
+                              <div className="text-white font-bold truncate">{status.openedBy || '-'}</div>
                             </div>
                             <div className="bg-slate-900/50 rounded-lg p-3">
                               <div className="text-slate-400 text-xs mb-1">Opening Balance</div>

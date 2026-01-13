@@ -45,6 +45,7 @@ export const ClientSearch: React.FC<ClientSearchProps> = ({ onSelectClient, hist
 
   // Combine default mock clients with any distinct clients found in history
   const allClients = useMemo(() => {
+    if (!Array.isArray(history)) return MOCK_CLIENTS;
     const historyClients = history.map(h => h.client).filter((c): c is Client => !!c);
     const combined = [...MOCK_CLIENTS, ...historyClients];
     const unique = new Map();

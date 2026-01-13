@@ -39,11 +39,12 @@ export const CashManagement: React.FC<CashManagementProps> = ({
       try {
         const response = await fetch('/api/service-history');
         if (response.ok) {
-          const data = await response.json();
-          setHistory(data);
+          const result = await response.json();
+          setHistory(Array.isArray(result) ? result : (result.data || []));
         }
       } catch (error) {
         console.error('Error fetching sessions:', error);
+        setHistory([]);
       }
     };
     fetchSessions();
@@ -74,6 +75,7 @@ export const CashManagement: React.FC<CashManagementProps> = ({
 
   // 1. Sessions
   const dailyHistory = useMemo(() => {
+    if (!Array.isArray(history)) return [];
     return history.filter(h => h.endTime && isSameDay(new Date(h.endTime), selectedDate));
   }, [history, selectedDate]);
 

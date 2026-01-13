@@ -126,7 +126,7 @@ SELECT
         FROM appointments a
         WHERE a.series_id = rs.series_id
           AND a.appointment_date >= CURRENT_DATE
-          AND a.status NOT IN ('cancelled', 'completed', 'no_show')
+          AND a.status NOT IN ('cancelled_by_customer', 'cancelled_by_store', 'completed', 'no_show')
     ) as next_occurrence_date,
     (
         SELECT COUNT(*)

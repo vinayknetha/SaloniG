@@ -2,8 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { ActiveSession, Client, ServiceStatus, Service, SessionService, PaymentMethod, SessionType } from '../types';
 import { AVAILABLE_SERVICES, formatCurrency } from '../constants';
 import { formatDuration } from '../utils/time';
-import { geminiService } from '../services/geminiService';
-import { CheckCircle2, Circle, Clock, Plus, IndianRupee, CreditCard, Banknote, Send, Sparkles, Check, Heart, Coins, AlertCircle, Trash2, UserX, XCircle, StickyNote, FileText, Mail, MessageSquare, Smartphone, X, Save, Receipt } from 'lucide-react';
+import { CheckCircle2, Circle, Clock, Plus, IndianRupee, CreditCard, Banknote, Send, Check, Heart, Coins, AlertCircle, Trash2, UserX, XCircle, StickyNote, FileText, Mail, MessageSquare, Smartphone, X, Save, Receipt } from 'lucide-react';
 
 interface ActiveSessionViewProps {
   session: ActiveSession;
@@ -15,8 +14,6 @@ interface ActiveSessionViewProps {
 export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, client, onUpdateSession, onCompleteSession }) => {
   const [totalElapsed, setTotalElapsed] = useState(0);
   const [showAddService, setShowAddService] = useState(false);
-  const [recommendation, setRecommendation] = useState<string | null>(null);
-  const [ticker, setTicker] = useState(0);
   const [tipAmount, setTipAmount] = useState<number>(session.tipAmount || 0);
   const [customTip, setCustomTip] = useState('');
   const [activeNoteId, setActiveNoteId] = useState<string | null>(null);
@@ -41,17 +38,10 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
   useEffect(() => {
     const interval = setInterval(() => {
       setTotalElapsed(Date.now() - session.startTime);
-      setTicker(prev => prev + 1);
     }, 1000);
 
-    const loadRec = async () => {
-      const rec = await geminiService.getStyleRecommendation(client.name, session.services.map(s => s.name));
-      setRecommendation(rec);
-    };
-    loadRec();
-
     return () => clearInterval(interval);
-  }, [session.startTime, client.name]);
+  }, [session.startTime]);
 
   // Fix: Explicitly type reduce callback parameters and cast Object.values to number array to resolve unknown type errors
   const serviceTotal: number = session.services.reduce((acc: number, s: SessionService) => acc + (s.status === ServiceStatus.NO_SHOW ? 0 : s.price), 0);
@@ -357,13 +347,6 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
         </div>
       </div>
 
-      {/* AI Recommendation */}
-      {recommendation && (
-        <div className="bg-slate-800/50 border border-indigo-500/30 rounded-2xl p-3 sm:p-4 flex gap-3 sm:gap-4 items-center">
-          <div className="bg-indigo-500/20 p-2 rounded-xl shrink-0"><Sparkles className="w-5 h-5 sm:w-6 sm:h-6 text-indigo-400" /></div>
-          <p className="text-slate-200 italic text-xs sm:text-sm leading-relaxed">" {recommendation} "</p>
-        </div>
-      )}
 
       {/* Services List */}
       <div className="space-y-4">
@@ -380,17 +363,33 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 sm:gap-4">
               {/* Left side: Status + Info */}
               <div className="flex items-center gap-3 sm:gap-4">
-                <button className="shrink-0" onClick={() => toggleServiceStatus(service.id)} disabled={service.status === ServiceStatus.COMPLETED || service.status === ServiceStatus.NO_SHOW}>
-                  {service.status === ServiceStatus.COMPLETED ? (
-                      <CheckCircle2 className="w-8 h-8 text-green-500" />
-                  ) : service.status === ServiceStatus.IN_PROGRESS ? (
-                      <div className="w-8 h-8 rounded-full border-4 border-indigo-500 border-t-transparent animate-spin" />
-                  ) : service.status === ServiceStatus.NO_SHOW ? (
-                      <XCircle className="w-8 h-8 text-red-500" />
-                  ) : (
-                      <Circle className="w-8 h-8 text-slate-600 hover:text-indigo-400" />
-                  )}
-                </button>
+                {service.status === ServiceStatus.COMPLETED ? (
+                  <div className="flex items-center gap-2 px-3 py-1.5 bg-green-500/20 rounded-xl border border-green-500/30">
+                    <CheckCircle2 className="w-5 h-5 text-green-500" />
+                    <span className="text-xs font-bold text-green-500">Completed</span>
+                  </div>
+                ) : service.status === ServiceStatus.NO_SHOW ? (
+                  <div className="flex items-center gap-2 px-3 py-1.5 bg-red-500/20 rounded-xl border border-red-500/30">
+                    <XCircle className="w-5 h-5 text-red-500" />
+                    <span className="text-xs font-bold text-red-500">No Show</span>
+                  </div>
+                ) : service.status === ServiceStatus.IN_PROGRESS ? (
+                  <button
+                    className="flex items-center gap-2 px-3 py-1.5 bg-orange-500 hover:bg-orange-400 rounded-xl transition-all active:scale-95"
+                    onClick={() => toggleServiceStatus(service.id)}
+                  >
+                    <div className="w-4 h-4 rounded-full border-2 border-white border-t-transparent animate-spin" />
+                    <span className="text-xs font-bold text-white">End Service</span>
+                  </button>
+                ) : (
+                  <button
+                    className="flex items-center gap-2 px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 rounded-xl transition-all active:scale-95"
+                    onClick={() => toggleServiceStatus(service.id)}
+                  >
+                    <Circle className="w-4 h-4 text-white" />
+                    <span className="text-xs font-bold text-white">Start Service</span>
+                  </button>
+                )}
                 <div className="min-w-0 flex-1">
                   <p className={`font-bold text-base sm:text-lg truncate ${service.status === ServiceStatus.COMPLETED || service.status === ServiceStatus.NO_SHOW ? 'text-slate-400' : ''}`}>
                       {service.name}

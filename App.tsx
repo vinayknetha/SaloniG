@@ -52,6 +52,7 @@ const App: React.FC = () => {
   const [storeOpenStatus, setStoreOpenStatus] = useState<Record<string, boolean>>({});
   const [showStoreClosedModal, setShowStoreClosedModal] = useState(false);
   const [showFirstArrivalModal, setShowFirstArrivalModal] = useState(false);
+  const [showClockOutModal, setShowClockOutModal] = useState(false);
   const [pendingClockIn, setPendingClockIn] = useState(false);
 
   // Location tracking for geofence monitoring
@@ -100,8 +101,10 @@ const App: React.FC = () => {
           fetch('/api/staff')
         ]);
         
-        const stores = storesRes.ok ? await storesRes.json() : [];
-        const staffData = staffRes.ok ? await staffRes.json() : [];
+        const storesJson = storesRes.ok ? await storesRes.json() : { data: [] };
+        const staffJson = staffRes.ok ? await staffRes.json() : [];
+        const stores = Array.isArray(storesJson) ? storesJson : (storesJson.data || []);
+        const staffData = Array.isArray(staffJson) ? staffJson : (staffJson.data || []);
         
         const staff: Employee[] = staffData.map((s: any) => ({
           id: s.id,
@@ -147,7 +150,8 @@ const App: React.FC = () => {
       try {
         const res = await fetch('/api/service-history');
         if (res.ok) {
-          const history = await res.json();
+          const result = await res.json();
+          const history = Array.isArray(result) ? result : (result.data || []);
           setBarber(prev => ({ ...prev, history }));
         }
       } catch (error) {
@@ -212,6 +216,72 @@ const App: React.FC = () => {
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
+
+  // Restore shift from database when user logs in
+  useEffect(() => {
+    console.log('=== RESTORE SHIFT EFFECT TRIGGERED ===');
+    console.log('isLoggedIn:', barber.isLoggedIn, 'currentUser:', barber.currentUser?.id);
+
+    const restoreShift = async () => {
+      if (!barber.isLoggedIn || !barber.currentUser) {
+        console.log('Skipping restore - not logged in or no user');
+        return;
+      }
+
+      const staffId = barber.currentUser.staffId || barber.currentUser.id;
+      console.log('Fetching clock status for staffId:', staffId);
+      if (!staffId) return;
+
+      try {
+        const response = await fetch(`/api/clock/status/${staffId}`);
+        if (!response.ok) {
+          console.error('Failed to fetch clock status');
+          return;
+        }
+
+        const result = await response.json();
+        console.log('Clock status result:', result);
+        const activeShift = result.data?.activeShift;
+
+        if (!activeShift) {
+          console.log('No active shift found for this user');
+          return;
+        }
+        console.log('Active shift found, restoring...');
+
+        // Restore the shift state
+        const breakHoursMs = (activeShift.breakHours || 0) * 60 * 60 * 1000;
+        const isOnBreak = activeShift.breakStartTime !== null;
+
+        setBarber(prev => ({
+          ...prev,
+          status: isOnBreak ? BarberStatus.ON_BREAK : BarberStatus.CLOCKED_IN,
+          shiftStartTime: activeShift.clockInTime,
+          lastClockIn: activeShift.clockInTime,
+          activeClockId: activeShift.clockId,
+          totalBreakTime: breakHoursMs,
+          breakStartTime: isOnBreak ? activeShift.breakStartTime : undefined
+        }));
+
+        console.log('Shift state updated to:', isOnBreak ? 'ON_BREAK' : 'CLOCKED_IN');
+        try {
+          if (isOnBreak) {
+            toast.info('Break Restored', 'Your active break has been restored');
+          } else {
+            toast.info('Shift Restored', 'Your active shift has been restored');
+          }
+        } catch (e) {
+          console.error('Toast error:', e);
+        }
+      } catch (error) {
+        console.error('Error restoring shift:', error);
+      }
+    };
+
+    // Small delay to ensure state is fully initialized
+    const timer = setTimeout(restoreShift, 100);
+    return () => clearTimeout(timer);
+  }, [barber.isLoggedIn, barber.currentUser?.id]);
 
   const handleLogin = (employee: Employee) => {
     const activeRole = employee.role || (employee.roles && employee.roles.length > 0 ? employee.roles[0] : 'Barber');
@@ -303,13 +373,44 @@ const App: React.FC = () => {
     performClockIn();
   };
 
-  const performClockIn = () => {
-    setBarber(prev => ({
-      ...prev,
-      status: BarberStatus.CLOCKED_IN,
-      shiftStartTime: prev.shiftStartTime || Date.now(),
-      lastClockIn: Date.now()
-    }));
+  const performClockIn = async () => {
+    const staffId = barber.currentUser?.staffId || barber.currentUser?.id;
+    const storeId = barber.currentUser?.storeId;
+
+    if (!staffId || !storeId) {
+      toast.error('Error', 'Missing staff or store information');
+      return;
+    }
+
+    try {
+      const response = await fetch('/api/clock/in', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ staffId, storeId, method: 'app' })
+      });
+
+      if (!response.ok) {
+        const error = await response.json();
+        toast.error('Clock In Failed', error.message || 'Failed to clock in');
+        return;
+      }
+
+      const result = await response.json();
+      const clockData = result.data;
+
+      setBarber(prev => ({
+        ...prev,
+        status: BarberStatus.CLOCKED_IN,
+        shiftStartTime: clockData.clockInTime,
+        lastClockIn: clockData.clockInTime,
+        activeClockId: clockData.clockId
+      }));
+
+      toast.success('Clocked In', 'Your shift has started');
+    } catch (error) {
+      console.error('Clock in error:', error);
+      toast.error('Error', 'Failed to clock in. Please try again.');
+    }
   };
 
   const handleFirstArrivalStoreOpen = async (openingCash: number, notes: string): Promise<boolean> => {
@@ -355,6 +456,7 @@ const App: React.FC = () => {
   const getEmployeeStoreName = (): string => {
     const employeeStoreId = barber.currentUser?.storeId;
     if (!employeeStoreId) return 'Store';
+    if (!Array.isArray(barber.stores)) return 'Store';
     const store = barber.stores.find(s => s.storeId === employeeStoreId || s.id === employeeStoreId);
     return store?.name || 'Store';
   };
@@ -366,7 +468,40 @@ const App: React.FC = () => {
   };
 
   const handleClockOut = () => {
-    if (window.confirm('Are you sure you want to clock out? This will end your shift for the day.')) {
+    setShowClockOutModal(true);
+  };
+
+  const confirmClockOut = async () => {
+    setShowClockOutModal(false);
+
+    const staffId = barber.currentUser?.staffId || barber.currentUser?.id;
+
+    if (!staffId) {
+      toast.error('Error', 'Missing staff information');
+      return;
+    }
+
+    try {
+      // Calculate break hours in decimal
+      const breakHoursDecimal = barber.totalBreakTime / (1000 * 60 * 60);
+
+      const response = await fetch('/api/clock/out', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          staffId,
+          clockId: barber.activeClockId,
+          method: 'app',
+          breakHours: breakHoursDecimal
+        })
+      });
+
+      if (!response.ok) {
+        const error = await response.json();
+        toast.error('Clock Out Failed', error.message || 'Failed to clock out');
+        return;
+      }
+
       setBarber(prev => ({
         ...prev,
         status: BarberStatus.IDLE,
@@ -374,30 +509,70 @@ const App: React.FC = () => {
         shiftStartTime: undefined,
         totalBreakTime: 0,
         breakStartTime: undefined,
-        lastClockIn: undefined
+        lastClockIn: undefined,
+        activeClockId: undefined
       }));
       setViewMode('dashboard');
+
+      toast.success('Clocked Out', 'Your shift has ended. Great work today!');
+    } catch (error) {
+      console.error('Clock out error:', error);
+      toast.error('Error', 'Failed to clock out. Please try again.');
     }
   };
 
-  const handleToggleBreak = () => {
-    setBarber(prev => {
-      if (prev.status === BarberStatus.ON_BREAK) {
-        const breakDuration = prev.breakStartTime ? Date.now() - prev.breakStartTime : 0;
-        return {
-          ...prev,
-          status: BarberStatus.CLOCKED_IN,
-          totalBreakTime: prev.totalBreakTime + breakDuration,
-          breakStartTime: undefined
-        };
-      } else {
-        return {
-          ...prev,
-          status: BarberStatus.ON_BREAK,
-          breakStartTime: Date.now()
-        };
+  const handleToggleBreak = async () => {
+    const staffId = barber.currentUser?.staffId || barber.currentUser?.id;
+
+    if (barber.status === BarberStatus.ON_BREAK) {
+      // Ending break - calculate total break time and save to DB
+      const breakDuration = barber.breakStartTime ? Date.now() - barber.breakStartTime : 0;
+      const newTotalBreakTime = barber.totalBreakTime + breakDuration;
+      const breakHoursDecimal = newTotalBreakTime / (1000 * 60 * 60);
+
+      try {
+        await fetch('/api/clock/break/end', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            staffId,
+            clockId: barber.activeClockId,
+            breakHours: breakHoursDecimal
+          })
+        });
+      } catch (error) {
+        console.error('Error ending break:', error);
       }
-    });
+
+      setBarber(prev => ({
+        ...prev,
+        status: BarberStatus.CLOCKED_IN,
+        totalBreakTime: newTotalBreakTime,
+        breakStartTime: undefined
+      }));
+    } else {
+      // Starting break - save break start time to DB
+      const breakStartTime = Date.now();
+
+      try {
+        await fetch('/api/clock/break/start', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            staffId,
+            clockId: barber.activeClockId
+          })
+        });
+      } catch (error) {
+        console.error('Error starting break:', error);
+      }
+
+      setBarber(prev => ({
+        ...prev,
+        status: BarberStatus.ON_BREAK,
+        breakStartTime
+      }));
+    }
   };
 
   // --- Session Logic ---
@@ -960,6 +1135,9 @@ const App: React.FC = () => {
                    <span className={`w-1.5 h-1.5 rounded-full ${isManagementRole ? 'bg-orange-500' : 'bg-indigo-500'}`} />
                    <p className="text-[10px] font-bold text-slate-500 uppercase tracking-tighter">{activeRole}</p>
                 </div>
+                {barber.currentUser?.storeName && (
+                  <p className="text-[10px] font-medium text-emerald-400 truncate max-w-[120px]">{barber.currentUser.storeName}</p>
+                )}
               </div>
               <div className="relative">
                 <button 
@@ -971,9 +1149,12 @@ const App: React.FC = () => {
                 
                 {isProfileMenuOpen && (
                   <div className="absolute top-full right-0 mt-3 w-60 bg-slate-800 border border-slate-700 rounded-2xl shadow-2xl p-2 z-[60] animate-in fade-in zoom-in-95 duration-200">
-                    <div className="px-4 py-3 border-b border-slate-700/50 sm:hidden">
+                    <div className="px-4 py-3 border-b border-slate-700/50">
                       <p className="text-sm font-black text-white">{barber.currentUser?.name}</p>
                       <p className="text-[10px] font-bold text-slate-500 uppercase tracking-tighter">{activeRole}</p>
+                      {barber.currentUser?.storeName && (
+                        <p className="text-[10px] font-medium text-emerald-400 mt-1">{barber.currentUser.storeName}</p>
+                      )}
                     </div>
                     
                     {barber.currentUser?.roles && barber.currentUser.roles.length > 1 && (
@@ -1341,6 +1522,34 @@ const App: React.FC = () => {
                 className="flex-1 py-3 px-4 bg-red-600 hover:bg-red-500 text-white font-bold rounded-xl transition-colors shadow-lg"
               >
                 Yes, Sign Out
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showClockOutModal && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="bg-slate-900 w-full max-w-sm rounded-3xl shadow-2xl border border-slate-700 p-6 animate-in zoom-in-95 duration-200">
+            <div className="text-center mb-6">
+              <div className="w-16 h-16 bg-orange-500/10 rounded-full flex items-center justify-center mx-auto mb-4">
+                <LogOut className="w-8 h-8 text-orange-400" />
+              </div>
+              <h3 className="text-xl font-bold text-white mb-2">Clock Out?</h3>
+              <p className="text-slate-400 text-sm">Are you sure you want to clock out? This will end your shift for the day.</p>
+            </div>
+            <div className="flex gap-3">
+              <button
+                onClick={() => setShowClockOutModal(false)}
+                className="flex-1 py-3 px-4 bg-slate-800 hover:bg-slate-700 text-white font-bold rounded-xl transition-colors border border-slate-700"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={confirmClockOut}
+                className="flex-1 py-3 px-4 bg-orange-600 hover:bg-orange-500 text-white font-bold rounded-xl transition-colors shadow-lg"
+              >
+                Yes
               </button>
             </div>
           </div>

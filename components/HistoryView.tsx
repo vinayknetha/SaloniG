@@ -19,19 +19,19 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ history: localHistory,
   useEffect(() => {
     const fetchHistory = async () => {
       try {
-        const url = employeeId 
+        const url = employeeId
           ? `/api/service-history?employeeId=${employeeId}`
           : '/api/service-history';
         const response = await fetch(url);
         if (response.ok) {
-          const data = await response.json();
-          setHistory(data);
+          const result = await response.json();
+          setHistory(Array.isArray(result) ? result : (result.data || []));
         } else {
-          setHistory(localHistory);
+          setHistory(localHistory || []);
         }
       } catch (error) {
         console.error('Error fetching history:', error);
-        setHistory(localHistory);
+        setHistory(localHistory || []);
       } finally {
         setLoading(false);
       }
@@ -55,6 +55,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ history: localHistory,
   const isToday = isSameDay(selectedDate, new Date());
 
   const filteredHistory = useMemo(() => {
+    if (!Array.isArray(history)) return [];
     return history.filter(session => {
       const sessionDate = new Date(session.endTime || session.startTime);
       return isSameDay(sessionDate, selectedDate);

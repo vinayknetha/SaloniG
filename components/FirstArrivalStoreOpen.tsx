@@ -10,7 +10,7 @@ interface FirstArrivalStoreOpenProps {
   onClockInAfterOpen?: () => void;
 }
 
-type VerificationState = 'checking' | 'at_location' | 'not_at_location' | 'error' | 'no_permission';
+type VerificationState = 'checking' | 'at_location' | 'not_at_location' | 'error' | 'no_permission' | 'geofence_disabled';
 
 export const FirstArrivalStoreOpen: React.FC<FirstArrivalStoreOpenProps> = ({
   store,
@@ -27,6 +27,7 @@ export const FirstArrivalStoreOpen: React.FC<FirstArrivalStoreOpenProps> = ({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [clockInAfterOpen, setClockInAfterOpen] = useState(true);
+  const [geofenceRequired, setGeofenceRequired] = useState(true);
 
   const storeId = store.storeId || store.id;
 
@@ -44,6 +45,24 @@ export const FirstArrivalStoreOpen: React.FC<FirstArrivalStoreOpenProps> = ({
       if (!canOpenStore) {
         setVerificationState('no_permission');
         return;
+      }
+
+      // Check if geofence is required from settings
+      try {
+        const settingsResponse = await fetch('/api/settings/notifications');
+        if (settingsResponse.ok) {
+          const settingsData = await settingsResponse.json();
+          const isGeofenceRequired = settingsData.data?.geofenceRequiredForStoreOpen ?? true;
+          setGeofenceRequired(isGeofenceRequired);
+
+          // If geofence is not required, skip to the opening form
+          if (!isGeofenceRequired) {
+            setVerificationState('at_location');
+            return;
+          }
+        }
+      } catch (error) {
+        console.error('Failed to fetch settings, defaulting to geofence required:', error);
       }
 
       // Check if geolocation is available
@@ -268,25 +287,37 @@ export const FirstArrivalStoreOpen: React.FC<FirstArrivalStoreOpenProps> = ({
       <div className="bg-slate-800 rounded-3xl p-6 w-full max-w-md border border-slate-700 my-4">
         {/* Success header */}
         <div className="text-center mb-6">
-          <div className="w-16 h-16 bg-emerald-500/20 rounded-full flex items-center justify-center mx-auto mb-4">
-            <CheckCircle2 className="w-8 h-8 text-emerald-400" />
+          <div className={`w-16 h-16 ${geofenceRequired ? 'bg-emerald-500/20' : 'bg-indigo-500/20'} rounded-full flex items-center justify-center mx-auto mb-4`}>
+            <CheckCircle2 className={`w-8 h-8 ${geofenceRequired ? 'text-emerald-400' : 'text-indigo-400'}`} />
           </div>
-          <h3 className="text-xl font-bold text-white mb-1">You're at {store.name}!</h3>
+          <h3 className="text-xl font-bold text-white mb-1">
+            {geofenceRequired ? `You're at ${store.name}!` : `Open ${store.name}`}
+          </h3>
           <p className="text-slate-400 text-sm">
             You're the first to arrive. Open the store to start the day.
           </p>
         </div>
 
         {/* Location confirmation */}
-        <div className="bg-emerald-900/20 border border-emerald-500/30 rounded-xl p-3 mb-6 flex items-center gap-3">
-          <MapPin className="w-5 h-5 text-emerald-400 flex-shrink-0" />
-          <div>
-            <p className="text-emerald-400 font-bold text-sm">Location Verified</p>
-            <p className="text-slate-400 text-xs">
-              {geofenceStatus && `${Math.round(geofenceStatus.distanceFromStoreMeters)}m from store center`}
-            </p>
+        {geofenceRequired ? (
+          <div className="bg-emerald-900/20 border border-emerald-500/30 rounded-xl p-3 mb-6 flex items-center gap-3">
+            <MapPin className="w-5 h-5 text-emerald-400 flex-shrink-0" />
+            <div>
+              <p className="text-emerald-400 font-bold text-sm">Location Verified</p>
+              <p className="text-slate-400 text-xs">
+                {geofenceStatus && `${Math.round(geofenceStatus.distanceFromStoreMeters)}m from store center`}
+              </p>
+            </div>
           </div>
-        </div>
+        ) : (
+          <div className="bg-blue-900/20 border border-blue-500/30 rounded-xl p-3 mb-6 flex items-center gap-3">
+            <MapPin className="w-5 h-5 text-blue-400 flex-shrink-0" />
+            <div>
+              <p className="text-blue-400 font-bold text-sm">Location Check Disabled</p>
+              <p className="text-slate-400 text-xs">Geofence verification is turned off in settings</p>
+            </div>
+          </div>
+        )}
 
         {/* Opening form */}
         <div className="space-y-4">

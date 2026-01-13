@@ -74,19 +74,39 @@ export const ClockPanel: React.FC<ClockPanelProps> = ({ state, onClockIn, onCloc
 
   useEffect(() => {
     let interval: number;
+
+    // Function to update elapsed times
+    const updateElapsed = () => {
+      if (state.shiftStartTime) {
+        setElapsed(Date.now() - state.shiftStartTime - state.totalBreakTime);
+      }
+      if (state.status === BarberStatus.ON_BREAK && state.breakStartTime) {
+        setBreakElapsed(state.totalBreakTime + (Date.now() - state.breakStartTime));
+      } else {
+        setBreakElapsed(state.totalBreakTime);
+      }
+    };
+
+    // Handle visibility change - update immediately when tab becomes visible
+    const handleVisibilityChange = () => {
+      if (!document.hidden && state.status !== BarberStatus.IDLE) {
+        updateElapsed();
+      }
+    };
+
     if (state.status !== BarberStatus.IDLE) {
-      interval = window.setInterval(() => {
-        if (state.shiftStartTime) {
-          setElapsed(Date.now() - state.shiftStartTime - state.totalBreakTime);
-        }
-        if (state.status === BarberStatus.ON_BREAK && state.breakStartTime) {
-          setBreakElapsed(state.totalBreakTime + (Date.now() - state.breakStartTime));
-        } else {
-          setBreakElapsed(state.totalBreakTime);
-        }
-      }, 1000);
+      // Initial update
+      updateElapsed();
+      // Update every second
+      interval = window.setInterval(updateElapsed, 1000);
+      // Also update when tab becomes visible again
+      document.addEventListener('visibilitychange', handleVisibilityChange);
     }
-    return () => clearInterval(interval);
+
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
   }, [state.status, state.shiftStartTime, state.totalBreakTime, state.breakStartTime]);
 
   const hasFinishedToday = state.lastShiftCompletionTime && isSameDay(state.lastShiftCompletionTime, Date.now());
@@ -168,11 +188,21 @@ export const ClockPanel: React.FC<ClockPanelProps> = ({ state, onClockIn, onCloc
         <div className="flex flex-col">
           <span className="text-[10px] text-slate-500 uppercase font-black tracking-widest">Shift Active</span>
           <span className="text-xl sm:text-2xl font-mono text-indigo-400 font-bold">{formatDuration(elapsed)}</span>
+          {state.shiftStartTime && (
+            <span className="text-[10px] text-slate-400 font-medium">
+              Clocked in at {new Date(state.shiftStartTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+            </span>
+          )}
         </div>
         <div className="h-10 w-px bg-slate-700 hidden sm:block" />
         <div className="flex flex-col">
           <span className="text-[10px] text-slate-500 uppercase font-black tracking-widest">Break Time</span>
           <span className="text-xl sm:text-2xl font-mono text-orange-400 font-bold">{formatDuration(breakElapsed)}</span>
+          {state.status === BarberStatus.ON_BREAK && state.breakStartTime && (
+            <span className="text-[10px] text-slate-400 font-medium">
+              Started at {new Date(state.breakStartTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+            </span>
+          )}
         </div>
         <div className="h-10 w-px bg-slate-700 hidden md:block" />
         <div className="flex flex-col items-end md:items-start">
