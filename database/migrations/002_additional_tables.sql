@@ -153,38 +153,8 @@ CREATE INDEX IF NOT EXISTS idx_audit_entity ON audit_logs(entity_type, entity_id
 
 -- ============================================================================
 -- 5. CLIENT PROFILES
+-- Note: This table is created in 010_client_profiles.sql with full client management features
 -- ============================================================================
-CREATE TABLE IF NOT EXISTS client_profiles (
-    client_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    business_id UUID REFERENCES business_entities(business_id),
-    store_id UUID REFERENCES stores(store_id),
-    phone VARCHAR(20) NOT NULL,
-    name VARCHAR(200),
-    email VARCHAR(255),
-    gender VARCHAR(20),
-    date_of_birth DATE,
-    anniversary_date DATE,
-    address TEXT,
-    notes TEXT,
-    preferences JSONB DEFAULT '{}',
-    tags JSONB DEFAULT '[]',
-    total_visits INTEGER DEFAULT 0,
-    total_spent DECIMAL(12, 2) DEFAULT 0,
-    last_visit_date DATE,
-    loyalty_points INTEGER DEFAULT 0,
-    membership_tier VARCHAR(50),
-    is_vip BOOLEAN DEFAULT FALSE,
-    referral_source VARCHAR(100),
-    referred_by_phone VARCHAR(20),
-    status VARCHAR(50) DEFAULT 'active',
-    is_deleted BOOLEAN DEFAULT FALSE,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-);
-
-CREATE INDEX IF NOT EXISTS idx_client_profiles_phone ON client_profiles(phone);
-CREATE INDEX IF NOT EXISTS idx_client_profiles_business ON client_profiles(business_id);
-CREATE INDEX IF NOT EXISTS idx_client_profiles_store ON client_profiles(store_id);
 
 -- ============================================================================
 -- 6. RECURRING APPOINTMENT RULES
