@@ -92,6 +92,10 @@ WHERE category_id IS NULL;
 -- ============================================================================
 -- 5. SEED COMPREHENSIVE SERVICE CATALOG
 -- ============================================================================
+-- Clear existing store_services links first (foreign key constraint)
+DELETE FROM store_services WHERE service_id IN (
+    SELECT service_id FROM services WHERE business_id = 'b1000001-0000-0000-0000-000000000001'
+);
 -- Clear existing services and re-seed with proper categories
 DELETE FROM services WHERE business_id = 'b1000001-0000-0000-0000-000000000001';
 
