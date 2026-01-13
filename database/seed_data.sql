@@ -155,32 +155,33 @@ VALUES
 ON CONFLICT (payout_id) DO NOTHING;
 
 -- ============================================================================
--- 9. STAFF AVAILABILITY
+-- 9. STAFF AVAILABILITY (Schema from 012_staff_scheduling.sql)
+-- day_of_week: 0=Sunday, 1=Monday, 2=Tuesday, 3=Wednesday, 4=Thursday, 5=Friday, 6=Saturday
 -- ============================================================================
 
-INSERT INTO staff_availability (availability_id, staff_id, store_id, day_of_week, start_time, end_time, effective_from, status)
+INSERT INTO staff_availability (availability_id, staff_id, day_of_week, start_time, end_time, availability_type, is_recurring)
 VALUES
-    -- Vijayan - All weekdays except Tuesday
-    (gen_random_uuid(), 'e1000000-0000-0000-0000-000000000001', '51000001-0000-0000-0000-000000000001', 'sunday', '08:30', '17:30', '2024-01-01', 'active'),
-    (gen_random_uuid(), 'e1000000-0000-0000-0000-000000000001', '51000001-0000-0000-0000-000000000001', 'monday', '08:30', '17:30', '2024-01-01', 'active'),
-    (gen_random_uuid(), 'e1000000-0000-0000-0000-000000000001', '51000001-0000-0000-0000-000000000001', 'wednesday', '08:30', '17:30', '2024-01-01', 'active'),
-    (gen_random_uuid(), 'e1000000-0000-0000-0000-000000000001', '51000001-0000-0000-0000-000000000001', 'thursday', '08:30', '17:30', '2024-01-01', 'active'),
-    (gen_random_uuid(), 'e1000000-0000-0000-0000-000000000001', '51000001-0000-0000-0000-000000000001', 'friday', '08:30', '17:30', '2024-01-01', 'active'),
-    (gen_random_uuid(), 'e1000000-0000-0000-0000-000000000001', '51000001-0000-0000-0000-000000000001', 'saturday', '09:00', '20:00', '2024-01-01', 'active'),
+    -- Vijayan - All weekdays except Tuesday (day 2)
+    (gen_random_uuid(), 'e1000000-0000-0000-0000-000000000001', 0, '08:30', '17:30', 'available', TRUE),  -- Sunday
+    (gen_random_uuid(), 'e1000000-0000-0000-0000-000000000001', 1, '08:30', '17:30', 'available', TRUE),  -- Monday
+    (gen_random_uuid(), 'e1000000-0000-0000-0000-000000000001', 3, '08:30', '17:30', 'available', TRUE),  -- Wednesday
+    (gen_random_uuid(), 'e1000000-0000-0000-0000-000000000001', 4, '08:30', '17:30', 'available', TRUE),  -- Thursday
+    (gen_random_uuid(), 'e1000000-0000-0000-0000-000000000001', 5, '08:30', '17:30', 'available', TRUE),  -- Friday
+    (gen_random_uuid(), 'e1000000-0000-0000-0000-000000000001', 6, '09:00', '20:00', 'available', TRUE),  -- Saturday
 
     -- Anitha - Not available Monday and Tuesday
-    (gen_random_uuid(), 'e1000000-0000-0000-0000-000000000002', '51000001-0000-0000-0000-000000000001', 'sunday', '09:00', '18:00', '2024-01-01', 'active'),
-    (gen_random_uuid(), 'e1000000-0000-0000-0000-000000000002', '51000001-0000-0000-0000-000000000001', 'wednesday', '09:00', '18:00', '2024-01-01', 'active'),
-    (gen_random_uuid(), 'e1000000-0000-0000-0000-000000000002', '51000001-0000-0000-0000-000000000001', 'thursday', '09:00', '18:00', '2024-01-01', 'active'),
-    (gen_random_uuid(), 'e1000000-0000-0000-0000-000000000002', '51000001-0000-0000-0000-000000000001', 'friday', '09:00', '18:00', '2024-01-01', 'active'),
-    (gen_random_uuid(), 'e1000000-0000-0000-0000-000000000002', '51000001-0000-0000-0000-000000000001', 'saturday', '09:00', '20:00', '2024-01-01', 'active'),
+    (gen_random_uuid(), 'e1000000-0000-0000-0000-000000000002', 0, '09:00', '18:00', 'available', TRUE),  -- Sunday
+    (gen_random_uuid(), 'e1000000-0000-0000-0000-000000000002', 3, '09:00', '18:00', 'available', TRUE),  -- Wednesday
+    (gen_random_uuid(), 'e1000000-0000-0000-0000-000000000002', 4, '09:00', '18:00', 'available', TRUE),  -- Thursday
+    (gen_random_uuid(), 'e1000000-0000-0000-0000-000000000002', 5, '09:00', '18:00', 'available', TRUE),  -- Friday
+    (gen_random_uuid(), 'e1000000-0000-0000-0000-000000000002', 6, '09:00', '20:00', 'available', TRUE),  -- Saturday
 
     -- Suresh - Evening shift preference
-    (gen_random_uuid(), 'e1000000-0000-0000-0000-000000000003', '51000001-0000-0000-0000-000000000001', 'monday', '12:00', '21:00', '2024-01-01', 'active'),
-    (gen_random_uuid(), 'e1000000-0000-0000-0000-000000000003', '51000001-0000-0000-0000-000000000001', 'wednesday', '12:00', '21:00', '2024-01-01', 'active'),
-    (gen_random_uuid(), 'e1000000-0000-0000-0000-000000000003', '51000001-0000-0000-0000-000000000001', 'thursday', '12:00', '21:00', '2024-01-01', 'active'),
-    (gen_random_uuid(), 'e1000000-0000-0000-0000-000000000003', '51000001-0000-0000-0000-000000000001', 'friday', '12:00', '21:00', '2024-01-01', 'active'),
-    (gen_random_uuid(), 'e1000000-0000-0000-0000-000000000003', '51000001-0000-0000-0000-000000000001', 'saturday', '12:00', '22:00', '2024-01-01', 'active')
+    (gen_random_uuid(), 'e1000000-0000-0000-0000-000000000003', 1, '12:00', '21:00', 'preferred', TRUE),  -- Monday
+    (gen_random_uuid(), 'e1000000-0000-0000-0000-000000000003', 3, '12:00', '21:00', 'preferred', TRUE),  -- Wednesday
+    (gen_random_uuid(), 'e1000000-0000-0000-0000-000000000003', 4, '12:00', '21:00', 'preferred', TRUE),  -- Thursday
+    (gen_random_uuid(), 'e1000000-0000-0000-0000-000000000003', 5, '12:00', '21:00', 'preferred', TRUE),  -- Friday
+    (gen_random_uuid(), 'e1000000-0000-0000-0000-000000000003', 6, '12:00', '22:00', 'preferred', TRUE)   -- Saturday
 ON CONFLICT DO NOTHING;
 
 -- ============================================================================

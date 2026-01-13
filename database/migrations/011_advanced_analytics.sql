@@ -258,18 +258,18 @@ DECLARE
 BEGIN
     -- Calculate stats from service_history for the given date
     SELECT
-        COUNT(DISTINCT session_id) as total_sessions,
+        COUNT(DISTINCT id) as total_sessions,
         COALESCE(SUM(total_amount), 0) as total_revenue,
         COALESCE(SUM(tip_amount), 0) as total_tips,
         COUNT(DISTINCT client_phone) as unique_clients,
         COALESCE(AVG(total_amount), 0) as avg_ticket,
-        COUNT(DISTINCT CASE WHEN session_type = 'WALK_IN' THEN session_id END) as walk_in_sessions,
-        COUNT(DISTINCT CASE WHEN session_type = 'ONLINE_BOOKING' THEN session_id END) as online_sessions,
+        COUNT(DISTINCT CASE WHEN session_type = 'WALK_IN' THEN id END) as walk_in_sessions,
+        COUNT(DISTINCT CASE WHEN session_type = 'ONLINE_BOOKING' THEN id END) as online_sessions,
         COUNT(DISTINCT employee_id) as active_staff
     INTO v_stats
     FROM service_history
     WHERE store_id = p_store_id
-      AND DATE(completed_at) = p_date;
+      AND DATE(end_time) = p_date;
 
     -- Upsert into daily_store_stats
     INSERT INTO daily_store_stats (
@@ -319,14 +319,14 @@ BEGIN
         SELECT DISTINCT client_phone
         FROM service_history
         WHERE store_id = p_store_id
-          AND DATE(completed_at) BETWEEN v_prev_start AND v_prev_end
+          AND DATE(end_time) BETWEEN v_prev_start AND v_prev_end
     ),
     current_clients AS (
         SELECT DISTINCT client_phone,
-               MIN(DATE(completed_at)) as first_visit_in_period
+               MIN(DATE(end_time)) as first_visit_in_period
         FROM service_history
         WHERE store_id = p_store_id
-          AND DATE(completed_at) BETWEEN p_period_start AND p_period_end
+          AND DATE(end_time) BETWEEN p_period_start AND p_period_end
         GROUP BY client_phone
     )
     SELECT
