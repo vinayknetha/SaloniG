@@ -109,7 +109,7 @@ const __dirname = path.dirname(__filename);
 
 const app = express();
 const isProduction = process.env.NODE_ENV === 'production';
-const port = isProduction ? 5000 : 3001;
+const port = process.env.PORT || (isProduction ? 5000 : 3001);
 
 // Security middleware
 app.use(helmet({
