@@ -29,20 +29,32 @@ ALTER TABLE service_history
     ADD COLUMN IF NOT EXISTS split_payments JSONB DEFAULT '[]';
 
 -- ============================================================================
--- 4. APPOINTMENTS - Add missing column
+-- 4. APPOINTMENTS - Add missing columns
 -- ============================================================================
 ALTER TABLE appointments
-    ADD COLUMN IF NOT EXISTS assigned_staff_id UUID REFERENCES staff(staff_id);
+    ADD COLUMN IF NOT EXISTS assigned_staff_id UUID REFERENCES staff(staff_id),
+    ADD COLUMN IF NOT EXISTS confirmation_status VARCHAR(50) DEFAULT 'pending';
 
 CREATE INDEX IF NOT EXISTS idx_appointments_assigned_staff ON appointments(assigned_staff_id);
+CREATE INDEX IF NOT EXISTS idx_appointments_confirmation_status ON appointments(confirmation_status);
 
 -- ============================================================================
 -- 5. STORE_DAILY_OPERATIONS - Add missing columns
 -- ============================================================================
+-- Add id column if it doesn't exist (needed for tracking records)
+ALTER TABLE store_daily_operations
+    ADD COLUMN IF NOT EXISTS id UUID DEFAULT gen_random_uuid();
+
+-- Update existing rows that have NULL id
+UPDATE store_daily_operations SET id = gen_random_uuid() WHERE id IS NULL;
+
+-- Add other missing columns
 ALTER TABLE store_daily_operations
     ADD COLUMN IF NOT EXISTS business_id UUID REFERENCES business_entities(business_id),
     ADD COLUMN IF NOT EXISTS total_cash_collected DECIMAL(12, 2) DEFAULT 0,
     ADD COLUMN IF NOT EXISTS opening_responsibility_accepted BOOLEAN DEFAULT FALSE;
+
+CREATE INDEX IF NOT EXISTS idx_store_daily_operations_id ON store_daily_operations(id);
 
 -- ============================================================================
 -- 6. CASH_OPS - New table for cash operations tracking
