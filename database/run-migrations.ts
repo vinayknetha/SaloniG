@@ -6,8 +6,12 @@ import { fileURLToPath } from 'url';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
-// Load .env file manually
+// Load .env file manually (skip if DATABASE_URL already set)
 function loadEnv() {
+  if (process.env.DATABASE_URL) {
+    console.log('📁 Using DATABASE_URL from environment');
+    return;
+  }
   const envPath = join(__dirname, '..', '.env');
   if (existsSync(envPath)) {
     const envContent = readFileSync(envPath, 'utf-8');
@@ -15,7 +19,7 @@ function loadEnv() {
       const trimmed = line.trim();
       if (trimmed && !trimmed.startsWith('#')) {
         const [key, ...valueParts] = trimmed.split('=');
-        if (key && valueParts.length > 0) {
+        if (key && valueParts.length > 0 && !process.env[key.trim()]) {
           process.env[key.trim()] = valueParts.join('=').trim();
         }
       }
