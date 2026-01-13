@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Store, Employee, GeofenceStatus } from '../types';
-import { DoorOpen, DoorClosed, Clock, CheckCircle2, AlertCircle, Loader2, IndianRupee, MapPin, Navigation, History, User } from 'lucide-react';
-import { StoreOperationsHistory } from './StoreOperationsHistory';
+import { DoorOpen, DoorClosed, Clock, CheckCircle2, AlertCircle, Loader2, IndianRupee, MapPin, Navigation, User, Calendar, ChevronLeft, ChevronRight } from 'lucide-react';
 import { StoreClosingBanner } from './StoreClosingBanner';
 
 interface StoreOpenDashboardProps {
@@ -33,9 +32,33 @@ interface StoreStatus {
   lastAutoClosed?: boolean;
 }
 
+interface DayOperation {
+  date: string;
+  dayName: string;
+  dayShort: string;
+  dayNum: number;
+  isToday: boolean;
+  isFuture: boolean;
+  openedAt: string | null;
+  openedBy: string | null;
+  openingCash: number | null;
+  closedAt: string | null;
+  closedBy: string | null;
+  closingCash: number | null;
+  status: 'open' | 'closed' | 'not_opened' | 'future';
+  autoClosed: boolean;
+}
+
 export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, staff, currentUser }) => {
-  const [activeTab, setActiveTab] = useState<'current' | 'history'>('current');
   const [storeStatuses, setStoreStatuses] = useState<Record<string, StoreStatus>>({});
+  const [weeklyOperations, setWeeklyOperations] = useState<Record<string, DayOperation[]>>({});
+  const [currentWeekStart, setCurrentWeekStart] = useState<Date>(() => {
+    // Get current week's Monday
+    const today = new Date();
+    const day = today.getDay();
+    const diff = today.getDate() - day + (day === 0 ? -6 : 1); // Adjust for Sunday
+    return new Date(today.setDate(diff));
+  });
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
   const [openingCash, setOpeningCash] = useState<string>('');
@@ -43,11 +66,9 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
   const [notes, setNotes] = useState<string>('');
   const [showOpenModal, setShowOpenModal] = useState<Store | null>(null);
   const [showCloseModal, setShowCloseModal] = useState<Store | null>(null);
-  const [editableCash, setEditableCash] = useState<Record<string, string>>({});
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [openingResponsibility, setOpeningResponsibility] = useState(false);
   const [closingResponsibility, setClosingResponsibility] = useState(false);
-  const [varianceReason, setVarianceReason] = useState('');
   const [expectedBalance, setExpectedBalance] = useState<number>(0);
   const [locationVerifying, setLocationVerifying] = useState(false);
   const [locationStatus, setLocationStatus] = useState<'idle' | 'checking' | 'verified' | 'failed'>('idle');
@@ -165,9 +186,127 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
     ? stores.filter(s => s.storeId === managerStoreId || s.id === managerStoreId)
     : stores;
 
+  // Get week date range for display
+  const getWeekDateRange = () => {
+    const start = new Date(currentWeekStart);
+    const end = new Date(currentWeekStart);
+    end.setDate(end.getDate() + 6);
+
+    const formatDate = (d: Date) => d.toLocaleDateString('en-IN', {
+      month: 'short',
+      day: 'numeric'
+    });
+
+    return `${formatDate(start)} - ${formatDate(end)}`;
+  };
+
+  // Navigate to previous week
+  const goToPreviousWeek = () => {
+    const newStart = new Date(currentWeekStart);
+    newStart.setDate(newStart.getDate() - 7);
+    setCurrentWeekStart(newStart);
+  };
+
+  // Navigate to next week
+  const goToNextWeek = () => {
+    const newStart = new Date(currentWeekStart);
+    newStart.setDate(newStart.getDate() + 7);
+    setCurrentWeekStart(newStart);
+  };
+
+  // Check if current week contains today
+  const isCurrentWeek = () => {
+    const today = new Date();
+    const weekEnd = new Date(currentWeekStart);
+    weekEnd.setDate(weekEnd.getDate() + 6);
+    return today >= currentWeekStart && today <= weekEnd;
+  };
+
+  // Fetch weekly operations for all stores
+  const fetchWeeklyOperations = async () => {
+    try {
+      const weekEnd = new Date(currentWeekStart);
+      weekEnd.setDate(weekEnd.getDate() + 6);
+
+      const startDate = currentWeekStart.toISOString().split('T')[0];
+      const endDate = weekEnd.toISOString().split('T')[0];
+
+      const weekOps: Record<string, DayOperation[]> = {};
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+
+      for (const store of managerStores) {
+        const storeId = store.storeId || store.id;
+        const params = new URLSearchParams({
+          storeId,
+          startDate,
+          endDate,
+          limit: '7'
+        });
+
+        const response = await fetch(`/api/store-operations/history?${params}`);
+        const historyData = response.ok ? (await response.json()).data || [] : [];
+
+        // Create day operations for each day of the week
+        const days: DayOperation[] = [];
+        const dayNames = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+        const dayShorts = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+        for (let i = 0; i < 7; i++) {
+          const dayDate = new Date(currentWeekStart);
+          dayDate.setDate(dayDate.getDate() + i);
+          const dateStr = dayDate.toISOString().split('T')[0];
+
+          dayDate.setHours(0, 0, 0, 0);
+          const isToday = dayDate.getTime() === today.getTime();
+          const isFuture = dayDate > today;
+
+          // Find operation for this day
+          const operation = historyData.find((op: any) => op.operationDate === dateStr);
+
+          let status: 'open' | 'closed' | 'not_opened' | 'future' = 'not_opened';
+          if (isFuture) {
+            status = 'future';
+          } else if (operation) {
+            status = operation.status === 'closed' ? 'closed' : 'open';
+          }
+
+          days.push({
+            date: dateStr,
+            dayName: dayNames[i],
+            dayShort: dayShorts[i],
+            dayNum: dayDate.getDate(),
+            isToday,
+            isFuture,
+            openedAt: operation?.openedAt || null,
+            openedBy: operation?.openedByName || null,
+            openingCash: operation?.openingCash ?? null,
+            closedAt: operation?.closedAt || null,
+            closedBy: operation?.closedByName || null,
+            closingCash: operation?.closingCash ?? null,
+            status,
+            autoClosed: operation?.autoClosed || false
+          });
+        }
+
+        weekOps[storeId] = days;
+      }
+
+      setWeeklyOperations(weekOps);
+    } catch (error) {
+      console.error('Failed to fetch weekly operations:', error);
+    }
+  };
+
   useEffect(() => {
     fetchStoreStatuses();
   }, []);
+
+  useEffect(() => {
+    if (managerStores.length > 0) {
+      fetchWeeklyOperations();
+    }
+  }, [currentWeekStart, managerStores.length]);
 
   const fetchStoreStatuses = async () => {
     setLoading(true);
@@ -345,72 +484,216 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
     );
   }
 
-  // Render history tab
-  if (activeTab === 'history') {
-    return (
-      <div className="animate-in fade-in duration-500">
-        {/* Tab Navigation */}
-        <div className="flex gap-2 bg-slate-800/50 p-1 rounded-xl w-fit mb-6">
-          <button
-            onClick={() => setActiveTab('current')}
-            className={`flex items-center gap-2 px-4 py-2 rounded-lg font-bold text-sm transition-colors ${
-              activeTab === 'current'
-                ? 'bg-indigo-600 text-white'
-                : 'text-slate-400 hover:text-white hover:bg-slate-700'
-            }`}
-          >
-            <DoorOpen className="w-4 h-4" />
-            Today's Status
-          </button>
-          <button
-            onClick={() => setActiveTab('history')}
-            className={`flex items-center gap-2 px-4 py-2 rounded-lg font-bold text-sm transition-colors ${
-              activeTab === 'history'
-                ? 'bg-purple-600 text-white'
-                : 'text-slate-400 hover:text-white hover:bg-slate-700'
-            }`}
-          >
-            <History className="w-4 h-4" />
-            History
-          </button>
-        </div>
-
-        <StoreOperationsHistory
-          stores={stores}
-          selectedStoreId={managerStoreId || undefined}
-        />
-      </div>
-    );
-  }
+  // Format time helper
+  const formatTimeShort = (dateStr: string | null) => {
+    if (!dateStr) return '-';
+    return new Date(dateStr).toLocaleTimeString('en-IN', {
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: true
+    });
+  };
 
   return (
     <div className="animate-in fade-in duration-500">
-      {/* Tab Navigation */}
-      <div className="flex gap-2 bg-slate-800/50 p-1 rounded-xl w-fit mb-6">
-        <button
-          onClick={() => setActiveTab('current')}
-          className={`flex items-center gap-2 px-4 py-2 rounded-lg font-bold text-sm transition-colors ${
-            activeTab === 'current'
-              ? 'bg-indigo-600 text-white'
-              : 'text-slate-400 hover:text-white hover:bg-slate-700'
-          }`}
-        >
-          <DoorOpen className="w-4 h-4" />
-          Today's Status
-        </button>
-        <button
-          onClick={() => setActiveTab('history')}
-          className={`flex items-center gap-2 px-4 py-2 rounded-lg font-bold text-sm transition-colors ${
-            activeTab === 'history'
-              ? 'bg-purple-600 text-white'
-              : 'text-slate-400 hover:text-white hover:bg-slate-700'
-          }`}
-        >
-          <History className="w-4 h-4" />
-          History
-        </button>
+      {/* Week Navigation Header */}
+      <div className="bg-slate-900/50 border border-indigo-500/20 rounded-3xl p-6 sm:p-8 mb-6">
+        <div className="flex items-center justify-between mb-6">
+          <div className="flex items-center gap-4">
+            <div className="hidden sm:flex p-4 bg-indigo-500/10 rounded-2xl">
+              <Calendar className="w-8 h-8 text-indigo-400" />
+            </div>
+            <div>
+              <h2 className="text-2xl sm:text-3xl font-black text-white mb-1">Weekly Store Status</h2>
+              <p className="text-slate-400">Store operations for the week</p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={goToPreviousWeek}
+              className="p-2 bg-slate-800 hover:bg-slate-700 rounded-lg text-slate-400 hover:text-white transition-colors"
+            >
+              <ChevronLeft className="w-5 h-5" />
+            </button>
+            <div className="px-4 py-2 bg-slate-800 rounded-lg min-w-[140px] text-center">
+              <span className="text-white font-bold text-sm">{getWeekDateRange()}</span>
+            </div>
+            <button
+              onClick={goToNextWeek}
+              disabled={!isCurrentWeek()}
+              className="p-2 bg-slate-800 hover:bg-slate-700 rounded-lg text-slate-400 hover:text-white transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              <ChevronRight className="w-5 h-5" />
+            </button>
+          </div>
+        </div>
+
+        {/* Weekly Calendar Grid */}
+        {managerStores.map(store => {
+          const storeId = store.storeId || store.id;
+          const status = storeStatuses[storeId];
+          const weekDays = weeklyOperations[storeId] || [];
+          const isOpen = status?.isOpen || false;
+
+          return (
+            <div key={storeId} className="mb-6 last:mb-0">
+              {/* Store Header */}
+              <div className="flex items-center justify-between mb-4">
+                <div className="flex items-center gap-3">
+                  <div className={`p-2 rounded-xl ${isOpen ? 'bg-emerald-500/20' : 'bg-slate-700'}`}>
+                    {isOpen ? (
+                      <DoorOpen className="w-5 h-5 text-emerald-400" />
+                    ) : (
+                      <DoorClosed className="w-5 h-5 text-slate-400" />
+                    )}
+                  </div>
+                  <div>
+                    <h3 className="text-lg font-bold text-white">{store.name}</h3>
+                    <p className="text-sm text-slate-500">{store.address}</p>
+                  </div>
+                </div>
+                <div className={`px-3 py-1 rounded-full text-xs font-bold ${
+                  isOpen ? 'bg-emerald-500/20 text-emerald-400' : 'bg-slate-700 text-slate-400'
+                }`}>
+                  {isOpen ? 'Currently Open' : 'Closed'}
+                </div>
+              </div>
+
+              {/* Store Closing Banner */}
+              {isOpen && status?.closingTime && canCloseStore && (
+                <StoreClosingBanner
+                  storeName={store.name}
+                  closingTime={status.closingTime}
+                  storeId={storeId}
+                  onCloseStore={() => setShowCloseModal(store)}
+                />
+              )}
+
+              {/* Weekly Grid */}
+              <div className="bg-slate-800 rounded-2xl overflow-hidden">
+                {/* Header Row */}
+                <div className="grid grid-cols-7 gap-px bg-slate-700">
+                  {weekDays.map(day => (
+                    <div
+                      key={day.date}
+                      className={`px-2 py-3 text-center ${
+                        day.isToday ? 'bg-indigo-600' : 'bg-slate-800'
+                      }`}
+                    >
+                      <div className={`text-xs font-bold ${day.isToday ? 'text-white' : 'text-slate-400'}`}>
+                        {day.dayShort}
+                      </div>
+                      <div className={`text-lg font-black ${day.isToday ? 'text-white' : 'text-slate-300'}`}>
+                        {day.dayNum}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Status Row */}
+                <div className="grid grid-cols-7 gap-px bg-slate-700">
+                  {weekDays.map(day => (
+                    <div
+                      key={`status-${day.date}`}
+                      className={`p-3 ${day.isToday ? 'bg-slate-800/80' : 'bg-slate-900/50'} ${
+                        day.isFuture ? 'opacity-50' : ''
+                      }`}
+                    >
+                      {/* Status Badge */}
+                      <div className="mb-2">
+                        <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                          day.status === 'closed' ? 'bg-emerald-500/20 text-emerald-400' :
+                          day.status === 'open' ? 'bg-orange-500/20 text-orange-400' :
+                          day.status === 'future' ? 'bg-slate-700 text-slate-500' :
+                          'bg-red-500/20 text-red-400'
+                        }`}>
+                          {day.status === 'closed' && <CheckCircle2 className="w-3 h-3" />}
+                          {day.status === 'open' && <DoorOpen className="w-3 h-3" />}
+                          {day.status === 'closed' ? 'Closed' :
+                           day.status === 'open' ? 'Open' :
+                           day.status === 'future' ? '-' : 'Not Open'}
+                        </span>
+                      </div>
+
+                      {/* Day Details */}
+                      {!day.isFuture && day.status !== 'not_opened' && (
+                        <div className="space-y-1.5 text-[10px]">
+                          <div>
+                            <div className="text-slate-500 uppercase tracking-wide">Open</div>
+                            <div className="text-white font-medium truncate">
+                              {formatTimeShort(day.openedAt)}
+                            </div>
+                          </div>
+                          <div>
+                            <div className="text-slate-500 uppercase tracking-wide">By</div>
+                            <div className="text-white font-medium truncate">
+                              {day.openedBy || '-'}
+                            </div>
+                          </div>
+                          <div>
+                            <div className="text-slate-500 uppercase tracking-wide">Cash</div>
+                            <div className="text-white font-medium">
+                              {day.openingCash !== null ? `₹${day.openingCash.toLocaleString('en-IN')}` : '-'}
+                            </div>
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Today's Action Button */}
+                      {day.isToday && day.status === 'not_opened' && canOpenStore && (
+                        <button
+                          onClick={async () => {
+                            const isAtLocation = await verifyLocation(storeId);
+                            if (isAtLocation) {
+                              setShowOpenModal(store);
+                            }
+                          }}
+                          disabled={actionLoading === storeId || locationVerifying}
+                          className="mt-2 w-full py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-bold rounded-lg transition-colors disabled:opacity-50"
+                        >
+                          {locationVerifying ? 'Verifying...' : 'Open'}
+                        </button>
+                      )}
+
+                      {day.isToday && day.status === 'open' && canCloseStore && (
+                        <button
+                          onClick={async () => {
+                            const isAtLocation = await verifyLocation(storeId);
+                            if (isAtLocation) {
+                              openCloseModal(store);
+                            }
+                          }}
+                          disabled={actionLoading === storeId || locationVerifying}
+                          className="mt-2 w-full py-1.5 bg-red-600 hover:bg-red-500 text-white text-[10px] font-bold rounded-lg transition-colors disabled:opacity-50"
+                        >
+                          {locationVerifying ? 'Verifying...' : 'Close'}
+                        </button>
+                      )}
+
+                      {/* Future day placeholder */}
+                      {day.isFuture && (
+                        <div className="text-center py-4">
+                          <span className="text-slate-600 text-[10px]">Upcoming</span>
+                        </div>
+                      )}
+
+                      {/* Not opened day */}
+                      {!day.isFuture && day.status === 'not_opened' && !day.isToday && (
+                        <div className="text-center py-4">
+                          <span className="text-slate-600 text-[10px]">No record</span>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          );
+        })}
       </div>
 
+      {/* Today's Store Operations - Only show on current week for quick actions */}
+      {isCurrentWeek() && (
       <div className="bg-slate-900/50 border border-indigo-500/20 rounded-3xl p-6 sm:p-8 mb-6">
         <div className="flex items-center justify-between mb-6">
           <div>
@@ -623,6 +906,7 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
           })}
         </div>
       </div>
+      )}
 
       {showOpenModal && (
         <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-4">
