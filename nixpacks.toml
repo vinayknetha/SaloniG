@@ -1,0 +1,15 @@
+[phases.setup]
+nixPkgs = ["nodejs_20"]
+
+[phases.install]
+cmds = ["npm ci"]
+
+[phases.build]
+cmds = ["npm run build"]
+
+[start]
+cmd = "npx tsx server/index.ts"
+
+[staticAssets]
+# Include all source files
+include = ["server/**/*", "dist/**/*", "database/**/*", "*.json", "*.ts"]
