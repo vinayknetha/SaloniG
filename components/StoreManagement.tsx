@@ -1,7 +1,22 @@
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Store, Employee } from '../types';
-import { Store as StoreIcon, MapPin, Phone, Plus, Edit2, Power, X, Save, Building2, User, Users, Check, Search } from 'lucide-react';
+import { Store as StoreIcon, MapPin, Phone, Plus, Edit2, Power, X, Save, Building2, User, Users, Check, Search, Clock, Settings, Scissors, Loader2, IndianRupee } from 'lucide-react';
+
+interface Service {
+  id: string;
+  name: string;
+  price: number;
+  duration?: number;
+  category?: string;
+  description?: string;
+}
+
+interface StoreService {
+  serviceId: string;
+  isAvailable: boolean;
+  customPrice?: number;
+}
 
 interface StoreManagementProps {
   stores: Store[];
@@ -11,10 +26,13 @@ interface StoreManagementProps {
   onUpdateStaffStore: (employeeId: string, storeId: string | undefined) => void;
 }
 
+type EditTab = 'profile' | 'timings' | 'config' | 'services';
+
 export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff, onAddStore, onUpdateStore, onUpdateStaffStore }) => {
   // Store Modal State
   const [isStoreModalOpen, setIsStoreModalOpen] = useState(false);
   const [editingStore, setEditingStore] = useState<Store | null>(null);
+  const [activeEditTab, setActiveEditTab] = useState<EditTab>('profile');
   const [storeFormData, setStoreFormData] = useState({
     name: '',
     address: '',
@@ -23,20 +41,120 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff,
     isActive: true
   });
 
+  // Store Timings State
+  const [storeTimings, setStoreTimings] = useState({
+    openingTime: '09:00',
+    closingTime: '21:00',
+    isOpen24Hours: false,
+    weekdayHours: true,
+    weekendHours: true
+  });
+
+  // Services State
+  const [allServices, setAllServices] = useState<Service[]>([]);
+  const [storeServices, setStoreServices] = useState<StoreService[]>([]);
+  const [loadingServices, setLoadingServices] = useState(false);
+  const [serviceSearch, setServiceSearch] = useState('');
+  const [savingServices, setSavingServices] = useState(false);
+
   // Staff Assignment Modal State
   const [assigningStore, setAssigningStore] = useState<Store | null>(null);
   const [staffSearch, setStaffSearch] = useState('');
+
+  // Fetch all services
+  const fetchAllServices = async () => {
+    try {
+      const response = await fetch('/api/services');
+      if (response.ok) {
+        const data = await response.json();
+        setAllServices(data);
+      }
+    } catch (error) {
+      console.error('Failed to fetch services:', error);
+    }
+  };
+
+  // Fetch store services (returns all services with isEnabled status)
+  const fetchStoreServices = async (storeId: string) => {
+    setLoadingServices(true);
+    try {
+      const response = await fetch(`/api/stores/${storeId}/services`);
+      if (response.ok) {
+        const data = await response.json();
+        // API returns all services with isEnabled field
+        setAllServices(data);
+        // Set storeServices to track which are enabled
+        setStoreServices(data.filter((s: any) => s.isEnabled).map((s: any) => ({
+          serviceId: s.id,
+          isAvailable: true,
+          customPrice: s.customPrice
+        })));
+      } else {
+        setStoreServices([]);
+      }
+    } catch (error) {
+      console.error('Failed to fetch store services:', error);
+      setStoreServices([]);
+    } finally {
+      setLoadingServices(false);
+    }
+  };
+
+  // Toggle service for store
+  const toggleServiceForStore = (serviceId: string) => {
+    const existing = storeServices.find(s => s.serviceId === serviceId);
+    if (existing) {
+      setStoreServices(storeServices.map(s =>
+        s.serviceId === serviceId ? { ...s, isAvailable: !s.isAvailable } : s
+      ));
+    } else {
+      setStoreServices([...storeServices, { serviceId, isAvailable: true }]);
+    }
+  };
+
+  // Save store services
+  const saveStoreServices = async () => {
+    if (!editingStore) return;
+    setSavingServices(true);
+    try {
+      // Map all services to their enabled/disabled state
+      const servicesToSave = allServices.map(service => {
+        const storeService = storeServices.find(s => s.serviceId === service.id);
+        return {
+          serviceId: service.id,
+          isEnabled: storeService?.isAvailable || false,
+          customPrice: storeService?.customPrice
+        };
+      });
+
+      const response = await fetch(`/api/stores/${editingStore.storeId || editingStore.id}/services`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ services: servicesToSave })
+      });
+      if (response.ok) {
+        alert('Services updated successfully!');
+      }
+    } catch (error) {
+      console.error('Failed to save store services:', error);
+      alert('Failed to save services');
+    } finally {
+      setSavingServices(false);
+    }
+  };
 
   // --- Store Handlers ---
 
   const handleOpenAddStore = () => {
     setEditingStore(null);
+    setActiveEditTab('profile');
     setStoreFormData({ name: '', address: '', phone: '', managerName: '', isActive: true });
     setIsStoreModalOpen(true);
   };
 
-  const handleOpenEditStore = (store: Store) => {
+  const handleOpenEditStore = async (store: Store) => {
     setEditingStore(store);
+    setActiveEditTab('profile');
     setStoreFormData({
       name: store.name,
       address: store.address,
@@ -44,7 +162,17 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff,
       managerName: store.managerName || '',
       isActive: store.isActive
     });
+    setStoreTimings({
+      openingTime: store.openingTime || '09:00',
+      closingTime: store.closingTime || '21:00',
+      isOpen24Hours: false,
+      weekdayHours: true,
+      weekendHours: true
+    });
     setIsStoreModalOpen(true);
+
+    // Fetch services for this store (includes all services with enabled status)
+    await fetchStoreServices(store.storeId || store.id);
   };
 
   const handleStoreSubmit = (e: React.FormEvent) => {
@@ -208,32 +336,231 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff,
         )}
       </div>
 
-      {/* Add/Edit Store Modal */}
+      {/* Add/Edit Store Modal - Tabbed */}
       {isStoreModalOpen && (
         <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="bg-slate-900 w-full max-w-md rounded-3xl shadow-2xl border border-slate-700 overflow-hidden">
+          <div className="bg-slate-900 w-full max-w-2xl rounded-3xl shadow-2xl border border-slate-700 overflow-hidden flex flex-col max-h-[90vh]">
+            {/* Header */}
             <div className="p-6 border-b border-slate-800 bg-slate-800/50 flex justify-between items-center">
               <h3 className="text-xl font-bold text-white flex items-center gap-2">
                 {editingStore ? <Edit2 className="w-5 h-5 text-indigo-400" /> : <Plus className="w-5 h-5 text-indigo-400" />}
-                {editingStore ? 'Edit Store Profile' : 'Add New Store'}
+                {editingStore ? `Edit: ${editingStore.name}` : 'Add New Store'}
               </h3>
               <button onClick={() => setIsStoreModalOpen(false)} className="p-2 hover:bg-slate-700 rounded-full text-slate-400"><X className="w-5 h-5" /></button>
             </div>
-            <form onSubmit={handleStoreSubmit} className="p-6 space-y-4">
-              <div>
-                <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Store Name</label>
-                <input type="text" required value={storeFormData.name} onChange={(e) => setStoreFormData({...storeFormData, name: e.target.value})} className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none" placeholder="e.g. Downtown Barber Club" />
+
+            {/* Tabs - Only show for editing */}
+            {editingStore && (
+              <div className="flex border-b border-slate-800 bg-slate-800/30">
+                <button
+                  onClick={() => setActiveEditTab('profile')}
+                  className={`flex-1 px-4 py-3 text-sm font-bold flex items-center justify-center gap-2 transition-colors ${
+                    activeEditTab === 'profile' ? 'text-indigo-400 border-b-2 border-indigo-400 bg-slate-800/50' : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  <Building2 className="w-4 h-4" /> Profile
+                </button>
+                <button
+                  onClick={() => setActiveEditTab('timings')}
+                  className={`flex-1 px-4 py-3 text-sm font-bold flex items-center justify-center gap-2 transition-colors ${
+                    activeEditTab === 'timings' ? 'text-indigo-400 border-b-2 border-indigo-400 bg-slate-800/50' : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  <Clock className="w-4 h-4" /> Timings
+                </button>
+                <button
+                  onClick={() => setActiveEditTab('config')}
+                  className={`flex-1 px-4 py-3 text-sm font-bold flex items-center justify-center gap-2 transition-colors ${
+                    activeEditTab === 'config' ? 'text-indigo-400 border-b-2 border-indigo-400 bg-slate-800/50' : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  <Settings className="w-4 h-4" /> Config
+                </button>
+                <button
+                  onClick={() => setActiveEditTab('services')}
+                  className={`flex-1 px-4 py-3 text-sm font-bold flex items-center justify-center gap-2 transition-colors ${
+                    activeEditTab === 'services' ? 'text-indigo-400 border-b-2 border-indigo-400 bg-slate-800/50' : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  <Scissors className="w-4 h-4" /> Services
+                </button>
               </div>
-              <div>
-                <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Address</label>
-                <input type="text" required value={storeFormData.address} onChange={(e) => setStoreFormData({...storeFormData, address: e.target.value})} className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none" placeholder="123 Main St" />
-              </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div><label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Phone</label><input type="tel" required value={storeFormData.phone} onChange={(e) => setStoreFormData({...storeFormData, phone: e.target.value})} className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none" /></div>
-                <div><label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Manager</label><input type="text" value={storeFormData.managerName} onChange={(e) => setStoreFormData({...storeFormData, managerName: e.target.value})} className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none" /></div>
-              </div>
-              <button type="submit" className="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-black py-4 rounded-xl flex items-center justify-center gap-2 shadow-xl shadow-indigo-600/20 active:scale-95 transition-all mt-4"><Save className="w-5 h-5" /> {editingStore ? 'Save Changes' : 'Create Store'}</button>
-            </form>
+            )}
+
+            {/* Tab Content */}
+            <div className="overflow-y-auto flex-1">
+              {/* Profile Tab */}
+              {(activeEditTab === 'profile' || !editingStore) && (
+                <form onSubmit={handleStoreSubmit} className="p-6 space-y-4">
+                  <div>
+                    <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Store Name</label>
+                    <input type="text" required value={storeFormData.name} onChange={(e) => setStoreFormData({...storeFormData, name: e.target.value})} className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none" placeholder="e.g. Downtown Barber Club" />
+                  </div>
+                  <div>
+                    <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Address</label>
+                    <input type="text" required value={storeFormData.address} onChange={(e) => setStoreFormData({...storeFormData, address: e.target.value})} className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none" placeholder="123 Main St" />
+                  </div>
+                  <div className="grid grid-cols-2 gap-4">
+                    <div><label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Phone</label><input type="tel" required value={storeFormData.phone} onChange={(e) => setStoreFormData({...storeFormData, phone: e.target.value})} className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none" /></div>
+                    <div><label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Manager</label><input type="text" value={storeFormData.managerName} onChange={(e) => setStoreFormData({...storeFormData, managerName: e.target.value})} className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none" /></div>
+                  </div>
+                  <button type="submit" className="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-black py-4 rounded-xl flex items-center justify-center gap-2 shadow-xl shadow-indigo-600/20 active:scale-95 transition-all mt-4"><Save className="w-5 h-5" /> {editingStore ? 'Save Profile' : 'Create Store'}</button>
+                </form>
+              )}
+
+              {/* Timings Tab */}
+              {activeEditTab === 'timings' && editingStore && (
+                <div className="p-6 space-y-6">
+                  <div className="bg-slate-800/50 rounded-xl p-4 border border-slate-700">
+                    <label className="flex items-center justify-between cursor-pointer">
+                      <div>
+                        <p className="font-bold text-white">Open 24 Hours</p>
+                        <p className="text-sm text-slate-400">Store operates round the clock</p>
+                      </div>
+                      <div className={`w-12 h-6 rounded-full transition-colors ${storeTimings.isOpen24Hours ? 'bg-indigo-600' : 'bg-slate-700'}`}>
+                        <div className={`w-5 h-5 rounded-full bg-white shadow transform transition-transform mt-0.5 ${storeTimings.isOpen24Hours ? 'translate-x-6 ml-0.5' : 'translate-x-0.5'}`} />
+                      </div>
+                    </label>
+                  </div>
+
+                  {!storeTimings.isOpen24Hours && (
+                    <div className="grid grid-cols-2 gap-4">
+                      <div>
+                        <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Opening Time</label>
+                        <input type="time" value={storeTimings.openingTime} onChange={(e) => setStoreTimings({...storeTimings, openingTime: e.target.value})} className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none" />
+                      </div>
+                      <div>
+                        <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Closing Time</label>
+                        <input type="time" value={storeTimings.closingTime} onChange={(e) => setStoreTimings({...storeTimings, closingTime: e.target.value})} className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none" />
+                      </div>
+                    </div>
+                  )}
+
+                  <button onClick={() => {
+                    onUpdateStore({
+                      ...editingStore,
+                      openingTime: storeTimings.openingTime,
+                      closingTime: storeTimings.closingTime
+                    });
+                    alert('Timings saved!');
+                  }} className="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-black py-4 rounded-xl flex items-center justify-center gap-2">
+                    <Save className="w-5 h-5" /> Save Timings
+                  </button>
+                </div>
+              )}
+
+              {/* Config Tab */}
+              {activeEditTab === 'config' && editingStore && (
+                <div className="p-6 space-y-4">
+                  <div className="bg-slate-800/50 rounded-xl p-4 border border-slate-700">
+                    <label className="flex items-center justify-between cursor-pointer">
+                      <div>
+                        <p className="font-bold text-white">Require Geofence for Store Open</p>
+                        <p className="text-sm text-slate-400">Staff must be at store location to open</p>
+                      </div>
+                      <div className="w-12 h-6 rounded-full bg-indigo-600">
+                        <div className="w-5 h-5 rounded-full bg-white shadow transform translate-x-6 mt-0.5 ml-0.5" />
+                      </div>
+                    </label>
+                  </div>
+
+                  <div className="bg-slate-800/50 rounded-xl p-4 border border-slate-700">
+                    <label className="flex items-center justify-between cursor-pointer">
+                      <div>
+                        <p className="font-bold text-white">Auto-close Store</p>
+                        <p className="text-sm text-slate-400">Automatically close store after closing time</p>
+                      </div>
+                      <div className="w-12 h-6 rounded-full bg-indigo-600">
+                        <div className="w-5 h-5 rounded-full bg-white shadow transform translate-x-6 mt-0.5 ml-0.5" />
+                      </div>
+                    </label>
+                  </div>
+
+                  <p className="text-center text-slate-500 text-sm pt-4">More configuration options coming soon</p>
+                </div>
+              )}
+
+              {/* Services Tab */}
+              {activeEditTab === 'services' && editingStore && (
+                <div className="p-6">
+                  {/* Search */}
+                  <div className="relative mb-4">
+                    <Search className="absolute left-4 top-3 w-4 h-4 text-slate-500" />
+                    <input
+                      type="text"
+                      placeholder="Search services..."
+                      value={serviceSearch}
+                      onChange={(e) => setServiceSearch(e.target.value)}
+                      className="w-full bg-slate-800 border border-slate-700 rounded-xl py-2.5 pl-10 pr-4 text-sm text-white focus:border-indigo-500 outline-none"
+                    />
+                  </div>
+
+                  {/* Services List */}
+                  {loadingServices ? (
+                    <div className="flex items-center justify-center py-12">
+                      <Loader2 className="w-6 h-6 text-indigo-400 animate-spin" />
+                    </div>
+                  ) : (
+                    <div className="space-y-2 max-h-[400px] overflow-y-auto">
+                      {allServices
+                        .filter(s => s.name.toLowerCase().includes(serviceSearch.toLowerCase()))
+                        .map(service => {
+                          const storeService = storeServices.find(ss => ss.serviceId === service.id);
+                          const isEnabled = storeService?.isAvailable ?? false;
+
+                          return (
+                            <div
+                              key={service.id}
+                              onClick={() => toggleServiceForStore(service.id)}
+                              className={`p-4 rounded-xl border cursor-pointer transition-all ${
+                                isEnabled
+                                  ? 'bg-indigo-600/10 border-indigo-500/50'
+                                  : 'bg-slate-800/50 border-slate-700 hover:bg-slate-800'
+                              }`}
+                            >
+                              <div className="flex items-center justify-between">
+                                <div className="flex-1">
+                                  <p className={`font-bold ${isEnabled ? 'text-indigo-200' : 'text-slate-300'}`}>
+                                    {service.name}
+                                  </p>
+                                  {service.category && (
+                                    <p className="text-xs text-slate-500">{service.category}</p>
+                                  )}
+                                </div>
+                                <div className="flex items-center gap-3">
+                                  <span className="text-emerald-400 font-bold flex items-center gap-1">
+                                    <IndianRupee className="w-3 h-3" />
+                                    {service.price}
+                                  </span>
+                                  <div className={`w-6 h-6 rounded-full border-2 flex items-center justify-center transition-all ${
+                                    isEnabled ? 'bg-indigo-500 border-indigo-500' : 'border-slate-600'
+                                  }`}>
+                                    {isEnabled && <Check className="w-3.5 h-3.5 text-white" />}
+                                  </div>
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })}
+
+                      {allServices.length === 0 && (
+                        <p className="text-center text-slate-500 py-8">No services available. Add services first.</p>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Save Button */}
+                  <button
+                    onClick={saveStoreServices}
+                    disabled={savingServices}
+                    className="w-full mt-4 bg-indigo-600 hover:bg-indigo-500 text-white font-black py-4 rounded-xl flex items-center justify-center gap-2 disabled:opacity-50"
+                  >
+                    {savingServices ? <Loader2 className="w-5 h-5 animate-spin" /> : <Save className="w-5 h-5" />}
+                    Save Services ({storeServices.filter(s => s.isAvailable).length} selected)
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
         </div>
       )}

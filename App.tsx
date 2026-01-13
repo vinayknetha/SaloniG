@@ -1124,13 +1124,15 @@ const App: React.FC = () => {
                       </button>
                     )}
 
-                    <button
-                      onClick={() => setViewMode('services')}
-                      className={`p-2 rounded-lg transition-all flex items-center gap-2 text-[10px] font-black uppercase tracking-widest ${viewMode === 'services' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}`}
-                    >
-                      <Scissors className="w-3.5 h-3.5" />
-                      <span className="hidden md:inline">Services</span>
-                    </button>
+                    {!isOwner && (
+                      <button
+                        onClick={() => setViewMode('services')}
+                        className={`p-2 rounded-lg transition-all flex items-center gap-2 text-[10px] font-black uppercase tracking-widest ${viewMode === 'services' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}`}
+                      >
+                        <Scissors className="w-3.5 h-3.5" />
+                        <span className="hidden md:inline">Services</span>
+                      </button>
+                    )}
                   </>
                 )}
             </div>

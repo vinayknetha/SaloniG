@@ -1855,6 +1855,94 @@ app.get('/api/services', async (req, res) => {
   }
 });
 
+// Get services for a specific store with enabled/disabled status
+app.get('/api/stores/:storeId/services', async (req, res) => {
+  try {
+    const { storeId } = req.params;
+
+    // Get all services with their store-specific status
+    const result = await pool.query(`
+      SELECT s.service_id as id, s.service_code as code, s.service_name as name,
+             s.service_description as description, s.duration_minutes as duration,
+             s.base_price as price, s.member_price as "memberPrice", s.status,
+             sc.category_name as category, sc.category_code as "categoryCode",
+             COALESCE(ss.is_available, FALSE) as "isEnabled",
+             ss.custom_price as "customPrice"
+      FROM services s
+      JOIN service_categories sc ON s.category_id = sc.category_id
+      LEFT JOIN store_services ss ON s.service_id = ss.service_id AND ss.store_id = $1
+      WHERE s.status = 'active'
+      ORDER BY sc.display_order, s.service_name
+    `, [storeId]);
+
+    res.json(result.rows.map(row => ({
+      ...row,
+      price: parseFloat(row.price),
+      memberPrice: row.memberPrice ? parseFloat(row.memberPrice) : null,
+      customPrice: row.customPrice ? parseFloat(row.customPrice) : null
+    })));
+  } catch (error) {
+    console.error('Error fetching store services:', error);
+    res.status(500).json({ error: 'Failed to fetch store services' });
+  }
+});
+
+// Update services for a specific store
+app.put('/api/stores/:storeId/services', async (req, res) => {
+  try {
+    const { storeId } = req.params;
+    const { services } = req.body; // Array of { serviceId, isEnabled, customPrice? }
+
+    if (!Array.isArray(services)) {
+      return res.status(400).json({ error: 'Services must be an array' });
+    }
+
+    // Start transaction
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+
+      for (const service of services) {
+        const { serviceId, isEnabled, customPrice } = service;
+
+        // Check if store_services entry exists
+        const existing = await client.query(
+          'SELECT * FROM store_services WHERE store_id = $1 AND service_id = $2',
+          [storeId, serviceId]
+        );
+
+        if (existing.rows.length > 0) {
+          // Update existing entry
+          await client.query(
+            `UPDATE store_services
+             SET is_available = $1, custom_price = $2, updated_at = CURRENT_TIMESTAMP
+             WHERE store_id = $3 AND service_id = $4`,
+            [isEnabled, customPrice || null, storeId, serviceId]
+          );
+        } else if (isEnabled) {
+          // Insert new entry only if enabling
+          await client.query(
+            `INSERT INTO store_services (store_id, service_id, is_available, custom_price, display_order)
+             VALUES ($1, $2, $3, $4, 0)`,
+            [storeId, serviceId, isEnabled, customPrice || null]
+          );
+        }
+      }
+
+      await client.query('COMMIT');
+      res.json({ success: true, message: 'Store services updated successfully' });
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+  } catch (error) {
+    console.error('Error updating store services:', error);
+    res.status(500).json({ error: 'Failed to update store services' });
+  }
+});
+
 app.get('/api/sessions', async (req, res) => {
   try {
     const { storeId, date, status } = req.query;
