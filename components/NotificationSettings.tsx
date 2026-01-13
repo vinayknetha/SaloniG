@@ -17,6 +17,15 @@ interface NotificationSettingsData {
   quietHoursEnabled: boolean;
   quietHoursStart: string;
   quietHoursEnd: string;
+  geofenceRequiredForStoreOpen: boolean;
+  geofenceRequiredForClockIn: boolean;
+  // Store closing settings
+  storeClosingReminderEnabled: boolean;
+  storeClosingReminderMinutes: number;
+  ownerReminderEnabled: boolean;
+  ownerReminderIntervalMinutes: number;
+  autoCloseEnabled: boolean;
+  autoCloseAfterMinutes: number;
 }
 
 interface NotificationSettingsProps {
@@ -38,7 +47,16 @@ const defaultSettings: NotificationSettingsData = {
   staffAppointmentAlerts: true,
   quietHoursEnabled: true,
   quietHoursStart: '21:00',
-  quietHoursEnd: '08:00'
+  quietHoursEnd: '08:00',
+  geofenceRequiredForStoreOpen: true,
+  geofenceRequiredForClockIn: true,
+  // Store closing defaults
+  storeClosingReminderEnabled: true,
+  storeClosingReminderMinutes: 15,
+  ownerReminderEnabled: true,
+  ownerReminderIntervalMinutes: 15,
+  autoCloseEnabled: true,
+  autoCloseAfterMinutes: 120
 };
 
 export const NotificationSettings: React.FC<NotificationSettingsProps> = ({ onClose }) => {
@@ -122,9 +140,9 @@ export const NotificationSettings: React.FC<NotificationSettingsProps> = ({ onCl
   }> = ({ checked, onChange, disabled, label, description }) => (
     <div className={`flex items-center justify-between py-3 ${disabled ? 'opacity-50' : ''}`}>
       <div className="flex-1">
-        <span className="text-sm font-medium text-gray-900">{label}</span>
+        <span className="text-sm font-medium text-white">{label}</span>
         {description && (
-          <p className="text-xs text-gray-500 mt-0.5">{description}</p>
+          <p className="text-xs text-slate-400 mt-0.5">{description}</p>
         )}
       </div>
       <button
@@ -133,8 +151,8 @@ export const NotificationSettings: React.FC<NotificationSettingsProps> = ({ onCl
         aria-checked={checked}
         disabled={disabled}
         onClick={onChange}
-        className={`relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:ring-offset-2 ${
-          checked ? 'bg-indigo-600' : 'bg-gray-200'
+        className={`relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:ring-offset-2 focus:ring-offset-slate-900 ${
+          checked ? 'bg-indigo-600' : 'bg-slate-600'
         } ${disabled ? 'cursor-not-allowed' : ''}`}
       >
         <span
@@ -148,23 +166,23 @@ export const NotificationSettings: React.FC<NotificationSettingsProps> = ({ onCl
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-indigo-600" />
+      <div className="min-h-screen bg-slate-950 flex items-center justify-center">
+        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-indigo-500" />
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="min-h-screen bg-slate-950">
       {/* Header */}
-      <header className="bg-white shadow-sm sticky top-0 z-10">
+      <header className="bg-slate-900 border-b border-slate-800 sticky top-0 z-10">
         <div className="max-w-3xl mx-auto px-4 py-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center">
               {onClose && (
                 <button
                   onClick={onClose}
-                  className="mr-4 p-2 -ml-2 text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-lg"
+                  className="mr-4 p-2 -ml-2 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg"
                 >
                   <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
@@ -172,14 +190,14 @@ export const NotificationSettings: React.FC<NotificationSettingsProps> = ({ onCl
                 </button>
               )}
               <div>
-                <h1 className="text-xl font-bold text-gray-900">Notification Settings</h1>
-                <p className="text-sm text-gray-500">Manage SMS and email notifications</p>
+                <h1 className="text-xl font-bold text-white">Notification Settings</h1>
+                <p className="text-sm text-slate-400">Manage SMS and email notifications</p>
               </div>
             </div>
             <button
               onClick={saveSettings}
               disabled={saving}
-              className="px-4 py-2 bg-indigo-600 text-white text-sm font-medium rounded-lg hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed"
+              className="px-4 py-2 bg-indigo-600 text-white text-sm font-medium rounded-lg hover:bg-indigo-500 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 focus:ring-offset-slate-900 disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {saving ? 'Saving...' : 'Save Changes'}
             </button>
@@ -190,22 +208,22 @@ export const NotificationSettings: React.FC<NotificationSettingsProps> = ({ onCl
       {/* Messages */}
       {error && (
         <div className="max-w-3xl mx-auto px-4 pt-4">
-          <div className="bg-red-50 border border-red-200 rounded-lg p-4 flex items-start">
+          <div className="bg-red-500/10 border border-red-500/20 rounded-lg p-4 flex items-start">
             <svg className="w-5 h-5 text-red-400 mr-3 flex-shrink-0 mt-0.5" fill="currentColor" viewBox="0 0 20 20">
               <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clipRule="evenodd" />
             </svg>
-            <p className="text-sm text-red-700">{error}</p>
+            <p className="text-sm text-red-400">{error}</p>
           </div>
         </div>
       )}
 
       {successMessage && (
         <div className="max-w-3xl mx-auto px-4 pt-4">
-          <div className="bg-green-50 border border-green-200 rounded-lg p-4 flex items-start">
+          <div className="bg-green-500/10 border border-green-500/20 rounded-lg p-4 flex items-start">
             <svg className="w-5 h-5 text-green-400 mr-3 flex-shrink-0 mt-0.5" fill="currentColor" viewBox="0 0 20 20">
               <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
             </svg>
-            <p className="text-sm text-green-700">{successMessage}</p>
+            <p className="text-sm text-green-400">{successMessage}</p>
           </div>
         </div>
       )}
@@ -213,8 +231,8 @@ export const NotificationSettings: React.FC<NotificationSettingsProps> = ({ onCl
       {/* Main Content */}
       <main className="max-w-3xl mx-auto px-4 py-6 space-y-6">
         {/* Master Toggle */}
-        <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
-          <div className="p-4 bg-gradient-to-r from-indigo-500 to-indigo-600">
+        <div className="bg-slate-800 rounded-xl shadow-sm border border-slate-700 overflow-hidden">
+          <div className="p-4 bg-gradient-to-r from-indigo-600 to-indigo-700">
             <div className="flex items-center justify-between">
               <div>
                 <h2 className="text-lg font-semibold text-white">All Notifications</h2>
@@ -239,16 +257,16 @@ export const NotificationSettings: React.FC<NotificationSettingsProps> = ({ onCl
         </div>
 
         {/* Customer Notifications */}
-        <div className={`bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden ${!settings.notificationsEnabled ? 'opacity-50 pointer-events-none' : ''}`}>
-          <div className="px-4 py-3 border-b border-gray-100 bg-gray-50">
+        <div className={`bg-slate-800 rounded-xl shadow-sm border border-slate-700 overflow-hidden ${!settings.notificationsEnabled ? 'opacity-50 pointer-events-none' : ''}`}>
+          <div className="px-4 py-3 border-b border-slate-700 bg-slate-800/50">
             <div className="flex items-center">
-              <svg className="w-5 h-5 text-indigo-600 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <svg className="w-5 h-5 text-indigo-400 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
               </svg>
-              <h2 className="text-base font-semibold text-gray-900">Customer Notifications</h2>
+              <h2 className="text-base font-semibold text-white">Customer Notifications</h2>
             </div>
           </div>
-          <div className="px-4 divide-y divide-gray-100">
+          <div className="px-4 divide-y divide-slate-700">
             <ToggleSwitch
               label="SMS Notifications"
               description="Send SMS messages to customers"
@@ -302,16 +320,16 @@ export const NotificationSettings: React.FC<NotificationSettingsProps> = ({ onCl
         </div>
 
         {/* Staff/Employee Notifications */}
-        <div className={`bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden ${!settings.notificationsEnabled ? 'opacity-50 pointer-events-none' : ''}`}>
-          <div className="px-4 py-3 border-b border-gray-100 bg-gray-50">
+        <div className={`bg-slate-800 rounded-xl shadow-sm border border-slate-700 overflow-hidden ${!settings.notificationsEnabled ? 'opacity-50 pointer-events-none' : ''}`}>
+          <div className="px-4 py-3 border-b border-slate-700 bg-slate-800/50">
             <div className="flex items-center">
-              <svg className="w-5 h-5 text-green-600 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <svg className="w-5 h-5 text-green-400 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
               </svg>
-              <h2 className="text-base font-semibold text-gray-900">Staff Notifications</h2>
+              <h2 className="text-base font-semibold text-white">Staff Notifications</h2>
             </div>
           </div>
-          <div className="px-4 divide-y divide-gray-100">
+          <div className="px-4 divide-y divide-slate-700">
             <ToggleSwitch
               label="SMS Notifications"
               description="Send SMS messages to staff members"
@@ -344,16 +362,16 @@ export const NotificationSettings: React.FC<NotificationSettingsProps> = ({ onCl
         </div>
 
         {/* Quiet Hours */}
-        <div className={`bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden ${!settings.notificationsEnabled ? 'opacity-50 pointer-events-none' : ''}`}>
-          <div className="px-4 py-3 border-b border-gray-100 bg-gray-50">
+        <div className={`bg-slate-800 rounded-xl shadow-sm border border-slate-700 overflow-hidden ${!settings.notificationsEnabled ? 'opacity-50 pointer-events-none' : ''}`}>
+          <div className="px-4 py-3 border-b border-slate-700 bg-slate-800/50">
             <div className="flex items-center">
-              <svg className="w-5 h-5 text-amber-600 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <svg className="w-5 h-5 text-amber-400 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />
               </svg>
-              <h2 className="text-base font-semibold text-gray-900">Quiet Hours</h2>
+              <h2 className="text-base font-semibold text-white">Quiet Hours</h2>
             </div>
           </div>
-          <div className="px-4 divide-y divide-gray-100">
+          <div className="px-4 divide-y divide-slate-700">
             <ToggleSwitch
               label="Enable Quiet Hours"
               description="Don't send notifications during specified hours"
@@ -366,29 +384,29 @@ export const NotificationSettings: React.FC<NotificationSettingsProps> = ({ onCl
               <div className="py-4">
                 <div className="grid grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                    <label className="block text-sm font-medium text-slate-300 mb-1">
                       Start Time
                     </label>
                     <input
                       type="time"
                       value={settings.quietHoursStart}
                       onChange={(e) => setSettings(prev => ({ ...prev, quietHoursStart: e.target.value }))}
-                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+                      className="w-full px-3 py-2 bg-slate-900 border border-slate-600 rounded-lg text-white focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
                     />
                   </div>
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                    <label className="block text-sm font-medium text-slate-300 mb-1">
                       End Time
                     </label>
                     <input
                       type="time"
                       value={settings.quietHoursEnd}
                       onChange={(e) => setSettings(prev => ({ ...prev, quietHoursEnd: e.target.value }))}
-                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+                      className="w-full px-3 py-2 bg-slate-900 border border-slate-600 rounded-lg text-white focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
                     />
                   </div>
                 </div>
-                <p className="text-xs text-gray-500 mt-2">
+                <p className="text-xs text-slate-400 mt-2">
                   Notifications scheduled during quiet hours will be delayed until {settings.quietHoursEnd}
                 </p>
               </div>
@@ -396,16 +414,130 @@ export const NotificationSettings: React.FC<NotificationSettingsProps> = ({ onCl
           </div>
         </div>
 
+        {/* Store Operations / Geofencing */}
+        <div className="bg-slate-800 rounded-xl shadow-sm border border-slate-700 overflow-hidden">
+          <div className="px-4 py-3 border-b border-slate-700 bg-slate-800/50">
+            <div className="flex items-center">
+              <svg className="w-5 h-5 text-blue-400 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+              </svg>
+              <h2 className="text-base font-semibold text-white">Store Operations</h2>
+            </div>
+          </div>
+          <div className="px-4 divide-y divide-slate-700">
+            <ToggleSwitch
+              label="Location Required for Store Open"
+              description="Require GPS verification to open the store"
+              checked={settings.geofenceRequiredForStoreOpen}
+              onChange={() => toggleSetting('geofenceRequiredForStoreOpen')}
+            />
+            <ToggleSwitch
+              label="Location Required for Clock In"
+              description="Require GPS verification for employee clock in"
+              checked={settings.geofenceRequiredForClockIn}
+              onChange={() => toggleSetting('geofenceRequiredForClockIn')}
+            />
+          </div>
+          <div className="px-4 py-3 bg-slate-900/30">
+            <p className="text-xs text-slate-500">
+              When enabled, staff must be within the store's geofence to perform these actions.
+            </p>
+          </div>
+        </div>
+
+        {/* Store Closing Reminders */}
+        <div className="bg-slate-800 rounded-xl shadow-sm border border-slate-700 overflow-hidden">
+          <div className="px-4 py-3 border-b border-slate-700 bg-slate-800/50">
+            <div className="flex items-center">
+              <svg className="w-5 h-5 text-amber-400 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+              <h2 className="text-base font-semibold text-white">Store Closing Reminders</h2>
+            </div>
+          </div>
+          <div className="px-4 divide-y divide-slate-700">
+            <ToggleSwitch
+              label="Staff Closing Reminder"
+              description="Remind staff before store closing time"
+              checked={settings.storeClosingReminderEnabled}
+              onChange={() => toggleSetting('storeClosingReminderEnabled')}
+            />
+            {settings.storeClosingReminderEnabled && (
+              <div className="py-3">
+                <label className="block text-sm font-medium text-slate-300 mb-1">
+                  Reminder Time (minutes before closing)
+                </label>
+                <input
+                  type="number"
+                  min={5}
+                  max={60}
+                  value={settings.storeClosingReminderMinutes}
+                  onChange={(e) => setSettings(prev => ({ ...prev, storeClosingReminderMinutes: parseInt(e.target.value) || 15 }))}
+                  className="w-24 px-3 py-2 bg-slate-900 border border-slate-600 rounded-lg text-white focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+                />
+              </div>
+            )}
+            <ToggleSwitch
+              label="Owner Alert for Unclosed Store"
+              description="Alert owner when store is not closed on time"
+              checked={settings.ownerReminderEnabled}
+              onChange={() => toggleSetting('ownerReminderEnabled')}
+            />
+            {settings.ownerReminderEnabled && (
+              <div className="py-3">
+                <label className="block text-sm font-medium text-slate-300 mb-1">
+                  Owner Reminder Interval (minutes)
+                </label>
+                <input
+                  type="number"
+                  min={5}
+                  max={60}
+                  value={settings.ownerReminderIntervalMinutes}
+                  onChange={(e) => setSettings(prev => ({ ...prev, ownerReminderIntervalMinutes: parseInt(e.target.value) || 15 }))}
+                  className="w-24 px-3 py-2 bg-slate-900 border border-slate-600 rounded-lg text-white focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+                />
+              </div>
+            )}
+            <ToggleSwitch
+              label="Auto-Close Store"
+              description="Automatically close store after timeout"
+              checked={settings.autoCloseEnabled}
+              onChange={() => toggleSetting('autoCloseEnabled')}
+            />
+            {settings.autoCloseEnabled && (
+              <div className="py-3">
+                <label className="block text-sm font-medium text-slate-300 mb-1">
+                  Auto-close after (minutes past closing)
+                </label>
+                <input
+                  type="number"
+                  min={30}
+                  max={240}
+                  value={settings.autoCloseAfterMinutes}
+                  onChange={(e) => setSettings(prev => ({ ...prev, autoCloseAfterMinutes: parseInt(e.target.value) || 120 }))}
+                  className="w-24 px-3 py-2 bg-slate-900 border border-slate-600 rounded-lg text-white focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+                />
+              </div>
+            )}
+          </div>
+          <div className="px-4 py-3 bg-slate-900/30">
+            <p className="text-xs text-slate-500">
+              When auto-close is triggered, cash reconciliation will be pending and the owner will need to review.
+            </p>
+          </div>
+        </div>
+
         {/* Info Box */}
-        <div className="bg-blue-50 border border-blue-200 rounded-xl p-4">
+        <div className="bg-indigo-500/10 border border-indigo-500/20 rounded-xl p-4">
           <div className="flex">
-            <svg className="w-5 h-5 text-blue-400 mr-3 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20">
+            <svg className="w-5 h-5 text-indigo-400 mr-3 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20">
               <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z" clipRule="evenodd" />
             </svg>
             <div>
-              <h3 className="text-sm font-medium text-blue-800">About Notifications</h3>
-              <p className="text-sm text-blue-700 mt-1">
-                These settings apply to all automated notifications from your business.
+              <h3 className="text-sm font-medium text-indigo-300">About Settings</h3>
+              <p className="text-sm text-slate-400 mt-1">
+                These settings apply to all automated notifications and store operations.
                 Individual customers can still opt out through their own preferences.
               </p>
             </div>

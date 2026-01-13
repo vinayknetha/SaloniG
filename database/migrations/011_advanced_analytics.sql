@@ -45,7 +45,7 @@ CREATE TABLE IF NOT EXISTS daily_store_stats (
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
 
-    CONSTRAINT uq_store_date UNIQUE (store_id, stat_date)
+    CONSTRAINT uq_daily_store_stats_store_date UNIQUE (store_id, stat_date)
 );
 
 -- Daily Staff Statistics (individual performance tracking)

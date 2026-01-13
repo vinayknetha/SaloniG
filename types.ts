@@ -113,6 +113,7 @@ export interface Employee {
   roles: string[];
   avatar?: string;
   storeId?: string;
+  storeName?: string;
   cashAdvanceLimit?: number;
   
   employeeCode?: string;
@@ -237,6 +238,7 @@ export interface BarberState {
   staff: Employee[];
   cashRequests: CashRequest[];
   cashOps: CashOp[];
+  activeClockId?: string; // Database clock record ID for shift persistence
 }
 
 // ==========================================

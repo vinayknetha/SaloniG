@@ -1,0 +1,475 @@
+import { Pool } from 'pg';
+import { NotificationService } from './notificationService.js';
+
+interface StoreClosingConfig {
+  storeClosingReminderEnabled: boolean;
+  storeClosingReminderMinutes: number;
+  ownerReminderEnabled: boolean;
+  ownerReminderIntervalMinutes: number;
+  autoCloseEnabled: boolean;
+  autoCloseAfterMinutes: number;
+}
+
+interface OpenStore {
+  storeId: string;
+  storeName: string;
+  closingTime: string;
+  operationId: string;
+  operationDate: string;
+  closingReminderSentAt: Date | null;
+  ownerRemindersSent: number;
+  lastOwnerReminderAt: Date | null;
+}
+
+interface StaffContact {
+  staffId: string;
+  name: string;
+  phone?: string;
+  email?: string;
+}
+
+interface ProcessResult {
+  processed: number;
+  staffRemindersSent: number;
+  ownerRemindersSent: number;
+  autoClosed: number;
+  errors: string[];
+}
+
+export class StoreClosingService {
+  private pool: Pool;
+  private notificationService: NotificationService;
+
+  constructor(pool: Pool, notificationService: NotificationService) {
+    this.pool = pool;
+    this.notificationService = notificationService;
+  }
+
+  /**
+   * Get store closing configuration from business settings
+   */
+  async getConfig(): Promise<StoreClosingConfig> {
+    try {
+      const result = await this.pool.query(`
+        SELECT
+          COALESCE(store_closing_reminder_enabled, TRUE) as "storeClosingReminderEnabled",
+          COALESCE(store_closing_reminder_minutes, 15) as "storeClosingReminderMinutes",
+          COALESCE(owner_reminder_enabled, TRUE) as "ownerReminderEnabled",
+          COALESCE(owner_reminder_interval_minutes, 15) as "ownerReminderIntervalMinutes",
+          COALESCE(auto_close_enabled, TRUE) as "autoCloseEnabled",
+          COALESCE(auto_close_after_minutes, 120) as "autoCloseAfterMinutes"
+        FROM business_notification_settings
+        LIMIT 1
+      `);
+
+      if (result.rows.length > 0) {
+        return result.rows[0];
+      }
+
+      // Return defaults if no settings found
+      return {
+        storeClosingReminderEnabled: true,
+        storeClosingReminderMinutes: 15,
+        ownerReminderEnabled: true,
+        ownerReminderIntervalMinutes: 15,
+        autoCloseEnabled: true,
+        autoCloseAfterMinutes: 120
+      };
+    } catch (error) {
+      console.error('Error fetching store closing config:', error);
+      return {
+        storeClosingReminderEnabled: true,
+        storeClosingReminderMinutes: 15,
+        ownerReminderEnabled: true,
+        ownerReminderIntervalMinutes: 15,
+        autoCloseEnabled: true,
+        autoCloseAfterMinutes: 120
+      };
+    }
+  }
+
+  /**
+   * Get all stores that are currently open today
+   */
+  async getOpenStores(): Promise<OpenStore[]> {
+    try {
+      const result = await this.pool.query(`
+        SELECT
+          s.store_id as "storeId",
+          s.store_name as "storeName",
+          s.closing_time as "closingTime",
+          sdo.operation_id as "operationId",
+          sdo.operation_date as "operationDate",
+          sdo.closing_reminder_sent_at as "closingReminderSentAt",
+          COALESCE(sdo.owner_reminders_sent, 0) as "ownerRemindersSent",
+          sdo.last_owner_reminder_at as "lastOwnerReminderAt"
+        FROM store_daily_operations sdo
+        JOIN stores s ON s.store_id = sdo.store_id
+        WHERE sdo.operation_date = CURRENT_DATE
+          AND sdo.status = 'opened'
+          AND s.is_active = TRUE
+          AND s.closing_time IS NOT NULL
+      `);
+
+      return result.rows;
+    } catch (error) {
+      console.error('Error fetching open stores:', error);
+      return [];
+    }
+  }
+
+  /**
+   * Get clocked-in staff for a store
+   */
+  async getClockedInStaff(storeId: string): Promise<StaffContact[]> {
+    try {
+      const result = await this.pool.query(`
+        SELECT DISTINCT
+          s.staff_id as "staffId",
+          u.display_name as name,
+          u.phone_number as phone,
+          u.email
+        FROM employee_clock_records ecr
+        JOIN staff s ON s.staff_id = ecr.staff_id
+        JOIN users u ON s.user_id = u.user_id
+        WHERE ecr.store_id = $1
+          AND ecr.clock_date = CURRENT_DATE
+          AND ecr.clock_in_time IS NOT NULL
+          AND ecr.clock_out_time IS NULL
+          AND s.is_active = TRUE
+      `, [storeId]);
+
+      return result.rows;
+    } catch (error) {
+      console.error('Error fetching clocked-in staff:', error);
+      return [];
+    }
+  }
+
+  /**
+   * Get owner contacts for a store
+   */
+  async getOwnerContacts(storeId: string): Promise<StaffContact[]> {
+    try {
+      const result = await this.pool.query(`
+        SELECT DISTINCT
+          s.staff_id as "staffId",
+          u.display_name as name,
+          u.phone_number as phone,
+          u.email
+        FROM staff s
+        JOIN users u ON s.user_id = u.user_id
+        WHERE (s.store_id = $1 OR s.store_id IS NULL)
+          AND s.role = 'Owner'
+          AND s.is_active = TRUE
+      `, [storeId]);
+
+      return result.rows;
+    } catch (error) {
+      console.error('Error fetching owner contacts:', error);
+      return [];
+    }
+  }
+
+  /**
+   * Parse time string to today's date object
+   */
+  private getClosingDateTime(operationDate: string, closingTime: string): Date {
+    const [hours, minutes] = closingTime.split(':').map(Number);
+    const date = new Date(operationDate);
+    date.setHours(hours, minutes, 0, 0);
+    return date;
+  }
+
+  /**
+   * Check if owner reminder should be sent
+   */
+  private shouldSendOwnerReminder(
+    store: OpenStore,
+    minutesPastClose: number,
+    reminderIntervalMinutes: number
+  ): boolean {
+    // Don't send if within first interval period
+    if (minutesPastClose < reminderIntervalMinutes) {
+      return false;
+    }
+
+    // If no reminder sent yet, send one
+    if (!store.lastOwnerReminderAt) {
+      return true;
+    }
+
+    // Check if enough time has passed since last reminder
+    const timeSinceLastReminder = (Date.now() - new Date(store.lastOwnerReminderAt).getTime()) / (1000 * 60);
+    return timeSinceLastReminder >= reminderIntervalMinutes;
+  }
+
+  /**
+   * Send closing reminder to all clocked-in staff
+   */
+  async sendStaffClosingReminder(store: OpenStore): Promise<number> {
+    const staff = await this.getClockedInStaff(store.storeId);
+    let sentCount = 0;
+
+    for (const member of staff) {
+      if (member.phone) {
+        try {
+          await this.notificationService.sendNotification({
+            templateCode: 'store_closing_reminder',
+            recipientPhone: member.phone,
+            recipientName: member.name,
+            variables: {
+              storeName: store.storeName,
+              minutesRemaining: '15',
+              closingTime: store.closingTime
+            },
+            entityType: 'store_closing',
+            entityId: store.operationId,
+            recipientType: 'staff',
+            skipSettingsCheck: true // Always send closing reminders
+          });
+          sentCount++;
+
+          // Log the reminder
+          await this.logReminder(store, 'staff_closing', 'staff', member.staffId, member.phone);
+        } catch (error) {
+          console.error(`Error sending closing reminder to ${member.name}:`, error);
+        }
+      }
+    }
+
+    // Update operation record
+    await this.pool.query(`
+      UPDATE store_daily_operations
+      SET closing_reminder_sent_at = CURRENT_TIMESTAMP
+      WHERE operation_id = $1
+    `, [store.operationId]);
+
+    return sentCount;
+  }
+
+  /**
+   * Send reminder to owner about unclosed store
+   */
+  async sendOwnerReminder(store: OpenStore, minutesPastClose: number): Promise<number> {
+    const owners = await this.getOwnerContacts(store.storeId);
+    let sentCount = 0;
+
+    for (const owner of owners) {
+      if (owner.phone) {
+        try {
+          await this.notificationService.sendNotification({
+            templateCode: 'owner_store_not_closed',
+            recipientPhone: owner.phone,
+            recipientName: owner.name,
+            variables: {
+              storeName: store.storeName,
+              closingTime: store.closingTime,
+              minutesPastClosing: Math.round(minutesPastClose).toString()
+            },
+            entityType: 'store_closing',
+            entityId: store.operationId,
+            recipientType: 'staff',
+            skipSettingsCheck: true
+          });
+          sentCount++;
+
+          await this.logReminder(store, 'owner_reminder', 'owner', owner.staffId, owner.phone);
+        } catch (error) {
+          console.error(`Error sending owner reminder to ${owner.name}:`, error);
+        }
+      }
+    }
+
+    // Update operation record
+    await this.pool.query(`
+      UPDATE store_daily_operations
+      SET owner_reminders_sent = owner_reminders_sent + 1,
+          last_owner_reminder_at = CURRENT_TIMESTAMP
+      WHERE operation_id = $1
+    `, [store.operationId]);
+
+    return sentCount;
+  }
+
+  /**
+   * Force close the store
+   */
+  async forceCloseStore(store: OpenStore, minutesPastClose: number): Promise<void> {
+    const now = new Date();
+
+    // Update operation record to closed
+    await this.pool.query(`
+      UPDATE store_daily_operations
+      SET status = 'closed',
+          closed_at = CURRENT_TIMESTAMP,
+          auto_closed = TRUE,
+          auto_closed_at = CURRENT_TIMESTAMP,
+          closing_notes = 'Auto-closed by system - store was not closed on time',
+          closing_responsibility_accepted = FALSE
+      WHERE operation_id = $1
+    `, [store.operationId]);
+
+    // Notify owners about auto-close
+    const owners = await this.getOwnerContacts(store.storeId);
+    for (const owner of owners) {
+      if (owner.phone) {
+        try {
+          await this.notificationService.sendNotification({
+            templateCode: 'store_auto_closed',
+            recipientPhone: owner.phone,
+            recipientName: owner.name,
+            variables: {
+              storeName: store.storeName,
+              closingTime: store.closingTime,
+              autoCloseTime: now.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }),
+              minutesPastClosing: Math.round(minutesPastClose).toString()
+            },
+            entityType: 'store_closing',
+            entityId: store.operationId,
+            recipientType: 'staff',
+            skipSettingsCheck: true
+          });
+
+          await this.logReminder(store, 'auto_close', 'owner', owner.staffId, owner.phone);
+        } catch (error) {
+          console.error(`Error sending auto-close notification to ${owner.name}:`, error);
+        }
+      }
+    }
+
+    console.log(`Store ${store.storeName} auto-closed after ${Math.round(minutesPastClose)} minutes past closing time`);
+  }
+
+  /**
+   * Log reminder to store_closing_reminder_logs
+   */
+  private async logReminder(
+    store: OpenStore,
+    reminderType: string,
+    recipientType: string,
+    recipientId?: string,
+    recipientPhone?: string
+  ): Promise<void> {
+    try {
+      await this.pool.query(`
+        INSERT INTO store_closing_reminder_logs (
+          store_id, operation_date, reminder_type, recipient_type,
+          recipient_id, recipient_phone
+        ) VALUES ($1, $2, $3, $4, $5, $6)
+      `, [store.storeId, store.operationDate, reminderType, recipientType, recipientId, recipientPhone]);
+    } catch (error) {
+      console.error('Error logging store closing reminder:', error);
+    }
+  }
+
+  /**
+   * Main processing function - called by cron job
+   */
+  async processClosingReminders(): Promise<ProcessResult> {
+    const result: ProcessResult = {
+      processed: 0,
+      staffRemindersSent: 0,
+      ownerRemindersSent: 0,
+      autoClosed: 0,
+      errors: []
+    };
+
+    try {
+      const config = await this.getConfig();
+      const openStores = await this.getOpenStores();
+      const now = new Date();
+
+      result.processed = openStores.length;
+
+      for (const store of openStores) {
+        try {
+          const closingDateTime = this.getClosingDateTime(store.operationDate, store.closingTime);
+          const minutesToClose = (closingDateTime.getTime() - now.getTime()) / (1000 * 60);
+          const minutesPastClose = -minutesToClose;
+
+          // 15 minutes before closing - staff reminder
+          if (
+            config.storeClosingReminderEnabled &&
+            minutesToClose > 0 &&
+            minutesToClose <= config.storeClosingReminderMinutes &&
+            !store.closingReminderSentAt
+          ) {
+            const sent = await this.sendStaffClosingReminder(store);
+            result.staffRemindersSent += sent;
+            console.log(`Sent closing reminder to ${sent} staff at ${store.storeName}`);
+          }
+
+          // Past closing time - owner reminders
+          if (
+            config.ownerReminderEnabled &&
+            minutesPastClose > 0 &&
+            minutesPastClose < config.autoCloseAfterMinutes
+          ) {
+            if (this.shouldSendOwnerReminder(store, minutesPastClose, config.ownerReminderIntervalMinutes)) {
+              const sent = await this.sendOwnerReminder(store, minutesPastClose);
+              result.ownerRemindersSent += sent;
+              console.log(`Sent owner reminder for ${store.storeName} (${Math.round(minutesPastClose)} min past closing)`);
+            }
+          }
+
+          // Auto-close after configured time
+          if (
+            config.autoCloseEnabled &&
+            minutesPastClose >= config.autoCloseAfterMinutes
+          ) {
+            await this.forceCloseStore(store, minutesPastClose);
+            result.autoClosed++;
+          }
+        } catch (error: any) {
+          result.errors.push(`Error processing ${store.storeName}: ${error.message}`);
+          console.error(`Error processing store ${store.storeName}:`, error);
+        }
+      }
+    } catch (error: any) {
+      result.errors.push(`General error: ${error.message}`);
+      console.error('Error in processClosingReminders:', error);
+    }
+
+    return result;
+  }
+
+  /**
+   * Close past unclosed sessions (for yesterday's forgotten close)
+   * Uses local date to avoid timezone issues with CURRENT_DATE
+   */
+  async closePastUnclosedSessions(): Promise<number> {
+    try {
+      // Use local date to avoid timezone issues
+      const today = new Date().toISOString().split('T')[0];
+
+      const result = await this.pool.query(`
+        UPDATE store_daily_operations
+        SET status = 'closed',
+            closed_at = COALESCE(
+              (operation_date + COALESCE(s.closing_time, '21:00'::time) + INTERVAL '2 hours')::timestamp,
+              CURRENT_TIMESTAMP
+            ),
+            auto_closed = TRUE,
+            auto_closed_at = CURRENT_TIMESTAMP,
+            closing_notes = 'Auto-closed by system - store was not closed on time',
+            closing_responsibility_accepted = FALSE
+        FROM stores s
+        WHERE store_daily_operations.store_id = s.store_id
+          AND store_daily_operations.operation_date < $1::date
+          AND store_daily_operations.status = 'opened'
+        RETURNING store_daily_operations.operation_id, store_daily_operations.operation_date
+      `, [today]);
+
+      if (result.rowCount && result.rowCount > 0) {
+        console.log(`Auto-closed ${result.rowCount} past unclosed sessions:`,
+          result.rows.map(r => r.operation_date).join(', '));
+      }
+
+      return result.rowCount || 0;
+    } catch (error) {
+      console.error('Error closing past sessions:', error);
+      return 0;
+    }
+  }
+}

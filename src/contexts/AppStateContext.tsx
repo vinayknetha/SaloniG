@@ -17,6 +17,9 @@ interface AppState {
   activeSession?: ActiveSession;
   selectedClient?: Client;
   incomingSessions: ActiveSession[];
+  // New fields for shift persistence
+  activeClockId?: string;
+  activeStoreId?: string;
 }
 
 interface AppStateContextType extends AppState {
@@ -25,10 +28,11 @@ interface AppStateContextType extends AppState {
   setViewMode: (mode: ViewMode) => void;
 
   // Clock management
-  clockIn: () => void;
-  clockOut: () => void;
+  clockIn: (staffId: string, storeId: string) => Promise<boolean>;
+  clockOut: (staffId: string) => Promise<boolean>;
   toggleBreak: () => void;
   canClockIn: () => boolean;
+  restoreShift: (staffId: string) => Promise<boolean>;
 
   // Session management
   startSession: (client: Client, services?: Service[]) => void;
@@ -75,26 +79,121 @@ export const AppStateProvider: React.FC<{ children: ReactNode }> = ({ children }
     return state.barberStatus === BarberStatus.IDLE;
   }, [state.lastShiftCompletionTime, state.barberStatus]);
 
-  // Clock management
-  const clockIn = useCallback(() => {
-    setState(prev => ({
-      ...prev,
-      barberStatus: BarberStatus.CLOCKED_IN,
-      shiftStartTime: prev.shiftStartTime || Date.now(),
-      lastClockIn: Date.now()
-    }));
+  // Clock management - now with API persistence
+  const clockIn = useCallback(async (staffId: string, storeId: string): Promise<boolean> => {
+    try {
+      const response = await fetch('/api/clock/in', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ staffId, storeId, method: 'app' })
+      });
+
+      if (!response.ok) {
+        const error = await response.json();
+        console.error('Clock in failed:', error);
+        return false;
+      }
+
+      const result = await response.json();
+      const clockData = result.data;
+
+      setState(prev => ({
+        ...prev,
+        barberStatus: BarberStatus.CLOCKED_IN,
+        shiftStartTime: clockData.clockInTime,
+        lastClockIn: clockData.clockInTime,
+        activeClockId: clockData.clockId,
+        activeStoreId: storeId,
+        totalBreakTime: 0,
+        breakStartTime: undefined
+      }));
+
+      return true;
+    } catch (error) {
+      console.error('Clock in error:', error);
+      return false;
+    }
   }, []);
 
-  const clockOut = useCallback(() => {
-    setState(prev => ({
-      ...prev,
-      barberStatus: BarberStatus.IDLE,
-      lastShiftCompletionTime: Date.now(),
-      shiftStartTime: undefined,
-      totalBreakTime: 0,
-      breakStartTime: undefined,
-      lastClockIn: undefined
-    }));
+  const clockOut = useCallback(async (staffId: string): Promise<boolean> => {
+    try {
+      // Calculate break hours in decimal
+      const breakHoursDecimal = state.totalBreakTime / (1000 * 60 * 60);
+
+      const response = await fetch('/api/clock/out', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          staffId,
+          clockId: state.activeClockId,
+          method: 'app',
+          breakHours: breakHoursDecimal
+        })
+      });
+
+      if (!response.ok) {
+        const error = await response.json();
+        console.error('Clock out failed:', error);
+        return false;
+      }
+
+      setState(prev => ({
+        ...prev,
+        barberStatus: BarberStatus.IDLE,
+        lastShiftCompletionTime: Date.now(),
+        shiftStartTime: undefined,
+        totalBreakTime: 0,
+        breakStartTime: undefined,
+        lastClockIn: undefined,
+        activeClockId: undefined,
+        activeStoreId: undefined
+      }));
+
+      return true;
+    } catch (error) {
+      console.error('Clock out error:', error);
+      return false;
+    }
+  }, [state.totalBreakTime, state.activeClockId]);
+
+  // Restore shift from database (called after login)
+  const restoreShift = useCallback(async (staffId: string): Promise<boolean> => {
+    try {
+      const response = await fetch(`/api/clock/status/${staffId}`);
+
+      if (!response.ok) {
+        console.error('Failed to fetch clock status');
+        return false;
+      }
+
+      const result = await response.json();
+      const activeShift = result.data?.activeShift;
+
+      if (!activeShift) {
+        // No active shift found, that's fine
+        return false;
+      }
+
+      // Restore the shift state
+      const breakHoursMs = (activeShift.breakHours || 0) * 60 * 60 * 1000;
+
+      setState(prev => ({
+        ...prev,
+        barberStatus: BarberStatus.CLOCKED_IN,
+        shiftStartTime: activeShift.clockInTime,
+        lastClockIn: activeShift.clockInTime,
+        activeClockId: activeShift.clockId,
+        activeStoreId: activeShift.storeId,
+        totalBreakTime: breakHoursMs,
+        breakStartTime: undefined
+      }));
+
+      console.log('Shift restored:', activeShift);
+      return true;
+    } catch (error) {
+      console.error('Restore shift error:', error);
+      return false;
+    }
   }, []);
 
   const toggleBreak = useCallback(() => {
@@ -196,6 +295,7 @@ export const AppStateProvider: React.FC<{ children: ReactNode }> = ({ children }
       clockOut,
       toggleBreak,
       canClockIn,
+      restoreShift,
       startSession,
       updateSession,
       endSession,

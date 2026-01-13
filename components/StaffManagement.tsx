@@ -106,6 +106,8 @@ interface StaffFormData {
   status: StaffStatus;
   cashAdvanceLimit: string;
   primaryStoreId: string;
+  canOpenStore: boolean;
+  canCloseStore: boolean;
 }
 
 const initialFormData: StaffFormData = {
@@ -150,6 +152,8 @@ const initialFormData: StaffFormData = {
   status: 'active',
   cashAdvanceLimit: '',
   primaryStoreId: '',
+  canOpenStore: false,
+  canCloseStore: false,
 };
 
 export const StaffManagement: React.FC<StaffManagementProps> = ({ staff, stores, onAddStaff, onUpdateStaff }) => {
@@ -216,6 +220,8 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({ staff, stores,
       status: employee.status || 'active',
       cashAdvanceLimit: employee.cashAdvanceLimit?.toString() || '',
       primaryStoreId: employee.storeId || employee.stores?.[0]?.storeId || '',
+      canOpenStore: employee.canOpenStore ?? false,
+      canCloseStore: employee.canCloseStore ?? false,
     });
     setActiveTab('basic');
     setIsAddMode(true);
@@ -272,6 +278,8 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({ staff, stores,
       addressProofUrl: formData.addressProofUrl || undefined,
       photoUrl: formData.photoUrl || undefined,
       status: formData.status,
+      canOpenStore: formData.canOpenStore,
+      canCloseStore: formData.canCloseStore,
     };
 
     if (editingEmployee && onUpdateStaff) {
@@ -506,6 +514,44 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({ staff, stores,
                 </div>
               </div>
             )}
+
+            {/* Store Operations Permissions */}
+            <div className="bg-slate-800/50 border border-slate-700 rounded-xl p-4 space-y-4">
+              <h4 className="text-sm font-bold text-white flex items-center gap-2">
+                <Building2 className="w-4 h-4 text-indigo-400" /> Store Operations Permissions
+              </h4>
+              <p className="text-xs text-slate-400">
+                Allow this staff member to open or close the store. Typically enabled for managers and trusted senior staff.
+              </p>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="flex items-center justify-between bg-slate-900/50 border border-slate-700 rounded-xl p-4">
+                  <div>
+                    <label className="text-sm font-bold text-white">Can Open Store</label>
+                    <p className="text-xs text-slate-500 mt-0.5">Allow staff to open store for the day</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setFormData({...formData, canOpenStore: !formData.canOpenStore})}
+                    className={`w-12 h-6 rounded-full transition-all ${formData.canOpenStore ? 'bg-green-600' : 'bg-slate-700'}`}
+                  >
+                    <div className={`w-5 h-5 bg-white rounded-full transition-transform ${formData.canOpenStore ? 'translate-x-6' : 'translate-x-0.5'}`} />
+                  </button>
+                </div>
+                <div className="flex items-center justify-between bg-slate-900/50 border border-slate-700 rounded-xl p-4">
+                  <div>
+                    <label className="text-sm font-bold text-white">Can Close Store</label>
+                    <p className="text-xs text-slate-500 mt-0.5">Allow staff to close store for the day</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setFormData({...formData, canCloseStore: !formData.canCloseStore})}
+                    className={`w-12 h-6 rounded-full transition-all ${formData.canCloseStore ? 'bg-green-600' : 'bg-slate-700'}`}
+                  >
+                    <div className={`w-5 h-5 bg-white rounded-full transition-transform ${formData.canCloseStore ? 'translate-x-6' : 'translate-x-0.5'}`} />
+                  </button>
+                </div>
+              </div>
+            </div>
           </div>
         );
       case 'schedule':

@@ -1,8 +1,10 @@
+import 'dotenv/config';
 import express from 'express';
 import helmet from 'helmet';
 import { Pool } from 'pg';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import cron from 'node-cron';
 
 // Middleware imports
 import { corsConfig } from './middleware/corsConfig.js';
@@ -84,6 +86,7 @@ import { CommissionService } from './services/commissionService.js';
 import { NotificationService } from './services/notificationService.js';
 import { RecurringAppointmentService } from './services/recurringAppointmentService.js';
 import { LocationTrackingService } from './services/locationTrackingService.js';
+import { StoreClosingService } from './services/storeClosingService.js';
 
 // Utility imports
 import {
@@ -132,11 +135,124 @@ const commissionService = new CommissionService(pool);
 const notificationService = new NotificationService(pool);
 const recurringService = new RecurringAppointmentService(pool);
 const locationTrackingService = new LocationTrackingService(pool);
+const storeClosingService = new StoreClosingService(pool, notificationService);
 
 const isValidUUID = (str: string): boolean => {
   const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   return uuidRegex.test(str);
 };
+
+// ============================================================================
+// AUTHENTICATION
+// ============================================================================
+
+// Staff credentials (email -> password mapping)
+const STAFF_CREDENTIALS: Record<string, { password: string; role?: string }> = {
+  'biju@urbancuts.in': { password: 'barber123' },
+  'arun.m@salonig.com': { password: 'manager123', role: 'Manager' },
+  'anitha@salonig.com': { password: 'owner123', role: 'Owner' }
+};
+
+// Login endpoint
+app.post('/api/auth/login', async (req, res) => {
+  try {
+    const { email, password } = req.body;
+
+    if (!email || !password) {
+      return sendBadRequest(res, 'Email and password are required');
+    }
+
+    // Check credentials
+    const credentials = STAFF_CREDENTIALS[email.toLowerCase()];
+    if (!credentials || credentials.password !== password) {
+      return res.status(401).json({
+        success: false,
+        error: 'UNAUTHORIZED',
+        message: 'Invalid email or password'
+      });
+    }
+
+    // Fetch staff details from database with assigned store
+    const result = await pool.query(`
+      SELECT
+        s.staff_id as "staffId",
+        s.staff_id as "id",
+        u.display_name as "displayName",
+        u.display_name as "name",
+        u.email,
+        u.phone,
+        s.designation,
+        COALESCE(s.can_open_store, FALSE) as "canOpenStore",
+        COALESCE(s.can_close_store, FALSE) as "canCloseStore",
+        COALESCE(ssa.store_id, (SELECT store_id FROM stores LIMIT 1)) as "storeId",
+        COALESCE(st.store_name, (SELECT store_name FROM stores LIMIT 1)) as "storeName"
+      FROM staff s
+      JOIN users u ON s.user_id = u.user_id
+      LEFT JOIN staff_store_assignments ssa ON s.staff_id = ssa.staff_id
+      LEFT JOIN stores st ON ssa.store_id = st.store_id
+      WHERE LOWER(u.email) = LOWER($1) AND s.status = 'active'
+      LIMIT 1
+    `, [email]);
+
+    if (result.rows.length === 0) {
+      return res.status(401).json({
+        success: false,
+        error: 'UNAUTHORIZED',
+        message: 'Staff account not found or inactive'
+      });
+    }
+
+    const staff = result.rows[0];
+
+    // Determine role - use override from credentials if specified, otherwise from designation
+    let role = 'Barber';
+    let roles = ['Barber'];
+    let canOpenStore = staff.canOpenStore;
+    let canCloseStore = staff.canCloseStore;
+
+    if (credentials.role) {
+      // Use role override from credentials
+      role = credentials.role;
+      if (role === 'Owner') {
+        roles = ['Owner', 'Manager', 'Barber'];
+        canOpenStore = true;
+        canCloseStore = true;
+      } else if (role === 'Manager') {
+        roles = ['Manager', 'Barber'];
+        canOpenStore = true;
+        canCloseStore = true;
+      }
+    } else {
+      // Determine from designation
+      const designation = (staff.designation || '').toLowerCase();
+      if (designation.includes('owner')) {
+        role = 'Owner';
+        roles = ['Owner', 'Manager', 'Barber'];
+      } else if (designation.includes('manager')) {
+        role = 'Manager';
+        roles = ['Manager', 'Barber'];
+      } else if (designation.includes('barber') || designation.includes('stylist')) {
+        role = 'Barber';
+        roles = ['Barber'];
+      } else if (designation.includes('receptionist')) {
+        role = 'Receptionist';
+        roles = ['Receptionist'];
+      }
+    }
+
+    sendSuccess(res, {
+      ...staff,
+      role,
+      roles,
+      canOpenStore,
+      canCloseStore,
+      name: staff.displayName
+    }, 'Login successful');
+  } catch (error) {
+    console.error('Login error:', error);
+    sendInternalError(res, 'Login failed');
+  }
+});
 
 app.get('/api/stores', async (req, res) => {
   try {
@@ -1606,7 +1722,8 @@ app.put('/api/staff/:id', async (req, res) => {
       reportsTo, defaultShiftStart, defaultShiftEnd, weeklyOffDays, specializations, skillLevel,
       certifications, payType, baseSalary, hourlyRate, dailyRate, commissionEnabled, commissionPercentage,
       commissionType, tipEligible, tipPoolParticipant, bankName, bankAccountNumber, bankIfscCode,
-      bankAccountHolderName, resumeUrl, idProofUrl, addressProofUrl, photoUrl, status, primaryStoreId
+      bankAccountHolderName, resumeUrl, idProofUrl, addressProofUrl, photoUrl, status, primaryStoreId,
+      canOpenStore, canCloseStore
     } = req.body;
     
     const staffCheck = await pool.query('SELECT user_id FROM staff WHERE staff_id = $1', [id]);
@@ -1622,7 +1739,7 @@ app.put('/api/staff/:id', async (req, res) => {
     );
     
     await pool.query(
-      `UPDATE staff SET 
+      `UPDATE staff SET
         designation = $1, department = $2, employment_type = $3, hire_date = $4, confirmation_date = $5,
         probation_end_date = $6, termination_date = $7, termination_reason = $8, reports_to = $9,
         default_shift_start = $10, default_shift_end = $11, weekly_off_days = $12, specializations = $13,
@@ -1630,8 +1747,9 @@ app.put('/api/staff/:id', async (req, res) => {
         daily_rate = $19, commission_enabled = $20, commission_percentage = $21, commission_type = $22,
         tip_eligible = $23, tip_pool_participant = $24, bank_name = $25, bank_account_number = $26,
         bank_ifsc_code = $27, bank_account_holder_name = $28, resume_url = $29, id_proof_url = $30,
-        address_proof_url = $31, photo_url = $32, status = $33, updated_at = CURRENT_TIMESTAMP
-       WHERE staff_id = $34`,
+        address_proof_url = $31, photo_url = $32, status = $33, can_open_store = $34, can_close_store = $35,
+        updated_at = CURRENT_TIMESTAMP
+       WHERE staff_id = $36`,
       [
         designation || null, department || 'hair', employmentType || 'full_time',
         hireDate || null, confirmationDate || null, probationEndDate || null, terminationDate || null,
@@ -1644,7 +1762,7 @@ app.put('/api/staff/:id', async (req, res) => {
         tipEligible ?? true, tipPoolParticipant ?? false, bankName || null,
         bankAccountNumber || null, bankIfscCode || null, bankAccountHolderName || null,
         resumeUrl || null, idProofUrl || null, addressProofUrl || null, photoUrl || null,
-        status || 'active', id
+        status || 'active', canOpenStore ?? false, canCloseStore ?? false, id
       ]
     );
     
@@ -1844,12 +1962,12 @@ app.get('/api/galla/daily', async (req, res) => {
 app.get('/api/store-operations/status', async (req, res) => {
   try {
     const today = new Date().toISOString().split('T')[0];
-    const yesterday = new Date(Date.now() - 86400000).toISOString().split('T')[0];
-    
+
+    // Get today's records
     const todayResult = await pool.query(`
-      SELECT sdo.store_id as "storeId", 
+      SELECT sdo.store_id as "storeId",
              CASE WHEN sdo.opened_at IS NOT NULL AND sdo.closed_at IS NULL THEN true ELSE false END as "isOpen",
-             sdo.opened_at as "openedAt", 
+             sdo.opened_at as "openedAt",
              sdo.closed_at as "closedAt",
              sdo.total_cash_collected as "openingCash",
              sdo.actual_closing_balance as "closingCash",
@@ -1857,33 +1975,81 @@ app.get('/api/store-operations/status', async (req, res) => {
              sdo.status,
              sdo.operation_date as "operationDate",
              CASE WHEN sdo.opened_at IS NOT NULL THEN true ELSE false END as "alreadyOpenedToday",
-             CASE WHEN sdo.closed_at IS NOT NULL THEN true ELSE false END as "alreadyClosedToday"
+             CASE WHEN sdo.closed_at IS NOT NULL THEN true ELSE false END as "alreadyClosedToday",
+             s.closing_time as "closingTime",
+             s.opening_time as "openingTime",
+             sdo.auto_closed as "autoClosed",
+             u.display_name as "openedByName"
       FROM store_daily_operations sdo
+      JOIN stores s ON s.store_id = sdo.store_id
+      LEFT JOIN staff st ON st.staff_id = sdo.opened_by
+      LEFT JOIN users u ON u.user_id = st.user_id
       WHERE sdo.operation_date = $1
     `, [today]);
-    
-    const yesterdayResult = await pool.query(`
-      SELECT sdo.store_id as "storeId", 
-             false as "isOpen",
-             sdo.opened_at as "openedAt", 
-             sdo.closed_at as "closedAt",
-             sdo.total_cash_collected as "openingCash",
-             sdo.closing_notes as notes,
-             sdo.status,
-             sdo.operation_date as "operationDate"
+
+    // Get last closed information for each store (most recent closed operation before today)
+    const lastClosedResult = await pool.query(`
+      SELECT DISTINCT ON (sdo.store_id)
+             sdo.store_id as "storeId",
+             sdo.closed_at as "lastClosedAt",
+             sdo.operation_date as "lastClosedDate",
+             sdo.actual_closing_balance as "lastClosingCash",
+             sdo.auto_closed as "lastAutoClosed",
+             u.display_name as "lastClosedByName"
       FROM store_daily_operations sdo
-      WHERE sdo.operation_date = $1 AND sdo.status = 'closed'
-    `, [yesterday]);
-    
+      LEFT JOIN staff st ON st.staff_id = sdo.closed_by
+      LEFT JOIN users u ON u.user_id = st.user_id
+      WHERE sdo.operation_date < $1
+        AND sdo.status = 'closed'
+        AND sdo.closed_at IS NOT NULL
+      ORDER BY sdo.store_id, sdo.operation_date DESC
+    `, [today]);
+
+    const lastClosedMap = new Map(lastClosedResult.rows.map(r => [r.storeId, r]));
     const todayMap = new Map(todayResult.rows.map(r => [r.storeId, r]));
-    const combined = [...todayResult.rows];
-    
-    for (const yest of yesterdayResult.rows) {
-      if (!todayMap.has(yest.storeId)) {
-        combined.push(yest);
+
+    // Combine today's data with last closed info
+    const combined = todayResult.rows.map(row => {
+      const lastClosed = lastClosedMap.get(row.storeId);
+      return {
+        ...row,
+        openedBy: row.openedByName,
+        lastClosedAt: lastClosed?.lastClosedAt || null,
+        lastClosedDate: lastClosed?.lastClosedDate || null,
+        lastClosingCash: lastClosed?.lastClosingCash || null,
+        lastClosedBy: lastClosed?.lastClosedByName || null,
+        lastAutoClosed: lastClosed?.lastAutoClosed || false
+      };
+    });
+
+    // Add stores that have no today record but have last closed info
+    for (const [storeId, lastClosed] of lastClosedMap) {
+      if (!todayMap.has(storeId)) {
+        combined.push({
+          storeId,
+          isOpen: false,
+          openedAt: null,
+          closedAt: lastClosed.lastClosedAt,
+          openingCash: null,
+          closingCash: lastClosed.lastClosingCash,
+          notes: null,
+          status: 'closed',
+          operationDate: lastClosed.lastClosedDate,
+          alreadyOpenedToday: false,
+          alreadyClosedToday: false,
+          closingTime: null,
+          openingTime: null,
+          autoClosed: lastClosed.lastAutoClosed,
+          openedBy: null,
+          lastClosedAt: lastClosed.lastClosedAt,
+          lastClosedDate: lastClosed.lastClosedDate,
+          lastClosingCash: lastClosed.lastClosingCash,
+          lastClosedBy: lastClosed.lastClosedByName,
+          lastAutoClosed: lastClosed.lastAutoClosed
+        });
       }
     }
-    
+
     res.json(combined);
   } catch (error) {
     console.error('Error fetching store operations status:', error);
@@ -3350,6 +3516,14 @@ app.get('/api/settings/notifications', async (req, res) => {
         quiet_hours_enabled as "quietHoursEnabled",
         quiet_hours_start as "quietHoursStart",
         quiet_hours_end as "quietHoursEnd",
+        COALESCE(geofence_required_for_store_open, true) as "geofenceRequiredForStoreOpen",
+        COALESCE(geofence_required_for_clock_in, true) as "geofenceRequiredForClockIn",
+        COALESCE(store_closing_reminder_enabled, true) as "storeClosingReminderEnabled",
+        COALESCE(store_closing_reminder_minutes, 15) as "storeClosingReminderMinutes",
+        COALESCE(owner_reminder_enabled, true) as "ownerReminderEnabled",
+        COALESCE(owner_reminder_interval_minutes, 15) as "ownerReminderIntervalMinutes",
+        COALESCE(auto_close_enabled, true) as "autoCloseEnabled",
+        COALESCE(auto_close_after_minutes, 120) as "autoCloseAfterMinutes",
         updated_at as "updatedAt"
       FROM business_notification_settings
       LIMIT 1
@@ -3382,6 +3556,14 @@ app.get('/api/settings/notifications', async (req, res) => {
           quiet_hours_enabled as "quietHoursEnabled",
           quiet_hours_start as "quietHoursStart",
           quiet_hours_end as "quietHoursEnd",
+          COALESCE(geofence_required_for_store_open, true) as "geofenceRequiredForStoreOpen",
+          COALESCE(geofence_required_for_clock_in, true) as "geofenceRequiredForClockIn",
+          COALESCE(store_closing_reminder_enabled, true) as "storeClosingReminderEnabled",
+          COALESCE(store_closing_reminder_minutes, 15) as "storeClosingReminderMinutes",
+          COALESCE(owner_reminder_enabled, true) as "ownerReminderEnabled",
+          COALESCE(owner_reminder_interval_minutes, 15) as "ownerReminderIntervalMinutes",
+          COALESCE(auto_close_enabled, true) as "autoCloseEnabled",
+          COALESCE(auto_close_after_minutes, 120) as "autoCloseAfterMinutes",
           updated_at as "updatedAt"
       `);
     }
@@ -3415,7 +3597,9 @@ app.put('/api/settings/notifications', writeLimiter, validate(updateNotification
       maxEmailPerCustomerDay,
       quietHoursEnabled,
       quietHoursStart,
-      quietHoursEnd
+      quietHoursEnd,
+      geofenceRequiredForStoreOpen,
+      geofenceRequiredForClockIn
     } = req.body;
 
     // Build dynamic update query
@@ -3442,7 +3626,15 @@ app.put('/api/settings/notifications', writeLimiter, validate(updateNotification
       maxEmailPerCustomerDay: 'max_email_per_customer_day',
       quietHoursEnabled: 'quiet_hours_enabled',
       quietHoursStart: 'quiet_hours_start',
-      quietHoursEnd: 'quiet_hours_end'
+      quietHoursEnd: 'quiet_hours_end',
+      geofenceRequiredForStoreOpen: 'geofence_required_for_store_open',
+      geofenceRequiredForClockIn: 'geofence_required_for_clock_in',
+      storeClosingReminderEnabled: 'store_closing_reminder_enabled',
+      storeClosingReminderMinutes: 'store_closing_reminder_minutes',
+      ownerReminderEnabled: 'owner_reminder_enabled',
+      ownerReminderIntervalMinutes: 'owner_reminder_interval_minutes',
+      autoCloseEnabled: 'auto_close_enabled',
+      autoCloseAfterMinutes: 'auto_close_after_minutes'
     };
 
     for (const [key, dbColumn] of Object.entries(fieldMap)) {
@@ -5323,6 +5515,415 @@ app.get('/api/analytics/peak-hours', async (req, res) => {
   }
 });
 
+// ============================================================================
+// CLOCK IN/OUT ENDPOINTS
+// ============================================================================
+
+// Get active shift for a staff member (for restoring shift on login)
+app.get('/api/clock/status/:staffId', async (req, res) => {
+  try {
+    const { staffId } = req.params;
+
+    if (!isValidUUID(staffId)) {
+      return sendBadRequest(res, 'Invalid staff ID');
+    }
+
+    const today = new Date().toISOString().split('T')[0];
+
+    // Find active clock-in record for today (clocked_in status, no clock_out_time)
+    const result = await pool.query(`
+      SELECT
+        ecr.clock_id as "clockId",
+        ecr.staff_id as "staffId",
+        ecr.store_id as "storeId",
+        ecr.clock_date as "clockDate",
+        ecr.clock_in_time as "clockInTime",
+        ecr.clock_out_time as "clockOutTime",
+        ecr.status,
+        ecr.break_hours as "breakHours",
+        ecr.break_start_time as "breakStartTime",
+        s.store_name as "storeName"
+      FROM employee_clock_records ecr
+      JOIN stores s ON ecr.store_id = s.store_id
+      WHERE ecr.staff_id = $1
+        AND ecr.clock_date = $2
+        AND ecr.status = 'clocked_in'
+        AND ecr.clock_out_time IS NULL
+        AND ecr.is_deleted = false
+      ORDER BY ecr.clock_in_time DESC
+      LIMIT 1
+    `, [staffId, today]);
+
+    if (result.rows.length === 0) {
+      return sendSuccess(res, { activeShift: null });
+    }
+
+    const row = result.rows[0];
+    sendSuccess(res, {
+      activeShift: {
+        clockId: row.clockId,
+        staffId: row.staffId,
+        storeId: row.storeId,
+        clockDate: row.clockDate,
+        clockInTime: new Date(row.clockInTime).getTime(),
+        clockOutTime: row.clockOutTime ? new Date(row.clockOutTime).getTime() : null,
+        status: row.status,
+        breakHours: parseFloat(row.breakHours || 0),
+        breakStartTime: row.breakStartTime ? new Date(row.breakStartTime).getTime() : null,
+        storeName: row.storeName
+      }
+    });
+  } catch (error) {
+    console.error('Error fetching clock status:', error);
+    sendInternalError(res, 'Failed to fetch clock status');
+  }
+});
+
+// Clock in
+app.post('/api/clock/in', writeLimiter, async (req, res) => {
+  try {
+    const { staffId, storeId, latitude, longitude, accuracy, method } = req.body;
+
+    if (!staffId || !storeId) {
+      return sendBadRequest(res, 'Staff ID and Store ID are required');
+    }
+
+    if (!isValidUUID(staffId) || !isValidUUID(storeId)) {
+      return sendBadRequest(res, 'Invalid Staff ID or Store ID format');
+    }
+
+    const today = new Date().toISOString().split('T')[0];
+    const now = new Date();
+
+    // Get business ID
+    const businessResult = await pool.query(
+      'SELECT business_id FROM staff WHERE staff_id = $1',
+      [staffId]
+    );
+
+    if (businessResult.rows.length === 0) {
+      return sendBadRequest(res, 'Staff member not found');
+    }
+
+    const businessId = businessResult.rows[0].business_id;
+
+    // Check if already clocked in today
+    const existingResult = await pool.query(`
+      SELECT clock_id, status, clock_out_time
+      FROM employee_clock_records
+      WHERE staff_id = $1 AND clock_date = $2 AND store_id = $3 AND is_deleted = false
+      ORDER BY clock_in_time DESC
+      LIMIT 1
+    `, [staffId, today, storeId]);
+
+    let result;
+
+    if (existingResult.rows.length > 0) {
+      const existing = existingResult.rows[0];
+      if (existing.status === 'clocked_in' && !existing.clock_out_time) {
+        return sendBadRequest(res, 'Already clocked in for today');
+      }
+
+      // User already clocked out today, reset the record for a new shift
+      result = await pool.query(`
+        UPDATE employee_clock_records
+        SET
+          clock_in_time = $1,
+          clock_in_gps_lat = $2,
+          clock_in_gps_lng = $3,
+          clock_in_gps_accuracy = $4,
+          clock_in_method = $5,
+          clock_out_time = NULL,
+          clock_out_gps_lat = NULL,
+          clock_out_gps_lng = NULL,
+          clock_out_gps_accuracy = NULL,
+          clock_out_method = NULL,
+          status = 'clocked_in',
+          actual_hours = NULL,
+          break_hours = 0,
+          updated_at = $1
+        WHERE clock_id = $6
+        RETURNING
+          clock_id as "clockId",
+          staff_id as "staffId",
+          store_id as "storeId",
+          clock_date as "clockDate",
+          clock_in_time as "clockInTime",
+          status
+      `, [
+        now,
+        latitude || null, longitude || null, accuracy || null,
+        method || 'app',
+        existing.clock_id
+      ]);
+    } else {
+      // Create new clock-in record
+      result = await pool.query(`
+        INSERT INTO employee_clock_records (
+          staff_id, store_id, business_id, clock_date, clock_in_time,
+          clock_in_gps_lat, clock_in_gps_lng, clock_in_gps_accuracy,
+          clock_in_method, status
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'clocked_in')
+        RETURNING
+          clock_id as "clockId",
+          staff_id as "staffId",
+          store_id as "storeId",
+          clock_date as "clockDate",
+          clock_in_time as "clockInTime",
+          status
+      `, [
+        staffId, storeId, businessId, today, now,
+        latitude || null, longitude || null, accuracy || null,
+        method || 'app'
+      ]);
+    }
+
+    const row = result.rows[0];
+    sendCreated(res, {
+      clockId: row.clockId,
+      staffId: row.staffId,
+      storeId: row.storeId,
+      clockDate: row.clockDate,
+      clockInTime: new Date(row.clockInTime).getTime(),
+      status: row.status
+    }, 'Clocked in successfully');
+  } catch (error) {
+    console.error('Error clocking in:', error);
+    sendInternalError(res, 'Failed to clock in');
+  }
+});
+
+// Clock out
+app.post('/api/clock/out', writeLimiter, async (req, res) => {
+  try {
+    const { staffId, clockId, latitude, longitude, accuracy, method, breakHours } = req.body;
+
+    if (!staffId) {
+      return sendBadRequest(res, 'Staff ID is required');
+    }
+
+    if (!isValidUUID(staffId)) {
+      return sendBadRequest(res, 'Invalid Staff ID format');
+    }
+
+    const today = new Date().toISOString().split('T')[0];
+    const now = new Date();
+
+    // Find active clock-in record
+    let whereClause = 'staff_id = $1 AND clock_date = $2 AND status = \'clocked_in\' AND clock_out_time IS NULL AND is_deleted = false';
+    let params: any[] = [staffId, today];
+
+    if (clockId && isValidUUID(clockId)) {
+      whereClause = 'clock_id = $1 AND status = \'clocked_in\' AND clock_out_time IS NULL AND is_deleted = false';
+      params = [clockId];
+    }
+
+    const existingResult = await pool.query(`
+      SELECT clock_id, clock_in_time
+      FROM employee_clock_records
+      WHERE ${whereClause}
+      ORDER BY clock_in_time DESC
+      LIMIT 1
+    `, params);
+
+    if (existingResult.rows.length === 0) {
+      return sendBadRequest(res, 'No active clock-in record found');
+    }
+
+    const activeClockId = existingResult.rows[0].clock_id;
+    const clockInTime = new Date(existingResult.rows[0].clock_in_time);
+
+    // Calculate actual hours worked
+    const actualHoursRaw = (now.getTime() - clockInTime.getTime()) / (1000 * 60 * 60);
+    const breakHoursNum = parseFloat(breakHours || 0);
+    const actualHours = Math.max(0, actualHoursRaw - breakHoursNum);
+
+    // Update clock record with clock-out info
+    const result = await pool.query(`
+      UPDATE employee_clock_records
+      SET
+        clock_out_time = $1,
+        clock_out_gps_lat = $2,
+        clock_out_gps_lng = $3,
+        clock_out_gps_accuracy = $4,
+        clock_out_method = $5,
+        break_hours = $6,
+        actual_hours = $7,
+        status = 'clocked_out',
+        updated_at = $1
+      WHERE clock_id = $8
+      RETURNING
+        clock_id as "clockId",
+        staff_id as "staffId",
+        store_id as "storeId",
+        clock_date as "clockDate",
+        clock_in_time as "clockInTime",
+        clock_out_time as "clockOutTime",
+        actual_hours as "actualHours",
+        break_hours as "breakHours",
+        status
+    `, [
+      now,
+      latitude || null, longitude || null, accuracy || null,
+      method || 'app',
+      breakHoursNum,
+      actualHours,
+      activeClockId
+    ]);
+
+    const row = result.rows[0];
+    sendSuccess(res, {
+      clockId: row.clockId,
+      staffId: row.staffId,
+      storeId: row.storeId,
+      clockDate: row.clockDate,
+      clockInTime: new Date(row.clockInTime).getTime(),
+      clockOutTime: new Date(row.clockOutTime).getTime(),
+      actualHours: parseFloat(row.actualHours),
+      breakHours: parseFloat(row.breakHours),
+      status: row.status
+    }, 'Clocked out successfully');
+  } catch (error) {
+    console.error('Error clocking out:', error);
+    sendInternalError(res, 'Failed to clock out');
+  }
+});
+
+// Start break - saves break start time
+app.post('/api/clock/break/start', writeLimiter, async (req, res) => {
+  try {
+    const { staffId, clockId } = req.body;
+
+    if (!staffId) {
+      return sendBadRequest(res, 'Staff ID is required');
+    }
+
+    if (!isValidUUID(staffId)) {
+      return sendBadRequest(res, 'Invalid Staff ID format');
+    }
+
+    const today = new Date().toISOString().split('T')[0];
+    const breakStartTime = new Date();
+
+    let whereClause = 'staff_id = $1 AND clock_date = $2 AND status = \'clocked_in\' AND clock_out_time IS NULL AND is_deleted = false';
+    let params: any[] = [staffId, today];
+
+    if (clockId && isValidUUID(clockId)) {
+      whereClause = 'clock_id = $1 AND status = \'clocked_in\' AND clock_out_time IS NULL AND is_deleted = false';
+      params = [clockId];
+    }
+
+    const result = await pool.query(`
+      UPDATE employee_clock_records
+      SET break_start_time = $${params.length + 1}, updated_at = CURRENT_TIMESTAMP
+      WHERE ${whereClause}
+      RETURNING clock_id as "clockId", break_start_time as "breakStartTime", break_hours as "breakHours"
+    `, [...params, breakStartTime]);
+
+    if (result.rows.length === 0) {
+      return sendBadRequest(res, 'No active clock-in record found');
+    }
+
+    sendSuccess(res, {
+      clockId: result.rows[0].clockId,
+      breakStartTime: new Date(result.rows[0].breakStartTime).getTime(),
+      breakHours: parseFloat(result.rows[0].breakHours || 0)
+    }, 'Break started');
+  } catch (error) {
+    console.error('Error starting break:', error);
+    sendInternalError(res, 'Failed to start break');
+  }
+});
+
+// End break - clears break start time and updates total break hours
+app.post('/api/clock/break/end', writeLimiter, async (req, res) => {
+  try {
+    const { staffId, clockId, breakHours } = req.body;
+
+    if (!staffId) {
+      return sendBadRequest(res, 'Staff ID is required');
+    }
+
+    if (!isValidUUID(staffId)) {
+      return sendBadRequest(res, 'Invalid Staff ID format');
+    }
+
+    const today = new Date().toISOString().split('T')[0];
+
+    let whereClause = 'staff_id = $1 AND clock_date = $2 AND status = \'clocked_in\' AND clock_out_time IS NULL AND is_deleted = false';
+    let params: any[] = [staffId, today];
+
+    if (clockId && isValidUUID(clockId)) {
+      whereClause = 'clock_id = $1 AND status = \'clocked_in\' AND clock_out_time IS NULL AND is_deleted = false';
+      params = [clockId];
+    }
+
+    const result = await pool.query(`
+      UPDATE employee_clock_records
+      SET break_start_time = NULL, break_hours = $${params.length + 1}, updated_at = CURRENT_TIMESTAMP
+      WHERE ${whereClause}
+      RETURNING clock_id as "clockId", break_hours as "breakHours"
+    `, [...params, parseFloat(breakHours || 0)]);
+
+    if (result.rows.length === 0) {
+      return sendBadRequest(res, 'No active clock-in record found');
+    }
+
+    sendSuccess(res, {
+      clockId: result.rows[0].clockId,
+      breakHours: parseFloat(result.rows[0].breakHours)
+    }, 'Break ended');
+  } catch (error) {
+    console.error('Error ending break:', error);
+    sendInternalError(res, 'Failed to end break');
+  }
+});
+
+// Update break time for active shift (legacy endpoint)
+app.patch('/api/clock/break', writeLimiter, async (req, res) => {
+  try {
+    const { staffId, clockId, breakHours } = req.body;
+
+    if (!staffId) {
+      return sendBadRequest(res, 'Staff ID is required');
+    }
+
+    if (!isValidUUID(staffId)) {
+      return sendBadRequest(res, 'Invalid Staff ID format');
+    }
+
+    const today = new Date().toISOString().split('T')[0];
+
+    // Find active clock-in record
+    let whereClause = 'staff_id = $1 AND clock_date = $2 AND status = \'clocked_in\' AND clock_out_time IS NULL AND is_deleted = false';
+    let params: any[] = [staffId, today];
+
+    if (clockId && isValidUUID(clockId)) {
+      whereClause = 'clock_id = $1 AND status = \'clocked_in\' AND clock_out_time IS NULL AND is_deleted = false';
+      params = [clockId];
+    }
+
+    const result = await pool.query(`
+      UPDATE employee_clock_records
+      SET break_hours = $${params.length + 1}, updated_at = CURRENT_TIMESTAMP
+      WHERE ${whereClause}
+      RETURNING clock_id as "clockId", break_hours as "breakHours"
+    `, [...params, parseFloat(breakHours || 0)]);
+
+    if (result.rows.length === 0) {
+      return sendBadRequest(res, 'No active clock-in record found');
+    }
+
+    sendSuccess(res, {
+      clockId: result.rows[0].clockId,
+      breakHours: parseFloat(result.rows[0].breakHours)
+    }, 'Break time updated');
+  } catch (error) {
+    console.error('Error updating break time:', error);
+    sendInternalError(res, 'Failed to update break time');
+  }
+});
+
 // Health check endpoint that doesn't require database
 app.get('/health', (req, res) => {
   res.status(200).json({
@@ -5350,4 +5951,49 @@ app.use(errorHandler);
 app.listen(port, '0.0.0.0', () => {
   console.log(`Server running on port ${port}`);
   console.log(`Environment: ${isProduction ? 'production' : 'development'}`);
+
+  // Initialize cron jobs
+  // Run every minute to check store closing status
+  cron.schedule('* * * * *', async () => {
+    try {
+      const result = await storeClosingService.processClosingReminders();
+      if (result.staffRemindersSent > 0 || result.ownerRemindersSent > 0 || result.autoClosed > 0) {
+        console.log(`[Store Closing] Processed: ${result.processed} stores, Staff reminders: ${result.staffRemindersSent}, Owner reminders: ${result.ownerRemindersSent}, Auto-closed: ${result.autoClosed}`);
+      }
+    } catch (error) {
+      console.error('[Store Closing Cron] Error:', error);
+    }
+  });
+
+  // Run every minute to process scheduled notifications
+  cron.schedule('* * * * *', async () => {
+    try {
+      await notificationService.processScheduledNotifications();
+    } catch (error) {
+      console.error('[Scheduled Notifications Cron] Error:', error);
+    }
+  });
+
+  // Run at midnight to close any past unclosed sessions
+  cron.schedule('0 0 * * *', async () => {
+    try {
+      const closed = await storeClosingService.closePastUnclosedSessions();
+      if (closed > 0) {
+        console.log(`[Midnight Cleanup] Auto-closed ${closed} past unclosed sessions`);
+      }
+    } catch (error) {
+      console.error('[Midnight Cleanup Cron] Error:', error);
+    }
+  });
+
+  // Also run past session cleanup on startup
+  storeClosingService.closePastUnclosedSessions().then(closed => {
+    if (closed > 0) {
+      console.log(`[Startup Cleanup] Auto-closed ${closed} past unclosed sessions`);
+    }
+  }).catch(error => {
+    console.error('[Startup Cleanup] Error:', error);
+  });
+
+  console.log('Cron jobs initialized: store closing reminders, scheduled notifications, midnight cleanup');
 });

@@ -37,7 +37,19 @@ export const updateNotificationSettingsSchema = z.object({
   // Quiet hours
   quietHoursEnabled: z.boolean().optional(),
   quietHoursStart: timeSchema.optional(),
-  quietHoursEnd: timeSchema.optional()
+  quietHoursEnd: timeSchema.optional(),
+
+  // Geofence settings
+  geofenceRequiredForStoreOpen: z.boolean().optional(),
+  geofenceRequiredForClockIn: z.boolean().optional(),
+
+  // Store closing settings
+  storeClosingReminderEnabled: z.boolean().optional(),
+  storeClosingReminderMinutes: z.number().int().min(5).max(60).optional(),
+  ownerReminderEnabled: z.boolean().optional(),
+  ownerReminderIntervalMinutes: z.number().int().min(5).max(60).optional(),
+  autoCloseEnabled: z.boolean().optional(),
+  autoCloseAfterMinutes: z.number().int().min(30).max(240).optional()
 });
 
 // Response type for notification settings
@@ -72,6 +84,17 @@ export const notificationSettingsResponseSchema = z.object({
   quietHoursEnabled: z.boolean(),
   quietHoursStart: z.string(),
   quietHoursEnd: z.string(),
+
+  geofenceRequiredForStoreOpen: z.boolean(),
+  geofenceRequiredForClockIn: z.boolean(),
+
+  // Store closing settings
+  storeClosingReminderEnabled: z.boolean(),
+  storeClosingReminderMinutes: z.number(),
+  ownerReminderEnabled: z.boolean(),
+  ownerReminderIntervalMinutes: z.number(),
+  autoCloseEnabled: z.boolean(),
+  autoCloseAfterMinutes: z.number(),
 
   updatedAt: z.string()
 });
