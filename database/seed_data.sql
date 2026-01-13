@@ -194,12 +194,12 @@ SELECT
     'CL-' || s::text,
     'Client ' || s,
     '98471' || LPAD((23456 + s)::text, 5, '0'),
-    CASE WHEN s % 3 = 0 THEN '51000002-0000-0000-0000-000000000002' ELSE '51000001-0000-0000-0000-000000000001' END,
+    CASE WHEN s % 3 = 0 THEN '51000002-0000-0000-0000-000000000002'::uuid ELSE '51000001-0000-0000-0000-000000000001'::uuid END,
     CASE
-        WHEN s % 4 = 0 THEN 'e1000000-0000-0000-0000-000000000001'
-        WHEN s % 4 = 1 THEN 'e1000000-0000-0000-0000-000000000002'
-        WHEN s % 4 = 2 THEN 'e1000000-0000-0000-0000-000000000003'
-        ELSE 'e1000000-0000-0000-0000-000000000004'
+        WHEN s % 4 = 0 THEN 'e1000000-0000-0000-0000-000000000001'::uuid
+        WHEN s % 4 = 1 THEN 'e1000000-0000-0000-0000-000000000002'::uuid
+        WHEN s % 4 = 2 THEN 'e1000000-0000-0000-0000-000000000003'::uuid
+        ELSE 'e1000000-0000-0000-0000-000000000004'::uuid
     END,
     CASE
         WHEN s % 4 = 0 THEN 'Vijayan Nambiar'
@@ -247,7 +247,7 @@ SELECT
     gen_random_uuid(),
     staff_id,
     store_id,
-    'b1000001-0000-0000-0000-000000000001',
+    'b1000001-0000-0000-0000-000000000001'::uuid,
     (CURRENT_DATE - (d || ' days')::interval)::date,
     (CURRENT_DATE - (d || ' days')::interval)::timestamp + '09:00'::interval,
     (CURRENT_DATE - (d || ' days')::interval)::timestamp + '18:00'::interval,
@@ -257,8 +257,8 @@ SELECT
     'clocked_out'
 FROM (
     SELECT 'e1000000-0000-0000-0000-000000000001'::uuid as staff_id, '51000001-0000-0000-0000-000000000001'::uuid as store_id
-    UNION ALL SELECT 'e1000000-0000-0000-0000-000000000002', '51000001-0000-0000-0000-000000000001'
-    UNION ALL SELECT 'e1000000-0000-0000-0000-000000000003', '51000001-0000-0000-0000-000000000001'
+    UNION ALL SELECT 'e1000000-0000-0000-0000-000000000002'::uuid, '51000001-0000-0000-0000-000000000001'::uuid
+    UNION ALL SELECT 'e1000000-0000-0000-0000-000000000003'::uuid, '51000001-0000-0000-0000-000000000001'::uuid
 ) staff
 CROSS JOIN generate_series(1, 7) d
 WHERE EXTRACT(DOW FROM CURRENT_DATE - (d || ' days')::interval) NOT IN (2)  -- Skip Tuesday
@@ -287,16 +287,16 @@ ON CONFLICT DO NOTHING;
 INSERT INTO galla_daily_records (daily_record_id, register_id, store_id, business_id, record_date, opening_balance, closing_balance, total_cash_in, total_cash_out, opened_by, closed_by, status)
 SELECT
     gen_random_uuid(),
-    'd1000001-0000-0000-0000-000000000001',
-    '51000001-0000-0000-0000-000000000001',
-    'b1000001-0000-0000-0000-000000000001',
+    'd1000001-0000-0000-0000-000000000001'::uuid,
+    '51000001-0000-0000-0000-000000000001'::uuid,
+    'b1000001-0000-0000-0000-000000000001'::uuid,
     (CURRENT_DATE - (d || ' days')::interval)::date,
     5000,
     5000 + (2000 + d * 100),
     8000 + d * 200,
     6000 + d * 100,
-    'a1000007-0000-0000-0000-000000000007',
-    'a1000007-0000-0000-0000-000000000007',
+    'a1000007-0000-0000-0000-000000000007'::uuid,
+    'a1000007-0000-0000-0000-000000000007'::uuid,
     'closed'
 FROM generate_series(1, 7) d
 WHERE EXTRACT(DOW FROM CURRENT_DATE - (d || ' days')::interval) != 2
@@ -305,7 +305,7 @@ ON CONFLICT DO NOTHING;
 -- Today's open galla
 INSERT INTO galla_daily_records (daily_record_id, register_id, store_id, business_id, record_date, opening_balance, total_cash_in, total_cash_out, opened_by, status)
 VALUES
-    (gen_random_uuid(), 'd1000001-0000-0000-0000-000000000001', '51000001-0000-0000-0000-000000000001', 'b1000001-0000-0000-0000-000000000001', CURRENT_DATE, 5000, 3500, 800, 'a1000007-0000-0000-0000-000000000007', 'active')
+    (gen_random_uuid(), 'd1000001-0000-0000-0000-000000000001'::uuid, '51000001-0000-0000-0000-000000000001'::uuid, 'b1000001-0000-0000-0000-000000000001'::uuid, CURRENT_DATE, 5000, 3500, 800, 'a1000007-0000-0000-0000-000000000007'::uuid, 'active')
 ON CONFLICT DO NOTHING;
 
 -- ============================================================================
@@ -315,14 +315,14 @@ ON CONFLICT DO NOTHING;
 INSERT INTO cash_requests (id, requester_id, requester_name, requester_role, store_id, amount, reason, status, request_date, processed_by, processed_at)
 VALUES
     -- Approved requests
-    ('CR-001', 'e1000000-0000-0000-0000-000000000001', 'Vijayan Nambiar', 'Senior Barber', '51000001-0000-0000-0000-000000000001', 5000, 'Advance for medical expenses', 'approved', EXTRACT(EPOCH FROM CURRENT_TIMESTAMP - INTERVAL '10 days')::bigint * 1000, 'e1000000-0000-0000-0000-000000000009', EXTRACT(EPOCH FROM CURRENT_TIMESTAMP - INTERVAL '9 days')::bigint * 1000),
-    ('CR-002', 'e1000000-0000-0000-0000-000000000003', 'Suresh Menon', 'Barber', '51000001-0000-0000-0000-000000000001', 2000, 'Emergency advance', 'approved', EXTRACT(EPOCH FROM CURRENT_TIMESTAMP - INTERVAL '5 days')::bigint * 1000, 'e1000000-0000-0000-0000-000000000009', EXTRACT(EPOCH FROM CURRENT_TIMESTAMP - INTERVAL '5 days')::bigint * 1000),
+    ('CR-001', 'e1000000-0000-0000-0000-000000000001'::uuid, 'Vijayan Nambiar', 'Senior Barber', '51000001-0000-0000-0000-000000000001'::uuid, 5000, 'Advance for medical expenses', 'approved', EXTRACT(EPOCH FROM CURRENT_TIMESTAMP - INTERVAL '10 days')::bigint * 1000, 'e1000000-0000-0000-0000-000000000009'::uuid, EXTRACT(EPOCH FROM CURRENT_TIMESTAMP - INTERVAL '9 days')::bigint * 1000),
+    ('CR-002', 'e1000000-0000-0000-0000-000000000003'::uuid, 'Suresh Menon', 'Barber', '51000001-0000-0000-0000-000000000001'::uuid, 2000, 'Emergency advance', 'approved', EXTRACT(EPOCH FROM CURRENT_TIMESTAMP - INTERVAL '5 days')::bigint * 1000, 'e1000000-0000-0000-0000-000000000009'::uuid, EXTRACT(EPOCH FROM CURRENT_TIMESTAMP - INTERVAL '5 days')::bigint * 1000),
 
     -- Pending request
-    ('CR-003', 'e1000000-0000-0000-0000-000000000005', 'Ramesh Pillai', 'Junior Barber', '51000001-0000-0000-0000-000000000001', 3000, 'Festival advance', 'pending', EXTRACT(EPOCH FROM CURRENT_TIMESTAMP - INTERVAL '1 day')::bigint * 1000, NULL, NULL),
+    ('CR-003', 'e1000000-0000-0000-0000-000000000005'::uuid, 'Ramesh Pillai', 'Junior Barber', '51000001-0000-0000-0000-000000000001'::uuid, 3000, 'Festival advance', 'pending', EXTRACT(EPOCH FROM CURRENT_TIMESTAMP - INTERVAL '1 day')::bigint * 1000, NULL, NULL),
 
     -- Rejected request
-    ('CR-004', 'e1000000-0000-0000-0000-000000000008', 'Raghunath Nair', 'Trainee', '51000001-0000-0000-0000-000000000001', 10000, 'Large advance request', 'rejected', EXTRACT(EPOCH FROM CURRENT_TIMESTAMP - INTERVAL '7 days')::bigint * 1000, 'e1000000-0000-0000-0000-000000000009', EXTRACT(EPOCH FROM CURRENT_TIMESTAMP - INTERVAL '6 days')::bigint * 1000)
+    ('CR-004', 'e1000000-0000-0000-0000-000000000008'::uuid, 'Raghunath Nair', 'Trainee', '51000001-0000-0000-0000-000000000001'::uuid, 10000, 'Large advance request', 'rejected', EXTRACT(EPOCH FROM CURRENT_TIMESTAMP - INTERVAL '7 days')::bigint * 1000, 'e1000000-0000-0000-0000-000000000009'::uuid, EXTRACT(EPOCH FROM CURRENT_TIMESTAMP - INTERVAL '6 days')::bigint * 1000)
 ON CONFLICT DO NOTHING;
 
 -- ============================================================================
@@ -332,8 +332,8 @@ ON CONFLICT DO NOTHING;
 INSERT INTO booking_analytics_daily (analytics_id, business_id, store_id, analytics_date, total_appointments, completed_appointments, cancelled_appointments, no_show_appointments, walk_in_advance_bookings, online_bookings, phone_bookings, actual_revenue, new_customers, returning_customers, created_at)
 SELECT
     gen_random_uuid(),
-    'b1000001-0000-0000-0000-000000000001',
-    '51000001-0000-0000-0000-000000000001',
+    'b1000001-0000-0000-0000-000000000001'::uuid,
+    '51000001-0000-0000-0000-000000000001'::uuid,
     (CURRENT_DATE - (d || ' days')::interval)::date,
     20 + (random() * 15)::int,
     15 + (random() * 12)::int,
