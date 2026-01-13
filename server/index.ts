@@ -2080,15 +2080,15 @@ app.post('/api/store-operations/open', async (req, res) => {
         });
       }
       await pool.query(`
-        UPDATE store_daily_operations 
-        SET opened_at = $1, opening_notes = $2, total_cash_collected = $3, status = 'opened', updated_at = $1, opening_responsibility_accepted = true
+        UPDATE store_daily_operations
+        SET opened_at = $1, opening_notes = $2, total_cash_collected = $3, status = 'opened', updated_at = $1, opening_responsibility_accepted = true, opened_by = $6
         WHERE store_id = $4 AND operation_date = $5
-      `, [now, notes || '', openingCash || 0, storeId, today]);
+      `, [now, notes || '', openingCash || 0, storeId, today, openedBy || null]);
     } else {
       await pool.query(`
-        INSERT INTO store_daily_operations (store_id, business_id, operation_date, opened_at, opening_notes, total_cash_collected, status, opening_responsibility_accepted)
-        VALUES ($1, $2, $3, $4, $5, $6, 'opened', true)
-      `, [storeId, businessId, today, now, notes || '', openingCash || 0]);
+        INSERT INTO store_daily_operations (store_id, business_id, operation_date, opened_at, opening_notes, total_cash_collected, status, opening_responsibility_accepted, opened_by)
+        VALUES ($1, $2, $3, $4, $5, $6, 'opened', true, $7)
+      `, [storeId, businessId, today, now, notes || '', openingCash || 0, openedBy || null]);
     }
     
     res.json({ success: true, message: 'Store opened successfully' });
@@ -2133,11 +2133,11 @@ app.post('/api/store-operations/close', async (req, res) => {
     }
     
     await pool.query(`
-      UPDATE store_daily_operations 
+      UPDATE store_daily_operations
       SET closed_at = $1, closing_notes = $2, status = 'closed', updated_at = $1,
-          actual_closing_balance = $5, closing_responsibility_accepted = $6
+          actual_closing_balance = $5, closing_responsibility_accepted = $6, closed_by = $7
       WHERE store_id = $3 AND operation_date = $4
-    `, [now, notes || '', storeId, today, closingCash || 0, closingResponsibility === true]);
+    `, [now, notes || '', storeId, today, closingCash || 0, closingResponsibility === true, closedBy || null]);
     
     res.json({ success: true, message: 'Store closed successfully' });
   } catch (error) {

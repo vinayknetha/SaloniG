@@ -1,12 +1,15 @@
 import rateLimit from 'express-rate-limit';
 
+const isDev = process.env.NODE_ENV === 'development';
+
 /**
  * General API rate limiter
  * Limits each IP to 100 requests per 15-minute window
+ * Disabled in development mode
  */
 export const apiLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 100, // Limit each IP to 100 requests per windowMs
+  max: isDev ? 0 : 100, // 0 = disabled in dev, 100 in production
   message: {
     success: false,
     error: 'RATE_LIMIT_EXCEEDED',
@@ -24,7 +27,7 @@ export const apiLimiter = rateLimit({
  */
 export const writeLimiter = rateLimit({
   windowMs: 60 * 1000, // 1 minute
-  max: 20, // Limit each IP to 20 write requests per minute
+  max: isDev ? 0 : 20, // 0 = disabled in dev
   message: {
     success: false,
     error: 'WRITE_RATE_LIMIT_EXCEEDED',
@@ -40,7 +43,7 @@ export const writeLimiter = rateLimit({
  */
 export const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 5, // Limit each IP to 5 auth attempts
+  max: isDev ? 0 : 5, // 0 = disabled in dev
   message: {
     success: false,
     error: 'AUTH_RATE_LIMIT_EXCEEDED',
@@ -57,7 +60,7 @@ export const authLimiter = rateLimit({
  */
 export const burstLimiter = rateLimit({
   windowMs: 1000, // 1 second
-  max: 10, // Limit each IP to 10 requests per second
+  max: isDev ? 0 : 10, // 0 = disabled in dev
   message: {
     success: false,
     error: 'BURST_LIMIT_EXCEEDED',
