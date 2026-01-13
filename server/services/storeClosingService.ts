@@ -127,7 +127,7 @@ export class StoreClosingService {
         SELECT DISTINCT
           s.staff_id as "staffId",
           u.display_name as name,
-          u.phone_number as phone,
+          u.phone,
           u.email
         FROM employee_clock_records ecr
         JOIN staff s ON s.staff_id = ecr.staff_id
@@ -155,7 +155,7 @@ export class StoreClosingService {
         SELECT DISTINCT
           s.staff_id as "staffId",
           u.display_name as name,
-          u.phone_number as phone,
+          u.phone,
           u.email
         FROM staff s
         JOIN users u ON s.user_id = u.user_id
