@@ -399,26 +399,8 @@ CREATE INDEX IF NOT EXISTS idx_appointments_customer_phone ON appointments(custo
 
 -- ============================================================================
 -- 11. STAFF AVAILABILITY
+-- Note: This table is created in 012_staff_scheduling.sql with full scheduling features
 -- ============================================================================
-CREATE TABLE IF NOT EXISTS staff_availability (
-    availability_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    staff_id UUID NOT NULL REFERENCES staff(staff_id),
-    store_id UUID REFERENCES stores(store_id),
-    day_of_week VARCHAR(20) NOT NULL,
-    start_time TIME NOT NULL,
-    end_time TIME NOT NULL,
-    effective_from DATE NOT NULL,
-    effective_to DATE,
-    is_break BOOLEAN DEFAULT FALSE,
-    status VARCHAR(50) DEFAULT 'active',
-    is_deleted BOOLEAN DEFAULT FALSE,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-);
-
-CREATE INDEX IF NOT EXISTS idx_staff_availability_staff ON staff_availability(staff_id);
-CREATE INDEX IF NOT EXISTS idx_staff_availability_store ON staff_availability(store_id);
-CREATE INDEX IF NOT EXISTS idx_staff_availability_day ON staff_availability(day_of_week);
 
 -- ============================================================================
 -- 12. CASH REQUESTS
