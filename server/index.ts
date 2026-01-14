@@ -2270,7 +2270,8 @@ app.get('/api/store-operations/status', async (req, res) => {
   try {
     const today = new Date().toISOString().split('T')[0];
 
-    // Get today's records
+    // Get today's records OR any unclosed records from previous days
+    // This handles overnight/multi-day operations that weren't closed
     const todayResult = await pool.query(`
       SELECT sdo.store_id as "storeId",
              CASE WHEN sdo.opened_at IS NOT NULL AND sdo.closed_at IS NULL THEN true ELSE false END as "isOpen",
@@ -2281,8 +2282,8 @@ app.get('/api/store-operations/status', async (req, res) => {
              sdo.opening_notes as notes,
              sdo.status,
              sdo.operation_date as "operationDate",
-             CASE WHEN sdo.opened_at IS NOT NULL THEN true ELSE false END as "alreadyOpenedToday",
-             CASE WHEN sdo.closed_at IS NOT NULL THEN true ELSE false END as "alreadyClosedToday",
+             CASE WHEN sdo.operation_date = $1 AND sdo.opened_at IS NOT NULL THEN true ELSE false END as "alreadyOpenedToday",
+             CASE WHEN sdo.operation_date = $1 AND sdo.closed_at IS NOT NULL THEN true ELSE false END as "alreadyClosedToday",
              s.closing_time as "closingTime",
              s.opening_time as "openingTime",
              sdo.auto_closed as "autoClosed",
@@ -2292,6 +2293,8 @@ app.get('/api/store-operations/status', async (req, res) => {
       LEFT JOIN staff st ON st.staff_id = sdo.opened_by
       LEFT JOIN users u ON u.user_id = st.user_id
       WHERE sdo.operation_date = $1
+         OR (sdo.status = 'opened' AND sdo.closed_at IS NULL AND sdo.opened_at IS NOT NULL)
+      ORDER BY sdo.operation_date DESC
     `, [today]);
 
     // Get last closed information for each store (most recent closed operation before today)
@@ -2313,10 +2316,19 @@ app.get('/api/store-operations/status', async (req, res) => {
     `, [today]);
 
     const lastClosedMap = new Map(lastClosedResult.rows.map(r => [r.storeId, r]));
-    const todayMap = new Map(todayResult.rows.map(r => [r.storeId, r]));
 
-    // Combine today's data with last closed info
-    const combined = todayResult.rows.map(row => {
+    // Group records by store, prioritizing unclosed (open) records
+    const storeRecordsMap = new Map<string, any>();
+    for (const row of todayResult.rows) {
+      const existing = storeRecordsMap.get(row.storeId);
+      // Prioritize unclosed records (isOpen = true)
+      if (!existing || (row.isOpen && !existing.isOpen)) {
+        storeRecordsMap.set(row.storeId, row);
+      }
+    }
+
+    // Combine with last closed info
+    const combined = Array.from(storeRecordsMap.values()).map(row => {
       const lastClosed = lastClosedMap.get(row.storeId);
       return {
         ...row,
@@ -2329,9 +2341,9 @@ app.get('/api/store-operations/status', async (req, res) => {
       };
     });
 
-    // Add stores that have no today record but have last closed info
+    // Add stores that have no records but have last closed info
     for (const [storeId, lastClosed] of lastClosedMap) {
-      if (!todayMap.has(storeId)) {
+      if (!storeRecordsMap.has(storeId)) {
         combined.push({
           storeId,
           isOpen: false,
