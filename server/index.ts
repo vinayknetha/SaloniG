@@ -2546,7 +2546,6 @@ app.get('/api/store-operations/status', async (req, res) => {
       const lastClosed = lastClosedMap.get(row.storeId);
       return {
         ...row,
-        openedBy: row.openedByName,
         lastClosedAt: lastClosed?.lastClosedAt || null,
         lastClosedDate: lastClosed?.lastClosedDate || null,
         lastClosingCash: lastClosed?.lastClosingCash || null,
