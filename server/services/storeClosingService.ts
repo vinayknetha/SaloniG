@@ -19,6 +19,8 @@ interface OpenStore {
   closingReminderSentAt: Date | null;
   ownerRemindersSent: number;
   lastOwnerReminderAt: Date | null;
+  autoCloseEnabled: boolean;
+  autoCloseAfterMinutes: number;
 }
 
 interface StaffContact {
@@ -102,7 +104,9 @@ export class StoreClosingService {
           sdo.operation_date as "operationDate",
           sdo.closing_reminder_sent_at as "closingReminderSentAt",
           COALESCE(sdo.owner_reminders_sent, 0) as "ownerRemindersSent",
-          sdo.last_owner_reminder_at as "lastOwnerReminderAt"
+          sdo.last_owner_reminder_at as "lastOwnerReminderAt",
+          COALESCE(s.auto_close_enabled, TRUE) as "autoCloseEnabled",
+          COALESCE(s.auto_close_after_minutes, 120) as "autoCloseAfterMinutes"
         FROM store_daily_operations sdo
         JOIN stores s ON s.store_id = sdo.store_id
         WHERE sdo.operation_date = CURRENT_DATE
@@ -400,11 +404,13 @@ export class StoreClosingService {
             console.log(`Sent closing reminder to ${sent} staff at ${store.storeName}`);
           }
 
-          // Past closing time - owner reminders
+          // Past closing time - owner reminders (use global config for reminders)
+          // Use per-store auto-close setting for the threshold
+          const storeAutoCloseMinutes = store.autoCloseAfterMinutes || config.autoCloseAfterMinutes;
           if (
             config.ownerReminderEnabled &&
             minutesPastClose > 0 &&
-            minutesPastClose < config.autoCloseAfterMinutes
+            minutesPastClose < storeAutoCloseMinutes
           ) {
             if (this.shouldSendOwnerReminder(store, minutesPastClose, config.ownerReminderIntervalMinutes)) {
               const sent = await this.sendOwnerReminder(store, minutesPastClose);
@@ -413,10 +419,10 @@ export class StoreClosingService {
             }
           }
 
-          // Auto-close after configured time
+          // Auto-close after store-specific configured time
           if (
-            config.autoCloseEnabled &&
-            minutesPastClose >= config.autoCloseAfterMinutes
+            store.autoCloseEnabled &&
+            minutesPastClose >= storeAutoCloseMinutes
           ) {
             await this.forceCloseStore(store, minutesPastClose);
             result.autoClosed++;

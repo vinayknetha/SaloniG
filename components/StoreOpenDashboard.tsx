@@ -74,6 +74,7 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
   const [locationStatus, setLocationStatus] = useState<'idle' | 'checking' | 'verified' | 'failed'>('idle');
   const [geofenceStatus, setGeofenceStatus] = useState<GeofenceStatus | null>(null);
   const [locationError, setLocationError] = useState<string | null>(null);
+  const [clockedInStaff, setClockedInStaff] = useState<Array<{staffId: string; name: string; clockInTime: string}>>([]);
 
   // Check if employee has permission to open/close stores
   // Any staff member can open/close unless explicitly disabled (canOpenStore === false)
@@ -367,10 +368,24 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
     }
   };
 
-  const openCloseModal = (store: Store) => {
+  const openCloseModal = async (store: Store) => {
     const storeUuid = store.storeId || store.id;
     setShowCloseModal(store);
     fetchExpectedBalance(storeUuid);
+
+    // Fetch clocked-in staff for this store
+    try {
+      const res = await fetch(`/api/store-operations/clocked-in-staff/${storeUuid}`);
+      if (res.ok) {
+        const staff = await res.json();
+        setClockedInStaff(staff);
+      } else {
+        setClockedInStaff([]);
+      }
+    } catch (error) {
+      console.error('Failed to fetch clocked-in staff:', error);
+      setClockedInStaff([]);
+    }
   };
 
   const handleCloseStore = async (store: Store) => {
@@ -1070,6 +1085,30 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
                 </div>
               )}
 
+              {/* Clocked-In Staff Warning */}
+              {clockedInStaff.length > 0 && (
+                <div className="bg-red-900/20 border border-red-500/30 rounded-xl p-4 mb-4">
+                  <div className="flex items-start gap-3">
+                    <AlertCircle className="w-5 h-5 text-red-400 flex-shrink-0 mt-0.5" />
+                    <div>
+                      <p className="text-red-400 font-bold text-sm">Staff Still Clocked In</p>
+                      <p className="text-slate-400 text-xs mb-2">All staff must clock out before closing the store:</p>
+                      <ul className="space-y-1">
+                        {clockedInStaff.map(staff => (
+                          <li key={staff.staffId} className="text-slate-300 text-sm flex items-center gap-2">
+                            <User className="w-3 h-3 text-slate-500" />
+                            {staff.name}
+                            <span className="text-slate-500 text-xs">
+                              (since {new Date(staff.clockInTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })})
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  </div>
+                </div>
+              )}
+
               <div className="space-y-4">
                 <div>
                   <label className="block text-sm font-medium text-slate-300 mb-2">Close Out Balance (₹)</label>
@@ -1119,6 +1158,7 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
                     setClosingResponsibility(false);
                     setLocationStatus('idle');
                     setGeofenceStatus(null);
+                    setClockedInStaff([]);
                   }}
                   className="flex-1 py-3 px-4 bg-slate-700 hover:bg-slate-600 text-white font-bold rounded-xl transition-colors"
                 >
@@ -1126,10 +1166,10 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
                 </button>
                 <button
                   onClick={() => handleCloseStore(showCloseModal)}
-                  disabled={actionLoading !== null || !closingResponsibility || !closingCash}
+                  disabled={actionLoading !== null || !closingResponsibility || !closingCash || clockedInStaff.length > 0}
                   className="flex-1 py-3 px-4 bg-red-600 hover:bg-red-500 text-white font-bold rounded-xl transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
                 >
-                  {actionLoading ? <Loader2 className="w-5 h-5 animate-spin" /> : 'Confirm & Close'}
+                  {actionLoading ? <Loader2 className="w-5 h-5 animate-spin" /> : clockedInStaff.length > 0 ? 'Clock Out Staff First' : 'Confirm & Close'}
                 </button>
               </div>
             </div>

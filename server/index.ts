@@ -1943,6 +1943,27 @@ app.put('/api/stores/:storeId/services', async (req, res) => {
   }
 });
 
+// Update store configuration (auto-close settings)
+app.put('/api/stores/:storeId/config', async (req, res) => {
+  try {
+    const { storeId } = req.params;
+    const { autoCloseEnabled, autoCloseAfterMinutes } = req.body;
+
+    await pool.query(`
+      UPDATE stores
+      SET auto_close_enabled = $1,
+          auto_close_after_minutes = $2,
+          updated_at = CURRENT_TIMESTAMP
+      WHERE store_id = $3
+    `, [autoCloseEnabled ?? true, autoCloseAfterMinutes ?? 120, storeId]);
+
+    res.json({ success: true, message: 'Store configuration updated' });
+  } catch (error) {
+    console.error('Error updating store config:', error);
+    res.status(500).json({ error: 'Failed to update store configuration' });
+  }
+});
+
 // ============================================================================
 // SERVICE CATALOG MANAGEMENT (Owner Only)
 // ============================================================================
@@ -2419,49 +2440,100 @@ app.post('/api/store-operations/open', async (req, res) => {
 
 app.post('/api/store-operations/close', async (req, res) => {
   try {
-    const { storeId, closedBy, closedByName, closingCash, notes } = req.body;
+    const { storeId, closedBy, closedByName, closingCash, notes, forceClose } = req.body;
     const today = new Date().toISOString().split('T')[0];
     const now = new Date();
-    
-    const existing = await pool.query(
-      'SELECT * FROM store_daily_operations WHERE store_id = $1 AND operation_date = $2',
-      [storeId, today]
-    );
-    
-    if (existing.rows.length === 0 || !existing.rows[0].opened_at) {
-      return res.status(400).json({ 
-        error: 'Store not opened', 
-        message: 'Cannot close a store that has not been opened today.'
+
+    // Find the open operation - could be today or a previous day
+    const existing = await pool.query(`
+      SELECT * FROM store_daily_operations
+      WHERE store_id = $1
+        AND status = 'opened'
+        AND opened_at IS NOT NULL
+        AND closed_at IS NULL
+      ORDER BY operation_date DESC
+      LIMIT 1
+    `, [storeId]);
+
+    if (existing.rows.length === 0) {
+      return res.status(400).json({
+        error: 'Store not opened',
+        message: 'Cannot close a store that has not been opened.'
       });
     }
-    
-    if (existing.rows[0].closed_at) {
-      return res.status(400).json({ 
-        error: 'Store already closed today', 
-        message: 'This store has already been closed today. Each store can only be closed once per day.'
+
+    const operationRecord = existing.rows[0];
+    const operationDate = operationRecord.operation_date;
+
+    // Check for clocked-in employees at this store
+    const clockedInStaff = await pool.query(`
+      SELECT ecr.staff_id, u.display_name as name
+      FROM employee_clock_records ecr
+      JOIN staff st ON st.staff_id = ecr.staff_id
+      JOIN users u ON u.user_id = st.user_id
+      WHERE ecr.store_id = $1
+        AND ecr.status = 'clocked_in'
+        AND ecr.clock_out_time IS NULL
+        AND ecr.is_deleted = false
+    `, [storeId]);
+
+    if (clockedInStaff.rows.length > 0 && !forceClose) {
+      const staffNames = clockedInStaff.rows.map(s => s.name).join(', ');
+      return res.status(400).json({
+        error: 'Staff still clocked in',
+        message: `Cannot close store. The following staff are still clocked in: ${staffNames}. All staff must clock out before closing the store.`,
+        clockedInStaff: clockedInStaff.rows
       });
     }
-    
+
     const { closingResponsibility } = req.body;
-    
+
     if (!closingResponsibility) {
-      return res.status(400).json({ 
-        error: 'Responsibility not accepted', 
+      return res.status(400).json({
+        error: 'Responsibility not accepted',
         message: 'You must accept responsibility for the close out balance.'
       });
     }
-    
+
     await pool.query(`
       UPDATE store_daily_operations
       SET closed_at = $1, closing_notes = $2, status = 'closed', updated_at = $1,
           actual_closing_balance = $5, closing_responsibility_accepted = $6, closed_by = $7
       WHERE store_id = $3 AND operation_date = $4
-    `, [now, notes || '', storeId, today, closingCash || 0, closingResponsibility === true, closedBy || null]);
-    
+    `, [now, notes || '', storeId, operationDate, closingCash || 0, closingResponsibility === true, closedBy || null]);
+
     res.json({ success: true, message: 'Store closed successfully' });
   } catch (error) {
     console.error('Error closing store:', error);
     res.status(500).json({ error: 'Failed to close store' });
+  }
+});
+
+// Get clocked-in staff for a store
+app.get('/api/store-operations/clocked-in-staff/:storeId', async (req, res) => {
+  try {
+    const { storeId } = req.params;
+
+    const result = await pool.query(`
+      SELECT ecr.staff_id as "staffId",
+             ecr.clock_id as "clockId",
+             u.display_name as name,
+             ecr.clock_in_time as "clockInTime",
+             ecr.clock_date as "clockDate"
+      FROM employee_clock_records ecr
+      JOIN staff st ON st.staff_id = ecr.staff_id
+      JOIN users u ON u.user_id = st.user_id
+      WHERE ecr.store_id = $1
+        AND ecr.status = 'clocked_in'
+        AND ecr.clock_out_time IS NULL
+        AND ecr.is_deleted = false
+      ORDER BY ecr.clock_in_time ASC
+    `, [storeId]);
+
+    res.json(result.rows);
+  } catch (error) {
+    console.error('Error fetching clocked-in staff:', error);
+    res.json([]);
   }
 });
 
