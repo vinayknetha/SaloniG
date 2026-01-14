@@ -496,7 +496,11 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                                       </div>
                                    )}
                                 </div>
-                             ) : req.status !== 'PENDING' && (
+                             ) : req.status === 'PENDING' ? (
+                                <div className="mt-auto pt-2 text-xs text-slate-500 text-right">
+                                   Pending with {isHighValue || isManagerRequest ? 'Owner' : 'Manager'}
+                                </div>
+                             ) : (
                                 <div className="mt-auto pt-2 text-xs text-slate-500 text-right">
                                    Processed by {(req as any).processedByName || req.processedBy}
                                 </div>
