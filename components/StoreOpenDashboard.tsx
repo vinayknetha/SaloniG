@@ -254,8 +254,11 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
           const isToday = dayDate.getTime() === today.getTime();
           const isFuture = dayDate > today;
 
-          // Find operation for this day
-          const operation = historyData.find((op: any) => op.operationDate === dateStr);
+          // Find operation for this day (compare just the date part)
+          const operation = historyData.find((op: any) => {
+            const opDate = op.operationDate?.split('T')[0];
+            return opDate === dateStr;
+          });
 
           let status: 'open' | 'closed' | 'not_opened' | 'future' = 'not_opened';
           if (isFuture) {
