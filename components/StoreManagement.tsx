@@ -52,6 +52,13 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff,
     weekendHours: true
   });
 
+  // Store Config State
+  const [storeConfig, setStoreConfig] = useState({
+    autoCloseEnabled: true,
+    autoCloseAfterMinutes: 120
+  });
+  const [savingConfig, setSavingConfig] = useState(false);
+
   // Services State
   const [allServices, setAllServices] = useState<Service[]>([]);
   const [storeServices, setStoreServices] = useState<StoreService[]>([]);
@@ -170,6 +177,10 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff,
       isOpen24Hours: false,
       weekdayHours: true,
       weekendHours: true
+    });
+    setStoreConfig({
+      autoCloseEnabled: (store as any).autoCloseEnabled ?? true,
+      autoCloseAfterMinutes: (store as any).autoCloseAfterMinutes ?? 120
     });
     setIsStoreModalOpen(true);
 
@@ -467,18 +478,66 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff,
                   </div>
 
                   <div className="bg-slate-800/50 rounded-xl p-4 border border-slate-700">
-                    <label className="flex items-center justify-between cursor-pointer">
+                    <div className="flex items-center justify-between">
                       <div>
                         <p className="font-bold text-white">Auto-close Store</p>
                         <p className="text-sm text-slate-400">Automatically close store after closing time</p>
                       </div>
-                      <div className="w-12 h-6 rounded-full bg-indigo-600">
-                        <div className="w-5 h-5 rounded-full bg-white shadow transform translate-x-6 mt-0.5 ml-0.5" />
+                      <button
+                        onClick={() => setStoreConfig({...storeConfig, autoCloseEnabled: !storeConfig.autoCloseEnabled})}
+                        className={`w-12 h-6 rounded-full transition-colors ${storeConfig.autoCloseEnabled ? 'bg-indigo-600' : 'bg-slate-700'}`}
+                      >
+                        <div className={`w-5 h-5 rounded-full bg-white shadow transform transition-transform mt-0.5 ${storeConfig.autoCloseEnabled ? 'translate-x-6 ml-0.5' : 'translate-x-0.5'}`} />
+                      </button>
+                    </div>
+
+                    {storeConfig.autoCloseEnabled && (
+                      <div className="mt-4 pt-4 border-t border-slate-700">
+                        <label className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2 block">
+                          Auto-close after closing time
+                        </label>
+                        <div className="flex items-center gap-3">
+                          <input
+                            type="number"
+                            min="30"
+                            max="480"
+                            value={storeConfig.autoCloseAfterMinutes}
+                            onChange={(e) => setStoreConfig({...storeConfig, autoCloseAfterMinutes: parseInt(e.target.value) || 120})}
+                            className="w-24 bg-slate-800 border border-slate-700 rounded-xl py-2 px-3 text-white text-center focus:border-indigo-500 outline-none"
+                          />
+                          <span className="text-slate-400 text-sm">minutes</span>
+                          <span className="text-slate-500 text-xs">({Math.floor(storeConfig.autoCloseAfterMinutes / 60)}h {storeConfig.autoCloseAfterMinutes % 60}m)</span>
+                        </div>
                       </div>
-                    </label>
+                    )}
                   </div>
 
-                  <p className="text-center text-slate-500 text-sm pt-4">More configuration options coming soon</p>
+                  <button
+                    onClick={async () => {
+                      setSavingConfig(true);
+                      try {
+                        const response = await fetch(`/api/stores/${editingStore.storeId || editingStore.id}/config`, {
+                          method: 'PUT',
+                          headers: { 'Content-Type': 'application/json' },
+                          body: JSON.stringify(storeConfig)
+                        });
+                        if (response.ok) {
+                          toast.success('Success', 'Store configuration saved!');
+                        } else {
+                          toast.error('Error', 'Failed to save configuration');
+                        }
+                      } catch (error) {
+                        toast.error('Error', 'Failed to save configuration');
+                      } finally {
+                        setSavingConfig(false);
+                      }
+                    }}
+                    disabled={savingConfig}
+                    className="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-black py-4 rounded-xl flex items-center justify-center gap-2 disabled:opacity-50"
+                  >
+                    {savingConfig ? <Loader2 className="w-5 h-5 animate-spin" /> : <Save className="w-5 h-5" />}
+                    Save Configuration
+                  </button>
                 </div>
               )}
 
