@@ -489,7 +489,7 @@ export class StoreClosingService {
         UPDATE employee_clock_records
         SET status = 'clocked_out',
             clock_out_time = clock_in_time + INTERVAL '12 hours',
-            notes = COALESCE(notes || ' | ', '') || 'Auto clock-out: shift exceeded 48 hours without clock-out'
+            clock_out_notes = COALESCE(clock_out_notes || ' | ', '') || 'Auto clock-out: shift exceeded 48 hours without clock-out'
         WHERE status = 'clocked_in'
           AND clock_out_time IS NULL
           AND is_deleted = false
