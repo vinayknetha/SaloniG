@@ -69,6 +69,7 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff,
   // Staff Assignment Modal State
   const [assigningStore, setAssigningStore] = useState<Store | null>(null);
   const [staffSearch, setStaffSearch] = useState('');
+  const [clockedInStaff, setClockedInStaff] = useState<{ staffId: string; clockInTime: string }[]>([]);
 
   // Fetch all services
   const fetchAllServices = async () => {
@@ -207,9 +208,21 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff,
 
   // --- Staff Assignment Handlers ---
 
-  const handleOpenAssignStaff = (store: Store) => {
+  const handleOpenAssignStaff = async (store: Store) => {
     setAssigningStore(store);
     setStaffSearch('');
+    setClockedInStaff([]);
+
+    // Fetch clocked-in staff for this store
+    try {
+      const response = await fetch(`/api/store-operations/clocked-in-staff/${store.storeId || store.id}`);
+      if (response.ok) {
+        const data = await response.json();
+        setClockedInStaff(data);
+      }
+    } catch (error) {
+      console.error('Failed to fetch clocked-in staff:', error);
+    }
   };
 
   const toggleStaffAssignment = (employee: Employee) => {
@@ -217,22 +230,60 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff,
 
      // One Staff One Store Policy:
      // - If assigned to THIS store, unassign
-     // - If assigned to ANOTHER store, block (handled in UI - this shouldn't be called)
+     // - If assigned to ANOTHER store, move here with toast
      // - If unassigned, assign to THIS store
 
      if (employee.storeId === assigningStore.id) {
          onUpdateStaffStore(employee.id, undefined); // Unassign
-     } else if (!employee.storeId) {
-         // Only assign if currently unassigned
+         toast.info('Staff Unassigned', `${employee.name} removed from ${assigningStore.name}`);
+     } else if (employee.storeId) {
+         // Staff is assigned to another store - move them here
+         const previousStore = stores.find(s => s.id === employee.storeId)?.name || 'previous store';
          onUpdateStaffStore(employee.id, assigningStore.id);
+         toast.success('Staff Moved', `${employee.name} moved from ${previousStore} to ${assigningStore.name}`);
+     } else {
+         // Unassigned - assign to this store
+         onUpdateStaffStore(employee.id, assigningStore.id);
+         toast.success('Staff Assigned', `${employee.name} assigned to ${assigningStore.name}`);
      }
-     // If assigned elsewhere, do nothing (blocked at UI level)
   };
 
-  const filteredStaffForAssignment = staff.filter(s => 
-     s.name.toLowerCase().includes(staffSearch.toLowerCase()) || 
-     s.role.toLowerCase().includes(staffSearch.toLowerCase())
-  );
+  const filteredStaffForAssignment = staff
+    .filter(s =>
+       s.name.toLowerCase().includes(staffSearch.toLowerCase()) ||
+       s.role.toLowerCase().includes(staffSearch.toLowerCase())
+    )
+    .sort((a, b) => {
+       // Sort order:
+       // 1. Assigned to this store + clocked-in (top)
+       // 2. Assigned to this store + not clocked-in
+       // 3. Unassigned
+       // 4. Assigned elsewhere
+       if (!assigningStore) return 0;
+
+       const aAssignedHere = a.storeId === assigningStore.id;
+       const bAssignedHere = b.storeId === assigningStore.id;
+       const aAssignedElsewhere = a.storeId && !aAssignedHere;
+       const bAssignedElsewhere = b.storeId && !bAssignedHere;
+       const aClockedIn = clockedInStaff.some(c => c.staffId === a.id);
+       const bClockedIn = clockedInStaff.some(c => c.staffId === b.id);
+
+       // Assigned here vs elsewhere/unassigned
+       if (aAssignedHere && !bAssignedHere) return -1;
+       if (!aAssignedHere && bAssignedHere) return 1;
+
+       // Both assigned here - clocked in first
+       if (aAssignedHere && bAssignedHere) {
+         if (aClockedIn && !bClockedIn) return -1;
+         if (!aClockedIn && bClockedIn) return 1;
+       }
+
+       // Unassigned vs assigned elsewhere
+       if (!aAssignedElsewhere && bAssignedElsewhere) return -1;
+       if (aAssignedElsewhere && !bAssignedElsewhere) return 1;
+
+       return 0;
+    });
 
   return (
     <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
@@ -628,7 +679,7 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff,
       {/* Staff Assignment Modal */}
       {assigningStore && (
         <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-in fade-in duration-200">
-           <div className="bg-slate-900 w-full max-w-lg rounded-3xl shadow-2xl border border-slate-700 overflow-hidden flex flex-col max-h-[85vh]">
+           <div className="bg-slate-900 w-full max-w-2xl rounded-3xl shadow-2xl border border-slate-700 overflow-hidden flex flex-col max-h-[85vh]">
               <div className="p-6 border-b border-slate-800 bg-slate-800/50 flex justify-between items-center">
                  <div>
                     <h3 className="text-xl font-bold text-white flex items-center gap-2">
@@ -660,42 +711,68 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff,
                     const assignedStoreName = isAssignedElsewhere
                        ? stores.find(s => s.id === employee.storeId)?.name || 'Another store'
                        : null;
+                    const clockInInfo = clockedInStaff.find(c => c.staffId === employee.id);
+                    const isClockedIn = !!clockInInfo;
+                    const clockInTimeFormatted = clockInInfo
+                       ? new Date(clockInInfo.clockInTime).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true })
+                       : null;
 
                     return (
                        <div
                           key={employee.id}
-                          onClick={() => !isAssignedElsewhere && toggleStaffAssignment(employee)}
-                          className={`p-3 m-1 rounded-xl flex items-center justify-between border transition-all ${
+                          onClick={() => toggleStaffAssignment(employee)}
+                          className={`p-3 m-1 rounded-xl flex items-center justify-between border transition-all cursor-pointer ${
                              isAssignedHere
-                                ? 'bg-indigo-600/10 border-indigo-500/50 cursor-pointer'
+                                ? isClockedIn
+                                   ? 'bg-emerald-600/10 border-emerald-500/50'
+                                   : 'bg-indigo-600/10 border-indigo-500/50'
                                 : isAssignedElsewhere
-                                   ? 'bg-slate-800/30 border-slate-800 cursor-not-allowed opacity-60'
-                                   : 'bg-slate-800/50 border-slate-800 hover:bg-slate-800 cursor-pointer'
+                                   ? 'bg-amber-500/5 border-amber-500/20 hover:bg-amber-500/10'
+                                   : 'bg-slate-800/50 border-slate-800 hover:bg-slate-800'
                           }`}
                        >
                           <div className="flex items-center gap-3">
-                             <div className={`w-10 h-10 rounded-full flex items-center justify-center text-sm font-bold ${
-                                isAssignedHere ? 'bg-indigo-600 text-white' : isAssignedElsewhere ? 'bg-slate-800 text-slate-500' : 'bg-slate-700 text-slate-400'
+                             <div className={`relative w-10 h-10 rounded-full flex items-center justify-center text-sm font-bold ${
+                                isAssignedHere
+                                   ? isClockedIn ? 'bg-emerald-600 text-white' : 'bg-indigo-600 text-white'
+                                   : isAssignedElsewhere ? 'bg-amber-600/20 text-amber-400' : 'bg-slate-700 text-slate-400'
                              }`}>
                                 {employee.avatar ? <img src={employee.avatar} className="w-full h-full rounded-full" /> : <User className="w-5 h-5" />}
+                                {isClockedIn && (
+                                   <div className="absolute -bottom-0.5 -right-0.5 w-4 h-4 bg-emerald-500 rounded-full flex items-center justify-center border-2 border-slate-900">
+                                      <Clock className="w-2.5 h-2.5 text-white" />
+                                   </div>
+                                )}
                              </div>
                              <div>
-                                <p className={`font-bold text-sm ${isAssignedHere ? 'text-indigo-200' : isAssignedElsewhere ? 'text-slate-500' : 'text-slate-300'}`}>{employee.name}</p>
+                                <div className="flex items-center gap-2">
+                                   <p className={`font-bold text-sm ${
+                                      isAssignedHere
+                                         ? isClockedIn ? 'text-emerald-200' : 'text-indigo-200'
+                                         : isAssignedElsewhere ? 'text-amber-200' : 'text-slate-300'
+                                   }`}>{employee.name}</p>
+                                   {isClockedIn && (
+                                      <span className="text-[10px] text-emerald-400 bg-emerald-500/20 px-1.5 py-0.5 rounded flex items-center gap-1">
+                                         <Clock className="w-2.5 h-2.5" /> {clockInTimeFormatted}
+                                      </span>
+                                   )}
+                                </div>
                                 <p className="text-xs text-slate-500">{employee.role}</p>
                              </div>
                           </div>
 
                           <div className="flex items-center gap-2">
                              {isAssignedElsewhere && (
-                                <span className="text-[10px] text-amber-500 bg-amber-500/10 px-2 py-1 rounded border border-amber-500/20">
-                                   Assigned to {assignedStoreName}
+                                <span className="text-[10px] text-amber-400 bg-amber-500/10 px-2 py-1 rounded border border-amber-500/20">
+                                   @ {assignedStoreName} • Tap to move
                                 </span>
                              )}
                              <div className={`w-6 h-6 rounded-full border-2 flex items-center justify-center transition-all ${
-                                isAssignedHere ? 'bg-indigo-500 border-indigo-500' : isAssignedElsewhere ? 'border-slate-700 bg-slate-800' : 'border-slate-600'
+                                isAssignedHere
+                                   ? isClockedIn ? 'bg-emerald-500 border-emerald-500' : 'bg-indigo-500 border-indigo-500'
+                                   : isAssignedElsewhere ? 'border-amber-500/50 bg-amber-500/10' : 'border-slate-600'
                              }`}>
                                 {isAssignedHere && <Check className="w-3.5 h-3.5 text-white" />}
-                                {isAssignedElsewhere && <X className="w-3 h-3 text-slate-600" />}
                              </div>
                           </div>
                        </div>
