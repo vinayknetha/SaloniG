@@ -1,44 +1,46 @@
-import React, { Component, ErrorInfo, ReactNode } from 'react';
+import React from 'react';
 import { AlertTriangle, RefreshCw, Home } from 'lucide-react';
 
 interface Props {
-  children: ReactNode;
-  fallback?: ReactNode;
-  onError?: (error: Error, errorInfo: ErrorInfo) => void;
+  children: React.ReactNode;
+  fallback?: React.ReactNode;
+  onError?: (error: Error, errorInfo: React.ErrorInfo) => void;
   onReset?: () => void;
 }
 
 interface State {
   hasError: boolean;
   error?: Error;
-  errorInfo?: ErrorInfo;
+  errorInfo?: React.ErrorInfo;
 }
 
-export class ErrorBoundary extends Component<Props, State> {
-  public state: State = {
-    hasError: false
-  };
+class ErrorBoundaryClass extends React.Component<Props, State> {
+  state: State = { hasError: false };
 
-  public static getDerivedStateFromError(error: Error): State {
+  static getDerivedStateFromError(error: Error): Partial<State> {
     return { hasError: true, error };
   }
 
-  public componentDidCatch(error: Error, errorInfo: ErrorInfo) {
+  componentDidCatch(error: Error, errorInfo: React.ErrorInfo): void {
     console.error('ErrorBoundary caught an error:', error, errorInfo);
     this.setState({ errorInfo });
-    this.props.onError?.(error, errorInfo);
+    if (this.props.onError) {
+      this.props.onError(error, errorInfo);
+    }
   }
 
-  private handleRetry = () => {
+  handleRetry = (): void => {
     this.setState({ hasError: false, error: undefined, errorInfo: undefined });
-    this.props.onReset?.();
+    if (this.props.onReset) {
+      this.props.onReset();
+    }
   };
 
-  private handleGoHome = () => {
+  handleGoHome = (): void => {
     window.location.href = '/';
   };
 
-  public render() {
+  render(): React.ReactNode {
     if (this.state.hasError) {
       if (this.props.fallback) {
         return this.props.fallback;
@@ -81,7 +83,7 @@ export class ErrorBoundary extends Component<Props, State> {
 
               <button
                 onClick={this.handleGoHome}
-                className="bg-slate-700 hover:bg-slate-600 text-white px-5 py-2.5 rounded-xl font-bold flex items-center gap-2 transition-colors"
+                className="bg-slate-700 hover:bg-slate-600 text-white px-5 py-5 rounded-xl font-bold flex items-center gap-2 transition-colors"
               >
                 <Home className="w-4 h-4" />
                 Go Home
@@ -96,9 +98,10 @@ export class ErrorBoundary extends Component<Props, State> {
   }
 }
 
-// Functional wrapper for convenience
+export const ErrorBoundary = ErrorBoundaryClass;
+
 interface ErrorBoundaryWrapperProps {
-  children: ReactNode;
+  children: React.ReactNode;
   fallbackMessage?: string;
 }
 
