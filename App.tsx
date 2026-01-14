@@ -1255,7 +1255,7 @@ const App: React.FC = () => {
                    <span className={`w-1.5 h-1.5 rounded-full ${isManagementRole ? 'bg-orange-500' : 'bg-indigo-500'}`} />
                    <p className="text-[10px] font-bold text-slate-500 uppercase tracking-tighter">{activeRole}</p>
                 </div>
-                {barber.currentUser?.storeName && (
+                {!isOwner && barber.currentUser?.storeName && (
                   <p className="text-[10px] font-medium text-emerald-400 truncate max-w-[120px]">{barber.currentUser.storeName}</p>
                 )}
               </div>
@@ -1272,7 +1272,7 @@ const App: React.FC = () => {
                     <div className="px-4 py-3 border-b border-slate-700/50">
                       <p className="text-sm font-black text-white">{barber.currentUser?.name}</p>
                       <p className="text-[10px] font-bold text-slate-500 uppercase tracking-tighter">{activeRole}</p>
-                      {barber.currentUser?.storeName && (
+                      {!isOwner && barber.currentUser?.storeName && (
                         <p className="text-[10px] font-medium text-emerald-400 mt-1">{barber.currentUser.storeName}</p>
                       )}
                     </div>
