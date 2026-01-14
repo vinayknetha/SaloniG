@@ -625,36 +625,6 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
                 </div>
               )}
 
-              {/* Quick Action for Today - Shows when store is open */}
-              {isOpen && canCloseStore && (
-                <div className="bg-orange-500/10 border border-orange-500/30 rounded-xl p-4 mb-4">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <p className="text-orange-400 font-bold">Store is Open</p>
-                      <p className="text-slate-400 text-sm">Opened at {formatTime(status?.openedAt)} by {status?.openedBy || 'Unknown'}</p>
-                    </div>
-                    <button
-                      onClick={async () => {
-                        const isAtLocation = await verifyLocation(storeId);
-                        if (isAtLocation) {
-                          openCloseModal(store);
-                        }
-                      }}
-                      disabled={actionLoading === storeId || locationVerifying}
-                      className="px-6 py-3 bg-red-600 hover:bg-red-500 text-white font-bold rounded-xl transition-colors disabled:opacity-50 flex items-center gap-2"
-                    >
-                      {locationVerifying ? (
-                        <Loader2 className="w-5 h-5 animate-spin" />
-                      ) : (
-                        <>
-                          <DoorClosed className="w-5 h-5" />
-                          Close Store
-                        </>
-                      )}
-                    </button>
-                  </div>
-                </div>
-              )}
 
               {/* Weekly Grid */}
               <div className="bg-slate-800 rounded-2xl overflow-hidden">
@@ -742,20 +712,6 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
                         </button>
                       )}
 
-                      {day.isToday && day.status === 'open' && canCloseStore && (
-                        <button
-                          onClick={async () => {
-                            const isAtLocation = await verifyLocation(storeId);
-                            if (isAtLocation) {
-                              openCloseModal(store);
-                            }
-                          }}
-                          disabled={actionLoading === storeId || locationVerifying}
-                          className="mt-2 w-full py-1.5 bg-red-600 hover:bg-red-500 text-white text-[10px] font-bold rounded-lg transition-colors disabled:opacity-50"
-                        >
-                          {locationVerifying ? 'Verifying...' : 'Close'}
-                        </button>
-                      )}
 
                       {/* Future day placeholder */}
                       {day.isFuture && (
@@ -1038,26 +994,9 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
 
                   <div className="flex gap-3">
                     {isOpen ? (
-                      <button
-                        onClick={async () => {
-                          const storeIdToCheck = store.storeId || store.id;
-                          const isAtLocation = await verifyLocation(storeIdToCheck);
-                          if (isAtLocation) {
-                            openCloseModal(store);
-                          }
-                        }}
-                        disabled={actionLoading === storeUuid || locationVerifying || !canCloseStore}
-                        className="flex-1 py-3 px-4 bg-red-600 hover:bg-red-500 text-white font-bold rounded-xl transition-all disabled:opacity-50 flex items-center justify-center gap-2"
-                      >
-                        {actionLoading === storeUuid || locationVerifying ? (
-                          <Loader2 className="w-5 h-5 animate-spin" />
-                        ) : (
-                          <>
-                            <DoorClosed className="w-5 h-5" />
-                            {!canCloseStore ? 'No Permission' : 'Close Store'}
-                          </>
-                        )}
-                      </button>
+                      <div className="flex-1 text-center py-3 px-4 text-emerald-400 font-bold">
+                        Store is currently open
+                      </div>
                     ) : status?.alreadyClosedToday ? (
                       <div className="flex-1">
                         <div className="bg-emerald-500/10 border border-emerald-500/30 rounded-xl p-4 mb-3">
