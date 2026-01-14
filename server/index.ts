@@ -2511,7 +2511,7 @@ app.get('/api/store-operations/history', async (req, res) => {
       SELECT
         sdo.id,
         sdo.store_id as "storeId",
-        s.name as "storeName",
+        s.store_name as "storeName",
         sdo.operation_date as "operationDate",
         sdo.opened_at as "openedAt",
         sdo.closed_at as "closedAt",
@@ -5835,9 +5835,8 @@ app.get('/api/clock/status/:staffId', async (req, res) => {
       return sendBadRequest(res, 'Invalid staff ID');
     }
 
-    const today = new Date().toISOString().split('T')[0];
-
-    // Find active clock-in record for today (clocked_in status, no clock_out_time)
+    // Find any active clock-in record (clocked_in status, no clock_out_time)
+    // Don't filter by date to handle overnight shifts
     const result = await pool.query(`
       SELECT
         ecr.clock_id as "clockId",
@@ -5853,13 +5852,12 @@ app.get('/api/clock/status/:staffId', async (req, res) => {
       FROM employee_clock_records ecr
       JOIN stores s ON ecr.store_id = s.store_id
       WHERE ecr.staff_id = $1
-        AND ecr.clock_date = $2
         AND ecr.status = 'clocked_in'
         AND ecr.clock_out_time IS NULL
         AND ecr.is_deleted = false
       ORDER BY ecr.clock_in_time DESC
       LIMIT 1
-    `, [staffId, today]);
+    `, [staffId]);
 
     if (result.rows.length === 0) {
       return sendSuccess(res, { activeShift: null });
