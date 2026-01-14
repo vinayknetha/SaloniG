@@ -2209,6 +2209,7 @@ app.get('/api/sessions', async (req, res) => {
 app.get('/api/active-session/:staffId', async (req, res) => {
   try {
     const { staffId } = req.params;
+    console.log('Fetching active session for staffId:', staffId);
 
     const result = await pool.query(`
       SELECT
@@ -2232,10 +2233,12 @@ app.get('/api/active-session/:staffId', async (req, res) => {
     `, [staffId]);
 
     if (result.rows.length === 0) {
+      console.log('No active session found for staffId:', staffId);
       return res.json({ session: null });
     }
 
     const row = result.rows[0];
+    console.log('Active session found for staffId:', staffId, 'clientName:', row.clientName);
     res.json({
       session: {
         id: row.id,
@@ -2264,8 +2267,13 @@ app.get('/api/active-session/:staffId', async (req, res) => {
         notes: row.notes
       }
     });
-  } catch (error) {
-    console.error('Error fetching active session:', error);
+  } catch (error: any) {
+    // If table doesn't exist, log a clear message
+    if (error.code === '42P01') {
+      console.error('Active sessions table does not exist. Run migration 021_active_sessions.sql');
+    } else {
+      console.error('Error fetching active session:', error.message);
+    }
     res.json({ session: null });
   }
 });
@@ -2278,7 +2286,10 @@ app.post('/api/active-session', async (req, res) => {
       sessionType, services, startTime, totalAmount, tipAmount, splitPayments, notes
     } = req.body;
 
+    console.log('Saving active session for staffId:', staffId, 'clientName:', clientName);
+
     if (!staffId || !storeId) {
+      console.log('Missing staffId or storeId:', { staffId, storeId });
       return res.status(400).json({ error: 'staffId and storeId are required' });
     }
 
@@ -2310,9 +2321,15 @@ app.post('/api/active-session', async (req, res) => {
       totalAmount || 0, tipAmount || 0, splitPayments ? JSON.stringify(splitPayments) : null, notes
     ]);
 
+    console.log('Active session saved successfully for staffId:', staffId);
     res.json({ success: true });
-  } catch (error) {
-    console.error('Error saving active session:', error);
+  } catch (error: any) {
+    // If table doesn't exist, log a clear message
+    if (error.code === '42P01') {
+      console.error('Active sessions table does not exist. Run migration 021_active_sessions.sql');
+    } else {
+      console.error('Error saving active session:', error.message);
+    }
     res.status(500).json({ error: 'Failed to save active session' });
   }
 });
