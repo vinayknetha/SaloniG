@@ -1345,9 +1345,11 @@ app.get('/api/cash-requests', async (req, res) => {
     let query = `SELECT cr.id, cr.requester_id as "requesterId", cr.requester_name as "requesterName", 
                         cr.requester_role as "requesterRole", cr.store_id as "storeId", cr.amount, cr.reason, 
                         cr.status, cr.request_date as "requestDate", cr.processed_at as "processedAt", 
-                        cr.processed_by as "processedBy", s.full_name as "processedByName"
+                        cr.processed_by as "processedBy", 
+                        COALESCE(s.full_name, CONCAT(u.first_name, ' ', u.last_name)) as "processedByName"
                  FROM cash_requests cr
-                 LEFT JOIN staff s ON cr.processed_by::uuid = s.staff_id`;
+                 LEFT JOIN staff s ON cr.processed_by::uuid = s.staff_id
+                 LEFT JOIN users u ON s.user_id = u.user_id`;
     const params: string[] = [];
     const conditions: string[] = [];
     
