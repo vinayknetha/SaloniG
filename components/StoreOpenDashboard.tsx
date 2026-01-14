@@ -572,7 +572,12 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
                   storeName={store.name}
                   closingTime={status.closingTime}
                   storeId={storeId}
-                  onCloseStore={() => setShowCloseModal(store)}
+                  onCloseStore={async () => {
+                    const isAtLocation = await verifyLocation(storeId);
+                    if (isAtLocation) {
+                      openCloseModal(store);
+                    }
+                  }}
                 />
               )}
 
@@ -819,7 +824,12 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
                       storeName={store.name}
                       closingTime={status.closingTime}
                       storeId={storeUuid}
-                      onCloseStore={() => setShowCloseModal(store)}
+                      onCloseStore={async () => {
+                        const isAtLocation = await verifyLocation(storeUuid);
+                        if (isAtLocation) {
+                          openCloseModal(store);
+                        }
+                      }}
                     />
                   )}
 
