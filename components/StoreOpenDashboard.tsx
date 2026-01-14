@@ -686,7 +686,7 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
                           {day.status === 'closed' && <CheckCircle2 className="w-3 h-3" />}
                           {day.status === 'open' && <DoorOpen className="w-3 h-3" />}
                           {day.status === 'closed' ? 'Closed' :
-                           day.status === 'open' ? 'Open' :
+                           day.status === 'open' ? 'Opened' :
                            day.status === 'future' ? '-' : 'Not Open'}
                         </span>
                       </div>
