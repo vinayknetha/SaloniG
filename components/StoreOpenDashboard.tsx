@@ -625,6 +625,37 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
                 />
               )}
 
+              {/* Close Store Action - when store is open */}
+              {isOpen && canCloseStore && (
+                <div className="bg-red-500/10 border border-red-500/30 rounded-xl p-4 mb-4">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <p className="text-red-400 font-bold">Store Currently Open</p>
+                      <p className="text-slate-400 text-sm">Close the store when done for the day</p>
+                    </div>
+                    <button
+                      onClick={async () => {
+                        const isAtLocation = await verifyLocation(storeId);
+                        if (isAtLocation) {
+                          openCloseModal(store);
+                        }
+                      }}
+                      disabled={actionLoading === storeId || locationVerifying}
+                      className="px-6 py-3 bg-red-600 hover:bg-red-500 text-white font-bold rounded-xl transition-colors disabled:opacity-50 flex items-center gap-2"
+                    >
+                      {locationVerifying ? (
+                        <Loader2 className="w-5 h-5 animate-spin" />
+                      ) : (
+                        <>
+                          <DoorClosed className="w-5 h-5" />
+                          Close Store
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </div>
+              )}
+
               {/* Quick Action for Today - Shows when store is not open */}
               {!isOpen && !status?.alreadyClosedToday && canOpenStore && (
                 <div className="bg-emerald-500/10 border border-emerald-500/30 rounded-xl p-4 mb-4">
