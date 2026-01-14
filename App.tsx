@@ -1039,20 +1039,29 @@ const App: React.FC = () => {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             status,
-            processedBy: barber.currentUser?.name
+            processedBy: barber.currentUser?.name,
+            processorId: barber.currentUser?.staffId || barber.currentUser?.id
           })
         });
         if (response.ok) {
           const updatedReq = await response.json();
           setBarber(prev => ({
             ...prev,
-            cashRequests: prev.cashRequests.map(req => 
+            cashRequests: prev.cashRequests.map(req =>
               req.id === reqId ? updatedReq : req
             )
           }));
+        } else {
+          const error = await response.json();
+          if (error.error === 'Self-approval not allowed') {
+            toast.error('Cannot Self-Approve', error.message);
+          } else {
+            toast.error('Error', error.message || 'Failed to process request');
+          }
         }
       } catch (error) {
         console.error('Error processing cash request:', error);
+        toast.error('Error', 'Failed to process cash request');
       }
   };
 
@@ -1306,9 +1315,10 @@ const App: React.FC = () => {
       <main className="max-w-6xl mx-auto px-2 sm:px-4 mt-4 sm:mt-6">
         
         {viewMode === 'cash' ? (
-             <CashManagement 
+             <CashManagement
                 currentUser={barber.currentUser!}
                 stores={barber.stores}
+                staff={barber.staff}
                 requests={barber.cashRequests}
                 ops={barber.cashOps}
                 onRequestAdvance={handleAddCashRequest}
