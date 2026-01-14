@@ -2789,10 +2789,10 @@ app.get('/api/store-operations/history', async (req, res) => {
         sdo.operation_date as "operationDate",
         sdo.opened_at as "openedAt",
         sdo.opened_by as "openedBy",
-        opened_staff.full_name as "openedByName",
+        COALESCE(opened_staff.full_name, CONCAT(opened_user.first_name, ' ', opened_user.last_name)) as "openedByName",
         sdo.closed_at as "closedAt",
         sdo.closed_by as "closedBy",
-        closed_staff.full_name as "closedByName",
+        COALESCE(closed_staff.full_name, CONCAT(closed_user.first_name, ' ', closed_user.last_name)) as "closedByName",
         sdo.opening_cash as "openingCash",
         sdo.actual_closing_balance as "closingCash",
         sdo.expected_closing_balance as "expectedClosingBalance",
@@ -2807,7 +2807,9 @@ app.get('/api/store-operations/history', async (req, res) => {
       FROM store_daily_operations sdo
       LEFT JOIN stores s ON sdo.store_id = s.store_id
       LEFT JOIN staff opened_staff ON sdo.opened_by::uuid = opened_staff.staff_id
+      LEFT JOIN users opened_user ON opened_staff.user_id = opened_user.user_id
       LEFT JOIN staff closed_staff ON sdo.closed_by::uuid = closed_staff.staff_id
+      LEFT JOIN users closed_user ON closed_staff.user_id = closed_user.user_id
       WHERE 1=1
     `;
     const params: any[] = [];

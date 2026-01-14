@@ -447,6 +447,19 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
       if (res.ok) {
         await fetchStoreStatuses();
         await fetchWeeklyOperations();
+        // Update the selected day view if it's showing today for this store
+        if (selectedDayView && selectedDayView.storeId === storeUuid && selectedDayView.day.isToday) {
+          setSelectedDayView(prev => prev ? {
+            ...prev,
+            day: {
+              ...prev.day,
+              status: 'closed',
+              closedAt: new Date().toISOString(),
+              closedBy: currentUser?.name || '',
+              closingCash: parseFloat(closingCash) || 0
+            }
+          } : null);
+        }
         setShowCloseModal(null);
         setClosingCash('');
         setNotes('');
