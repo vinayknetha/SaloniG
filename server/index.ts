@@ -2745,19 +2745,26 @@ app.get('/api/store-operations/history', async (req, res) => {
         s.store_name as "storeName",
         sdo.operation_date as "operationDate",
         sdo.opened_at as "openedAt",
+        sdo.opened_by as "openedBy",
+        opened_staff.staff_name as "openedByName",
         sdo.closed_at as "closedAt",
-        sdo.total_cash_collected as "openingCash",
+        sdo.closed_by as "closedBy",
+        closed_staff.staff_name as "closedByName",
+        sdo.opening_cash as "openingCash",
         sdo.actual_closing_balance as "closingCash",
         sdo.expected_closing_balance as "expectedClosingBalance",
         sdo.cash_variance as "cashVariance",
         sdo.opening_notes as "openingNotes",
         sdo.closing_notes as "closingNotes",
         sdo.status,
+        sdo.auto_closed as "autoClosed",
         sdo.opening_responsibility_accepted as "openingResponsibilityAccepted",
         sdo.closing_responsibility_accepted as "closingResponsibilityAccepted",
         sdo.created_at as "createdAt"
       FROM store_daily_operations sdo
       LEFT JOIN stores s ON sdo.store_id = s.store_id
+      LEFT JOIN staff opened_staff ON sdo.opened_by = opened_staff.staff_id::text
+      LEFT JOIN staff closed_staff ON sdo.closed_by = closed_staff.staff_id::text
       WHERE 1=1
     `;
     const params: any[] = [];
