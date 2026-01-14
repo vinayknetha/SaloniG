@@ -339,6 +339,7 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
 
       if (res.ok) {
         await fetchStoreStatuses();
+        await fetchWeeklyOperations();
         setShowOpenModal(null);
         setOpeningCash('');
         setNotes('');
@@ -410,6 +411,7 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
 
       if (res.ok) {
         await fetchStoreStatuses();
+        await fetchWeeklyOperations();
         setShowCloseModal(null);
         setClosingCash('');
         setNotes('');
