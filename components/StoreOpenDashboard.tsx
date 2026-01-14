@@ -312,11 +312,13 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
     fetchStoreStatuses();
   }, []);
 
+  // Re-fetch weekly operations when store statuses change (to get live data for today)
+  const storeStatusesJson = JSON.stringify(storeStatuses);
   useEffect(() => {
     if (managerStores.length > 0 && Object.keys(storeStatuses).length > 0) {
       fetchWeeklyOperations();
     }
-  }, [currentWeekStart, managerStores.length, storeStatuses]);
+  }, [currentWeekStart, managerStores.length, storeStatusesJson]);
 
   const fetchStoreStatuses = async () => {
     setLoading(true);
@@ -861,216 +863,88 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
                       </div>
                     </div>
                   </div>
+
+                  {/* Today's Actions */}
+                  {selectedDayView.day.isToday && (
+                    <div className="mt-4 pt-4 border-t border-slate-700">
+                      {(() => {
+                        const liveStatus = storeStatuses[storeId];
+                        const isOpen = liveStatus?.isOpen;
+                        
+                        if (isOpen) {
+                          return (
+                            <div className="flex items-center justify-center gap-2 py-3 text-emerald-400 font-bold">
+                              <CheckCircle2 className="w-5 h-5" />
+                              Store is currently open
+                            </div>
+                          );
+                        } else if (liveStatus?.alreadyClosedToday) {
+                          return (
+                            <div className="flex items-center justify-center gap-2 py-3 text-emerald-400 font-bold">
+                              <CheckCircle2 className="w-5 h-5" />
+                              Store operations completed for today
+                            </div>
+                          );
+                        } else if (canOpenStore) {
+                          return (
+                            <button
+                              onClick={async () => {
+                                const isAtLocation = await verifyLocation(storeId);
+                                if (isAtLocation) {
+                                  setShowOpenModal(store);
+                                }
+                              }}
+                              disabled={actionLoading === storeId || locationVerifying}
+                              className="w-full py-3 px-4 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl transition-all disabled:opacity-50 flex items-center justify-center gap-2"
+                            >
+                              {actionLoading === storeId || locationVerifying ? (
+                                <Loader2 className="w-5 h-5 animate-spin" />
+                              ) : (
+                                <>
+                                  <DoorOpen className="w-5 h-5" />
+                                  Open Store
+                                </>
+                              )}
+                            </button>
+                          );
+                        }
+                        return null;
+                      })()}
+                    </div>
+                  )}
+
+                  {/* Previous Session Info - Show for today when store is open */}
+                  {selectedDayView.day.isToday && storeStatuses[storeId]?.isOpen && storeStatuses[storeId]?.lastClosedAt && (
+                    <div className="mt-4 bg-slate-900/30 border border-slate-700/50 rounded-xl p-3">
+                      <div className="text-xs text-slate-400 mb-2 font-medium">Previous Session</div>
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                        <div>
+                          <div className="text-xs text-slate-500">Last Closed</div>
+                          <div className="text-sm text-white font-medium">{formatDateTime(storeStatuses[storeId].lastClosedAt)}</div>
+                        </div>
+                        <div>
+                          <div className="text-xs text-slate-500">Closed By</div>
+                          <div className="text-sm text-white font-medium truncate">{storeStatuses[storeId].lastClosedBy || '-'}</div>
+                        </div>
+                        <div>
+                          <div className="text-xs text-slate-500">Closing Cash</div>
+                          <div className="text-sm text-white font-medium">₹{(storeStatuses[storeId].lastClosingCash || 0).toLocaleString('en-IN')}</div>
+                        </div>
+                        <div>
+                          <div className="text-xs text-slate-500">Close Type</div>
+                          <div className={`text-sm font-medium ${storeStatuses[storeId].lastAutoClosed ? 'text-amber-400' : 'text-emerald-400'}`}>
+                            {storeStatuses[storeId].lastAutoClosed ? 'Auto' : 'Manual'}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
             </div>
           );
         })}
       </div>
-
-      {/* Today's Store Operations - Only show on current week for quick actions */}
-      {isCurrentWeek() && (
-      <div className="bg-slate-900/50 border border-indigo-500/20 rounded-3xl p-6 sm:p-8 mb-6">
-        <div className="flex items-center justify-between mb-6">
-          <div>
-            <h2 className="text-2xl sm:text-3xl font-black text-white mb-2">Store Operations</h2>
-            <p className="text-slate-400">Open or close your store for the day</p>
-          </div>
-          <div className="hidden sm:flex p-4 bg-indigo-500/10 rounded-2xl">
-            <DoorOpen className="w-8 h-8 text-indigo-400" />
-          </div>
-        </div>
-
-        <div className="grid gap-4">
-          {managerStores.map(store => {
-            const storeUuid = store.storeId || store.id;
-            const status = storeStatuses[storeUuid];
-            const isOpen = status?.isOpen || false;
-
-            return (
-              <div 
-                key={storeUuid}
-                className={`bg-slate-800 rounded-2xl border-2 transition-all ${
-                  isOpen 
-                    ? 'border-emerald-500/50 shadow-lg shadow-emerald-500/10' 
-                    : 'border-slate-700'
-                }`}
-              >
-                <div className="p-6">
-                  <div className="flex items-start justify-between mb-4">
-                    <div className="flex items-center gap-4">
-                      <div className={`p-3 rounded-xl ${isOpen ? 'bg-emerald-500/20' : 'bg-slate-700'}`}>
-                        {isOpen ? (
-                          <DoorOpen className="w-6 h-6 text-emerald-400" />
-                        ) : (
-                          <DoorClosed className="w-6 h-6 text-slate-400" />
-                        )}
-                      </div>
-                      <div>
-                        <h3 className="text-xl font-bold text-white">{store.name}</h3>
-                        <p className="text-sm text-slate-400">{store.address}</p>
-                      </div>
-                    </div>
-                    <div className={`px-3 py-1.5 rounded-full text-xs font-bold uppercase tracking-wide ${
-                      isOpen
-                        ? 'bg-emerald-500/20 text-emerald-400'
-                        : 'bg-slate-700 text-slate-400'
-                    }`}>
-                      {isOpen ? 'Open' : status?.autoClosed ? 'Auto-Closed' : 'Closed'}
-                    </div>
-                  </div>
-
-                  {/* Store Closing Banner - show when open and has closing time */}
-                  {isOpen && status?.closingTime && canCloseStore && (
-                    <StoreClosingBanner
-                      storeName={store.name}
-                      closingTime={status.closingTime}
-                      storeId={storeUuid}
-                      onCloseStore={async () => {
-                        const isAtLocation = await verifyLocation(storeUuid);
-                        if (isAtLocation) {
-                          openCloseModal(store);
-                        }
-                      }}
-                    />
-                  )}
-
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">
-                    <div className="bg-slate-900/50 rounded-xl p-3">
-                      <div className="flex items-center gap-2 text-slate-400 text-xs mb-1">
-                        <Clock className="w-3.5 h-3.5" />
-                        {isOpen ? 'Opened At' : 'Last Closed'}
-                      </div>
-                      <p className="text-white font-bold text-sm">
-                        {isOpen ? formatTime(status?.openedAt) : formatDateTime(status?.closedAt || status?.lastClosedAt)}
-                      </p>
-                    </div>
-                    <div className="bg-slate-900/50 rounded-xl p-3">
-                      <div className="flex items-center gap-2 text-slate-400 text-xs mb-1">
-                        <User className="w-3.5 h-3.5" />
-                        {isOpen ? 'Opened By' : 'Closed By'}
-                      </div>
-                      <p className="text-white font-bold text-sm truncate">
-                        {isOpen ? (status?.openedBy || '-') : (status?.lastClosedBy || '-')}
-                      </p>
-                    </div>
-                    <div className="bg-slate-900/50 rounded-xl p-3">
-                      <div className="flex items-center gap-2 text-slate-400 text-xs mb-1">
-                        <IndianRupee className="w-3.5 h-3.5" />
-                        {isOpen ? 'Opening Cash' : 'Closing Cash'}
-                      </div>
-                      <p className="text-white font-bold">₹ {(isOpen ? (status?.openingCash || 0) : (status?.lastClosingCash || status?.closingCash || 0)).toLocaleString('en-IN')}</p>
-                    </div>
-                    <div className="bg-slate-900/50 rounded-xl p-3">
-                      <div className="flex items-center gap-2 text-slate-400 text-xs mb-1">
-                        {isOpen ? <CheckCircle2 className="w-3.5 h-3.5" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
-                        Status
-                      </div>
-                      <p className={`font-bold ${isOpen ? 'text-emerald-400' : status?.lastAutoClosed ? 'text-amber-400' : 'text-emerald-400'}`}>
-                        {isOpen ? 'Operational' : status?.lastAutoClosed ? 'Auto-Closed' : 'Closed'}
-                      </p>
-                    </div>
-                  </div>
-
-                  {/* Show last closed info when store is currently open */}
-                  {isOpen && status?.lastClosedAt && (
-                    <div className="bg-slate-900/30 border border-slate-700/50 rounded-xl p-3 mb-4">
-                      <div className="text-xs text-slate-400 mb-2 font-medium">Previous Session</div>
-                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                        <div>
-                          <div className="text-xs text-slate-500">Last Closed</div>
-                          <div className="text-sm text-white font-medium">{formatDateTime(status.lastClosedAt)}</div>
-                        </div>
-                        <div>
-                          <div className="text-xs text-slate-500">Closed By</div>
-                          <div className="text-sm text-white font-medium truncate">{status.lastClosedBy || '-'}</div>
-                        </div>
-                        <div>
-                          <div className="text-xs text-slate-500">Closing Cash</div>
-                          <div className="text-sm text-white font-medium">₹ {(status.lastClosingCash || 0).toLocaleString('en-IN')}</div>
-                        </div>
-                        <div>
-                          <div className="text-xs text-slate-500">Close Type</div>
-                          <div className={`text-sm font-medium ${status.lastAutoClosed ? 'text-amber-400' : 'text-emerald-400'}`}>
-                            {status.lastAutoClosed ? 'Auto-Closed' : 'Manual'}
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  )}
-
-                  {status?.notes && (
-                    <div className="bg-slate-900/50 rounded-xl p-3 mb-4">
-                      <p className="text-sm text-slate-300">{status.notes}</p>
-                    </div>
-                  )}
-
-                  <div className="flex gap-3">
-                    {isOpen ? (
-                      <div className="flex-1 text-center py-3 px-4 text-emerald-400 font-bold">
-                        Store is currently open
-                      </div>
-                    ) : status?.alreadyClosedToday ? (
-                      <div className="flex-1">
-                        <div className="bg-emerald-500/10 border border-emerald-500/30 rounded-xl p-4 mb-3">
-                          <div className="flex items-center gap-2 text-emerald-400 font-bold mb-3">
-                            <CheckCircle2 className="w-5 h-5" />
-                            Store Close Completed for Today
-                          </div>
-                          <div className="grid grid-cols-2 gap-3 text-sm">
-                            <div className="bg-slate-900/50 rounded-lg p-3">
-                              <div className="text-slate-400 text-xs mb-1">Opened At</div>
-                              <div className="text-white font-bold">{formatDateTime(status.openedAt)}</div>
-                            </div>
-                            <div className="bg-slate-900/50 rounded-lg p-3">
-                              <div className="text-slate-400 text-xs mb-1">Opened By</div>
-                              <div className="text-white font-bold truncate">{status.openedBy || '-'}</div>
-                            </div>
-                            <div className="bg-slate-900/50 rounded-lg p-3">
-                              <div className="text-slate-400 text-xs mb-1">Opening Balance</div>
-                              <div className="text-white font-bold">₹{(status.openingCash || 0).toLocaleString('en-IN')}</div>
-                            </div>
-                            <div className="bg-slate-900/50 rounded-lg p-3">
-                              <div className="text-slate-400 text-xs mb-1">Closed At</div>
-                              <div className="text-white font-bold">{formatDateTime(status.closedAt)}</div>
-                            </div>
-                            <div className="bg-slate-900/50 rounded-lg p-3">
-                              <div className="text-slate-400 text-xs mb-1">Closing Cash</div>
-                              <div className="text-white font-bold">₹{(status.closingCash || 0).toLocaleString('en-IN')}</div>
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                    ) : (
-                      <button
-                        onClick={async () => {
-                          const storeIdToCheck = store.storeId || store.id;
-                          const isAtLocation = await verifyLocation(storeIdToCheck);
-                          if (isAtLocation) {
-                            setShowOpenModal(store);
-                          }
-                        }}
-                        disabled={actionLoading === storeUuid || locationVerifying || !canOpenStore}
-                        className="flex-1 py-3 px-4 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl transition-all disabled:opacity-50 flex items-center justify-center gap-2"
-                      >
-                        {actionLoading === storeUuid || locationVerifying ? (
-                          <Loader2 className="w-5 h-5 animate-spin" />
-                        ) : (
-                          <>
-                            <DoorOpen className="w-5 h-5" />
-                            {!canOpenStore ? 'No Permission' : 'Open Store'}
-                          </>
-                        )}
-                      </button>
-                    )}
-                  </div>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-      )}
 
       {showOpenModal && (
         <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-4">
