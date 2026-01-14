@@ -300,11 +300,14 @@ const App: React.FC = () => {
     }
 
     // Check for any active session from before logout
+    const staffId = employee.staffId || employee.id;
     let restoredSession: ActiveSession | undefined;
     try {
-      const response = await fetch(`/api/active-session/${employee.id}`);
+      console.log('Checking for active session for staff:', staffId);
+      const response = await fetch(`/api/active-session/${staffId}`);
       if (response.ok) {
         const data = await response.json();
+        console.log('Active session response:', data);
         if (data.session) {
           restoredSession = data.session;
           setSelectedClient(data.session.client);
@@ -596,6 +599,21 @@ const App: React.FC = () => {
 
   // --- Session Logic ---
   const handleStartSession = async (client: Client, type: SessionType) => {
+    const staffId = barber.currentUser?.staffId || barber.currentUser?.id;
+    const storeId = barber.currentUser?.storeId;
+
+    console.log('=== STARTING SESSION ===');
+    console.log('staffId:', staffId);
+    console.log('storeId:', storeId);
+    console.log('client:', client);
+    console.log('currentUser:', barber.currentUser);
+
+    if (!staffId || !storeId) {
+      console.error('Cannot start session: missing staffId or storeId', { staffId, storeId });
+      toast.error('Error', 'Unable to start session. Please log out and log back in.');
+      return;
+    }
+
     setSelectedClient(client);
     const initialSession: ActiveSession = {
       id: `session_${Date.now()}`,
@@ -605,8 +623,8 @@ const App: React.FC = () => {
       startTime: Date.now(),
       totalAmount: 0,
       type: type,
-      storeId: barber.currentUser?.storeId || 'st1',
-      employeeId: barber.currentUser?.id,
+      storeId: storeId,
+      employeeId: staffId,
       employeeName: barber.currentUser?.name
     };
     setBarber(prev => ({
@@ -616,12 +634,13 @@ const App: React.FC = () => {
 
     // Persist to database
     try {
-      await fetch('/api/active-session', {
+      console.log('Persisting session to database...');
+      const response = await fetch('/api/active-session', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          staffId: barber.currentUser?.id,
-          storeId: barber.currentUser?.storeId || 'st1',
+          staffId: staffId,
+          storeId: storeId,
           clientId: client.id?.startsWith('walk_') ? null : client.id,
           clientName: client.name,
           clientPhone: client.phone,
@@ -633,6 +652,12 @@ const App: React.FC = () => {
           totalAmount: 0
         })
       });
+      if (!response.ok) {
+        const error = await response.json();
+        console.error('Failed to persist session:', error);
+      } else {
+        console.log('Session persisted successfully');
+      }
     } catch (error) {
       console.error('Failed to persist session:', error);
     }
@@ -732,14 +757,22 @@ const App: React.FC = () => {
   const handleUpdateSession = async (session: ActiveSession) => {
     setBarber(prev => ({ ...prev, activeSession: session }));
 
+    const staffId = barber.currentUser?.staffId || barber.currentUser?.id;
+    const storeId = session.storeId || barber.currentUser?.storeId;
+
+    if (!staffId || !storeId) {
+      console.error('Cannot update session: missing staffId or storeId');
+      return;
+    }
+
     // Persist updated session to database
     try {
       await fetch('/api/active-session', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          staffId: barber.currentUser?.id,
-          storeId: session.storeId || barber.currentUser?.storeId,
+          staffId: staffId,
+          storeId: storeId,
           clientId: session.client?.id?.startsWith('walk_') ? null : session.client?.id,
           clientName: session.client?.name,
           clientPhone: session.client?.phone,
@@ -796,7 +829,8 @@ const App: React.FC = () => {
       }
 
       // Delete active session from database since it's now completed
-      await fetch(`/api/active-session/${barber.currentUser?.id}`, { method: 'DELETE' });
+      const staffIdToDelete = barber.currentUser?.staffId || barber.currentUser?.id;
+      await fetch(`/api/active-session/${staffIdToDelete}`, { method: 'DELETE' });
     } catch (error) {
       console.error('Error saving session:', error);
     }
