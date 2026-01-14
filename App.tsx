@@ -22,6 +22,7 @@ import { GeofenceExitPrompt, useGeofenceExitMonitor } from './components/Geofenc
 import { useLocationTracking } from './src/hooks/useLocationTracking';
 import { useToast } from './src/contexts';
 import { isSameDay } from './utils/date';
+import * as SessionPersistence from './src/utils/sessionPersistence';
 import { Scissors, ClipboardList, CheckCircle, History as HistoryIcon, LayoutDashboard, LogOut, User, ChevronDown, BarChart3, Repeat, Store as StoreIcon, Users, Wallet, Globe, ArrowRight as ArrowRightIcon, Bell, Star, Calendar, DoorOpen, ShieldCheck, Settings, MapPin } from 'lucide-react';
 
 type ViewMode = 'dashboard' | 'history' | 'stores' | 'staff' | 'cash' | 'appointments' | 'storeOpen' | 'superadmin' | 'settings' | 'liveTracking' | 'services' | 'servicesCatalog';
@@ -299,24 +300,38 @@ const App: React.FC = () => {
       assignedStoreId = barber.stores[0].id;
     }
 
-    // Check for any active session from before logout
+    // Check for any active session from before logout (server first, localStorage fallback)
     const staffId = employee.staffId || employee.id;
     let restoredSession: ActiveSession | undefined;
     try {
       console.log('Checking for active session for staff:', staffId);
-      const response = await fetch(`/api/active-session/${staffId}`);
-      if (response.ok) {
-        const data = await response.json();
-        console.log('Active session response:', data);
-        if (data.session) {
-          restoredSession = data.session;
-          setSelectedClient(data.session.client);
-          toast.info('Session Restored', `Welcome back! Your session with ${data.session.client?.name || 'walk-in'} is still active.`);
+      const { session, source, needsSync } = await SessionPersistence.restoreSession(staffId);
+
+      if (session) {
+        restoredSession = session;
+        setSelectedClient(session.client || null);
+
+        if (source === 'local' && needsSync) {
+          toast.info('Session Restored (Offline)', `Your session with ${session.client?.name || 'walk-in'} was restored from local backup. Syncing...`);
+          // Try to sync the pending session
+          const syncResult = await SessionPersistence.syncPendingSession();
+          if (syncResult.success) {
+            toast.success('Session Synced', 'Your session has been synced to the server.');
+          }
+        } else {
+          toast.info('Session Restored', `Welcome back! Your session with ${session.client?.name || 'walk-in'} is still active.`);
         }
       }
     } catch (error) {
       console.error('Failed to restore active session:', error);
     }
+
+    // Attach network listener for auto-sync
+    SessionPersistence.attachNetworkListener((result) => {
+      if (result.success) {
+        toast.success('Session Synced', 'Your offline session has been synced to the server.');
+      }
+    });
 
     setBarber(prev => ({
       ...prev,
@@ -632,36 +647,19 @@ const App: React.FC = () => {
       activeSession: initialSession
     }));
 
-    // Persist to database
-    try {
-      console.log('Persisting session to database...');
-      const response = await fetch('/api/active-session', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          staffId: staffId,
-          storeId: storeId,
-          clientId: client.id?.startsWith('walk_') ? null : client.id,
-          clientName: client.name,
-          clientPhone: client.phone,
-          clientEmail: client.email,
-          clientGender: client.gender,
-          sessionType: type,
-          services: [],
-          startTime: initialSession.startTime,
-          totalAmount: 0
-        })
-      });
-      if (!response.ok) {
-        const error = await response.json();
-        console.error('Failed to persist session:', error);
-        toast.warning('Session Warning', 'Session started but may not persist if you log out.');
+    // Save to localStorage first (failsafe), then sync to server
+    SessionPersistence.saveToLocalStorage(initialSession, staffId, storeId, 'pending');
+
+    // Try to sync to server
+    const syncResult = await SessionPersistence.syncToServer(initialSession, staffId, storeId);
+    if (!syncResult.success) {
+      if (SessionPersistence.isOnline()) {
+        toast.warning('Session Warning', 'Session saved locally but server sync failed. Will retry automatically.');
       } else {
-        console.log('Session persisted successfully');
+        toast.info('Offline Mode', 'Session saved locally. Will sync when network is available.');
       }
-    } catch (error) {
-      console.error('Failed to persist session:', error);
-      toast.warning('Session Warning', 'Session started but may not persist if you log out.');
+    } else {
+      console.log('Session persisted successfully');
     }
   };
 
@@ -767,30 +765,13 @@ const App: React.FC = () => {
       return;
     }
 
-    // Persist updated session to database
-    try {
-      await fetch('/api/active-session', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          staffId: staffId,
-          storeId: storeId,
-          clientId: session.client?.id?.startsWith('walk_') ? null : session.client?.id,
-          clientName: session.client?.name,
-          clientPhone: session.client?.phone,
-          clientEmail: session.client?.email,
-          clientGender: session.client?.gender,
-          sessionType: session.type,
-          services: session.services,
-          startTime: session.startTime,
-          totalAmount: session.totalAmount,
-          tipAmount: session.tipAmount,
-          splitPayments: session.splitPayments
-        })
-      });
-    } catch (error) {
-      console.error('Failed to update session:', error);
-    }
+    // Save to localStorage first (failsafe), then sync to server
+    SessionPersistence.saveToLocalStorage(session, staffId, storeId, 'pending');
+
+    // Try to sync to server (don't block on this)
+    SessionPersistence.syncToServer(session, staffId, storeId).catch(error => {
+      console.error('Failed to sync session update:', error);
+    });
   };
 
   const handleCompleteSession = async (method: PaymentMethod, sendReview: boolean) => {
@@ -830,11 +811,16 @@ const App: React.FC = () => {
         console.error('Failed to save session to database');
       }
 
-      // Delete active session from database since it's now completed
+      // Delete active session from server and clear localStorage
       const staffIdToDelete = barber.currentUser?.staffId || barber.currentUser?.id;
-      await fetch(`/api/active-session/${staffIdToDelete}`, { method: 'DELETE' });
+      if (staffIdToDelete) {
+        await SessionPersistence.deleteFromServer(staffIdToDelete);
+      }
+      SessionPersistence.clearLocalStorage();
     } catch (error) {
       console.error('Error saving session:', error);
+      // Still clear localStorage even if server delete fails
+      SessionPersistence.clearLocalStorage();
     }
 
     setBarber(prev => ({
