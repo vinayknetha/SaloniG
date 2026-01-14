@@ -655,11 +655,13 @@ const App: React.FC = () => {
       if (!response.ok) {
         const error = await response.json();
         console.error('Failed to persist session:', error);
+        toast.warning('Session Warning', 'Session started but may not persist if you log out.');
       } else {
         console.log('Session persisted successfully');
       }
     } catch (error) {
       console.error('Failed to persist session:', error);
+      toast.warning('Session Warning', 'Session started but may not persist if you log out.');
     }
   };
 
