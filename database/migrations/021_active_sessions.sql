@@ -5,7 +5,7 @@ CREATE TABLE IF NOT EXISTS active_sessions (
     session_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     staff_id UUID NOT NULL REFERENCES staff(staff_id),
     store_id UUID NOT NULL REFERENCES stores(store_id),
-    client_id UUID REFERENCES clients(client_id),
+    client_id UUID, -- No FK constraint as clients may be walk-ins or stored elsewhere
     client_name VARCHAR(255),
     client_phone VARCHAR(50),
     client_email VARCHAR(255),
