@@ -8,6 +8,7 @@ import { useToast } from '../src/contexts';
 interface CashManagementProps {
   currentUser: Employee;
   stores: Store[];
+  staff: Employee[];
   requests: CashRequest[];
   ops: CashOp[];
   onRequestAdvance: (req: CashRequest) => void;
@@ -16,7 +17,7 @@ interface CashManagementProps {
 }
 
 export const CashManagement: React.FC<CashManagementProps> = ({
-  currentUser, stores, requests, ops,
+  currentUser, stores, staff, requests, ops,
   onRequestAdvance, onProcessRequest, onAddOp
 }) => {
   const toast = useToast();
@@ -68,8 +69,19 @@ export const CashManagement: React.FC<CashManagementProps> = ({
   // --- View Context ---
   const isOwner = currentUser.role === 'Owner';
   const isManager = currentUser.role === 'Manager';
-  const effectiveStoreId = isOwner ? selectedStoreId : (currentUser.storeId || 'st1'); 
+  const effectiveStoreId = isOwner ? selectedStoreId : (currentUser.storeId || 'st1');
   const showAggregate = isOwner && !selectedStoreId;
+
+  // Check if there are other approvers (managers/owners) in the system besides current user
+  const otherApprovers = useMemo(() => {
+    return staff.filter(s =>
+      s.id !== currentUser.id &&
+      s.staffId !== currentUser.staffId &&
+      (s.role === 'Owner' || s.role === 'Manager' || s.roles?.includes('Owner') || s.roles?.includes('Manager'))
+    );
+  }, [staff, currentUser.id, currentUser.staffId]);
+
+  const isOnlyApprover = otherApprovers.length === 0;
 
   // --- Filtering Data ---
 
@@ -448,8 +460,12 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                    viewRequests.map(req => {
                       const isHighValue = req.amount > 5000;
                       const isManagerRequest = req.requesterRole?.toUpperCase() === 'MANAGER';
+                      // Check if this is the current user's own request
+                      const isSelfRequest = req.requesterId === currentUser.id || req.requesterId === currentUser.staffId;
                       // Managers can only be approved by Owner; high value requests also need Owner
-                      const canApprove = isOwner || (isManager && !isHighValue && !isManagerRequest);
+                      // Self-approval is blocked UNLESS user is the only approver in the system
+                      const canApproveRole = isOwner || (isManager && !isHighValue && !isManagerRequest);
+                      const canApprove = canApproveRole && (!isSelfRequest || isOnlyApprover);
                       
                       return (
                          <div key={req.id} className="bg-slate-800 border border-slate-700 rounded-2xl p-4 flex flex-col gap-3">
@@ -477,19 +493,25 @@ export const CashManagement: React.FC<CashManagementProps> = ({
 
                              {req.status === 'PENDING' && (isManager || isOwner) ? (
                                 <div className="mt-auto pt-3 flex gap-2">
-                                   <button 
-                                      onClick={() => onProcessRequest(req.id, 'REJECTED')}
-                                      className="flex-1 py-2 bg-slate-700 hover:bg-red-500/20 hover:text-red-400 text-slate-300 rounded-xl font-bold text-xs"
-                                   >
-                                      Reject
-                                   </button>
+                                   {!isSelfRequest && (
+                                      <button
+                                         onClick={() => onProcessRequest(req.id, 'REJECTED')}
+                                         className="flex-1 py-2 bg-slate-700 hover:bg-red-500/20 hover:text-red-400 text-slate-300 rounded-xl font-bold text-xs"
+                                      >
+                                         Reject
+                                      </button>
+                                   )}
                                    {canApprove ? (
-                                      <button 
+                                      <button
                                          onClick={() => onProcessRequest(req.id, 'APPROVED')}
                                          className="flex-1 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl font-bold text-xs shadow-lg"
                                       >
                                          Approve
                                       </button>
+                                   ) : isSelfRequest && !isOnlyApprover ? (
+                                      <div className="flex-1 py-2 bg-yellow-500/10 border border-yellow-500/20 text-yellow-500 rounded-xl font-bold text-[10px] flex items-center justify-center gap-1 cursor-not-allowed">
+                                         <AlertCircle className="w-3 h-3" /> Cannot Self-Approve
+                                      </div>
                                    ) : (
                                       <div className="flex-1 py-2 bg-slate-700/30 border border-slate-700 text-slate-500 rounded-xl font-bold text-[10px] flex items-center justify-center gap-1 cursor-not-allowed">
                                          <AlertCircle className="w-3 h-3" /> Owner Only

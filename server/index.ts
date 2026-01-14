@@ -1402,17 +1402,56 @@ app.post('/api/cash-requests', async (req, res) => {
 app.put('/api/cash-requests/:id', async (req, res) => {
   try {
     const { id } = req.params;
-    const { status, processedBy } = req.body;
+    const { status, processedBy, processorId } = req.body;
     const processedAt = Date.now();
-    
+
+    // Get the request to check for self-approval
+    const requestCheck = await pool.query(
+      'SELECT requester_id as "requesterId", requester_name as "requesterName" FROM cash_requests WHERE id = $1',
+      [id]
+    );
+
+    if (requestCheck.rows.length === 0) {
+      return res.status(404).json({ error: 'Cash request not found' });
+    }
+
+    const request = requestCheck.rows[0];
+
+    // Self-approval check (only for APPROVED status)
+    if (status === 'APPROVED' && processorId) {
+      const isSelfApproval = request.requesterId === processorId;
+
+      if (isSelfApproval) {
+        // Check if there are other managers/owners who could approve
+        const otherApprovers = await pool.query(`
+          SELECT COUNT(*) as count FROM staff s
+          JOIN users u ON s.user_id = u.user_id
+          WHERE s.staff_id != $1
+            AND s.status = 'active'
+            AND (s.designation ILIKE '%owner%' OR s.designation ILIKE '%manager%')
+        `, [processorId]);
+
+        const hasOtherApprovers = parseInt(otherApprovers.rows[0]?.count || '0') > 0;
+
+        if (hasOtherApprovers) {
+          return res.status(403).json({
+            error: 'Self-approval not allowed',
+            message: 'You cannot approve your own cash advance request. Please ask another manager or owner to approve.'
+          });
+        }
+        // If no other approvers, allow self-approval (single-person business)
+        console.log('Self-approval allowed: No other approvers in system');
+      }
+    }
+
     const result = await pool.query(
       `UPDATE cash_requests SET status = $1, processed_at = $2, processed_by = $3 WHERE id = $4
-       RETURNING id, requester_id as "requesterId", requester_name as "requesterName", 
-                 requester_role as "requesterRole", store_id as "storeId", amount, reason, 
+       RETURNING id, requester_id as "requesterId", requester_name as "requesterName",
+                 requester_role as "requesterRole", store_id as "storeId", amount, reason,
                  status, request_date as "requestDate", processed_at as "processedAt", processed_by as "processedBy"`,
       [status, processedAt, processedBy, id]
     );
-    
+
     if (result.rows.length === 0) {
       return res.status(404).json({ error: 'Cash request not found' });
     }
