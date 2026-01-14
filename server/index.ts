@@ -2498,11 +2498,14 @@ app.get('/api/store-operations/status', async (req, res) => {
              s.closing_time as "closingTime",
              s.opening_time as "openingTime",
              sdo.auto_closed as "autoClosed",
-             u.display_name as "openedByName"
+             COALESCE(opened_staff.full_name, CONCAT(opened_user.first_name, ' ', opened_user.last_name)) as "openedBy",
+             COALESCE(closed_staff.full_name, CONCAT(closed_user.first_name, ' ', closed_user.last_name)) as "closedBy"
       FROM store_daily_operations sdo
       JOIN stores s ON s.store_id = sdo.store_id
-      LEFT JOIN staff st ON st.staff_id = sdo.opened_by
-      LEFT JOIN users u ON u.user_id = st.user_id
+      LEFT JOIN staff opened_staff ON opened_staff.staff_id = sdo.opened_by
+      LEFT JOIN users opened_user ON opened_user.user_id = opened_staff.user_id
+      LEFT JOIN staff closed_staff ON closed_staff.staff_id = sdo.closed_by
+      LEFT JOIN users closed_user ON closed_user.user_id = closed_staff.user_id
       WHERE sdo.operation_date = $1
          OR (sdo.status = 'opened' AND sdo.closed_at IS NULL AND sdo.opened_at IS NOT NULL)
       ORDER BY sdo.operation_date DESC
