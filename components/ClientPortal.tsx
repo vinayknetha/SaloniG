@@ -185,7 +185,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({ stores, allStaff, on
 
     // Get selected services details
     const selectedServiceDetails = AVAILABLE_SERVICES.filter(s => selectedServices.includes(s.id));
-    const totalDuration = selectedServiceDetails.reduce((acc, s) => acc + (s.duration || 15), 0);
+    const totalDuration = selectedServiceDetails.reduce((acc, s) => acc + (s.estimatedDuration || 15), 0);
     const estimatedAmount = selectedServiceDetails.reduce((acc, s) => acc + s.price, 0);
     
     // Use selected time for appointment
@@ -211,7 +211,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({ stores, allStaff, on
           appointmentStartTime,
           totalDurationMinutes: totalDuration || 30,
           estimatedAmount,
-          services: selectedServiceDetails.map(s => ({ name: s.name, price: s.price, duration: s.duration || 15 })),
+          services: selectedServiceDetails.map(s => ({ name: s.name, price: s.price, duration: s.estimatedDuration || 15 })),
           staffPreference: selectedBarberId ? 'preferred' : 'any',
           autoConfirm: isManager,
           confirmedBy: isManager ? currentUser?.id : null

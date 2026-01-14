@@ -95,7 +95,7 @@ export const ServicesCatalog: React.FC<ServicesCatalogProps> = ({ businessId }) 
   });
 
   // Group by category
-  const groupedServices = filteredServices.reduce((acc, service) => {
+  const groupedServices = filteredServices.reduce<Record<string, Service[]>>((acc, service) => {
     const category = service.category || 'Other';
     if (!acc[category]) acc[category] = [];
     acc[category].push(service);
@@ -293,7 +293,7 @@ export const ServicesCatalog: React.FC<ServicesCatalogProps> = ({ businessId }) 
         </div>
       ) : (
         <div className="space-y-6">
-          {Object.entries(groupedServices).map(([category, categoryServices]) => (
+          {(Object.entries(groupedServices) as [string, Service[]][]).map(([category, categoryServices]) => (
             <div key={category} className="bg-slate-900/50 border border-slate-700 rounded-3xl overflow-hidden">
               {/* Category Header */}
               <div className="bg-slate-800/50 px-6 py-4 border-b border-slate-700">

@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useCallback, ReactNode } from 'react';
-import { BarberStatus, ActiveSession, Client, Service } from '../../types';
+import { BarberStatus, ActiveSession, Client, Service, SessionService, ServiceStatus, SessionType } from '../../types';
 import { isSameDay } from '../../utils/date';
 
 export type ViewMode = 'dashboard' | 'history' | 'stores' | 'staff' | 'cash' | 'appointments' | 'storeOpen' | 'earnings';
@@ -219,13 +219,18 @@ export const AppStateProvider: React.FC<{ children: ReactNode }> = ({ children }
 
   // Session management
   const startSession = useCallback((client: Client, services?: Service[]) => {
+    const sessionServices: SessionService[] = (services || []).map(s => ({
+      ...s,
+      status: ServiceStatus.PENDING
+    }));
     const session: ActiveSession = {
       id: `session_${Date.now()}`,
+      clientId: client.id,
       client,
-      services: services || [],
+      services: sessionServices,
       startTime: Date.now(),
       totalAmount: 0,
-      type: 'walk-in'
+      type: SessionType.WALK_IN
     };
     setState(prev => ({
       ...prev,
