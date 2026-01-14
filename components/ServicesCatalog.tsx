@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Scissors, Search, Plus, Edit2, X, Save, Loader2, IndianRupee, Clock, Filter, Check, Trash2 } from 'lucide-react';
+import { useToast } from '../src/contexts';
 
 interface ServiceCategory {
   id: string;
@@ -27,6 +28,7 @@ interface ServicesCatalogProps {
 }
 
 export const ServicesCatalog: React.FC<ServicesCatalogProps> = ({ businessId }) => {
+  const toast = useToast();
   const [services, setServices] = useState<Service[]>([]);
   const [categories, setCategories] = useState<ServiceCategory[]>([]);
   const [loading, setLoading] = useState(true);
@@ -147,13 +149,14 @@ export const ServicesCatalog: React.FC<ServicesCatalogProps> = ({ businessId }) 
       if (response.ok) {
         setIsModalOpen(false);
         fetchServices();
+        toast.success('Success', editingService ? 'Service updated successfully!' : 'Service created successfully!');
       } else {
         const error = await response.json();
-        alert(error.message || 'Failed to save service');
+        toast.error('Error', error.message || 'Failed to save service');
       }
     } catch (error) {
       console.error('Failed to save service:', error);
-      alert('Failed to save service');
+      toast.error('Error', 'Failed to save service');
     } finally {
       setSaving(false);
     }
