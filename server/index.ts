@@ -6474,9 +6474,9 @@ app.get('/health', (req, res) => {
   });
 });
 
-// SPA fallback for production
+// SPA fallback for production (Express 5 requires named wildcard parameter)
 if (isProduction) {
-  app.get('/*', (req, res) => {
+  app.get('/*splat', (req, res) => {
     res.sendFile(path.join(__dirname, '../client/index.html'));
   });
 }
