@@ -75,6 +75,7 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
   const [geofenceStatus, setGeofenceStatus] = useState<GeofenceStatus | null>(null);
   const [locationError, setLocationError] = useState<string | null>(null);
   const [clockedInStaff, setClockedInStaff] = useState<Array<{staffId: string; name: string; clockInTime: string}>>([]);
+  const [selectedDayView, setSelectedDayView] = useState<{storeId: string; day: DayOperation} | null>(null);
 
   // Check if employee has permission to open/close stores
   // Any staff member can open/close unless explicitly disabled (canOpenStore === false)
@@ -506,6 +507,13 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
     });
   };
 
+  // Get ordinal suffix for day number (1st, 2nd, 3rd, etc.)
+  const getOrdinalSuffix = (n: number) => {
+    const s = ['th', 'st', 'nd', 'rd'];
+    const v = n % 100;
+    return s[(v - 20) % 10] || s[v] || s[0];
+  };
+
   return (
     <div className="animate-in fade-in duration-500">
       {/* Week Navigation Header */}
@@ -694,7 +702,7 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
                         </span>
                       </div>
 
-                      {/* Day Details */}
+                      {/* Day Details - Open/Close Times and View Button */}
                       {!day.isFuture && day.status !== 'not_opened' && (
                         <div className="space-y-1.5 text-[10px]">
                           <div>
@@ -704,17 +712,17 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
                             </div>
                           </div>
                           <div>
-                            <div className="text-slate-500 uppercase tracking-wide">By</div>
+                            <div className="text-slate-500 uppercase tracking-wide">Close</div>
                             <div className="text-white font-medium truncate">
-                              {day.openedBy || '-'}
+                              {day.status === 'closed' ? formatTimeShort(day.closedAt) : '-'}
                             </div>
                           </div>
-                          <div>
-                            <div className="text-slate-500 uppercase tracking-wide">Cash</div>
-                            <div className="text-white font-medium">
-                              {day.openingCash !== null ? `₹${day.openingCash.toLocaleString('en-IN')}` : '-'}
-                            </div>
-                          </div>
+                          <button
+                            onClick={() => setSelectedDayView({ storeId, day })}
+                            className="w-full mt-1 py-1 bg-indigo-600 hover:bg-indigo-500 text-white text-[10px] font-bold rounded transition-colors"
+                          >
+                            View
+                          </button>
                         </div>
                       )}
 
@@ -766,6 +774,126 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
                   ))}
                 </div>
               </div>
+
+              {/* Expandable Day Details Section */}
+              {selectedDayView && selectedDayView.storeId === storeId && (
+                <div className="mt-4 bg-slate-800/80 border border-indigo-500/30 rounded-xl p-4 animate-in fade-in slide-in-from-top-2 duration-300">
+                  <div className="flex items-center justify-between mb-4">
+                    <h4 className="text-lg font-bold text-white">
+                      Store Operations {selectedDayView.day.dayName} {selectedDayView.day.dayNum}{getOrdinalSuffix(selectedDayView.day.dayNum)} {new Date(selectedDayView.day.date).toLocaleDateString('en-IN', { month: 'short', year: 'numeric' })}
+                    </h4>
+                    <button
+                      onClick={() => setSelectedDayView(null)}
+                      className="p-1 hover:bg-slate-700 rounded-lg transition-colors"
+                    >
+                      <AlertCircle className="w-5 h-5 text-slate-400 rotate-45" />
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+                    {/* Opening Details */}
+                    <div className="bg-slate-900/50 rounded-xl p-3">
+                      <div className="flex items-center gap-2 text-emerald-400 text-xs mb-2">
+                        <DoorOpen className="w-4 h-4" />
+                        <span className="font-semibold">Opening</span>
+                      </div>
+                      <div className="space-y-2">
+                        <div>
+                          <div className="text-slate-500 text-[10px] uppercase">Time</div>
+                          <div className="text-white font-bold">{formatTimeShort(selectedDayView.day.openedAt)}</div>
+                        </div>
+                        <div>
+                          <div className="text-slate-500 text-[10px] uppercase">By</div>
+                          <div className="text-white font-medium text-sm">{selectedDayView.day.openedBy || '-'}</div>
+                        </div>
+                        <div>
+                          <div className="text-slate-500 text-[10px] uppercase">Cash</div>
+                          <div className="text-emerald-400 font-bold">
+                            {selectedDayView.day.openingCash !== null ? `₹${Number(selectedDayView.day.openingCash).toLocaleString('en-IN')}` : '-'}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Closing Details */}
+                    <div className="bg-slate-900/50 rounded-xl p-3">
+                      <div className="flex items-center gap-2 text-orange-400 text-xs mb-2">
+                        <DoorClosed className="w-4 h-4" />
+                        <span className="font-semibold">Closing</span>
+                      </div>
+                      <div className="space-y-2">
+                        <div>
+                          <div className="text-slate-500 text-[10px] uppercase">Time</div>
+                          <div className="text-white font-bold">
+                            {selectedDayView.day.status === 'closed' ? formatTimeShort(selectedDayView.day.closedAt) : '-'}
+                          </div>
+                        </div>
+                        <div>
+                          <div className="text-slate-500 text-[10px] uppercase">By</div>
+                          <div className="text-white font-medium text-sm">
+                            {selectedDayView.day.status === 'closed' ? (selectedDayView.day.closedBy || '-') : '-'}
+                          </div>
+                        </div>
+                        <div>
+                          <div className="text-slate-500 text-[10px] uppercase">Cash</div>
+                          <div className="text-orange-400 font-bold">
+                            {selectedDayView.day.closingCash !== null ? `₹${Number(selectedDayView.day.closingCash).toLocaleString('en-IN')}` : '-'}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Status */}
+                    <div className="bg-slate-900/50 rounded-xl p-3">
+                      <div className="flex items-center gap-2 text-indigo-400 text-xs mb-2">
+                        <CheckCircle2 className="w-4 h-4" />
+                        <span className="font-semibold">Status</span>
+                      </div>
+                      <div className="space-y-2">
+                        <div>
+                          <div className="text-slate-500 text-[10px] uppercase">State</div>
+                          <div className={`font-bold ${
+                            selectedDayView.day.status === 'closed' ? 'text-emerald-400' :
+                            selectedDayView.day.status === 'open' ? 'text-orange-400' : 'text-slate-400'
+                          }`}>
+                            {selectedDayView.day.status === 'closed' ? 'Closed' :
+                             selectedDayView.day.status === 'open' ? 'Open' : 'Not Opened'}
+                          </div>
+                        </div>
+                        <div>
+                          <div className="text-slate-500 text-[10px] uppercase">Close Type</div>
+                          <div className="text-white font-medium text-sm">
+                            {selectedDayView.day.status === 'closed' ? (selectedDayView.day.autoClosed ? 'Auto' : 'Manual') : '-'}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Duration */}
+                    <div className="bg-slate-900/50 rounded-xl p-3">
+                      <div className="flex items-center gap-2 text-cyan-400 text-xs mb-2">
+                        <Clock className="w-4 h-4" />
+                        <span className="font-semibold">Duration</span>
+                      </div>
+                      <div className="space-y-2">
+                        <div>
+                          <div className="text-slate-500 text-[10px] uppercase">Hours Open</div>
+                          <div className="text-white font-bold">
+                            {selectedDayView.day.openedAt && selectedDayView.day.closedAt ? (
+                              (() => {
+                                const open = new Date(selectedDayView.day.openedAt);
+                                const close = new Date(selectedDayView.day.closedAt);
+                                const hours = Math.round((close.getTime() - open.getTime()) / (1000 * 60 * 60) * 10) / 10;
+                                return `${hours} hrs`;
+                              })()
+                            ) : selectedDayView.day.status === 'open' ? 'In Progress' : '-'}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
           );
         })}
