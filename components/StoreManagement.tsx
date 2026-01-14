@@ -215,19 +215,18 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff,
   const toggleStaffAssignment = (employee: Employee) => {
      if (!assigningStore) return;
 
-     // If already assigned to THIS store, unassign.
-     // If assigned to ANOTHER store, move to THIS store.
-     // If unassigned, assign to THIS store.
-     
+     // One Staff One Store Policy:
+     // - If assigned to THIS store, unassign
+     // - If assigned to ANOTHER store, block (handled in UI - this shouldn't be called)
+     // - If unassigned, assign to THIS store
+
      if (employee.storeId === assigningStore.id) {
          onUpdateStaffStore(employee.id, undefined); // Unassign
-     } else {
-         if (employee.storeId) {
-             const confirmMove = window.confirm(`${employee.name} is currently assigned to another store. Move them here?`);
-             if (!confirmMove) return;
-         }
+     } else if (!employee.storeId) {
+         // Only assign if currently unassigned
          onUpdateStaffStore(employee.id, assigningStore.id);
      }
+     // If assigned elsewhere, do nothing (blocked at UI level)
   };
 
   const filteredStaffForAssignment = staff.filter(s => 
@@ -658,27 +657,45 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff,
                  {filteredStaffForAssignment.map(employee => {
                     const isAssignedHere = employee.storeId === assigningStore.id;
                     const isAssignedElsewhere = employee.storeId && !isAssignedHere;
-                    
+                    const assignedStoreName = isAssignedElsewhere
+                       ? stores.find(s => s.id === employee.storeId)?.name || 'Another store'
+                       : null;
+
                     return (
-                       <div key={employee.id} onClick={() => toggleStaffAssignment(employee)} className={`p-3 m-1 rounded-xl flex items-center justify-between cursor-pointer border transition-all ${isAssignedHere ? 'bg-indigo-600/10 border-indigo-500/50' : 'bg-slate-800/50 border-slate-800 hover:bg-slate-800'}`}>
+                       <div
+                          key={employee.id}
+                          onClick={() => !isAssignedElsewhere && toggleStaffAssignment(employee)}
+                          className={`p-3 m-1 rounded-xl flex items-center justify-between border transition-all ${
+                             isAssignedHere
+                                ? 'bg-indigo-600/10 border-indigo-500/50 cursor-pointer'
+                                : isAssignedElsewhere
+                                   ? 'bg-slate-800/30 border-slate-800 cursor-not-allowed opacity-60'
+                                   : 'bg-slate-800/50 border-slate-800 hover:bg-slate-800 cursor-pointer'
+                          }`}
+                       >
                           <div className="flex items-center gap-3">
-                             <div className={`w-10 h-10 rounded-full flex items-center justify-center text-sm font-bold ${isAssignedHere ? 'bg-indigo-600 text-white' : 'bg-slate-700 text-slate-400'}`}>
+                             <div className={`w-10 h-10 rounded-full flex items-center justify-center text-sm font-bold ${
+                                isAssignedHere ? 'bg-indigo-600 text-white' : isAssignedElsewhere ? 'bg-slate-800 text-slate-500' : 'bg-slate-700 text-slate-400'
+                             }`}>
                                 {employee.avatar ? <img src={employee.avatar} className="w-full h-full rounded-full" /> : <User className="w-5 h-5" />}
                              </div>
                              <div>
-                                <p className={`font-bold text-sm ${isAssignedHere ? 'text-indigo-200' : 'text-slate-300'}`}>{employee.name}</p>
+                                <p className={`font-bold text-sm ${isAssignedHere ? 'text-indigo-200' : isAssignedElsewhere ? 'text-slate-500' : 'text-slate-300'}`}>{employee.name}</p>
                                 <p className="text-xs text-slate-500">{employee.role}</p>
                              </div>
                           </div>
-                          
+
                           <div className="flex items-center gap-2">
                              {isAssignedElsewhere && (
-                                <span className="text-[10px] text-slate-500 bg-slate-900 px-2 py-1 rounded border border-slate-700">
-                                   At other store
+                                <span className="text-[10px] text-amber-500 bg-amber-500/10 px-2 py-1 rounded border border-amber-500/20">
+                                   Assigned to {assignedStoreName}
                                 </span>
                              )}
-                             <div className={`w-6 h-6 rounded-full border-2 flex items-center justify-center transition-all ${isAssignedHere ? 'bg-indigo-500 border-indigo-500' : 'border-slate-600'}`}>
+                             <div className={`w-6 h-6 rounded-full border-2 flex items-center justify-center transition-all ${
+                                isAssignedHere ? 'bg-indigo-500 border-indigo-500' : isAssignedElsewhere ? 'border-slate-700 bg-slate-800' : 'border-slate-600'
+                             }`}>
                                 {isAssignedHere && <Check className="w-3.5 h-3.5 text-white" />}
+                                {isAssignedElsewhere && <X className="w-3 h-3 text-slate-600" />}
                              </div>
                           </div>
                        </div>
