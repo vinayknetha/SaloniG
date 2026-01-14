@@ -5835,8 +5835,8 @@ app.get('/api/clock/status/:staffId', async (req, res) => {
       return sendBadRequest(res, 'Invalid staff ID');
     }
 
-    // Find any active clock-in record (clocked_in status, no clock_out_time)
-    // Don't filter by date to handle overnight shifts
+    // Find active clock-in record within last 48 hours (handles overnight shifts)
+    // Time window prevents returning very old orphaned records from system issues
     const result = await pool.query(`
       SELECT
         ecr.clock_id as "clockId",
@@ -5855,6 +5855,7 @@ app.get('/api/clock/status/:staffId', async (req, res) => {
         AND ecr.status = 'clocked_in'
         AND ecr.clock_out_time IS NULL
         AND ecr.is_deleted = false
+        AND ecr.clock_in_time >= NOW() - INTERVAL '48 hours'
       ORDER BY ecr.clock_in_time DESC
       LIMIT 1
     `, [staffId]);
@@ -6279,22 +6280,26 @@ app.listen(port, '0.0.0.0', () => {
     }
   });
 
-  // Run at midnight to close any past unclosed sessions
+  // Run at midnight to close any past unclosed sessions and orphaned clock records
   cron.schedule('0 0 * * *', async () => {
     try {
-      const closed = await storeClosingService.closePastUnclosedSessions();
-      if (closed > 0) {
-        console.log(`[Midnight Cleanup] Auto-closed ${closed} past unclosed sessions`);
+      const closedSessions = await storeClosingService.closePastUnclosedSessions();
+      const closedClocks = await storeClosingService.closeOrphanedClockRecords();
+      if (closedSessions > 0 || closedClocks > 0) {
+        console.log(`[Midnight Cleanup] Auto-closed ${closedSessions} sessions, ${closedClocks} orphaned clock records`);
       }
     } catch (error) {
       console.error('[Midnight Cleanup Cron] Error:', error);
     }
   });
 
-  // Also run past session cleanup on startup
-  storeClosingService.closePastUnclosedSessions().then(closed => {
-    if (closed > 0) {
-      console.log(`[Startup Cleanup] Auto-closed ${closed} past unclosed sessions`);
+  // Also run cleanup on startup
+  Promise.all([
+    storeClosingService.closePastUnclosedSessions(),
+    storeClosingService.closeOrphanedClockRecords()
+  ]).then(([closedSessions, closedClocks]) => {
+    if (closedSessions > 0 || closedClocks > 0) {
+      console.log(`[Startup Cleanup] Auto-closed ${closedSessions} sessions, ${closedClocks} orphaned clock records`);
     }
   }).catch(error => {
     console.error('[Startup Cleanup] Error:', error);

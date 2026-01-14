@@ -472,4 +472,34 @@ export class StoreClosingService {
       return 0;
     }
   }
+
+  /**
+   * Auto clock-out orphaned clock records older than 48 hours
+   * Staff who forgot to clock out will be auto-clocked out with a note
+   */
+  async closeOrphanedClockRecords(): Promise<number> {
+    try {
+      const result = await this.pool.query(`
+        UPDATE employee_clock_records
+        SET status = 'clocked_out',
+            clock_out_time = clock_in_time + INTERVAL '12 hours',
+            notes = COALESCE(notes || ' | ', '') || 'Auto clock-out: shift exceeded 48 hours without clock-out'
+        WHERE status = 'clocked_in'
+          AND clock_out_time IS NULL
+          AND is_deleted = false
+          AND clock_in_time < NOW() - INTERVAL '48 hours'
+        RETURNING clock_id, staff_id, clock_date
+      `);
+
+      if (result.rowCount && result.rowCount > 0) {
+        console.log(`Auto clocked-out ${result.rowCount} orphaned clock records:`,
+          result.rows.map(r => `${r.staff_id} on ${r.clock_date}`).join(', '));
+      }
+
+      return result.rowCount || 0;
+    } catch (error) {
+      console.error('Error closing orphaned clock records:', error);
+      return 0;
+    }
+  }
 }
