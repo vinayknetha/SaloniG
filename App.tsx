@@ -285,9 +285,9 @@ const App: React.FC = () => {
     return () => clearTimeout(timer);
   }, [barber.isLoggedIn, barber.currentUser?.id]);
 
-  const handleLogin = (employee: Employee) => {
+  const handleLogin = async (employee: Employee) => {
     const activeRole = employee.role || (employee.roles && employee.roles.length > 0 ? employee.roles[0] : 'Barber');
-    
+
     // Get the store ID from the employee's store assignment
     let assignedStoreId = employee.storeId;
     if (!assignedStoreId && employee.stores && employee.stores.length > 0) {
@@ -298,14 +298,31 @@ const App: React.FC = () => {
     if (!assignedStoreId && barber.stores.length > 0) {
       assignedStoreId = barber.stores[0].id;
     }
-    
+
+    // Check for any active session from before logout
+    let restoredSession: ActiveSession | undefined;
+    try {
+      const response = await fetch(`/api/active-session/${employee.id}`);
+      if (response.ok) {
+        const data = await response.json();
+        if (data.session) {
+          restoredSession = data.session;
+          setSelectedClient(data.session.client);
+          toast.info('Session Restored', `Welcome back! Your session with ${data.session.client?.name || 'walk-in'} is still active.`);
+        }
+      }
+    } catch (error) {
+      console.error('Failed to restore active session:', error);
+    }
+
     setBarber(prev => ({
       ...prev,
       isLoggedIn: true,
       currentUser: { ...employee, role: activeRole, storeId: assignedStoreId },
-      status: BarberStatus.IDLE
+      status: BarberStatus.IDLE,
+      activeSession: restoredSession
     }));
-    
+
     // Set default view based on role
     if (activeRole === 'SuperAdmin' || employee.roles?.includes('SuperAdmin')) {
       setViewMode('superadmin');
@@ -578,7 +595,7 @@ const App: React.FC = () => {
   };
 
   // --- Session Logic ---
-  const handleStartSession = (client: Client, type: SessionType) => {
+  const handleStartSession = async (client: Client, type: SessionType) => {
     setSelectedClient(client);
     const initialSession: ActiveSession = {
       id: `session_${Date.now()}`,
@@ -596,6 +613,29 @@ const App: React.FC = () => {
       ...prev,
       activeSession: initialSession
     }));
+
+    // Persist to database
+    try {
+      await fetch('/api/active-session', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          staffId: barber.currentUser?.id,
+          storeId: barber.currentUser?.storeId || 'st1',
+          clientId: client.id?.startsWith('walk_') ? null : client.id,
+          clientName: client.name,
+          clientPhone: client.phone,
+          clientEmail: client.email,
+          clientGender: client.gender,
+          sessionType: type,
+          services: [],
+          startTime: initialSession.startTime,
+          totalAmount: 0
+        })
+      });
+    } catch (error) {
+      console.error('Failed to persist session:', error);
+    }
   };
 
   // Logic for Online Portal Check-ins
@@ -689,8 +729,33 @@ const App: React.FC = () => {
       setSelectedClient(client);
   };
 
-  const handleUpdateSession = (session: ActiveSession) => {
+  const handleUpdateSession = async (session: ActiveSession) => {
     setBarber(prev => ({ ...prev, activeSession: session }));
+
+    // Persist updated session to database
+    try {
+      await fetch('/api/active-session', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          staffId: barber.currentUser?.id,
+          storeId: session.storeId || barber.currentUser?.storeId,
+          clientId: session.client?.id?.startsWith('walk_') ? null : session.client?.id,
+          clientName: session.client?.name,
+          clientPhone: session.client?.phone,
+          clientEmail: session.client?.email,
+          clientGender: session.client?.gender,
+          sessionType: session.type,
+          services: session.services,
+          startTime: session.startTime,
+          totalAmount: session.totalAmount,
+          tipAmount: session.tipAmount,
+          splitPayments: session.splitPayments
+        })
+      });
+    } catch (error) {
+      console.error('Failed to update session:', error);
+    }
   };
 
   const handleCompleteSession = async (method: PaymentMethod, sendReview: boolean) => {
@@ -729,6 +794,9 @@ const App: React.FC = () => {
       if (!response.ok) {
         console.error('Failed to save session to database');
       }
+
+      // Delete active session from database since it's now completed
+      await fetch(`/api/active-session/${barber.currentUser?.id}`, { method: 'DELETE' });
     } catch (error) {
       console.error('Error saving session:', error);
     }
