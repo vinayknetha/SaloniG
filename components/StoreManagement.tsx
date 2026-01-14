@@ -2,6 +2,7 @@
 import React, { useState, useEffect } from 'react';
 import { Store, Employee } from '../types';
 import { Store as StoreIcon, MapPin, Phone, Plus, Edit2, Power, X, Save, Building2, User, Users, Check, Search, Clock, Settings, Scissors, Loader2, IndianRupee } from 'lucide-react';
+import { useToast } from '../src/contexts';
 
 interface Service {
   id: string;
@@ -29,6 +30,7 @@ interface StoreManagementProps {
 type EditTab = 'profile' | 'timings' | 'config' | 'services';
 
 export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff, onAddStore, onUpdateStore, onUpdateStaffStore }) => {
+  const toast = useToast();
   // Store Modal State
   const [isStoreModalOpen, setIsStoreModalOpen] = useState(false);
   const [editingStore, setEditingStore] = useState<Store | null>(null);
@@ -133,11 +135,11 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff,
         body: JSON.stringify({ services: servicesToSave })
       });
       if (response.ok) {
-        alert('Services updated successfully!');
+        toast.success('Success', 'Services updated successfully!');
       }
     } catch (error) {
       console.error('Failed to save store services:', error);
-      alert('Failed to save services');
+      toast.error('Error', 'Failed to save services');
     } finally {
       setSavingServices(false);
     }
@@ -442,7 +444,7 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff,
                       openingTime: storeTimings.openingTime,
                       closingTime: storeTimings.closingTime
                     });
-                    alert('Timings saved!');
+                    toast.success('Success', 'Timings saved!');
                   }} className="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-black py-4 rounded-xl flex items-center justify-center gap-2">
                     <Save className="w-5 h-5" /> Save Timings
                   </button>
