@@ -6476,7 +6476,7 @@ app.get('/health', (req, res) => {
 
 // SPA fallback for production
 if (isProduction) {
-  app.get('/{*path}', (req, res) => {
+  app.get('*', (req, res) => {
     res.sendFile(path.join(__dirname, '../client/index.html'));
   });
 }
