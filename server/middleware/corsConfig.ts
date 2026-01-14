@@ -8,8 +8,12 @@ const ALLOWED_ORIGINS = [
   'http://localhost:4173',   // Vite preview
   'http://127.0.0.1:5173',
   'http://127.0.0.1:3000',
+  'https://likemesalon.replit.app',  // Replit production
   process.env.FRONTEND_URL,  // Production URL from environment
 ].filter(Boolean) as string[];
+
+// Pattern to allow Replit preview/dev domains
+const REPLIT_PATTERN = /\.replit\.app$|\.repl\.co$/;
 
 const isProduction = process.env.NODE_ENV === 'production';
 
@@ -30,8 +34,8 @@ export const corsConfig = cors({
       return callback(null, true);
     }
 
-    // In production, check against whitelist
-    if (ALLOWED_ORIGINS.includes(origin)) {
+    // In production, check against whitelist and Replit pattern
+    if (ALLOWED_ORIGINS.includes(origin) || REPLIT_PATTERN.test(origin)) {
       callback(null, true);
     } else {
       console.warn(`CORS blocked request from origin: ${origin}`);
