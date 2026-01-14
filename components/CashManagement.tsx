@@ -498,7 +498,7 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                                 </div>
                              ) : req.status !== 'PENDING' && (
                                 <div className="mt-auto pt-2 text-xs text-slate-500 text-right">
-                                   Processed by {req.processedBy}
+                                   Processed by {(req as any).processedByName || req.processedBy}
                                 </div>
                              )}
                          </div>

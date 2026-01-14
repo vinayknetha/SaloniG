@@ -1342,26 +1342,28 @@ app.patch('/api/appointments/:id/status', async (req, res) => {
 app.get('/api/cash-requests', async (req, res) => {
   try {
     const { status, storeId } = req.query;
-    let query = `SELECT id, requester_id as "requesterId", requester_name as "requesterName", 
-                        requester_role as "requesterRole", store_id as "storeId", amount, reason, 
-                        status, request_date as "requestDate", processed_at as "processedAt", 
-                        processed_by as "processedBy" FROM cash_requests`;
+    let query = `SELECT cr.id, cr.requester_id as "requesterId", cr.requester_name as "requesterName", 
+                        cr.requester_role as "requesterRole", cr.store_id as "storeId", cr.amount, cr.reason, 
+                        cr.status, cr.request_date as "requestDate", cr.processed_at as "processedAt", 
+                        cr.processed_by as "processedBy", s.full_name as "processedByName"
+                 FROM cash_requests cr
+                 LEFT JOIN staff s ON cr.processed_by::uuid = s.staff_id`;
     const params: string[] = [];
     const conditions: string[] = [];
     
     if (status) {
-      conditions.push(`status = $${params.length + 1}`);
+      conditions.push(`cr.status = $${params.length + 1}`);
       params.push(status as string);
     }
     if (storeId) {
-      conditions.push(`store_id = $${params.length + 1}`);
+      conditions.push(`cr.store_id = $${params.length + 1}`);
       params.push(storeId as string);
     }
     
     if (conditions.length > 0) {
       query += ' WHERE ' + conditions.join(' AND ');
     }
-    query += ' ORDER BY request_date DESC';
+    query += ' ORDER BY cr.request_date DESC';
     
     const result = await pool.query(query, params);
     res.json(result.rows.map(row => ({
