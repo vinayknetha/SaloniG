@@ -261,9 +261,22 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
             return opDate === dateStr;
           });
 
+          // For today, use live status data instead of history (more accurate)
+          const liveStatus = storeStatuses[storeId];
+          const useLiveData = isToday && liveStatus;
+
           let status: 'open' | 'closed' | 'not_opened' | 'future' = 'not_opened';
           if (isFuture) {
             status = 'future';
+          } else if (useLiveData) {
+            // Use live status for today
+            if (liveStatus.isOpen) {
+              status = 'open';
+            } else if (liveStatus.alreadyClosedToday) {
+              status = 'closed';
+            } else {
+              status = 'not_opened';
+            }
           } else if (operation) {
             status = operation.status === 'closed' ? 'closed' : 'open';
           }
@@ -275,14 +288,14 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
             dayNum: dayDate.getDate(),
             isToday,
             isFuture,
-            openedAt: operation?.openedAt || null,
-            openedBy: operation?.openedByName || null,
-            openingCash: operation?.openingCash ?? null,
-            closedAt: operation?.closedAt || null,
-            closedBy: operation?.closedByName || null,
-            closingCash: operation?.closingCash ?? null,
+            openedAt: useLiveData ? (liveStatus.openedAt || null) : (operation?.openedAt || null),
+            openedBy: useLiveData ? (liveStatus.openedBy || null) : (operation?.openedByName || null),
+            openingCash: useLiveData ? (liveStatus.openingCash ?? null) : (operation?.openingCash ?? null),
+            closedAt: useLiveData ? (liveStatus.closedAt || null) : (operation?.closedAt || null),
+            closedBy: useLiveData ? (liveStatus.closedBy || null) : (operation?.closedByName || null),
+            closingCash: useLiveData ? (liveStatus.closingCash ?? null) : (operation?.closingCash ?? null),
             status,
-            autoClosed: operation?.autoClosed || false
+            autoClosed: useLiveData ? (liveStatus.autoClosed || false) : (operation?.autoClosed || false)
           });
         }
 
@@ -300,10 +313,10 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
   }, []);
 
   useEffect(() => {
-    if (managerStores.length > 0) {
+    if (managerStores.length > 0 && Object.keys(storeStatuses).length > 0) {
       fetchWeeklyOperations();
     }
-  }, [currentWeekStart, managerStores.length]);
+  }, [currentWeekStart, managerStores.length, storeStatuses]);
 
   const fetchStoreStatuses = async () => {
     setLoading(true);
