@@ -1950,6 +1950,28 @@ app.put('/api/stores/:storeId/services', async (req, res) => {
 // Get all service categories
 app.get('/api/services/categories', async (req, res) => {
   try {
+    // Check if service_categories table exists
+    const tableCheck = await pool.query(`
+      SELECT EXISTS (
+        SELECT FROM information_schema.tables
+        WHERE table_schema = 'public' AND table_name = 'service_categories'
+      )
+    `);
+
+    if (!tableCheck.rows[0].exists) {
+      // Return default categories if table doesn't exist
+      return res.json([
+        { id: null, code: 'HAIR', name: 'Hair' },
+        { id: null, code: 'COLOR', name: 'Color' },
+        { id: null, code: 'NAILS', name: 'Nails' },
+        { id: null, code: 'SKIN', name: 'Skin & Facial' },
+        { id: null, code: 'MASSAGE', name: 'Massage' },
+        { id: null, code: 'GROOMING', name: 'Grooming' },
+        { id: null, code: 'BRIDAL', name: 'Bridal' },
+        { id: null, code: 'OTHER', name: 'Other' }
+      ]);
+    }
+
     const result = await pool.query(`
       SELECT category_id as id, category_code as code, category_name as name,
              category_description as description, display_order as "displayOrder"
@@ -1967,18 +1989,43 @@ app.get('/api/services/categories', async (req, res) => {
 // Get full service catalog (all services with categories)
 app.get('/api/services/catalog', async (req, res) => {
   try {
-    const result = await pool.query(`
-      SELECT s.service_id as id, s.service_code as code, s.service_name as name,
-             s.service_description as description, s.duration_minutes as duration,
-             s.base_price as price, s.member_price as "memberPrice", s.status,
-             s.gender_applicable as "genderApplicable",
-             sc.category_id as "categoryId", sc.category_name as category,
-             sc.category_code as "categoryCode"
-      FROM services s
-      LEFT JOIN service_categories sc ON s.category_id = sc.category_id
-      WHERE s.is_deleted = FALSE
-      ORDER BY sc.display_order, s.service_name
+    // Check if service_categories table exists
+    const tableCheck = await pool.query(`
+      SELECT EXISTS (
+        SELECT FROM information_schema.tables
+        WHERE table_schema = 'public' AND table_name = 'service_categories'
+      )
     `);
+
+    let result;
+    if (tableCheck.rows[0].exists) {
+      // With categories
+      result = await pool.query(`
+        SELECT s.service_id as id, s.service_code as code, s.service_name as name,
+               s.service_description as description, s.duration_minutes as duration,
+               s.base_price as price, s.member_price as "memberPrice", s.status,
+               s.gender_applicable as "genderApplicable",
+               sc.category_id as "categoryId", sc.category_name as category,
+               sc.category_code as "categoryCode"
+        FROM services s
+        LEFT JOIN service_categories sc ON s.category_id = sc.category_id
+        WHERE s.is_deleted = FALSE
+        ORDER BY COALESCE(sc.display_order, 99), s.service_name
+      `);
+    } else {
+      // Without categories table
+      result = await pool.query(`
+        SELECT s.service_id as id, s.service_code as code, s.service_name as name,
+               s.service_description as description, s.duration_minutes as duration,
+               s.base_price as price, s.member_price as "memberPrice", s.status,
+               s.gender_applicable as "genderApplicable",
+               NULL as "categoryId", 'Other' as category, 'OTHER' as "categoryCode"
+        FROM services s
+        WHERE s.is_deleted = FALSE
+        ORDER BY s.service_name
+      `);
+    }
+
     res.json(result.rows.map(row => ({
       ...row,
       price: parseFloat(row.price),
