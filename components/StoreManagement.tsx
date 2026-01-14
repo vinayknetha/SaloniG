@@ -234,6 +234,8 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff,
      // - If unassigned, assign to THIS store
 
      if (employee.storeId === assigningStore.id) {
+         // Confirm before unassigning
+         if (!window.confirm(`Remove ${employee.name} from ${assigningStore.name}?`)) return;
          onUpdateStaffStore(employee.id, undefined); // Unassign
          toast.info('Staff Unassigned', `${employee.name} removed from ${assigningStore.name}`);
      } else if (employee.storeId) {
