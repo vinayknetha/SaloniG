@@ -2763,8 +2763,8 @@ app.get('/api/store-operations/history', async (req, res) => {
         sdo.created_at as "createdAt"
       FROM store_daily_operations sdo
       LEFT JOIN stores s ON sdo.store_id = s.store_id
-      LEFT JOIN staff opened_staff ON sdo.opened_by = opened_staff.staff_id::text
-      LEFT JOIN staff closed_staff ON sdo.closed_by = closed_staff.staff_id::text
+      LEFT JOIN staff opened_staff ON sdo.opened_by::uuid = opened_staff.staff_id
+      LEFT JOIN staff closed_staff ON sdo.closed_by::uuid = closed_staff.staff_id
       WHERE 1=1
     `;
     const params: any[] = [];
