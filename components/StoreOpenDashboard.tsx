@@ -211,9 +211,25 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
   // Check if current week contains today
   const isCurrentWeek = () => {
     const today = new Date();
+    today.setHours(0, 0, 0, 0);
     const weekEnd = new Date(currentWeekStart);
     weekEnd.setDate(weekEnd.getDate() + 6);
+    weekEnd.setHours(23, 59, 59, 999);
     return today >= currentWeekStart && today <= weekEnd;
+  };
+
+  // Check if we can go to next week (not already at current week)
+  const canGoToNextWeek = () => {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const todayWeekStart = new Date(today);
+    const day = todayWeekStart.getDay();
+    const diff = todayWeekStart.getDate() - day + (day === 0 ? -6 : 1);
+    todayWeekStart.setDate(diff);
+    todayWeekStart.setHours(0, 0, 0, 0);
+    
+    // Allow navigation if we're viewing a week before the current week
+    return currentWeekStart < todayWeekStart;
   };
 
   // Fetch weekly operations for all stores
@@ -555,7 +571,7 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
             </div>
             <button
               onClick={goToNextWeek}
-              disabled={!isCurrentWeek()}
+              disabled={!canGoToNextWeek()}
               className="p-2 bg-slate-800 hover:bg-slate-700 rounded-lg text-slate-400 hover:text-white transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <ChevronRight className="w-5 h-5" />
