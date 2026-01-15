@@ -243,7 +243,7 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({ staff, stores,
       // Clear the initial selection so it doesn't reopen on next render
       onClearInitialSelection?.();
     }
-  }, [initialSelectedEmployee, staff.length]);
+  }, [initialSelectedEmployee, staff]);
 
   // Reset the flag when initialSelectedEmployee changes
   useEffect(() => {
