@@ -837,6 +837,10 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff,
                                    <span className="text-[10px] text-amber-400 bg-amber-500/10 px-2 py-1 rounded border border-amber-500/20">
                                       @ {assignedStoreName} • Tap to move
                                    </span>
+                                ) : !employee.storeId ? (
+                                   <span className="text-[10px] text-slate-400 bg-slate-700/50 px-2 py-1 rounded border border-slate-600">
+                                      Not Assigned • Tap to add
+                                   </span>
                                 ) : (
                                    <span className="text-[10px] text-emerald-400 bg-emerald-500/10 px-2 py-1 rounded border border-emerald-500/20">
                                       Tap to add
