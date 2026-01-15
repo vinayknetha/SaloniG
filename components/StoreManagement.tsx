@@ -233,8 +233,12 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff,
      // - If assigned to THIS store, unassign
      // - If assigned to ANOTHER store, move here with toast
      // - If unassigned, assign to THIS store
+     
+     // Use storeId (UUID) for database operations, fall back to id if storeId not available
+     const storeUUID = assigningStore.storeId || assigningStore.id;
+     const isAssignedHere = employee.storeId === assigningStore.id || employee.storeId === assigningStore.storeId;
 
-     if (employee.storeId === assigningStore.id) {
+     if (isAssignedHere) {
          // Show confirmation toast with action button
          toast.showToast({
            type: 'warning',
@@ -252,12 +256,12 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff,
          return;
      } else if (employee.storeId) {
          // Staff is assigned to another store - move them here
-         const previousStore = stores.find(s => s.id === employee.storeId)?.name || 'previous store';
-         onUpdateStaffStore(employee.id, assigningStore.id);
+         const previousStore = stores.find(s => s.id === employee.storeId || s.storeId === employee.storeId)?.name || 'previous store';
+         onUpdateStaffStore(employee.id, storeUUID);
          toast.success('Staff Moved', `${employee.name} moved from ${previousStore} to ${assigningStore.name}`);
      } else {
          // Unassigned - assign to this store
-         onUpdateStaffStore(employee.id, assigningStore.id);
+         onUpdateStaffStore(employee.id, storeUUID);
          toast.success('Staff Assigned', `${employee.name} assigned to ${assigningStore.name}`);
      }
   };
@@ -275,8 +279,8 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff,
        // 4. Assigned elsewhere
        if (!assigningStore) return 0;
 
-       const aAssignedHere = a.storeId === assigningStore.id;
-       const bAssignedHere = b.storeId === assigningStore.id;
+       const aAssignedHere = a.storeId === assigningStore.id || a.storeId === assigningStore.storeId;
+       const bAssignedHere = b.storeId === assigningStore.id || b.storeId === assigningStore.storeId;
        const aAssignedElsewhere = a.storeId && !aAssignedHere;
        const bAssignedElsewhere = b.storeId && !bAssignedHere;
        const aClockedIn = clockedInStaff.some(c => c.staffId === a.id);
