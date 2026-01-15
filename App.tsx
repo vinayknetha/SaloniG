@@ -48,6 +48,7 @@ const App: React.FC = () => {
   const [selectedClient, setSelectedClient] = useState<Client | null>(null);
   const [showCompletionMessage, setShowCompletionMessage] = useState(false);
   const [viewMode, setViewMode] = useState<ViewMode>('dashboard');
+  const [selectedEmployeeForView, setSelectedEmployeeForView] = useState<Employee | null>(null);
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
   const [showLogoutModal, setShowLogoutModal] = useState(false);
   const profileMenuRef = useRef<HTMLDivElement>(null);
@@ -1376,6 +1377,8 @@ const App: React.FC = () => {
                 stores={barber.stores}
                 onAddStaff={handleAddStaff}
                 onUpdateStaff={handleUpdateStaff}
+                initialSelectedEmployee={selectedEmployeeForView}
+                onClearInitialSelection={() => setSelectedEmployeeForView(null)}
              />
         ) : viewMode === 'stores' && isOwner ? (
              <StoreManagement 
@@ -1384,7 +1387,10 @@ const App: React.FC = () => {
                 onAddStore={handleAddStore} 
                 onUpdateStore={handleUpdateStore}
                 onUpdateStaffStore={handleUpdateStaffStore}
-                onViewEmployee={() => setViewMode('staff')}
+                onViewEmployee={(employee) => {
+                   setSelectedEmployeeForView(employee);
+                   setViewMode('staff');
+                }}
              />
         ) : isManagementRole ? (
            viewMode === 'history' ? (
