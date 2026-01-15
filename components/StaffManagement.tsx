@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Employee, Store, EmploymentType, PayType, SkillLevel, StaffStatus, Department, CommissionType } from '../types';
 import { UserPlus, Search, User, Briefcase, MapPin, BadgeCheck, Shield, Users, Edit2, X, Save, HandCoins, Phone, Mail, Calendar, Clock, IndianRupee, Star, Building2, CreditCard, FileText, Award, ChevronRight } from 'lucide-react';
 
@@ -7,6 +7,8 @@ interface StaffManagementProps {
   stores: Store[];
   onAddStaff: (employee: Employee) => void;
   onUpdateStaff?: (employee: Employee) => void;
+  initialSelectedEmployee?: Employee | null;
+  onClearInitialSelection?: () => void;
 }
 
 const EMPLOYMENT_TYPES: { value: EmploymentType; label: string }[] = [
@@ -156,13 +158,24 @@ const initialFormData: StaffFormData = {
   canCloseStore: false,
 };
 
-export const StaffManagement: React.FC<StaffManagementProps> = ({ staff, stores, onAddStaff, onUpdateStaff }) => {
+export const StaffManagement: React.FC<StaffManagementProps> = ({ staff, stores, onAddStaff, onUpdateStaff, initialSelectedEmployee, onClearInitialSelection }) => {
   const [isAddMode, setIsAddMode] = useState(false);
   const [editingEmployee, setEditingEmployee] = useState<Employee | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [activeTab, setActiveTab] = useState<FormTab>('basic');
   const [formData, setFormData] = useState<StaffFormData>(initialFormData);
   const [selectedEmployee, setSelectedEmployee] = useState<Employee | null>(null);
+
+  // Open employee profile when navigated from another page
+  useEffect(() => {
+    if (initialSelectedEmployee) {
+      setSelectedEmployee(initialSelectedEmployee);
+      // Clear the initial selection so it doesn't reopen on next render
+      if (onClearInitialSelection) {
+        onClearInitialSelection();
+      }
+    }
+  }, [initialSelectedEmployee, onClearInitialSelection]);
 
   const getStoreName = (storeId?: string) => {
     if (!storeId) return 'Unassigned';
