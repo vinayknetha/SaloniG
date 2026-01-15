@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Employee, Store, EmploymentType, PayType, SkillLevel, StaffStatus, Department, CommissionType } from '../types';
 import { UserPlus, Search, User, Briefcase, MapPin, BadgeCheck, Shield, Users, Edit2, X, Save, HandCoins, Phone, Mail, Calendar, Clock, IndianRupee, Star, Building2, CreditCard, FileText, Award, ChevronRight } from 'lucide-react';
 
@@ -166,42 +166,8 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({ staff, stores,
   const [formData, setFormData] = useState<StaffFormData>(initialFormData);
   const [selectedEmployee, setSelectedEmployee] = useState<Employee | null>(null);
 
-  // Open employee profile when navigated from another page
-  useEffect(() => {
-    if (initialSelectedEmployee && staff.length > 0) {
-      // Find the employee in the current staff list to get full data
-      const fullEmployee = staff.find(s => s.id === initialSelectedEmployee.id) || initialSelectedEmployee;
-      // Open the edit modal for this employee
-      setEditingEmployee(fullEmployee);
-      setIsAddMode(true);
-      setActiveTab('basic');
-      setFormData({
-        firstName: fullEmployee.firstName,
-        lastName: fullEmployee.lastName,
-        phone: fullEmployee.phone,
-        email: fullEmployee.email,
-        role: fullEmployee.role || 'Barber',
-        storeId: fullEmployee.storeId || '',
-        dateOfBirth: fullEmployee.dateOfBirth || '',
-        gender: fullEmployee.gender || '',
-        dateOfJoining: fullEmployee.dateOfJoining || new Date().toISOString().split('T')[0],
-        employeeCode: fullEmployee.employeeCode || '',
-        aadharNumber: fullEmployee.aadharNumber || '',
-        panNumber: fullEmployee.panNumber || '',
-        permanentAddress: fullEmployee.permanentAddress || '',
-        currentAddress: fullEmployee.currentAddress || '',
-        emergencyContact: fullEmployee.emergencyContact || '',
-        bloodGroup: fullEmployee.bloodGroup || '',
-        skills: fullEmployee.skills || [],
-        compensationType: fullEmployee.compensationType || 'commission',
-        hourlyRate: fullEmployee.hourlyRate || 0,
-        commissionPercentage: fullEmployee.commissionPercentage || 50,
-        employmentType: fullEmployee.employmentType || 'Full-time',
-      });
-      // Clear the initial selection so it doesn't reopen on next render
-      onClearInitialSelection?.();
-    }
-  }, [initialSelectedEmployee, staff.length, onClearInitialSelection]);
+  // Reference to track if we've processed the initial selection
+  const hasProcessedInitialSelection = useRef(false);
 
   const getStoreName = (storeId?: string) => {
     if (!storeId) return 'Unassigned';
@@ -265,6 +231,26 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({ staff, stores,
     setActiveTab('basic');
     setIsAddMode(true);
   };
+
+  // Open employee profile when navigated from another page
+  useEffect(() => {
+    if (initialSelectedEmployee && staff.length > 0 && !hasProcessedInitialSelection.current) {
+      hasProcessedInitialSelection.current = true;
+      // Find the employee in the current staff list to get full data
+      const fullEmployee = staff.find(s => s.id === initialSelectedEmployee.id) || initialSelectedEmployee;
+      // Open the edit modal for this employee
+      handleOpenEdit(fullEmployee);
+      // Clear the initial selection so it doesn't reopen on next render
+      onClearInitialSelection?.();
+    }
+  }, [initialSelectedEmployee, staff.length]);
+
+  // Reset the flag when initialSelectedEmployee changes
+  useEffect(() => {
+    if (!initialSelectedEmployee) {
+      hasProcessedInitialSelection.current = false;
+    }
+  }, [initialSelectedEmployee]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
