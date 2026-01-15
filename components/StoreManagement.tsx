@@ -324,7 +324,7 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff,
       {/* Stores Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {stores.map((store) => {
-          const storeStaffCount = staff.filter(s => s.storeId === store.id).length;
+          const storeStaffCount = staff.filter(s => s.storeId === store.id || s.storeId === store.storeId).length;
           
           return (
             <div 
