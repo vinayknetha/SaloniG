@@ -68,7 +68,8 @@ import {
 import {
   updateNotificationSettingsSchema
 } from './schemas/businessSettings.schema.js';
-import { paginationSchema } from './schemas/common.schema.js';
+import { paginationSchema, uuidSchema } from './schemas/common.schema.js';
+import { staffStoreAssignmentSchema, staffStoreAssignmentParamSchema } from './schemas/staff.schema.js';
 import {
   locationUpdateSchema,
   startTrackingSchema,
@@ -1836,8 +1837,33 @@ app.put('/api/staff/:id', async (req, res) => {
 
 app.put('/api/staff/:id/store-assignment', async (req, res) => {
   try {
-    const { id } = req.params;
-    const { storeId } = req.body;
+    // Validate params
+    const paramResult = staffStoreAssignmentParamSchema.safeParse(req.params);
+    if (!paramResult.success) {
+      return res.status(400).json({ success: false, error: 'Invalid staff ID format - must be a valid UUID' });
+    }
+    const { id } = paramResult.data;
+    
+    // Validate body
+    const bodyResult = staffStoreAssignmentSchema.safeParse(req.body);
+    if (!bodyResult.success) {
+      return res.status(400).json({ success: false, error: 'Invalid store ID format - must be a valid UUID or null' });
+    }
+    const { storeId } = bodyResult.data;
+    
+    // Verify staff exists
+    const staffCheck = await pool.query('SELECT staff_id FROM staff WHERE staff_id = $1 AND is_deleted = false', [id]);
+    if (staffCheck.rows.length === 0) {
+      return res.status(404).json({ success: false, error: 'Staff member not found' });
+    }
+    
+    // If storeId provided, verify store exists
+    if (storeId) {
+      const storeCheck = await pool.query('SELECT store_id FROM stores WHERE store_id = $1 AND is_deleted = false', [storeId]);
+      if (storeCheck.rows.length === 0) {
+        return res.status(404).json({ success: false, error: 'Store not found' });
+      }
+    }
     
     // First, deactivate all existing primary assignments for this staff
     await pool.query(
@@ -1848,7 +1874,7 @@ app.put('/api/staff/:id/store-assignment', async (req, res) => {
     // Also update primary_store_id in staff table
     await pool.query(
       `UPDATE staff SET primary_store_id = $1 WHERE staff_id = $2`,
-      [storeId, id]
+      [storeId || null, id]
     );
     
     if (storeId) {
@@ -1861,10 +1887,10 @@ app.put('/api/staff/:id/store-assignment', async (req, res) => {
       );
     }
     
-    res.json({ success: true });
+    res.json({ success: true, data: { staffId: id, storeId: storeId || null }, message: 'Store assignment updated successfully' });
   } catch (error) {
     console.error('Error updating staff store assignment:', error);
-    res.status(500).json({ error: 'Failed to update store assignment' });
+    res.status(500).json({ success: false, error: 'Failed to update store assignment' });
   }
 });
 

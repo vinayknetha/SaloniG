@@ -63,6 +63,15 @@ export const staffAvailabilityQuerySchema = z.object({
   serviceIds: z.string().optional() // Comma-separated
 });
 
+// Staff store assignment schema
+export const staffStoreAssignmentSchema = z.object({
+  storeId: uuidSchema.nullable().optional() // null or undefined means unassign
+});
+
+export const staffStoreAssignmentParamSchema = z.object({
+  id: uuidSchema
+});
+
 export type CreateStaffInput = z.infer<typeof createStaffSchema>;
 export type UpdateStaffInput = z.infer<typeof updateStaffSchema>;
 export type StaffQueryInput = z.infer<typeof staffQuerySchema>;

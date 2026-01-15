@@ -39,6 +39,30 @@ The application uses Tailwind CSS for styling, ensuring a modern and responsive 
 - **Authentication & Authorization**: The system incorporates `Users`, `Roles`, and `Permissions` tables to manage access control granularly, supporting various user types and privilege levels.
 - **Deployment**: The application is configured for static site deployment, with a build command (`npm run build`) and an output directory (`dist`).
 
+## ID Handling Patterns
+
+### Store IDs
+Stores have two identifier formats due to database schema design:
+- **`store_id` (UUID)**: Primary key in the database (`stores.store_id`), used for all API calls and database operations
+- **`store_code` (e.g., "SG-MG01")**: Human-readable short code for display purposes
+
+**Frontend pattern**: Store objects may expose both as `id` (UUID) and `storeId` (UUID). When checking store assignments, always check both formats for compatibility:
+```typescript
+// Correct pattern for store matching
+employee.storeId === store.id || employee.storeId === store.storeId
+```
+
+### Staff IDs
+- **`staff_id` (UUID)**: Primary key, always use UUID format for API calls
+- Staff store assignments are tracked in `staff_store_assignments` table with `staff_id` and `store_id` (both UUIDs)
+
+### API Validation
+All endpoints that accept IDs should validate UUID format using Zod schemas from `server/schemas/common.schema.ts`:
+```typescript
+import { uuidSchema } from './schemas/common.schema.js';
+const paramResult = uuidSchema.safeParse(req.params.id);
+```
+
 ## External Dependencies
 - **PostgreSQL (Neon)**: Relational database for all application data.
 - **Google Gemini API**: Optional integration for AI-powered features (requires `GEMINI_API_KEY`).
