@@ -1384,6 +1384,7 @@ const App: React.FC = () => {
                 onAddStore={handleAddStore} 
                 onUpdateStore={handleUpdateStore}
                 onUpdateStaffStore={handleUpdateStaffStore}
+                onViewEmployee={() => setViewMode('staff')}
              />
         ) : isManagementRole ? (
            viewMode === 'history' ? (

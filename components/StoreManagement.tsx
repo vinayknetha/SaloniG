@@ -25,11 +25,12 @@ interface StoreManagementProps {
   onAddStore: (store: Omit<Store, 'id'>) => void;
   onUpdateStore: (store: Store) => void;
   onUpdateStaffStore: (employeeId: string, storeId: string | undefined) => void;
+  onViewEmployee?: (employee: Employee) => void;
 }
 
 type EditTab = 'profile' | 'timings' | 'config' | 'services';
 
-export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff, onAddStore, onUpdateStore, onUpdateStaffStore }) => {
+export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff, onAddStore, onUpdateStore, onUpdateStaffStore, onViewEmployee }) => {
   const toast = useToast();
   // Store Modal State
   const [isStoreModalOpen, setIsStoreModalOpen] = useState(false);
@@ -793,18 +794,26 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff,
                        return (
                           <div
                              key={employee.id}
-                             onClick={() => toggleStaffAssignment(employee)}
-                             className={`p-3 m-1 rounded-xl flex items-center justify-between border transition-all cursor-pointer ${
+                             className={`p-3 m-1 rounded-xl flex items-center justify-between border transition-all ${
                                 isAssignedHere
                                    ? isClockedIn
                                       ? 'bg-emerald-600/10 border-emerald-500/50'
                                       : 'bg-indigo-600/10 border-indigo-500/50'
                                    : isAssignedElsewhere
-                                      ? 'bg-amber-500/5 border-amber-500/20 hover:bg-amber-500/10'
-                                      : 'bg-slate-800/50 border-slate-800 hover:bg-slate-800'
+                                      ? 'bg-amber-500/5 border-amber-500/20'
+                                      : 'bg-slate-800/50 border-slate-800'
                              }`}
                           >
-                             <div className="flex items-center gap-3">
+                             <div 
+                                className="flex items-center gap-3 flex-1 cursor-pointer hover:opacity-80"
+                                onClick={(e) => {
+                                   e.stopPropagation();
+                                   if (onViewEmployee) {
+                                      setAssigningStore(null);
+                                      onViewEmployee(employee);
+                                   }
+                                }}
+                             >
                                 <div className={`relative w-10 h-10 rounded-full flex items-center justify-center text-sm font-bold ${
                                    isAssignedHere
                                       ? isClockedIn ? 'bg-emerald-600 text-white' : 'bg-indigo-600 text-white'
@@ -834,7 +843,13 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff,
                                 </div>
                              </div>
 
-                             <div className="flex items-center gap-2">
+                             <div 
+                                className="flex items-center gap-2 cursor-pointer hover:opacity-80"
+                                onClick={(e) => {
+                                   e.stopPropagation();
+                                   toggleStaffAssignment(employee);
+                                }}
+                             >
                                 {teamTab === 'store' ? (
                                    <span className="text-[10px] text-slate-400 bg-slate-700/50 px-2 py-1 rounded">
                                       Tap to remove
