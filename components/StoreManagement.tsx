@@ -715,7 +715,7 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff,
                     }`}
                  >
                     <Building2 className="w-4 h-4 inline mr-2" />
-                    Store Team ({staff.filter(s => s.storeId === assigningStore.id).length})
+                    Store Team ({staff.filter(s => s.storeId === assigningStore.id || s.storeId === assigningStore.storeId).length})
                  </button>
                  <button
                     onClick={() => setTeamTab('all')}
