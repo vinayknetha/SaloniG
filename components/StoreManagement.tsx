@@ -746,10 +746,12 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff,
 
               <div className="overflow-y-auto p-2">
                  {(() => {
-                    // Filter based on active tab
+                    // Filter based on active tab (check both id and storeId since formats may differ)
+                    const isAssignedToThisStore = (e: Employee) => 
+                       e.storeId === assigningStore.id || e.storeId === assigningStore.storeId;
                     const tabFilteredStaff = teamTab === 'store'
-                       ? filteredStaffForAssignment.filter(e => e.storeId === assigningStore.id)
-                       : filteredStaffForAssignment.filter(e => e.storeId !== assigningStore.id);
+                       ? filteredStaffForAssignment.filter(isAssignedToThisStore)
+                       : filteredStaffForAssignment.filter(e => !isAssignedToThisStore(e));
                     
                     // Sort: clocked-in first for store tab
                     const sortedStaff = teamTab === 'store'
@@ -773,10 +775,10 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff,
                     }
 
                     return sortedStaff.map(employee => {
-                       const isAssignedHere = employee.storeId === assigningStore.id;
+                       const isAssignedHere = employee.storeId === assigningStore.id || employee.storeId === assigningStore.storeId;
                        const isAssignedElsewhere = employee.storeId && !isAssignedHere;
                        const assignedStoreName = isAssignedElsewhere
-                          ? stores.find(s => s.id === employee.storeId)?.name || 'Another store'
+                          ? stores.find(s => s.id === employee.storeId || s.storeId === employee.storeId)?.name || 'Another store'
                           : null;
                        const clockInInfo = clockedInStaff.find(c => c.staffId === employee.id);
                        const isClockedIn = !!clockInInfo;
