@@ -168,14 +168,40 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({ staff, stores,
 
   // Open employee profile when navigated from another page
   useEffect(() => {
-    if (initialSelectedEmployee) {
-      setSelectedEmployee(initialSelectedEmployee);
+    if (initialSelectedEmployee && staff.length > 0) {
+      // Find the employee in the current staff list to get full data
+      const fullEmployee = staff.find(s => s.id === initialSelectedEmployee.id) || initialSelectedEmployee;
+      // Open the edit modal for this employee
+      setEditingEmployee(fullEmployee);
+      setIsAddMode(true);
+      setActiveTab('basic');
+      setFormData({
+        firstName: fullEmployee.firstName,
+        lastName: fullEmployee.lastName,
+        phone: fullEmployee.phone,
+        email: fullEmployee.email,
+        role: fullEmployee.role || 'Barber',
+        storeId: fullEmployee.storeId || '',
+        dateOfBirth: fullEmployee.dateOfBirth || '',
+        gender: fullEmployee.gender || '',
+        dateOfJoining: fullEmployee.dateOfJoining || new Date().toISOString().split('T')[0],
+        employeeCode: fullEmployee.employeeCode || '',
+        aadharNumber: fullEmployee.aadharNumber || '',
+        panNumber: fullEmployee.panNumber || '',
+        permanentAddress: fullEmployee.permanentAddress || '',
+        currentAddress: fullEmployee.currentAddress || '',
+        emergencyContact: fullEmployee.emergencyContact || '',
+        bloodGroup: fullEmployee.bloodGroup || '',
+        skills: fullEmployee.skills || [],
+        compensationType: fullEmployee.compensationType || 'commission',
+        hourlyRate: fullEmployee.hourlyRate || 0,
+        commissionPercentage: fullEmployee.commissionPercentage || 50,
+        employmentType: fullEmployee.employmentType || 'Full-time',
+      });
       // Clear the initial selection so it doesn't reopen on next render
-      if (onClearInitialSelection) {
-        onClearInitialSelection();
-      }
+      onClearInitialSelection?.();
     }
-  }, [initialSelectedEmployee, onClearInitialSelection]);
+  }, [initialSelectedEmployee, staff.length, onClearInitialSelection]);
 
   const getStoreName = (storeId?: string) => {
     if (!storeId) return 'Unassigned';
