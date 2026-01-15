@@ -1597,18 +1597,23 @@ app.get('/api/staff', async (req, res) => {
     query += ' ORDER BY u.display_name';
     
     const result = await pool.query(query, params);
-    res.json(result.rows.map(row => ({
-      ...row,
-      baseSalary: row.baseSalary ? parseFloat(row.baseSalary) : null,
-      hourlyRate: row.hourlyRate ? parseFloat(row.hourlyRate) : null,
-      dailyRate: row.dailyRate ? parseFloat(row.dailyRate) : null,
-      commissionPercentage: row.commissionPercentage ? parseFloat(row.commissionPercentage) : null,
-      rating: row.rating ? parseFloat(row.rating) : null,
-      advanceBalance: row.advanceBalance ? parseFloat(row.advanceBalance) : 0,
-      commissionPending: row.commissionPending ? parseFloat(row.commissionPending) : 0,
-      tipsPending: row.tipsPending ? parseFloat(row.tipsPending) : 0,
-      netBalance: row.netBalance ? parseFloat(row.netBalance) : 0
-    })));
+    res.json(result.rows.map(row => {
+      // Extract storeId from stores array if available
+      const primaryStore = row.stores?.find((s: any) => s.assignmentType === 'primary') || row.stores?.[0];
+      return {
+        ...row,
+        storeId: primaryStore?.storeId || null,
+        baseSalary: row.baseSalary ? parseFloat(row.baseSalary) : null,
+        hourlyRate: row.hourlyRate ? parseFloat(row.hourlyRate) : null,
+        dailyRate: row.dailyRate ? parseFloat(row.dailyRate) : null,
+        commissionPercentage: row.commissionPercentage ? parseFloat(row.commissionPercentage) : null,
+        rating: row.rating ? parseFloat(row.rating) : null,
+        advanceBalance: row.advanceBalance ? parseFloat(row.advanceBalance) : 0,
+        commissionPending: row.commissionPending ? parseFloat(row.commissionPending) : 0,
+        tipsPending: row.tipsPending ? parseFloat(row.tipsPending) : 0,
+        netBalance: row.netBalance ? parseFloat(row.netBalance) : 0
+      };
+    }));
   } catch (error) {
     console.error('Error fetching staff:', error);
     res.status(500).json({ error: 'Failed to fetch staff' });
@@ -1826,6 +1831,40 @@ app.put('/api/staff/:id', async (req, res) => {
   } catch (error) {
     console.error('Error updating staff:', error);
     res.status(500).json({ error: 'Failed to update staff' });
+  }
+});
+
+app.put('/api/staff/:id/store-assignment', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { storeId } = req.body;
+    
+    // First, deactivate all existing primary assignments for this staff
+    await pool.query(
+      `UPDATE staff_store_assignments SET status = 'inactive' WHERE staff_id = $1`,
+      [id]
+    );
+    
+    // Also update primary_store_id in staff table
+    await pool.query(
+      `UPDATE staff SET primary_store_id = $1 WHERE staff_id = $2`,
+      [storeId, id]
+    );
+    
+    if (storeId) {
+      // Create or update the assignment
+      await pool.query(
+        `INSERT INTO staff_store_assignments (staff_id, store_id, assignment_type, status)
+         VALUES ($1, $2, 'primary', 'active')
+         ON CONFLICT (staff_id, store_id) DO UPDATE SET assignment_type = 'primary', status = 'active'`,
+        [id, storeId]
+      );
+    }
+    
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Error updating staff store assignment:', error);
+    res.status(500).json({ error: 'Failed to update store assignment' });
   }
 });
 

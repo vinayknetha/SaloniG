@@ -998,11 +998,23 @@ const App: React.FC = () => {
     }
   };
 
-  const handleUpdateStaffStore = (employeeId: string, storeId: string | undefined) => {
+  const handleUpdateStaffStore = async (employeeId: string, storeId: string | undefined) => {
+     // Update local state immediately
      setBarber(prev => ({
          ...prev,
          staff: prev.staff.map(e => e.id === employeeId ? { ...e, storeId } : e)
      }));
+     
+     // Persist to database
+     try {
+       await fetch(`/api/staff/${employeeId}/store-assignment`, {
+         method: 'PUT',
+         headers: { 'Content-Type': 'application/json' },
+         body: JSON.stringify({ storeId: storeId || null })
+       });
+     } catch (error) {
+       console.error('Failed to update staff store assignment:', error);
+     }
   };
 
   // --- Cash Management Handlers ---
