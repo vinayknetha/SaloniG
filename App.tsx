@@ -49,6 +49,7 @@ const App: React.FC = () => {
   const [showCompletionMessage, setShowCompletionMessage] = useState(false);
   const [viewMode, setViewMode] = useState<ViewMode>('dashboard');
   const [selectedEmployeeForView, setSelectedEmployeeForView] = useState<Employee | null>(null);
+  const [selectedStoreIdForMap, setSelectedStoreIdForMap] = useState<string | undefined>(undefined);
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
   const [showLogoutModal, setShowLogoutModal] = useState(false);
   const profileMenuRef = useRef<HTMLDivElement>(null);
@@ -1364,6 +1365,8 @@ const App: React.FC = () => {
              <LiveTrackingMap
                 stores={barber.stores}
                 currentUserId={barber.currentUser?.id}
+                selectedStoreId={selectedStoreIdForMap}
+                onStoreSelect={(storeId) => setSelectedStoreIdForMap(storeId || undefined)}
              />
         ) : viewMode === 'appointments' && isManagementRole ? (
              <AppointmentsDashboard
