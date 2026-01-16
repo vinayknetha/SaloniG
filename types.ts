@@ -196,6 +196,11 @@ export interface Store {
   managerName?: string;
   openingTime?: string; // e.g., "09:00"
   closingTime?: string; // e.g., "21:00"
+  latitude?: number;
+  longitude?: number;
+  city?: string;
+  state?: string;
+  pincode?: string;
 }
 
 export interface CashRequest {

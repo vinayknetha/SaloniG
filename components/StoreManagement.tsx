@@ -1,8 +1,9 @@
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Store, Employee } from '../types';
-import { Store as StoreIcon, MapPin, Phone, Plus, Edit2, Power, X, Save, Building2, User, Users, Check, Search, Clock, Settings, Scissors, Loader2, IndianRupee } from 'lucide-react';
+import { Store as StoreIcon, MapPin, Phone, Plus, Edit2, Power, X, Save, Building2, User, Users, Check, Search, Clock, Settings, Scissors, Loader2, IndianRupee, Navigation, RefreshCw, ExternalLink } from 'lucide-react';
 import { useToast } from '../src/contexts';
+import { geocodeAddress, getStaticMapUrl, isValidCoordinate, GEOCODE_DEBOUNCE_MS } from '../src/utils/geocoding';
 
 interface Service {
   id: string;
@@ -41,8 +42,18 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff,
     address: '',
     phone: '',
     managerName: '',
-    isActive: true
+    isActive: true,
+    latitude: undefined as number | undefined,
+    longitude: undefined as number | undefined,
+    city: '',
+    state: '',
+    pincode: ''
   });
+
+  // Geocoding state
+  const [isGeocoding, setIsGeocoding] = useState(false);
+  const [geocodeError, setGeocodeError] = useState<string | null>(null);
+  const geocodeTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
   // Store Timings State
   const [storeTimings, setStoreTimings] = useState({
@@ -160,8 +171,92 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff,
   const handleOpenAddStore = () => {
     setEditingStore(null);
     setActiveEditTab('profile');
-    setStoreFormData({ name: '', address: '', phone: '', managerName: '', isActive: true });
+    setStoreFormData({
+      name: '',
+      address: '',
+      phone: '',
+      managerName: '',
+      isActive: true,
+      latitude: undefined,
+      longitude: undefined,
+      city: '',
+      state: '',
+      pincode: ''
+    });
+    setGeocodeError(null);
     setIsStoreModalOpen(true);
+  };
+
+  // Debounced geocoding when address changes
+  const handleAddressChange = useCallback((address: string) => {
+    setStoreFormData(prev => ({ ...prev, address }));
+    setGeocodeError(null);
+
+    // Clear any pending geocode request
+    if (geocodeTimeoutRef.current) {
+      clearTimeout(geocodeTimeoutRef.current);
+    }
+
+    // Only geocode if address is long enough
+    if (address.length < 10) {
+      return;
+    }
+
+    // Debounce the geocoding request
+    geocodeTimeoutRef.current = setTimeout(async () => {
+      setIsGeocoding(true);
+      try {
+        const result = await geocodeAddress(address);
+        if (result) {
+          setStoreFormData(prev => ({
+            ...prev,
+            latitude: result.latitude,
+            longitude: result.longitude,
+            city: result.city || prev.city,
+            state: result.state || prev.state,
+            pincode: result.postcode || prev.pincode
+          }));
+          setGeocodeError(null);
+        } else {
+          setGeocodeError('Could not find coordinates for this address. You can enter them manually.');
+        }
+      } catch (error) {
+        setGeocodeError('Geocoding failed. Please enter coordinates manually.');
+      } finally {
+        setIsGeocoding(false);
+      }
+    }, GEOCODE_DEBOUNCE_MS);
+  }, []);
+
+  // Manual geocode trigger
+  const handleManualGeocode = async () => {
+    if (!storeFormData.address || storeFormData.address.length < 10) {
+      setGeocodeError('Please enter a complete address first.');
+      return;
+    }
+
+    setIsGeocoding(true);
+    setGeocodeError(null);
+    try {
+      const result = await geocodeAddress(storeFormData.address);
+      if (result) {
+        setStoreFormData(prev => ({
+          ...prev,
+          latitude: result.latitude,
+          longitude: result.longitude,
+          city: result.city || prev.city,
+          state: result.state || prev.state,
+          pincode: result.postcode || prev.pincode
+        }));
+        toast.success('Location Found', `Coordinates: ${result.latitude.toFixed(4)}, ${result.longitude.toFixed(4)}`);
+      } else {
+        setGeocodeError('Could not find coordinates for this address.');
+      }
+    } catch (error) {
+      setGeocodeError('Geocoding failed. Please try again or enter coordinates manually.');
+    } finally {
+      setIsGeocoding(false);
+    }
   };
 
   const handleOpenEditStore = async (store: Store) => {
@@ -172,8 +267,14 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff,
       address: store.address,
       phone: store.phone,
       managerName: store.managerName || '',
-      isActive: store.isActive
+      isActive: store.isActive,
+      latitude: store.latitude,
+      longitude: store.longitude,
+      city: store.city || '',
+      state: store.state || '',
+      pincode: store.pincode || ''
     });
+    setGeocodeError(null);
     setStoreTimings({
       openingTime: store.openingTime || '09:00',
       closingTime: store.closingTime || '21:00',
@@ -478,10 +579,130 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff,
                     <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Store Name</label>
                     <input type="text" required value={storeFormData.name} onChange={(e) => setStoreFormData({...storeFormData, name: e.target.value})} className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none" placeholder="e.g. Downtown Barber Club" />
                   </div>
+
+                  {/* Address with auto-geocoding */}
                   <div>
                     <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Address</label>
-                    <input type="text" required value={storeFormData.address} onChange={(e) => setStoreFormData({...storeFormData, address: e.target.value})} className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none" placeholder="123 Main St" />
+                    <div className="relative">
+                      <input
+                        type="text"
+                        required
+                        value={storeFormData.address}
+                        onChange={(e) => handleAddressChange(e.target.value)}
+                        className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 pr-12 text-white focus:border-indigo-500 outline-none"
+                        placeholder="Enter full address for auto-location"
+                      />
+                      {isGeocoding && (
+                        <div className="absolute right-3 top-1/2 -translate-y-1/2">
+                          <Loader2 className="w-5 h-5 text-indigo-400 animate-spin" />
+                        </div>
+                      )}
+                    </div>
+                    {geocodeError && (
+                      <p className="text-amber-400 text-xs mt-1 flex items-center gap-1">
+                        <MapPin className="w-3 h-3" /> {geocodeError}
+                      </p>
+                    )}
+                    {storeFormData.latitude && storeFormData.longitude && !geocodeError && (
+                      <p className="text-green-400 text-xs mt-1 flex items-center gap-1">
+                        <Check className="w-3 h-3" /> Location found: {storeFormData.latitude.toFixed(4)}, {storeFormData.longitude.toFixed(4)}
+                      </p>
+                    )}
                   </div>
+
+                  {/* City, State, Pincode */}
+                  <div className="grid grid-cols-3 gap-3">
+                    <div>
+                      <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">City</label>
+                      <input type="text" value={storeFormData.city} onChange={(e) => setStoreFormData({...storeFormData, city: e.target.value})} className="w-full bg-slate-800 border border-slate-700 rounded-xl py-2.5 px-3 text-white text-sm focus:border-indigo-500 outline-none" placeholder="City" />
+                    </div>
+                    <div>
+                      <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">State</label>
+                      <input type="text" value={storeFormData.state} onChange={(e) => setStoreFormData({...storeFormData, state: e.target.value})} className="w-full bg-slate-800 border border-slate-700 rounded-xl py-2.5 px-3 text-white text-sm focus:border-indigo-500 outline-none" placeholder="State" />
+                    </div>
+                    <div>
+                      <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Pincode</label>
+                      <input type="text" value={storeFormData.pincode} onChange={(e) => setStoreFormData({...storeFormData, pincode: e.target.value})} className="w-full bg-slate-800 border border-slate-700 rounded-xl py-2.5 px-3 text-white text-sm focus:border-indigo-500 outline-none" placeholder="Pincode" />
+                    </div>
+                  </div>
+
+                  {/* Location Coordinates Section */}
+                  <div className="bg-slate-800/50 rounded-xl p-4 border border-slate-700">
+                    <div className="flex items-center justify-between mb-3">
+                      <div className="flex items-center gap-2">
+                        <Navigation className="w-4 h-4 text-indigo-400" />
+                        <span className="text-sm font-bold text-white">Store Location</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={handleManualGeocode}
+                        disabled={isGeocoding}
+                        className="text-xs bg-slate-700 hover:bg-slate-600 text-slate-300 px-3 py-1.5 rounded-lg flex items-center gap-1.5 disabled:opacity-50"
+                      >
+                        {isGeocoding ? <Loader2 className="w-3 h-3 animate-spin" /> : <RefreshCw className="w-3 h-3" />}
+                        {isGeocoding ? 'Finding...' : 'Find Location'}
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3 mb-3">
+                      <div>
+                        <label className="text-xs text-slate-500 ml-1 mb-1 block">Latitude</label>
+                        <input
+                          type="number"
+                          step="any"
+                          value={storeFormData.latitude ?? ''}
+                          onChange={(e) => setStoreFormData({...storeFormData, latitude: e.target.value ? parseFloat(e.target.value) : undefined})}
+                          className="w-full bg-slate-900 border border-slate-600 rounded-lg py-2 px-3 text-white text-sm focus:border-indigo-500 outline-none font-mono"
+                          placeholder="e.g. 9.9674"
+                        />
+                      </div>
+                      <div>
+                        <label className="text-xs text-slate-500 ml-1 mb-1 block">Longitude</label>
+                        <input
+                          type="number"
+                          step="any"
+                          value={storeFormData.longitude ?? ''}
+                          onChange={(e) => setStoreFormData({...storeFormData, longitude: e.target.value ? parseFloat(e.target.value) : undefined})}
+                          className="w-full bg-slate-900 border border-slate-600 rounded-lg py-2 px-3 text-white text-sm focus:border-indigo-500 outline-none font-mono"
+                          placeholder="e.g. 76.2924"
+                        />
+                      </div>
+                    </div>
+
+                    {/* Map Preview */}
+                    {storeFormData.latitude && storeFormData.longitude && isValidCoordinate(storeFormData.latitude, storeFormData.longitude) && (
+                      <div className="mt-3">
+                        <div className="rounded-lg overflow-hidden border border-slate-600 relative">
+                          <img
+                            src={getStaticMapUrl(storeFormData.latitude, storeFormData.longitude, 15, 400, 150)}
+                            alt="Store location preview"
+                            className="w-full h-[150px] object-cover bg-slate-900"
+                            onError={(e) => {
+                              (e.target as HTMLImageElement).style.display = 'none';
+                            }}
+                          />
+                          <a
+                            href={`https://www.google.com/maps?q=${storeFormData.latitude},${storeFormData.longitude}`}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="absolute bottom-2 right-2 bg-slate-900/90 text-white text-xs px-2 py-1 rounded flex items-center gap-1 hover:bg-slate-800"
+                          >
+                            <ExternalLink className="w-3 h-3" /> Open in Maps
+                          </a>
+                        </div>
+                        <p className="text-xs text-slate-500 mt-2 text-center">
+                          Adjust coordinates above if the pin is not accurate
+                        </p>
+                      </div>
+                    )}
+
+                    {!storeFormData.latitude && !storeFormData.longitude && (
+                      <p className="text-xs text-slate-500 text-center py-4">
+                        Enter an address above to automatically find coordinates, or enter them manually
+                      </p>
+                    )}
+                  </div>
+
                   <div className="grid grid-cols-2 gap-4">
                     <div><label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Phone</label><input type="tel" required value={storeFormData.phone} onChange={(e) => setStoreFormData({...storeFormData, phone: e.target.value})} className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none" /></div>
                     <div><label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Manager</label><input type="text" value={storeFormData.managerName} onChange={(e) => setStoreFormData({...storeFormData, managerName: e.target.value})} className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none" /></div>
