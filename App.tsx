@@ -385,15 +385,35 @@ const App: React.FC = () => {
   };
 
   // --- Clock In/Out Logic ---
-  const handleClockIn = () => {
+  const handleClockIn = async () => {
     if (barber.lastShiftCompletionTime && isSameDay(barber.lastShiftCompletionTime, Date.now())) {
       toast.warning('Shift Complete', 'You have already completed a shift today. See you tomorrow!');
       return;
     }
 
-    // Check if employee's store is open
     const employeeStoreId = barber.currentUser?.storeId;
-    if (employeeStoreId && !storeOpenStatus[employeeStoreId]) {
+    if (!employeeStoreId) {
+      performClockIn();
+      return;
+    }
+
+    // Fetch fresh store status before checking
+    let isStoreOpen = storeOpenStatus[employeeStoreId];
+    try {
+      const res = await fetch('/api/store-operations/status');
+      if (res.ok) {
+        const data = await res.json();
+        const storeData = data.find((s: any) => s.storeId === employeeStoreId);
+        isStoreOpen = storeData?.isOpen === true;
+        // Update local state
+        setStoreOpenStatus(prev => ({ ...prev, [employeeStoreId]: isStoreOpen }));
+      }
+    } catch (error) {
+      console.error('Failed to fetch store status:', error);
+    }
+
+    // Check if store is open
+    if (!isStoreOpen) {
       // Check if employee can open the store (first-to-arrive logic)
       const canOpen = barber.currentUser?.canOpenStore ||
         barber.currentUser?.role === 'Owner' ||
