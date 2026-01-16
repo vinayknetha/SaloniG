@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Calendar, Clock, User, Phone, CheckCircle, XCircle, AlertCircle, RefreshCw, Filter, ChevronDown, Scissors, MapPin } from 'lucide-react';
 import { Store, Employee } from '../types';
 import { STATUS_COLORS, STATUS_LABELS, BOOKING_SOURCE_LABELS, getStatusColor } from '../constants/status';
+import { useToast } from '../src/contexts/ToastContext';
 
 interface Appointment {
   appointmentId: string;
@@ -32,6 +33,7 @@ interface Props {
 }
 
 export const AppointmentsDashboard: React.FC<Props> = ({ stores, staff, currentUser }) => {
+  const toast = useToast();
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedDate, setSelectedDate] = useState<string>(new Date().toISOString().split('T')[0]);
@@ -84,6 +86,8 @@ export const AppointmentsDashboard: React.FC<Props> = ({ stores, staff, currentU
   }, [selectedDate, selectedStore, statusFilter]);
 
   const updateStatus = async (appointmentId: string, newStatus: string, assignedStaffId?: string) => {
+    console.log('Updating appointment:', { appointmentId, newStatus, assignedStaffId });
+
     const res = await fetch(`/api/appointments/${appointmentId}/status`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
@@ -94,9 +98,18 @@ export const AppointmentsDashboard: React.FC<Props> = ({ stores, staff, currentU
       })
     });
 
+    console.log('Response status:', res.status, res.ok);
+
     if (!res.ok) {
-      const error = await res.json().catch(() => ({ error: 'Unknown error' }));
-      throw new Error(error.error || 'Failed to update status');
+      const errorText = await res.text();
+      console.error('API Error:', errorText);
+      let errorJson;
+      try {
+        errorJson = JSON.parse(errorText);
+      } catch {
+        errorJson = { error: errorText || 'Unknown error' };
+      }
+      throw new Error(errorJson.error || 'Failed to update status');
     }
 
     setAppointments(prev =>
@@ -140,12 +153,13 @@ export const AppointmentsDashboard: React.FC<Props> = ({ stores, staff, currentU
 
     try {
       await updateStatus(assignModal.appointment.appointmentId, 'confirmed', selectedStaffId);
+      toast.success('Appointment Confirmed', `Assigned to ${storeStaffList.find(s => (s.staffId || s.id) === selectedStaffId)?.name || 'staff'}`);
       setAssignModal({ open: false, appointment: null });
       setSelectedStaffId('');
       setStoreStaffList([]);
-    } catch (error) {
+    } catch (error: any) {
       console.error('Error confirming appointment:', error);
-      alert('Failed to confirm appointment. Please try again.');
+      toast.error('Failed to confirm', error.message || 'Please try again.');
     }
   };
 
