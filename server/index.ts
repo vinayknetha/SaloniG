@@ -1967,6 +1967,68 @@ app.get('/api/services', async (req, res) => {
   }
 });
 
+// Get staff/barbers for a specific store (public endpoint for booking)
+app.get('/api/stores/:storeId/staff', async (req, res) => {
+  try {
+    const { storeId } = req.params;
+
+    // Try to find staff by store UUID first, then by legacy_id
+    const result = await pool.query(`
+      SELECT
+        s.staff_id as "staffId",
+        s.legacy_id as "id",
+        COALESCE(s.full_name, u.first_name || ' ' || u.last_name) as "name",
+        s.display_name as "displayName",
+        s.avatar_url as "avatar",
+        s.profile_image as "profileImage",
+        s.designation,
+        s.skill_level as "skillLevel",
+        s.rating,
+        s.total_reviews as "totalReviews"
+      FROM staff s
+      LEFT JOIN users u ON s.user_id = u.user_id
+      LEFT JOIN staff_store_assignments ssa ON s.staff_id = ssa.staff_id AND ssa.is_active = true
+      LEFT JOIN stores st ON ssa.store_id = st.store_id
+      WHERE (st.store_id::text = $1 OR st.legacy_id = $1)
+        AND s.is_active = true
+        AND s.is_deleted = false
+        AND (s.designation ILIKE '%barber%' OR s.designation ILIKE '%stylist%' OR s.role = 'Barber')
+      ORDER BY s.rating DESC NULLS LAST, s.full_name
+    `, [storeId]);
+
+    // If no staff found via assignments, try primary_store_id
+    if (result.rows.length === 0) {
+      const fallbackResult = await pool.query(`
+        SELECT
+          s.staff_id as "staffId",
+          s.legacy_id as "id",
+          COALESCE(s.full_name, u.first_name || ' ' || u.last_name) as "name",
+          s.display_name as "displayName",
+          s.avatar_url as "avatar",
+          s.profile_image as "profileImage",
+          s.designation,
+          s.skill_level as "skillLevel",
+          s.rating,
+          s.total_reviews as "totalReviews"
+        FROM staff s
+        LEFT JOIN users u ON s.user_id = u.user_id
+        LEFT JOIN stores st ON s.primary_store_id = st.store_id
+        WHERE (st.store_id::text = $1 OR st.legacy_id = $1)
+          AND s.is_active = true
+          AND s.is_deleted = false
+        ORDER BY s.rating DESC NULLS LAST, s.full_name
+      `, [storeId]);
+
+      return res.json({ data: fallbackResult.rows });
+    }
+
+    res.json({ data: result.rows });
+  } catch (error) {
+    console.error('Error fetching store staff:', error);
+    res.status(500).json({ error: 'Failed to fetch staff' });
+  }
+});
+
 // Get services for a specific store with enabled/disabled status
 app.get('/api/stores/:storeId/services', async (req, res) => {
   try {

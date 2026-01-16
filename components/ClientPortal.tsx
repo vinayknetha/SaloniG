@@ -135,10 +135,30 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({ stores, allStaff, on
     setLoadingAvailability(true);
     try {
       const today = new Date().toISOString().split('T')[0];
+
+      // Try to get staff availability first
       const res = await fetch(`/api/staff/availability?storeId=${storeId}&date=${today}`);
       if (res.ok) {
         const data = await res.json();
-        setStaffAvailability(data);
+        if (data && data.length > 0) {
+          setStaffAvailability(data);
+          return;
+        }
+      }
+
+      // Fallback: fetch all staff for this store directly
+      const staffRes = await fetch(`/api/stores/${storeId}/staff`);
+      if (staffRes.ok) {
+        const staffData = await staffRes.json();
+        const staffList = staffData.data || staffData || [];
+        // Transform to match StaffAvailability interface
+        const transformedStaff = staffList.map((s: any) => ({
+          staffId: s.staffId || s.id,
+          name: s.name || s.displayName || `${s.firstName || ''} ${s.lastName || ''}`.trim(),
+          avatar: s.avatar || s.profileImage,
+          isBusy: false
+        }));
+        setStaffAvailability(transformedStaff);
       }
     } catch (error) {
       console.error('Failed to fetch staff availability:', error);
