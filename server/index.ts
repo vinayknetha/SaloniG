@@ -1121,7 +1121,7 @@ app.get('/api/staff/availability', async (req, res) => {
       return res.status(400).json({ error: 'Store ID required' });
     }
     
-    // Get all barbers for the store
+    // Get all staff assigned to the store
     const staffResult = await pool.query(`
       SELECT s.staff_id as "staffId", s.full_name as "name", s.photo_url as "avatar",
              ssa.assignment_type as "assignmentType", ssa.is_primary as "isPrimary"
@@ -1129,7 +1129,6 @@ app.get('/api/staff/availability', async (req, res) => {
       JOIN staff_store_assignments ssa ON s.staff_id = ssa.staff_id
       WHERE ssa.store_id = $1 AND ssa.status = 'active'
         AND s.status = 'active' AND s.is_deleted = false
-        AND s.designation IN ('Barber', 'barber', 'Senior Barber', 'Junior Barber', 'Stylist', 'Hair Stylist', 'Head Barber', 'Senior Stylist')
     `, [storeId]);
     
     // Get today's appointments for each staff to check availability
