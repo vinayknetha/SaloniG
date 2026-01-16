@@ -1987,7 +1987,7 @@ app.get('/api/stores/:storeId/staff', async (req, res) => {
         s.total_reviews as "totalReviews"
       FROM staff s
       LEFT JOIN users u ON s.user_id = u.user_id
-      LEFT JOIN staff_store_assignments ssa ON s.staff_id = ssa.staff_id AND ssa.is_active = true
+      LEFT JOIN staff_store_assignments ssa ON s.staff_id = ssa.staff_id AND ssa.status = 'active'
       LEFT JOIN stores st ON ssa.store_id = st.store_id
       WHERE (st.store_id::text = $1 OR st.legacy_id = $1)
         AND s.is_active = true
