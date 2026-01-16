@@ -1308,7 +1308,7 @@ app.post('/api/appointments', async (req, res) => {
 app.patch('/api/appointments/:id/status', async (req, res) => {
   try {
     const { id } = req.params;
-    const { status, assignedStaffId, confirmedBy } = req.body;
+    const { status, assignedStaffId } = req.body;
     
     let query = 'UPDATE appointments SET status = $1, updated_at = CURRENT_TIMESTAMP';
     const params: any[] = [status];
@@ -1319,13 +1319,6 @@ app.patch('/api/appointments/:id/status', async (req, res) => {
     }
     if (status === 'confirmed') {
       query += ', confirmed_at = CURRENT_TIMESTAMP, confirmation_status = \'confirmed\'';
-      if (confirmedBy) {
-        params.push(confirmedBy);
-        query += `, confirmed_by = $${params.length}`;
-      }
-    }
-    if (status === 'checked_in') {
-      query += ', checked_in_at = CURRENT_TIMESTAMP';
     }
     
     params.push(id);
