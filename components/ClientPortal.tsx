@@ -332,8 +332,8 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({ stores, allStaff, on
       return (
           <div className="min-h-screen bg-slate-950 p-4">
               <div className="max-w-md mx-auto space-y-6 animate-in slide-in-from-right-8 duration-300">
-                  <button onClick={() => setStep('stores')} className="flex items-center gap-2 text-slate-400 hover:text-white font-bold transition-colors">
-                      <ArrowLeft className="w-5 h-5" /> Back to Stores
+                  <button onClick={onExit} className="flex items-center gap-2 text-slate-400 hover:text-white font-bold transition-colors">
+                      <ArrowLeft className="w-5 h-5" /> Back to Home
                   </button>
 
                   <div className="bg-indigo-600 rounded-3xl p-6 shadow-2xl relative overflow-hidden">
