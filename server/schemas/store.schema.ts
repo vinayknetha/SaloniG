@@ -11,7 +11,13 @@ export const createStoreSchema = z.object({
     .max(200, 'Address must be less than 200 characters'),
   phone: optionalPhoneSchema,
   isActive: z.boolean().default(true),
-  managerName: z.string().max(100, 'Manager name must be less than 100 characters').optional()
+  managerName: z.string().max(100, 'Manager name must be less than 100 characters').optional(),
+  // Location fields
+  latitude: z.number().min(-90).max(90).optional().nullable(),
+  longitude: z.number().min(-180).max(180).optional().nullable(),
+  city: z.string().max(100).optional(),
+  state: z.string().max(100).optional(),
+  pincode: z.string().max(20).optional()
 });
 
 // Update store schema (all fields optional)

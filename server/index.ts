@@ -273,7 +273,10 @@ app.get('/api/stores', async (req, res) => {
     // Data query with pagination
     const dataQuery = `
       SELECT legacy_id as id, store_name as name, address_line1 as address, store_phone as phone,
-             is_active as "isActive", manager_name as "managerName", store_id as "storeId"
+             is_active as "isActive", manager_name as "managerName", store_id as "storeId",
+             latitude, longitude, city, state, pincode,
+             (operating_hours->>'openTime')::text as "openingTime",
+             (operating_hours->>'closeTime')::text as "closingTime"
       FROM stores ${whereClause}
       ${orderBy}
       LIMIT $${params.length + 1} OFFSET $${params.length + 2}
@@ -299,7 +302,7 @@ app.get('/api/stores', async (req, res) => {
 
 app.post('/api/stores', writeLimiter, validate(createStoreSchema), async (req, res) => {
   try {
-    const { name, address, phone, isActive, managerName } = req.body;
+    const { name, address, phone, isActive, managerName, latitude, longitude, city, state, pincode } = req.body;
 
     const legacyId = `st${Date.now()}`;
     const businessResult = await pool.query('SELECT business_id FROM business_entities LIMIT 1');
@@ -310,10 +313,10 @@ app.post('/api/stores', writeLimiter, validate(createStoreSchema), async (req, r
     }
 
     const result = await pool.query(
-      `INSERT INTO stores (business_id, store_code, store_name, address_line1, city, state, pincode, store_phone, is_active, manager_name, legacy_id)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
-       RETURNING legacy_id as id, store_name as name, address_line1 as address, store_phone as phone, is_active as "isActive", manager_name as "managerName", store_id as "storeId"`,
-      [businessId, legacyId, name, address, 'Kozhikode', 'Kerala', '673001', phone || '', isActive ?? true, managerName || '', legacyId]
+      `INSERT INTO stores (business_id, store_code, store_name, address_line1, city, state, pincode, store_phone, is_active, manager_name, legacy_id, latitude, longitude)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+       RETURNING legacy_id as id, store_name as name, address_line1 as address, store_phone as phone, is_active as "isActive", manager_name as "managerName", store_id as "storeId", latitude, longitude, city, state, pincode`,
+      [businessId, legacyId, name, address, city || '', state || '', pincode || '', phone || '', isActive ?? true, managerName || '', legacyId, latitude || null, longitude || null]
     );
 
     sendCreated(res, result.rows[0], 'Store created successfully');
@@ -326,17 +329,18 @@ app.post('/api/stores', writeLimiter, validate(createStoreSchema), async (req, r
 app.put('/api/stores/:id', writeLimiter, validate(updateStoreSchema), async (req, res) => {
   try {
     const { id } = req.params;
-    const { name, address, phone, isActive, managerName } = req.body;
+    const { name, address, phone, isActive, managerName, latitude, longitude, city, state, pincode } = req.body;
 
     if (!name || !address) {
       return sendBadRequest(res, 'Name and address are required');
     }
 
     const result = await pool.query(
-      `UPDATE stores SET store_name = $1, address_line1 = $2, store_phone = $3, is_active = $4, manager_name = $5, updated_at = CURRENT_TIMESTAMP
-       WHERE legacy_id = $6
-       RETURNING legacy_id as id, store_name as name, address_line1 as address, store_phone as phone, is_active as "isActive", manager_name as "managerName", store_id as "storeId"`,
-      [name, address, phone || '', isActive, managerName || '', id]
+      `UPDATE stores SET store_name = $1, address_line1 = $2, store_phone = $3, is_active = $4, manager_name = $5,
+       latitude = $6, longitude = $7, city = $8, state = $9, pincode = $10, updated_at = CURRENT_TIMESTAMP
+       WHERE legacy_id = $11
+       RETURNING legacy_id as id, store_name as name, address_line1 as address, store_phone as phone, is_active as "isActive", manager_name as "managerName", store_id as "storeId", latitude, longitude, city, state, pincode`,
+      [name, address, phone || '', isActive, managerName || '', latitude || null, longitude || null, city || '', state || '', pincode || '', id]
     );
 
     if (result.rows.length === 0) {

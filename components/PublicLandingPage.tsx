@@ -110,22 +110,28 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, o
   // Sort stores by distance when user location is available
   useEffect(() => {
     if (userLocation && stores.length > 0) {
-      const storesWithDistance = stores.map((store, index) => {
-        // For now, use mock coordinates based on index since stores don't have lat/lng
-        // In production, you'd use actual store coordinates
-        // Mock: Generate pseudo-random but consistent coordinates near user
-        const mockLat = userLocation.lat + (Math.sin(index * 1.5) * 0.05);
-        const mockLng = userLocation.lng + (Math.cos(index * 1.5) * 0.05);
-        const distance = calculateDistance(userLocation.lat, userLocation.lng, mockLat, mockLng);
-
-        return {
-          ...store,
-          _dist: distance
-        };
+      const storesWithDistance = stores.map((store) => {
+        // Use real coordinates from database if available
+        if (store.latitude && store.longitude) {
+          const distance = calculateDistance(
+            userLocation.lat,
+            userLocation.lng,
+            store.latitude,
+            store.longitude
+          );
+          return { ...store, _dist: distance };
+        }
+        // If no coordinates, put at end of list with undefined distance
+        return { ...store, _dist: undefined };
       });
 
-      // Sort by distance
-      storesWithDistance.sort((a, b) => (a._dist || 0) - (b._dist || 0));
+      // Sort by distance (stores without coordinates go to end)
+      storesWithDistance.sort((a, b) => {
+        if (a._dist === undefined && b._dist === undefined) return 0;
+        if (a._dist === undefined) return 1;
+        if (b._dist === undefined) return -1;
+        return a._dist - b._dist;
+      });
       setStores(storesWithDistance);
     }
   }, [userLocation, stores.length]);
