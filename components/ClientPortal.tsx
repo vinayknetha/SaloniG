@@ -30,6 +30,16 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({ stores, allStaff, on
   const [userLocation, setUserLocation] = useState<{lat: number, lng: number} | null>(null);
   const [sortedStores, setSortedStores] = useState<DisplayStore[]>(stores);
 
+  // Auto-select if only one store (coming from landing page with pre-selected store)
+  useEffect(() => {
+    if (stores.length === 1 && !selectedStore) {
+      setSelectedStore(stores[0]);
+      setStep('details');
+      // Fetch staff availability for the store
+      fetchStaffAvailability(stores[0].storeId || stores[0].id);
+    }
+  }, [stores]);
+
   // Booking Form State
   const [clientName, setClientName] = useState('');
   const [clientPhone, setClientPhone] = useState('');

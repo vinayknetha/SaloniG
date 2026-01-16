@@ -9,6 +9,7 @@ import { StoreManagement } from './components/StoreManagement';
 import { StaffManagement } from './components/StaffManagement';
 import { CashManagement } from './components/CashManagement';
 import { ClientPortal } from './components/ClientPortal';
+import { PublicLandingPage } from './components/PublicLandingPage';
 import { AppointmentsDashboard } from './components/AppointmentsDashboard';
 import { StoreOpenDashboard } from './components/StoreOpenDashboard';
 import { SuperAdminDashboard } from './components/SuperAdminDashboard';
@@ -26,12 +27,13 @@ import * as SessionPersistence from './src/utils/sessionPersistence';
 import { Scissors, ClipboardList, CheckCircle, History as HistoryIcon, LayoutDashboard, LogOut, User, ChevronDown, BarChart3, Repeat, Store as StoreIcon, Users, Wallet, Globe, ArrowRight as ArrowRightIcon, Bell, Star, Calendar, DoorOpen, ShieldCheck, Settings, MapPin } from 'lucide-react';
 
 type ViewMode = 'dashboard' | 'history' | 'stores' | 'staff' | 'cash' | 'appointments' | 'storeOpen' | 'superadmin' | 'settings' | 'liveTracking' | 'services' | 'servicesCatalog';
-type AppMode = 'staff' | 'client';
+type AppMode = 'landing' | 'staff' | 'client';
 
 
 const App: React.FC = () => {
   const toast = useToast();
-  const [appMode, setAppMode] = useState<AppMode>('staff');
+  const [appMode, setAppMode] = useState<AppMode>('landing');
+  const [selectedLandingStore, setSelectedLandingStore] = useState<Store | null>(null);
 
   const [barber, setBarber] = useState<BarberState>({
     isLoggedIn: false,
@@ -1105,14 +1107,43 @@ const App: React.FC = () => {
       }
   };
 
-  // RENDER: Client Portal
+  // RENDER: Public Landing Page (new default)
+  if (appMode === 'landing') {
+    return (
+      <PublicLandingPage
+        onLogin={() => setAppMode('staff')}
+        onSelectStore={(store) => {
+          setSelectedLandingStore(store);
+          setAppMode('client');
+        }}
+      />
+    );
+  }
+
+  // RENDER: Client Portal (booking flow)
   if (appMode === 'client') {
-     return <ClientPortal stores={barber.stores.filter(s => s.isActive)} allStaff={barber.staff} onCheckIn={handleOnlineCheckIn} onExit={() => setAppMode('staff')} currentUser={barber.currentUser} />;
+    // If coming from landing page with a selected store, filter to just that store
+    const storesToShow = selectedLandingStore
+      ? [selectedLandingStore]
+      : barber.stores.filter(s => s.isActive);
+
+    return (
+      <ClientPortal
+        stores={storesToShow}
+        allStaff={barber.staff}
+        onCheckIn={handleOnlineCheckIn}
+        onExit={() => {
+          setSelectedLandingStore(null);
+          setAppMode('landing');
+        }}
+        currentUser={barber.currentUser}
+      />
+    );
   }
 
   // RENDER: Staff Login
   if (!barber.isLoggedIn) {
-    return <LoginPage onLogin={handleLogin} onEnterClientPortal={() => setAppMode('client')} />;
+    return <LoginPage onLogin={handleLogin} onEnterClientPortal={() => setAppMode('landing')} />;
   }
 
   const isSuperAdmin = barber.currentUser?.role === 'SuperAdmin' || barber.currentUser?.roles?.includes('SuperAdmin');
