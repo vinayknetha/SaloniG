@@ -1,6 +1,9 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, lazy, Suspense } from 'react';
 import { Store } from '../types';
-import { MapPin, Phone, Clock, Navigation, Search, ChevronRight, Scissors, Star, LogIn, Loader2, X } from 'lucide-react';
+import { MapPin, Phone, Clock, Navigation, Search, ChevronRight, Scissors, Star, LogIn, Loader2, X, List, Map as MapIcon } from 'lucide-react';
+
+// Lazy load the map component to reduce initial bundle size
+const StoreMap = lazy(() => import('./StoreMap'));
 
 interface PublicLandingPageProps {
   onLogin: () => void;
@@ -57,6 +60,7 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, o
   const [locationError, setLocationError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [locationLoading, setLocationLoading] = useState(true);
+  const [viewMode, setViewMode] = useState<'list' | 'map'>('list');
 
   // Fetch all stores from API
   useEffect(() => {
@@ -246,12 +250,41 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, o
               {filteredStores.length} salon{filteredStores.length !== 1 ? 's' : ''} found
             </p>
           </div>
-          {userLocation && !searchQuery && (
-            <div className="flex items-center gap-2 bg-slate-800 px-3 py-1.5 rounded-lg border border-slate-700">
-              <Navigation className="w-3.5 h-3.5 text-indigo-400" />
-              <span className="text-xs font-bold text-slate-300">Sorted by distance</span>
+          <div className="flex items-center gap-3">
+            {/* View Toggle */}
+            <div className="flex bg-slate-800 rounded-xl p-1 border border-slate-700">
+              <button
+                onClick={() => setViewMode('list')}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium transition-all ${
+                  viewMode === 'list'
+                    ? 'bg-indigo-600 text-white'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                <List className="w-4 h-4" />
+                <span className="hidden sm:inline">List</span>
+              </button>
+              <button
+                onClick={() => setViewMode('map')}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium transition-all ${
+                  viewMode === 'map'
+                    ? 'bg-indigo-600 text-white'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                <MapIcon className="w-4 h-4" />
+                <span className="hidden sm:inline">Map</span>
+              </button>
             </div>
-          )}
+
+            {/* Distance sort indicator */}
+            {userLocation && !searchQuery && viewMode === 'list' && (
+              <div className="hidden sm:flex items-center gap-2 bg-slate-800 px-3 py-1.5 rounded-lg border border-slate-700">
+                <Navigation className="w-3.5 h-3.5 text-indigo-400" />
+                <span className="text-xs font-bold text-slate-300">Sorted by distance</span>
+              </div>
+            )}
+          </div>
         </div>
 
         {/* Loading State */}
@@ -270,7 +303,26 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, o
               {searchQuery ? 'Try a different search term.' : 'No salons available at the moment.'}
             </p>
           </div>
+        ) : viewMode === 'map' ? (
+          /* Map View */
+          <div className="h-[500px] sm:h-[600px] lg:h-[700px]">
+            <Suspense fallback={
+              <div className="h-full flex items-center justify-center bg-slate-900 rounded-2xl border border-slate-700">
+                <div className="text-center">
+                  <Loader2 className="w-10 h-10 text-indigo-500 animate-spin mx-auto mb-4" />
+                  <p className="text-slate-400">Loading map...</p>
+                </div>
+              </div>
+            }>
+              <StoreMap
+                stores={filteredStores}
+                userLocation={userLocation}
+                onSelectStore={onSelectStore}
+              />
+            </Suspense>
+          </div>
         ) : (
+          /* List View */
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {filteredStores.map((store) => (
               <div
