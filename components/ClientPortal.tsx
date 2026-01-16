@@ -35,8 +35,10 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({ stores, allStaff, on
     if (stores.length === 1 && !selectedStore) {
       setSelectedStore(stores[0]);
       setStep('details');
-      // Fetch staff availability for the store
-      fetchStaffAvailability(stores[0].storeId || stores[0].id);
+      // Fetch staff availability and services for the store
+      const storeId = stores[0].storeId || stores[0].id;
+      fetchStaffAvailability(storeId);
+      fetchStoreServices(storeId);
     }
   }, [stores]);
 
@@ -89,6 +91,11 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({ stores, allStaff, on
   // Staff availability state
   const [staffAvailability, setStaffAvailability] = useState<StaffAvailability[]>([]);
   const [loadingAvailability, setLoadingAvailability] = useState(false);
+
+  // Services state
+  const [storeServices, setStoreServices] = useState<any[]>([]);
+  const [serviceSearchQuery, setServiceSearchQuery] = useState('');
+  const [loadingServices, setLoadingServices] = useState(false);
 
   // Check if manager is logged in
   const isManager = currentUser?.role === 'Manager' || currentUser?.roles?.includes('Manager');
@@ -167,6 +174,57 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({ stores, allStaff, on
     }
   };
 
+  // Fetch services for the selected store
+  const fetchStoreServices = async (storeId: string) => {
+    setLoadingServices(true);
+    try {
+      // Try store-specific services first
+      const res = await fetch(`/api/stores/${storeId}/services`);
+      if (res.ok) {
+        const data = await res.json();
+        const servicesList = data.data || data || [];
+        if (servicesList.length > 0) {
+          setStoreServices(servicesList.map((s: any) => ({
+            id: s.serviceId || s.service_id || s.id,
+            name: s.serviceName || s.service_name || s.name,
+            price: s.customPrice || s.price || s.base_price || 0,
+            estimatedDuration: s.duration || s.duration_minutes || 30
+          })));
+          return;
+        }
+      }
+
+      // Fallback to general services API
+      const fallbackRes = await fetch(`/api/services?storeId=${storeId}`);
+      if (fallbackRes.ok) {
+        const data = await fallbackRes.json();
+        const servicesList = data.data || data || [];
+        setStoreServices(servicesList.map((s: any) => ({
+          id: s.serviceId || s.service_id || s.id,
+          name: s.serviceName || s.service_name || s.name,
+          price: s.price || s.base_price || 0,
+          estimatedDuration: s.duration || s.duration_minutes || 30
+        })));
+        return;
+      }
+
+      // Final fallback to AVAILABLE_SERVICES constant
+      setStoreServices(AVAILABLE_SERVICES);
+    } catch (error) {
+      console.error('Failed to fetch store services:', error);
+      setStoreServices(AVAILABLE_SERVICES);
+    } finally {
+      setLoadingServices(false);
+    }
+  };
+
+  // Filter services based on search query
+  const filteredServices = serviceSearchQuery.trim()
+    ? storeServices.filter(s =>
+        s.name.toLowerCase().includes(serviceSearchQuery.toLowerCase())
+      )
+    : storeServices.slice(0, 5); // Show first 5 when no search
+
   // Customer lookup by phone
   const handlePhoneLookup = async (phone: string) => {
     if (phone.length < 10) return;
@@ -198,9 +256,12 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({ stores, allStaff, on
   const handleStoreSelect = (store: Store) => {
     setSelectedStore(store);
     setSelectedBarberId(null); // Reset barber selection
+    setServiceSearchQuery(''); // Reset service search
     setStep('details');
-    // Fetch staff availability for the store
-    fetchStaffAvailability(store.storeId || store.id);
+    // Fetch staff availability and services for the store
+    const storeId = store.storeId || store.id;
+    fetchStaffAvailability(storeId);
+    fetchStoreServices(storeId);
   };
 
   const toggleService = (serviceId: string) => {
@@ -213,8 +274,9 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({ stores, allStaff, on
     e.preventDefault();
     if (!selectedStore || !clientName || !clientPhone || !selectedTime) return;
 
-    // Get selected services details
-    const selectedServiceDetails = AVAILABLE_SERVICES.filter(s => selectedServices.includes(s.id));
+    // Get selected services details (use storeServices if available, fallback to AVAILABLE_SERVICES)
+    const servicesSource = storeServices.length > 0 ? storeServices : AVAILABLE_SERVICES;
+    const selectedServiceDetails = servicesSource.filter(s => selectedServices.includes(s.id));
     const totalDuration = selectedServiceDetails.reduce((acc, s) => acc + (s.estimatedDuration || 15), 0);
     const estimatedAmount = selectedServiceDetails.reduce((acc, s) => acc + s.price, 0);
     
@@ -500,26 +562,74 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({ stores, allStaff, on
 
                       {/* 4. Services Selection */}
                       <div className="bg-slate-900 border border-slate-800 p-5 rounded-2xl space-y-4">
-                          <h3 className="font-bold text-white flex items-center gap-2">
-                              <Scissors className="w-5 h-5 text-indigo-500" /> Select Services (Optional)
-                          </h3>
-                          <div className="grid grid-cols-1 gap-2">
-                              {AVAILABLE_SERVICES.slice(0, 5).map(s => (
-                                  <button
-                                      key={s.id}
-                                      type="button"
-                                      onClick={() => toggleService(s.id)}
-                                      className={`flex justify-between items-center p-3 rounded-xl border transition-all ${
-                                          selectedServices.includes(s.id) 
-                                          ? 'bg-indigo-600/20 border-indigo-500 text-white' 
-                                          : 'bg-slate-800 border-slate-700 text-slate-400 hover:border-slate-600'
-                                      }`}
-                                  >
-                                      <span className="font-bold text-sm">{s.name}</span>
-                                      <span className="font-mono text-xs">₹{s.price}</span>
-                                  </button>
-                              ))}
+                          <div className="flex items-center justify-between">
+                              <h3 className="font-bold text-white flex items-center gap-2">
+                                  <Scissors className="w-5 h-5 text-indigo-500" /> Select Services (Optional)
+                              </h3>
+                              {loadingServices && (
+                                  <Loader2 className="w-4 h-4 text-indigo-400 animate-spin" />
+                              )}
                           </div>
+
+                          {/* Service Search Input */}
+                          <div className="relative">
+                              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500" />
+                              <input
+                                  type="text"
+                                  placeholder="Search services..."
+                                  value={serviceSearchQuery}
+                                  onChange={e => setServiceSearchQuery(e.target.value)}
+                                  className="w-full bg-slate-800 border border-slate-700 rounded-xl pl-10 pr-4 py-2.5 text-white text-sm outline-none focus:border-indigo-500 placeholder-slate-500"
+                              />
+                              {serviceSearchQuery && (
+                                  <button
+                                      type="button"
+                                      onClick={() => setServiceSearchQuery('')}
+                                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-white"
+                                  >
+                                      ✕
+                                  </button>
+                              )}
+                          </div>
+
+                          {/* Selected Services Count */}
+                          {selectedServices.length > 0 && (
+                              <div className="text-xs text-indigo-400">
+                                  {selectedServices.length} service{selectedServices.length > 1 ? 's' : ''} selected
+                              </div>
+                          )}
+
+                          {/* Services List */}
+                          <div className="grid grid-cols-1 gap-2 max-h-60 overflow-y-auto">
+                              {filteredServices.length > 0 ? (
+                                  filteredServices.map(s => (
+                                      <button
+                                          key={s.id}
+                                          type="button"
+                                          onClick={() => toggleService(s.id)}
+                                          className={`flex justify-between items-center p-3 rounded-xl border transition-all ${
+                                              selectedServices.includes(s.id)
+                                              ? 'bg-indigo-600/20 border-indigo-500 text-white'
+                                              : 'bg-slate-800 border-slate-700 text-slate-400 hover:border-slate-600'
+                                          }`}
+                                      >
+                                          <span className="font-bold text-sm">{s.name}</span>
+                                          <span className="font-mono text-xs">₹{s.price}</span>
+                                      </button>
+                                  ))
+                              ) : (
+                                  <p className="text-slate-500 text-sm text-center py-4">
+                                      {serviceSearchQuery ? 'No services found' : 'No services available'}
+                                  </p>
+                              )}
+                          </div>
+
+                          {/* Show hint when not searching */}
+                          {!serviceSearchQuery && storeServices.length > 5 && (
+                              <p className="text-xs text-slate-500 text-center">
+                                  Type to search {storeServices.length} available services
+                              </p>
+                          )}
                       </div>
 
                       <button 
