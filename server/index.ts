@@ -1123,10 +1123,11 @@ app.get('/api/staff/availability', async (req, res) => {
     
     // Get all staff assigned to the store
     const staffResult = await pool.query(`
-      SELECT s.staff_id as "staffId", s.full_name as "name", s.photo_url as "avatar",
+      SELECT s.staff_id as "staffId", s.full_name as "name", u.profile_photo_url as "avatar",
              ssa.assignment_type as "assignmentType", ssa.is_primary as "isPrimary"
       FROM staff s
       JOIN staff_store_assignments ssa ON s.staff_id = ssa.staff_id
+      LEFT JOIN users u ON s.user_id = u.user_id
       WHERE ssa.store_id = $1 AND ssa.status = 'active'
         AND s.status = 'active' AND s.is_deleted = false
     `, [storeId]);
@@ -1989,9 +1990,9 @@ app.get('/api/stores/:storeId/staff', async (req, res) => {
       LEFT JOIN staff_store_assignments ssa ON s.staff_id = ssa.staff_id AND ssa.status = 'active'
       LEFT JOIN stores st ON ssa.store_id = st.store_id
       WHERE (st.store_id::text = $1 OR st.legacy_id = $1)
-        AND s.is_active = true
+        AND s.status = 'active'
         AND s.is_deleted = false
-        AND (s.designation ILIKE '%barber%' OR s.designation ILIKE '%stylist%' OR s.role = 'Barber')
+        AND (s.designation ILIKE '%barber%' OR s.designation ILIKE '%stylist%')
       ORDER BY s.rating DESC NULLS LAST, s.full_name
     `, [storeId]);
 
@@ -2013,7 +2014,7 @@ app.get('/api/stores/:storeId/staff', async (req, res) => {
         LEFT JOIN users u ON s.user_id = u.user_id
         LEFT JOIN stores st ON s.primary_store_id = st.store_id
         WHERE (st.store_id::text = $1 OR st.legacy_id = $1)
-          AND s.is_active = true
+          AND s.status = 'active'
           AND s.is_deleted = false
         ORDER BY s.rating DESC NULLS LAST, s.full_name
       `, [storeId]);
