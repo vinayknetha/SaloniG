@@ -84,29 +84,28 @@ export const AppointmentsDashboard: React.FC<Props> = ({ stores, staff, currentU
   }, [selectedDate, selectedStore, statusFilter]);
 
   const updateStatus = async (appointmentId: string, newStatus: string, assignedStaffId?: string) => {
-    try {
-      const res = await fetch(`/api/appointments/${appointmentId}/status`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ 
-          status: newStatus,
-          confirmedBy: currentUser?.id,
-          assignedStaffId: assignedStaffId || undefined
-        })
-      });
+    const res = await fetch(`/api/appointments/${appointmentId}/status`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        status: newStatus,
+        confirmedBy: currentUser?.id,
+        assignedStaffId: assignedStaffId || undefined
+      })
+    });
 
-      if (res.ok) {
-        setAppointments(prev => 
-          prev.map(apt => 
-            apt.appointmentId === appointmentId 
-              ? { ...apt, status: newStatus, assignedStaffId: assignedStaffId || apt.assignedStaffId } 
-              : apt
-          )
-        );
-      }
-    } catch (error) {
-      console.error('Failed to update status:', error);
+    if (!res.ok) {
+      const error = await res.json().catch(() => ({ error: 'Unknown error' }));
+      throw new Error(error.error || 'Failed to update status');
     }
+
+    setAppointments(prev =>
+      prev.map(apt =>
+        apt.appointmentId === appointmentId
+          ? { ...apt, status: newStatus, assignedStaffId: assignedStaffId || apt.assignedStaffId }
+          : apt
+      )
+    );
   };
 
   const openAssignModal = async (appointment: Appointment) => {
@@ -138,10 +137,16 @@ export const AppointmentsDashboard: React.FC<Props> = ({ stores, staff, currentU
 
   const confirmWithAssignment = async () => {
     if (!assignModal.appointment || !selectedStaffId) return;
-    
-    await updateStatus(assignModal.appointment.appointmentId, 'confirmed', selectedStaffId);
-    setAssignModal({ open: false, appointment: null });
-    setSelectedStaffId('');
+
+    try {
+      await updateStatus(assignModal.appointment.appointmentId, 'confirmed', selectedStaffId);
+      setAssignModal({ open: false, appointment: null });
+      setSelectedStaffId('');
+      setStoreStaffList([]);
+    } catch (error) {
+      console.error('Error confirming appointment:', error);
+      alert('Failed to confirm appointment. Please try again.');
+    }
   };
 
   const getStoreStaff = (storeId: string) => {
