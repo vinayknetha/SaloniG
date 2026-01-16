@@ -327,6 +327,106 @@ app.post('/api/stores', writeLimiter, validate(createStoreSchema), async (req, r
   }
 });
 
+// NOTE: Specific /api/stores/:storeId/* routes MUST come before general /api/stores/:id
+// to prevent Express route matching issues
+
+// Update store operating hours
+app.put('/api/stores/:storeId/hours', async (req, res) => {
+  try {
+    const { storeId } = req.params;
+    const { operatingHours } = req.body;
+
+    if (!operatingHours || typeof operatingHours !== 'object') {
+      return res.status(400).json({ error: 'Operating hours object is required' });
+    }
+
+    await pool.query(`
+      UPDATE stores
+      SET operating_hours = $1,
+          updated_at = CURRENT_TIMESTAMP
+      WHERE store_id = $2
+    `, [JSON.stringify(operatingHours), storeId]);
+
+    res.json({ success: true, message: 'Operating hours updated' });
+  } catch (error) {
+    console.error('Error updating store hours:', error);
+    res.status(500).json({ error: 'Failed to update operating hours' });
+  }
+});
+
+// Update store configuration (auto-close settings)
+app.put('/api/stores/:storeId/config', async (req, res) => {
+  try {
+    const { storeId } = req.params;
+    const { autoCloseEnabled, autoCloseAfterMinutes } = req.body;
+
+    await pool.query(`
+      UPDATE stores
+      SET auto_close_enabled = $1,
+          auto_close_after_minutes = $2,
+          updated_at = CURRENT_TIMESTAMP
+      WHERE store_id = $3
+    `, [autoCloseEnabled ?? true, autoCloseAfterMinutes ?? 120, storeId]);
+
+    res.json({ success: true, message: 'Store configuration updated' });
+  } catch (error) {
+    console.error('Error updating store config:', error);
+    res.status(500).json({ error: 'Failed to update store configuration' });
+  }
+});
+
+// Update services for a specific store
+app.put('/api/stores/:storeId/services', async (req, res) => {
+  try {
+    const { storeId } = req.params;
+    const { services } = req.body;
+
+    if (!Array.isArray(services)) {
+      return res.status(400).json({ error: 'Services must be an array' });
+    }
+
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+
+      for (const service of services) {
+        const { serviceId, isEnabled, customPrice } = service;
+
+        const existing = await client.query(
+          'SELECT * FROM store_services WHERE store_id = $1 AND service_id = $2',
+          [storeId, serviceId]
+        );
+
+        if (existing.rows.length > 0) {
+          await client.query(
+            `UPDATE store_services
+             SET is_available = $1, custom_price = $2, updated_at = CURRENT_TIMESTAMP
+             WHERE store_id = $3 AND service_id = $4`,
+            [isEnabled, customPrice || null, storeId, serviceId]
+          );
+        } else if (isEnabled) {
+          await client.query(
+            `INSERT INTO store_services (store_id, service_id, is_available, custom_price, display_order)
+             VALUES ($1, $2, $3, $4, 0)`,
+            [storeId, serviceId, isEnabled, customPrice || null]
+          );
+        }
+      }
+
+      await client.query('COMMIT');
+      res.json({ success: true, message: 'Store services updated successfully' });
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+  } catch (error) {
+    console.error('Error updating store services:', error);
+    res.status(500).json({ error: 'Failed to update store services' });
+  }
+});
+
 app.put('/api/stores/:id', writeLimiter, validate(updateStoreSchema), async (req, res) => {
   try {
     const { id } = req.params;
@@ -2051,107 +2151,6 @@ app.get('/api/stores/:storeId/services', async (req, res) => {
   } catch (error) {
     console.error('Error fetching store services:', error);
     res.status(500).json({ error: 'Failed to fetch store services' });
-  }
-});
-
-// Update services for a specific store
-app.put('/api/stores/:storeId/services', async (req, res) => {
-  try {
-    const { storeId } = req.params;
-    const { services } = req.body; // Array of { serviceId, isEnabled, customPrice? }
-
-    if (!Array.isArray(services)) {
-      return res.status(400).json({ error: 'Services must be an array' });
-    }
-
-    // Start transaction
-    const client = await pool.connect();
-    try {
-      await client.query('BEGIN');
-
-      for (const service of services) {
-        const { serviceId, isEnabled, customPrice } = service;
-
-        // Check if store_services entry exists
-        const existing = await client.query(
-          'SELECT * FROM store_services WHERE store_id = $1 AND service_id = $2',
-          [storeId, serviceId]
-        );
-
-        if (existing.rows.length > 0) {
-          // Update existing entry
-          await client.query(
-            `UPDATE store_services
-             SET is_available = $1, custom_price = $2, updated_at = CURRENT_TIMESTAMP
-             WHERE store_id = $3 AND service_id = $4`,
-            [isEnabled, customPrice || null, storeId, serviceId]
-          );
-        } else if (isEnabled) {
-          // Insert new entry only if enabling
-          await client.query(
-            `INSERT INTO store_services (store_id, service_id, is_available, custom_price, display_order)
-             VALUES ($1, $2, $3, $4, 0)`,
-            [storeId, serviceId, isEnabled, customPrice || null]
-          );
-        }
-      }
-
-      await client.query('COMMIT');
-      res.json({ success: true, message: 'Store services updated successfully' });
-    } catch (err) {
-      await client.query('ROLLBACK');
-      throw err;
-    } finally {
-      client.release();
-    }
-  } catch (error) {
-    console.error('Error updating store services:', error);
-    res.status(500).json({ error: 'Failed to update store services' });
-  }
-});
-
-// Update store configuration (auto-close settings)
-app.put('/api/stores/:storeId/config', async (req, res) => {
-  try {
-    const { storeId } = req.params;
-    const { autoCloseEnabled, autoCloseAfterMinutes } = req.body;
-
-    await pool.query(`
-      UPDATE stores
-      SET auto_close_enabled = $1,
-          auto_close_after_minutes = $2,
-          updated_at = CURRENT_TIMESTAMP
-      WHERE store_id = $3
-    `, [autoCloseEnabled ?? true, autoCloseAfterMinutes ?? 120, storeId]);
-
-    res.json({ success: true, message: 'Store configuration updated' });
-  } catch (error) {
-    console.error('Error updating store config:', error);
-    res.status(500).json({ error: 'Failed to update store configuration' });
-  }
-});
-
-// Update store operating hours
-app.put('/api/stores/:storeId/hours', async (req, res) => {
-  try {
-    const { storeId } = req.params;
-    const { operatingHours } = req.body;
-
-    if (!operatingHours || typeof operatingHours !== 'object') {
-      return res.status(400).json({ error: 'Operating hours object is required' });
-    }
-
-    await pool.query(`
-      UPDATE stores
-      SET operating_hours = $1,
-          updated_at = CURRENT_TIMESTAMP
-      WHERE store_id = $2
-    `, [JSON.stringify(operatingHours), storeId]);
-
-    res.json({ success: true, message: 'Operating hours updated' });
-  } catch (error) {
-    console.error('Error updating store hours:', error);
-    res.status(500).json({ error: 'Failed to update operating hours' });
   }
 });
 
