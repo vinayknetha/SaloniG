@@ -32,6 +32,14 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
   const [contactUpdateValue, setContactUpdateValue] = useState('');
   const [pendingCompletion, setPendingCompletion] = useState(false);
 
+  // Confirmation modal state
+  const [confirmModal, setConfirmModal] = useState<{
+    open: boolean;
+    title: string;
+    message: string;
+    onConfirm: () => void;
+  }>({ open: false, title: '', message: '', onConfirm: () => {} });
+
   // Split payment state
   const [payments, setPayments] = useState<Record<PaymentMethod, number>>({
     [PaymentMethod.CASH]: session.splitPayments?.[PaymentMethod.CASH] || 0,
@@ -134,31 +142,43 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
   };
 
   const removeService = (serviceId: string) => {
-    if (window.confirm("Are you sure you want to remove this service?")) {
+    setConfirmModal({
+      open: true,
+      title: 'Remove Service',
+      message: 'Are you sure you want to remove this service?',
+      onConfirm: () => {
         const updatedServices = session.services.filter(s => s.id !== serviceId);
         onUpdateSession({
           ...session,
           services: updatedServices,
           totalAmount: updatedServices.reduce((acc: number, s: SessionService) => acc + (s.status === ServiceStatus.NO_SHOW ? 0 : s.price), 0)
         });
-    }
+        setConfirmModal({ open: false, title: '', message: '', onConfirm: () => {} });
+      }
+    });
   };
 
   const markServiceNoShow = (serviceId: string) => {
-    if (window.confirm("Mark this individual service as NO-SHOW? It will be excluded from the total.")) {
+    setConfirmModal({
+      open: true,
+      title: 'Mark as No-Show',
+      message: 'Mark this individual service as NO-SHOW? It will be excluded from the total.',
+      onConfirm: () => {
         const updatedServices = session.services.map(s => {
           if (s.id === serviceId) {
              return { ...s, status: ServiceStatus.NO_SHOW, completedAt: Date.now() };
           }
           return s;
         });
-        
+
         onUpdateSession({
           ...session,
           services: updatedServices,
           totalAmount: updatedServices.reduce((acc: number, s: SessionService) => acc + (s.status === ServiceStatus.NO_SHOW ? 0 : s.price), 0)
         });
-    }
+        setConfirmModal({ open: false, title: '', message: '', onConfirm: () => {} });
+      }
+    });
   };
 
   const handleMarkNoShow = () => {
@@ -734,6 +754,30 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
                   );
                 })
               )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Confirmation Modal */}
+      {confirmModal.open && (
+        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+          <div className="bg-slate-900 border border-slate-700 rounded-2xl p-6 max-w-sm w-full shadow-2xl">
+            <h3 className="text-lg font-bold text-white mb-2">{confirmModal.title}</h3>
+            <p className="text-slate-400 mb-6">{confirmModal.message}</p>
+            <div className="flex gap-3">
+              <button
+                onClick={() => setConfirmModal({ open: false, title: '', message: '', onConfirm: () => {} })}
+                className="flex-1 px-4 py-3 bg-slate-800 text-slate-300 rounded-xl hover:bg-slate-700 transition-colors font-medium"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={confirmModal.onConfirm}
+                className="flex-1 px-4 py-3 bg-red-600 text-white rounded-xl hover:bg-red-500 transition-colors font-medium"
+              >
+                Confirm
+              </button>
             </div>
           </div>
         </div>
