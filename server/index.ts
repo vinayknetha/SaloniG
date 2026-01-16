@@ -2131,6 +2131,30 @@ app.put('/api/stores/:storeId/config', async (req, res) => {
   }
 });
 
+// Update store operating hours
+app.put('/api/stores/:storeId/hours', async (req, res) => {
+  try {
+    const { storeId } = req.params;
+    const { operatingHours } = req.body;
+
+    if (!operatingHours || typeof operatingHours !== 'object') {
+      return res.status(400).json({ error: 'Operating hours object is required' });
+    }
+
+    await pool.query(`
+      UPDATE stores
+      SET operating_hours = $1,
+          updated_at = CURRENT_TIMESTAMP
+      WHERE store_id = $2
+    `, [JSON.stringify(operatingHours), storeId]);
+
+    res.json({ success: true, message: 'Operating hours updated' });
+  } catch (error) {
+    console.error('Error updating store hours:', error);
+    res.status(500).json({ error: 'Failed to update operating hours' });
+  }
+});
+
 // ============================================================================
 // SERVICE CATALOG MANAGEMENT (Owner Only)
 // ============================================================================

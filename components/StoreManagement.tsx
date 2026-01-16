@@ -55,14 +55,24 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff,
   const [geocodeError, setGeocodeError] = useState<string | null>(null);
   const geocodeTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
-  // Store Timings State
-  const [storeTimings, setStoreTimings] = useState({
-    openingTime: '09:00',
-    closingTime: '21:00',
-    isOpen24Hours: false,
-    weekdayHours: true,
-    weekendHours: true
-  });
+  // Store Timings State - per day
+  const DAYS_OF_WEEK = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
+  const DAY_LABELS: Record<string, string> = {
+    monday: 'Monday', tuesday: 'Tuesday', wednesday: 'Wednesday', thursday: 'Thursday',
+    friday: 'Friday', saturday: 'Saturday', sunday: 'Sunday'
+  };
+
+  const defaultDayHours = {
+    monday: { open: '09:00', close: '21:00', isOpen: true },
+    tuesday: { open: '09:00', close: '21:00', isOpen: true },
+    wednesday: { open: '09:00', close: '21:00', isOpen: true },
+    thursday: { open: '09:00', close: '21:00', isOpen: true },
+    friday: { open: '09:00', close: '21:00', isOpen: true },
+    saturday: { open: '09:00', close: '21:00', isOpen: true },
+    sunday: { open: '10:00', close: '18:00', isOpen: true }
+  };
+
+  const [storeTimings, setStoreTimings] = useState<Record<string, { open: string; close: string; isOpen: boolean }>>(defaultDayHours);
 
   // Store Config State
   const [storeConfig, setStoreConfig] = useState({
@@ -275,13 +285,21 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff,
       pincode: store.pincode || ''
     });
     setGeocodeError(null);
-    setStoreTimings({
-      openingTime: store.openingTime || '09:00',
-      closingTime: store.closingTime || '21:00',
-      isOpen24Hours: false,
-      weekdayHours: true,
-      weekendHours: true
-    });
+    // Load per-day operating hours from store or use defaults
+    const storeHours = (store as any).operatingHours;
+    if (storeHours && typeof storeHours === 'object') {
+      setStoreTimings({
+        monday: storeHours.monday || defaultDayHours.monday,
+        tuesday: storeHours.tuesday || defaultDayHours.tuesday,
+        wednesday: storeHours.wednesday || defaultDayHours.wednesday,
+        thursday: storeHours.thursday || defaultDayHours.thursday,
+        friday: storeHours.friday || defaultDayHours.friday,
+        saturday: storeHours.saturday || defaultDayHours.saturday,
+        sunday: storeHours.sunday || defaultDayHours.sunday
+      });
+    } else {
+      setStoreTimings(defaultDayHours);
+    }
     setStoreConfig({
       autoCloseEnabled: (store as any).autoCloseEnabled ?? true,
       autoCloseAfterMinutes: (store as any).autoCloseAfterMinutes ?? 120
@@ -713,41 +731,104 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff,
 
               {/* Timings Tab */}
               {activeEditTab === 'timings' && editingStore && (
-                <div className="p-6 space-y-6">
-                  <div className="bg-slate-800/50 rounded-xl p-4 border border-slate-700">
-                    <label className="flex items-center justify-between cursor-pointer">
-                      <div>
-                        <p className="font-bold text-white">Open 24 Hours</p>
-                        <p className="text-sm text-slate-400">Store operates round the clock</p>
-                      </div>
-                      <div className={`w-12 h-6 rounded-full transition-colors ${storeTimings.isOpen24Hours ? 'bg-indigo-600' : 'bg-slate-700'}`}>
-                        <div className={`w-5 h-5 rounded-full bg-white shadow transform transition-transform mt-0.5 ${storeTimings.isOpen24Hours ? 'translate-x-6 ml-0.5' : 'translate-x-0.5'}`} />
-                      </div>
-                    </label>
+                <div className="p-6 space-y-4">
+                  <p className="text-sm text-slate-400 mb-4">Set operating hours for each day of the week. Toggle off days when the store is closed.</p>
+
+                  <div className="space-y-3">
+                    {DAYS_OF_WEEK.map((day) => {
+                      const dayHours = storeTimings[day];
+                      const isOpen = dayHours?.isOpen ?? true;
+
+                      return (
+                        <div
+                          key={day}
+                          className={`rounded-xl p-4 border transition-all ${
+                            isOpen
+                              ? 'bg-slate-800/50 border-slate-700'
+                              : 'bg-slate-900/50 border-slate-800 opacity-60'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between">
+                            {/* Day name and toggle */}
+                            <div className="flex items-center gap-3 min-w-[140px]">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setStoreTimings({
+                                    ...storeTimings,
+                                    [day]: { ...dayHours, isOpen: !isOpen }
+                                  });
+                                }}
+                                className={`w-10 h-5 rounded-full transition-colors flex items-center ${
+                                  isOpen ? 'bg-indigo-600' : 'bg-slate-700'
+                                }`}
+                              >
+                                <div className={`w-4 h-4 rounded-full bg-white shadow transform transition-transform mx-0.5 ${
+                                  isOpen ? 'translate-x-5' : 'translate-x-0'
+                                }`} />
+                              </button>
+                              <span className={`font-bold text-sm ${isOpen ? 'text-white' : 'text-slate-500'}`}>
+                                {DAY_LABELS[day]}
+                              </span>
+                            </div>
+
+                            {/* Time inputs */}
+                            {isOpen ? (
+                              <div className="flex items-center gap-2">
+                                <input
+                                  type="time"
+                                  value={dayHours?.open || '09:00'}
+                                  onChange={(e) => {
+                                    setStoreTimings({
+                                      ...storeTimings,
+                                      [day]: { ...dayHours, open: e.target.value }
+                                    });
+                                  }}
+                                  className="bg-slate-900 border border-slate-600 rounded-lg py-1.5 px-2 text-white text-sm focus:border-indigo-500 outline-none w-[110px]"
+                                />
+                                <span className="text-slate-500 text-sm">to</span>
+                                <input
+                                  type="time"
+                                  value={dayHours?.close || '21:00'}
+                                  onChange={(e) => {
+                                    setStoreTimings({
+                                      ...storeTimings,
+                                      [day]: { ...dayHours, close: e.target.value }
+                                    });
+                                  }}
+                                  className="bg-slate-900 border border-slate-600 rounded-lg py-1.5 px-2 text-white text-sm focus:border-indigo-500 outline-none w-[110px]"
+                                />
+                              </div>
+                            ) : (
+                              <span className="text-slate-500 text-sm italic">Closed</span>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
 
-                  {!storeTimings.isOpen24Hours && (
-                    <div className="grid grid-cols-2 gap-4">
-                      <div>
-                        <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Opening Time</label>
-                        <input type="time" value={storeTimings.openingTime} onChange={(e) => setStoreTimings({...storeTimings, openingTime: e.target.value})} className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none" />
-                      </div>
-                      <div>
-                        <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Closing Time</label>
-                        <input type="time" value={storeTimings.closingTime} onChange={(e) => setStoreTimings({...storeTimings, closingTime: e.target.value})} className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none" />
-                      </div>
-                    </div>
-                  )}
-
-                  <button onClick={() => {
-                    onUpdateStore({
-                      ...editingStore,
-                      openingTime: storeTimings.openingTime,
-                      closingTime: storeTimings.closingTime
-                    });
-                    toast.success('Success', 'Timings saved!');
-                  }} className="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-black py-4 rounded-xl flex items-center justify-center gap-2">
-                    <Save className="w-5 h-5" /> Save Timings
+                  <button
+                    onClick={async () => {
+                      try {
+                        const response = await fetch(`/api/stores/${editingStore.storeId || editingStore.id}/hours`, {
+                          method: 'PUT',
+                          headers: { 'Content-Type': 'application/json' },
+                          body: JSON.stringify({ operatingHours: storeTimings })
+                        });
+                        if (response.ok) {
+                          toast.success('Success', 'Operating hours saved!');
+                        } else {
+                          toast.error('Error', 'Failed to save operating hours');
+                        }
+                      } catch (error) {
+                        console.error('Failed to save operating hours:', error);
+                        toast.error('Error', 'Failed to save operating hours');
+                      }
+                    }}
+                    className="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-black py-4 rounded-xl flex items-center justify-center gap-2 mt-4"
+                  >
+                    <Save className="w-5 h-5" /> Save Operating Hours
                   </button>
                 </div>
               )}
