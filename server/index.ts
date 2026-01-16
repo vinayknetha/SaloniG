@@ -1262,18 +1262,18 @@ app.post('/api/appointments', async (req, res) => {
         business_id, store_id, customer_name, customer_phone, customer_email, customer_gender,
         preferred_staff_id, assigned_staff_id, booking_source, appointment_number,
         appointment_date, appointment_start_time, appointment_end_time,
-        total_duration_minutes, estimated_amount, staff_preference,
+        total_duration_minutes, estimated_amount,
         customer_notes, special_requests, status, confirmation_status,
-        confirmed_at, confirmed_by
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22)
+        confirmed_at
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)
       RETURNING appointment_id as "appointmentId", appointment_number as "appointmentNumber", status`,
       [
         businessId, storeId, customerName, customerPhone, customerEmail || null, customerGender || 'male',
         preferredStaffId || null, finalAssignedStaffId, bookingSource || 'online_website', appointmentNumber,
         appointmentDate, appointmentStartTime, calcEndTime,
-        duration, estimatedAmount || 0, staffPreference || 'any',
+        duration, estimatedAmount || 0,
         customerNotes || null, specialRequests || null, status, confirmationStatus,
-        autoConfirm ? new Date() : null, autoConfirm && confirmedBy ? confirmedBy : null
+        autoConfirm ? new Date() : null
       ]
     );
     
