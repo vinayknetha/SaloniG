@@ -1972,7 +1972,7 @@ app.get('/api/stores/:storeId/staff', async (req, res) => {
   try {
     const { storeId } = req.params;
 
-    // Try to find staff by store UUID first, then by legacy_id
+    // Get staff assigned to the store via staff_store_assignments
     const result = await pool.query(`
       SELECT
         s.staff_id as "staffId",
@@ -1986,13 +1986,13 @@ app.get('/api/stores/:storeId/staff', async (req, res) => {
         s.rating,
         s.total_reviews as "totalReviews"
       FROM staff s
+      JOIN staff_store_assignments ssa ON s.staff_id = ssa.staff_id
       LEFT JOIN users u ON s.user_id = u.user_id
-      LEFT JOIN staff_store_assignments ssa ON s.staff_id = ssa.staff_id AND ssa.status = 'active'
-      LEFT JOIN stores st ON ssa.store_id = st.store_id
-      WHERE (st.store_id::text = $1 OR st.legacy_id = $1)
+      WHERE ssa.store_id = $1
+        AND ssa.status = 'active'
         AND s.status = 'active'
         AND s.is_deleted = false
-        AND (s.designation ILIKE '%barber%' OR s.designation ILIKE '%stylist%')
+        AND (s.designation ILIKE '%barber%' OR s.designation ILIKE '%stylist%' OR s.designation ILIKE '%head%')
       ORDER BY s.rating DESC NULLS LAST, u.display_name
     `, [storeId]);
 
@@ -2012,8 +2012,7 @@ app.get('/api/stores/:storeId/staff', async (req, res) => {
           s.total_reviews as "totalReviews"
         FROM staff s
         LEFT JOIN users u ON s.user_id = u.user_id
-        LEFT JOIN stores st ON s.primary_store_id = st.store_id
-        WHERE (st.store_id::text = $1 OR st.legacy_id = $1)
+        WHERE s.primary_store_id = $1
           AND s.status = 'active'
           AND s.is_deleted = false
         ORDER BY s.rating DESC NULLS LAST, u.display_name
