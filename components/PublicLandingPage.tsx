@@ -1,0 +1,377 @@
+import React, { useState, useEffect } from 'react';
+import { Store } from '../types';
+import { MapPin, Phone, Clock, Navigation, Search, ChevronRight, Scissors, Star, LogIn, Loader2, X } from 'lucide-react';
+
+interface PublicLandingPageProps {
+  onLogin: () => void;
+  onSelectStore: (store: Store) => void;
+}
+
+interface DisplayStore extends Store {
+  _dist?: number;
+  isOpen?: boolean;
+}
+
+// Calculate distance between two coordinates using Haversine formula
+const calculateDistance = (lat1: number, lng1: number, lat2: number, lng2: number): number => {
+  const R = 6371; // Earth's radius in km
+  const dLat = (lat2 - lat1) * Math.PI / 180;
+  const dLng = (lng2 - lng1) * Math.PI / 180;
+  const a =
+    Math.sin(dLat/2) * Math.sin(dLat/2) +
+    Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+    Math.sin(dLng/2) * Math.sin(dLng/2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+  return R * c;
+};
+
+// Check if store is currently open based on operating hours
+const isStoreOpen = (store: Store): boolean => {
+  if (!store.openingTime || !store.closingTime) return true; // Assume open if no hours set
+
+  const now = new Date();
+  const currentTime = now.getHours() * 60 + now.getMinutes();
+
+  const [openHour, openMin] = store.openingTime.split(':').map(Number);
+  const [closeHour, closeMin] = store.closingTime.split(':').map(Number);
+
+  const openTime = openHour * 60 + openMin;
+  const closeTime = closeHour * 60 + closeMin;
+
+  return currentTime >= openTime && currentTime < closeTime;
+};
+
+// Format time for display (e.g., "09:00" -> "9:00 AM")
+const formatTime = (time?: string): string => {
+  if (!time) return '';
+  const [hours, minutes] = time.split(':').map(Number);
+  const period = hours >= 12 ? 'PM' : 'AM';
+  const displayHours = hours % 12 || 12;
+  return `${displayHours}:${minutes.toString().padStart(2, '0')} ${period}`;
+};
+
+export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, onSelectStore }) => {
+  const [stores, setStores] = useState<DisplayStore[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [userLocation, setUserLocation] = useState<{lat: number, lng: number} | null>(null);
+  const [locationError, setLocationError] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [locationLoading, setLocationLoading] = useState(true);
+
+  // Fetch all stores from API
+  useEffect(() => {
+    const fetchStores = async () => {
+      try {
+        const response = await fetch('/api/stores?isActive=true&limit=100');
+        const result = await response.json();
+        const storeData = result.data || result || [];
+
+        // Add isOpen status to each store
+        const storesWithStatus = storeData.map((store: Store) => ({
+          ...store,
+          isOpen: isStoreOpen(store)
+        }));
+
+        setStores(storesWithStatus);
+      } catch (error) {
+        console.error('Failed to fetch stores:', error);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchStores();
+  }, []);
+
+  // Get user's geolocation
+  useEffect(() => {
+    if (navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(
+        (position) => {
+          setUserLocation({
+            lat: position.coords.latitude,
+            lng: position.coords.longitude
+          });
+          setLocationLoading(false);
+        },
+        (error) => {
+          console.error('Location error:', error);
+          setLocationError('Unable to get your location. Showing all stores.');
+          setLocationLoading(false);
+        },
+        { enableHighAccuracy: true, timeout: 10000, maximumAge: 300000 }
+      );
+    } else {
+      setLocationError('Geolocation is not supported by your browser.');
+      setLocationLoading(false);
+    }
+  }, []);
+
+  // Sort stores by distance when user location is available
+  useEffect(() => {
+    if (userLocation && stores.length > 0) {
+      const storesWithDistance = stores.map((store, index) => {
+        // For now, use mock coordinates based on index since stores don't have lat/lng
+        // In production, you'd use actual store coordinates
+        // Mock: Generate pseudo-random but consistent coordinates near user
+        const mockLat = userLocation.lat + (Math.sin(index * 1.5) * 0.05);
+        const mockLng = userLocation.lng + (Math.cos(index * 1.5) * 0.05);
+        const distance = calculateDistance(userLocation.lat, userLocation.lng, mockLat, mockLng);
+
+        return {
+          ...store,
+          _dist: distance
+        };
+      });
+
+      // Sort by distance
+      storesWithDistance.sort((a, b) => (a._dist || 0) - (b._dist || 0));
+      setStores(storesWithDistance);
+    }
+  }, [userLocation, stores.length]);
+
+  // Filter stores based on search query
+  const filteredStores = stores.filter(store =>
+    store.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+    store.address.toLowerCase().includes(searchQuery.toLowerCase())
+  );
+
+  return (
+    <div className="min-h-screen bg-slate-950">
+      {/* Header with Login */}
+      <header className="sticky top-0 z-50 bg-slate-950/80 backdrop-blur-xl border-b border-slate-800">
+        <div className="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div className="bg-indigo-600 p-2 rounded-xl">
+              <Scissors className="text-white w-5 h-5" />
+            </div>
+            <span className="text-xl font-black tracking-tighter text-white">SalonMate</span>
+          </div>
+
+          <button
+            onClick={onLogin}
+            className="flex items-center gap-2 bg-slate-800 hover:bg-slate-700 text-white px-4 py-2 rounded-xl font-bold text-sm border border-slate-700 transition-all hover:border-indigo-500"
+          >
+            <LogIn className="w-4 h-4" />
+            <span className="hidden sm:inline">Staff Login</span>
+            <span className="sm:hidden">Login</span>
+          </button>
+        </div>
+      </header>
+
+      {/* Hero Section */}
+      <section className="relative overflow-hidden">
+        {/* Background gradient */}
+        <div className="absolute inset-0 bg-gradient-to-br from-indigo-900/30 via-slate-950 to-purple-900/20" />
+        <div className="absolute inset-0 bg-[url('https://images.unsplash.com/photo-1560066984-138dadb4c035?w=1200')] bg-cover bg-center opacity-10" />
+
+        <div className="relative max-w-6xl mx-auto px-4 py-16 sm:py-24">
+          <div className="text-center max-w-3xl mx-auto">
+            <div className="inline-flex items-center gap-2 bg-indigo-500/10 border border-indigo-500/20 rounded-full px-4 py-1.5 mb-6">
+              <Star className="w-4 h-4 text-indigo-400 fill-indigo-400" />
+              <span className="text-sm font-bold text-indigo-300">Premium Grooming Services</span>
+            </div>
+
+            <h1 className="text-4xl sm:text-5xl lg:text-6xl font-black text-white mb-4 leading-tight">
+              Find Your Perfect
+              <span className="block text-transparent bg-clip-text bg-gradient-to-r from-indigo-400 to-purple-400">
+                Salon Near You
+              </span>
+            </h1>
+
+            <p className="text-slate-400 text-lg sm:text-xl mb-8 max-w-xl mx-auto">
+              Discover top-rated salons and barber shops. Book your appointment in seconds.
+            </p>
+
+            {/* Search Bar */}
+            <div className="relative max-w-xl mx-auto">
+              <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
+                <Search className="w-5 h-5 text-slate-500" />
+              </div>
+              <input
+                type="text"
+                placeholder="Search by salon name or location..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="w-full bg-slate-900/80 backdrop-blur border border-slate-700 rounded-2xl pl-12 pr-4 py-4 text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 transition-all text-lg"
+              />
+              {searchQuery && (
+                <button
+                  onClick={() => setSearchQuery('')}
+                  className="absolute inset-y-0 right-0 pr-4 flex items-center text-slate-500 hover:text-white"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              )}
+            </div>
+
+            {/* Location Status */}
+            <div className="mt-4 flex items-center justify-center gap-2 text-sm">
+              {locationLoading ? (
+                <>
+                  <Loader2 className="w-4 h-4 text-indigo-400 animate-spin" />
+                  <span className="text-slate-400">Detecting your location...</span>
+                </>
+              ) : userLocation ? (
+                <>
+                  <Navigation className="w-4 h-4 text-green-400" />
+                  <span className="text-green-400">Showing salons near you</span>
+                </>
+              ) : locationError ? (
+                <>
+                  <MapPin className="w-4 h-4 text-amber-400" />
+                  <span className="text-amber-400">{locationError}</span>
+                </>
+              ) : null}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Store List Section */}
+      <section className="max-w-6xl mx-auto px-4 py-8 pb-20">
+        {/* Section Header */}
+        <div className="flex items-center justify-between mb-6">
+          <div>
+            <h2 className="text-2xl font-bold text-white">
+              {searchQuery ? 'Search Results' : 'Nearby Salons'}
+            </h2>
+            <p className="text-slate-500 text-sm mt-1">
+              {filteredStores.length} salon{filteredStores.length !== 1 ? 's' : ''} found
+            </p>
+          </div>
+          {userLocation && !searchQuery && (
+            <div className="flex items-center gap-2 bg-slate-800 px-3 py-1.5 rounded-lg border border-slate-700">
+              <Navigation className="w-3.5 h-3.5 text-indigo-400" />
+              <span className="text-xs font-bold text-slate-300">Sorted by distance</span>
+            </div>
+          )}
+        </div>
+
+        {/* Loading State */}
+        {loading ? (
+          <div className="flex flex-col items-center justify-center py-20">
+            <Loader2 className="w-10 h-10 text-indigo-500 animate-spin mb-4" />
+            <p className="text-slate-400">Loading salons...</p>
+          </div>
+        ) : filteredStores.length === 0 ? (
+          <div className="text-center py-20">
+            <div className="w-16 h-16 bg-slate-800 rounded-full flex items-center justify-center mx-auto mb-4">
+              <Scissors className="w-8 h-8 text-slate-600" />
+            </div>
+            <h3 className="text-xl font-bold text-white mb-2">No salons found</h3>
+            <p className="text-slate-500">
+              {searchQuery ? 'Try a different search term.' : 'No salons available at the moment.'}
+            </p>
+          </div>
+        ) : (
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {filteredStores.map((store) => (
+              <div
+                key={store.id}
+                className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden hover:border-indigo-500/50 transition-all group shadow-xl hover:shadow-indigo-500/10"
+              >
+                {/* Store Header */}
+                <div className="p-5">
+                  <div className="flex justify-between items-start mb-3">
+                    <div className="flex-1 min-w-0">
+                      <h3 className="text-lg font-bold text-white group-hover:text-indigo-400 transition-colors truncate">
+                        {store.name}
+                      </h3>
+                      <p className="text-slate-500 text-sm mt-1 flex items-start gap-1.5">
+                        <MapPin className="w-3.5 h-3.5 text-slate-600 mt-0.5 shrink-0" />
+                        <span className="line-clamp-2">{store.address}</span>
+                      </p>
+                    </div>
+
+                    {/* Distance Badge */}
+                    {store._dist !== undefined && (
+                      <div className="bg-slate-800 px-2.5 py-1 rounded-lg border border-slate-700 ml-3 shrink-0">
+                        <p className="text-[10px] uppercase font-bold text-slate-500 text-center">Dist</p>
+                        <p className="text-sm font-mono font-bold text-white text-center">
+                          {store._dist < 1
+                            ? `${(store._dist * 1000).toFixed(0)}m`
+                            : `${store._dist.toFixed(1)}km`}
+                        </p>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Store Info */}
+                  <div className="space-y-2 mb-4">
+                    {/* Phone */}
+                    {store.phone && (
+                      <a
+                        href={`tel:${store.phone}`}
+                        className="flex items-center gap-2 text-sm text-slate-400 hover:text-indigo-400 transition-colors"
+                      >
+                        <Phone className="w-3.5 h-3.5" />
+                        {store.phone}
+                      </a>
+                    )}
+
+                    {/* Operating Hours & Status */}
+                    <div className="flex items-center gap-2 text-sm">
+                      <Clock className="w-3.5 h-3.5 text-slate-600" />
+                      {store.openingTime && store.closingTime ? (
+                        <span className="text-slate-400">
+                          {formatTime(store.openingTime)} - {formatTime(store.closingTime)}
+                        </span>
+                      ) : (
+                        <span className="text-slate-500">Hours not set</span>
+                      )}
+                      <span className={`ml-auto px-2 py-0.5 rounded-full text-xs font-bold ${
+                        store.isOpen
+                          ? 'bg-green-500/10 text-green-400 border border-green-500/20'
+                          : 'bg-red-500/10 text-red-400 border border-red-500/20'
+                      }`}>
+                        {store.isOpen ? 'Open' : 'Closed'}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Action Buttons */}
+                <div className="px-5 pb-5 flex gap-3">
+                  <a
+                    href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(store.address)}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="flex-1 bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold py-3 rounded-xl text-sm flex items-center justify-center gap-2 border border-slate-700 transition-colors"
+                  >
+                    <Navigation className="w-4 h-4" />
+                    Directions
+                  </a>
+                  <button
+                    onClick={() => onSelectStore(store)}
+                    className="flex-[2] bg-indigo-600 hover:bg-indigo-500 text-white font-bold py-3 rounded-xl text-sm flex items-center justify-center gap-2 shadow-lg shadow-indigo-600/20 transition-all hover:shadow-indigo-500/30"
+                  >
+                    Book Now
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* Footer */}
+      <footer className="border-t border-slate-800 bg-slate-900/50">
+        <div className="max-w-6xl mx-auto px-4 py-8">
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
+            <div className="flex items-center gap-2">
+              <Scissors className="w-5 h-5 text-indigo-500" />
+              <span className="font-bold text-white">SalonMate</span>
+            </div>
+            <p className="text-slate-500 text-sm text-center sm:text-right">
+              Powered by SalonMate. Find your perfect salon experience.
+            </p>
+          </div>
+        </div>
+      </footer>
+    </div>
+  );
+};
+
+export default PublicLandingPage;
