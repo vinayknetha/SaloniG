@@ -605,7 +605,7 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff,
                     )}
                     {storeFormData.latitude && storeFormData.longitude && !geocodeError && (
                       <p className="text-green-400 text-xs mt-1 flex items-center gap-1">
-                        <Check className="w-3 h-3" /> Location found: {storeFormData.latitude.toFixed(4)}, {storeFormData.longitude.toFixed(4)}
+                        <Check className="w-3 h-3" /> Location found: {Number(storeFormData.latitude).toFixed(4)}, {Number(storeFormData.longitude).toFixed(4)}
                       </p>
                     )}
                   </div>
