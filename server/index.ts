@@ -1123,7 +1123,7 @@ app.get('/api/staff/availability', async (req, res) => {
     
     // Get all staff assigned to the store
     const staffResult = await pool.query(`
-      SELECT s.staff_id as "staffId", s.full_name as "name", u.profile_photo_url as "avatar",
+      SELECT s.staff_id as "staffId", u.display_name as "name", u.profile_photo_url as "avatar",
              ssa.assignment_type as "assignmentType", ssa.is_primary as "isPrimary"
       FROM staff s
       JOIN staff_store_assignments ssa ON s.staff_id = ssa.staff_id
@@ -1976,11 +1976,11 @@ app.get('/api/stores/:storeId/staff', async (req, res) => {
     const result = await pool.query(`
       SELECT
         s.staff_id as "staffId",
-        s.legacy_id as "id",
-        COALESCE(s.full_name, u.first_name || ' ' || u.last_name) as "name",
-        s.display_name as "displayName",
-        s.avatar_url as "avatar",
-        s.profile_image as "profileImage",
+        s.staff_id as "id",
+        COALESCE(u.display_name, u.first_name || ' ' || u.last_name) as "name",
+        u.display_name as "displayName",
+        u.profile_photo_url as "avatar",
+        u.profile_photo_url as "profileImage",
         s.designation,
         s.skill_level as "skillLevel",
         s.rating,
@@ -1993,7 +1993,7 @@ app.get('/api/stores/:storeId/staff', async (req, res) => {
         AND s.status = 'active'
         AND s.is_deleted = false
         AND (s.designation ILIKE '%barber%' OR s.designation ILIKE '%stylist%')
-      ORDER BY s.rating DESC NULLS LAST, s.full_name
+      ORDER BY s.rating DESC NULLS LAST, u.display_name
     `, [storeId]);
 
     // If no staff found via assignments, try primary_store_id
@@ -2001,11 +2001,11 @@ app.get('/api/stores/:storeId/staff', async (req, res) => {
       const fallbackResult = await pool.query(`
         SELECT
           s.staff_id as "staffId",
-          s.legacy_id as "id",
-          COALESCE(s.full_name, u.first_name || ' ' || u.last_name) as "name",
-          s.display_name as "displayName",
-          s.avatar_url as "avatar",
-          s.profile_image as "profileImage",
+          s.staff_id as "id",
+          COALESCE(u.display_name, u.first_name || ' ' || u.last_name) as "name",
+          u.display_name as "displayName",
+          u.profile_photo_url as "avatar",
+          u.profile_photo_url as "profileImage",
           s.designation,
           s.skill_level as "skillLevel",
           s.rating,
@@ -2016,7 +2016,7 @@ app.get('/api/stores/:storeId/staff', async (req, res) => {
         WHERE (st.store_id::text = $1 OR st.legacy_id = $1)
           AND s.status = 'active'
           AND s.is_deleted = false
-        ORDER BY s.rating DESC NULLS LAST, s.full_name
+        ORDER BY s.rating DESC NULLS LAST, u.display_name
       `, [storeId]);
 
       return res.json({ data: fallbackResult.rows });
