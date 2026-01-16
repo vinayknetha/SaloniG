@@ -53,6 +53,50 @@ const formatTime = (time?: string): string => {
   return `${displayHours}:${minutes.toString().padStart(2, '0')} ${period}`;
 };
 
+// Days of the week
+const DAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+const DAY_LABELS: Record<string, string> = {
+  sunday: 'Sun', monday: 'Mon', tuesday: 'Tue', wednesday: 'Wed',
+  thursday: 'Thu', friday: 'Fri', saturday: 'Sat'
+};
+
+// Get today's day name
+const getTodayDayName = (): string => {
+  return DAYS[new Date().getDay()];
+};
+
+// Get store hours for a specific day
+interface DayHours {
+  open: string;
+  close: string;
+  isOpen: boolean;
+}
+
+const getStoreHoursForDay = (store: any, day: string): DayHours | null => {
+  const hours = store.operatingHours?.[day];
+  if (!hours) return null;
+  return hours;
+};
+
+// Check if store is open now based on per-day hours
+const isStoreOpenNow = (store: any): boolean => {
+  const today = getTodayDayName();
+  const todayHours = getStoreHoursForDay(store, today);
+
+  if (!todayHours || !todayHours.isOpen) return false;
+
+  const now = new Date();
+  const currentTime = now.getHours() * 60 + now.getMinutes();
+
+  const [openHour, openMin] = todayHours.open.split(':').map(Number);
+  const [closeHour, closeMin] = todayHours.close.split(':').map(Number);
+
+  const openTime = openHour * 60 + openMin;
+  const closeTime = closeHour * 60 + closeMin;
+
+  return currentTime >= openTime && currentTime < closeTime;
+};
+
 export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, onSelectStore }) => {
   const [stores, setStores] = useState<DisplayStore[]>([]);
   const [loading, setLoading] = useState(true);
@@ -369,22 +413,71 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, o
                     )}
 
                     {/* Operating Hours & Status */}
-                    <div className="flex items-center gap-2 text-sm">
-                      <Clock className="w-3.5 h-3.5 text-slate-600" />
-                      {store.openingTime && store.closingTime ? (
-                        <span className="text-slate-400">
-                          {formatTime(store.openingTime)} - {formatTime(store.closingTime)}
-                        </span>
-                      ) : (
-                        <span className="text-slate-500">Hours not set</span>
+                    <div className="space-y-2">
+                      {/* Today's hours */}
+                      <div className="flex items-center gap-2 text-sm">
+                        <Clock className="w-3.5 h-3.5 text-slate-600" />
+                        {(() => {
+                          const today = getTodayDayName();
+                          const todayHours = getStoreHoursForDay(store, today);
+                          const isOpen = store.operatingHours ? isStoreOpenNow(store) : store.isOpen;
+
+                          return (
+                            <>
+                              {todayHours ? (
+                                <span className="text-slate-400">
+                                  {todayHours.isOpen
+                                    ? `${formatTime(todayHours.open)} - ${formatTime(todayHours.close)}`
+                                    : 'Closed today'}
+                                  <span className="text-slate-600 ml-1">
+                                    ({today.charAt(0).toUpperCase() + today.slice(1)})
+                                  </span>
+                                </span>
+                              ) : store.openingTime && store.closingTime ? (
+                                <span className="text-slate-400">
+                                  {formatTime(store.openingTime)} - {formatTime(store.closingTime)}
+                                </span>
+                              ) : (
+                                <span className="text-slate-500">Hours not set</span>
+                              )}
+                              <span className={`ml-auto px-2 py-0.5 rounded-full text-xs font-bold ${
+                                isOpen
+                                  ? 'bg-green-500/10 text-green-400 border border-green-500/20'
+                                  : 'bg-red-500/10 text-red-400 border border-red-500/20'
+                              }`}>
+                                {isOpen ? 'Open' : 'Closed'}
+                              </span>
+                            </>
+                          );
+                        })()}
+                      </div>
+
+                      {/* Weekly hours grid */}
+                      {store.operatingHours && (
+                        <div className="grid grid-cols-7 gap-1 text-[10px]">
+                          {DAYS.map(day => {
+                            const dayHours = getStoreHoursForDay(store, day);
+                            const isToday = day === getTodayDayName();
+                            return (
+                              <div
+                                key={day}
+                                className={`text-center p-1 rounded ${
+                                  isToday
+                                    ? 'bg-indigo-600/20 border border-indigo-500/30'
+                                    : 'bg-slate-800/50'
+                                }`}
+                              >
+                                <div className={`font-bold ${isToday ? 'text-indigo-400' : 'text-slate-500'}`}>
+                                  {DAY_LABELS[day]}
+                                </div>
+                                <div className={`${dayHours?.isOpen ? 'text-slate-400' : 'text-red-400/70'}`}>
+                                  {dayHours?.isOpen ? formatTime(dayHours.open).replace(' ', '') : 'Off'}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
                       )}
-                      <span className={`ml-auto px-2 py-0.5 rounded-full text-xs font-bold ${
-                        store.isOpen
-                          ? 'bg-green-500/10 text-green-400 border border-green-500/20'
-                          : 'bg-red-500/10 text-red-400 border border-red-500/20'
-                      }`}>
-                        {store.isOpen ? 'Open' : 'Closed'}
-                      </span>
                     </div>
                   </div>
                 </div>

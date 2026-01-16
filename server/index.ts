@@ -276,7 +276,8 @@ app.get('/api/stores', async (req, res) => {
              is_active as "isActive", manager_name as "managerName", store_id as "storeId",
              latitude, longitude, city, state, pincode,
              (operating_hours->>'openTime')::text as "openingTime",
-             (operating_hours->>'closeTime')::text as "closingTime"
+             (operating_hours->>'closeTime')::text as "closingTime",
+             operating_hours as "operatingHours"
       FROM stores ${whereClause}
       ${orderBy}
       LIMIT $${params.length + 1} OFFSET $${params.length + 2}
