@@ -46,6 +46,8 @@ export const AppointmentsDashboard: React.FC<Props> = ({ stores, staff, currentU
   const [showFilters, setShowFilters] = useState(false);
   const [assignModal, setAssignModal] = useState<{ open: boolean; appointment: Appointment | null }>({ open: false, appointment: null });
   const [selectedStaffId, setSelectedStaffId] = useState<string>('');
+  const [storeStaffList, setStoreStaffList] = useState<any[]>([]);
+  const [loadingStoreStaff, setLoadingStoreStaff] = useState(false);
   
   // Filter stores to only show manager's store(s) - match by storeId UUID
   const managerStores = managerStoreId 
@@ -107,9 +109,31 @@ export const AppointmentsDashboard: React.FC<Props> = ({ stores, staff, currentU
     }
   };
 
-  const openAssignModal = (appointment: Appointment) => {
+  const openAssignModal = async (appointment: Appointment) => {
     setSelectedStaffId(appointment.preferredStaffId || '');
     setAssignModal({ open: true, appointment });
+
+    // Fetch staff for this store from API
+    setLoadingStoreStaff(true);
+    try {
+      const res = await fetch(`/api/staff/availability?storeId=${appointment.storeId}&date=${appointment.appointmentDate}`);
+      if (res.ok) {
+        const data = await res.json();
+        setStoreStaffList(data || []);
+      } else {
+        // Fallback to stores staff endpoint
+        const fallbackRes = await fetch(`/api/stores/${appointment.storeId}/staff`);
+        if (fallbackRes.ok) {
+          const fallbackData = await fallbackRes.json();
+          setStoreStaffList(fallbackData.data || []);
+        }
+      }
+    } catch (error) {
+      console.error('Failed to fetch store staff:', error);
+      setStoreStaffList([]);
+    } finally {
+      setLoadingStoreStaff(false);
+    }
   };
 
   const confirmWithAssignment = async () => {
@@ -411,21 +435,27 @@ export const AppointmentsDashboard: React.FC<Props> = ({ stores, staff, currentU
               <label className="block text-sm font-medium text-slate-300 mb-2">
                 Assign Stylist <span className="text-red-400">*</span>
               </label>
-              <select
-                value={selectedStaffId}
-                onChange={(e) => setSelectedStaffId(e.target.value)}
-                className="w-full bg-slate-800 border border-slate-600 rounded-lg px-4 py-3 text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-              >
-                <option value="">Select a stylist...</option>
-                {getStoreStaff(assignModal.appointment.storeId).map(s => (
-                  <option key={s.staffId || s.id} value={s.staffId || s.id}>
-                    {s.name || s.displayName}
-                    {assignModal.appointment?.preferredStaffId === (s.staffId || s.id) && ' (Requested)'}
-                  </option>
-                ))}
-              </select>
-              {getStoreStaff(assignModal.appointment.storeId).length === 0 && (
-                <p className="text-amber-400 text-sm mt-2">No barbers found for this store.</p>
+              {loadingStoreStaff ? (
+                <div className="w-full bg-slate-800 border border-slate-600 rounded-lg px-4 py-3 text-slate-400">
+                  Loading staff...
+                </div>
+              ) : (
+                <select
+                  value={selectedStaffId}
+                  onChange={(e) => setSelectedStaffId(e.target.value)}
+                  className="w-full bg-slate-800 border border-slate-600 rounded-lg px-4 py-3 text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                >
+                  <option value="">Select a stylist...</option>
+                  {storeStaffList.map(s => (
+                    <option key={s.staffId || s.id} value={s.staffId || s.id}>
+                      {s.name || s.displayName}
+                      {assignModal.appointment?.preferredStaffId === (s.staffId || s.id) && ' (Requested)'}
+                    </option>
+                  ))}
+                </select>
+              )}
+              {!loadingStoreStaff && storeStaffList.length === 0 && (
+                <p className="text-amber-400 text-sm mt-2">No staff found for this store.</p>
               )}
             </div>
 
