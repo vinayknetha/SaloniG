@@ -20,6 +20,9 @@ export default defineConfig(({ mode }) => {
         outDir: 'dist/client',
       },
       plugins: [react()],
+      optimizeDeps: {
+        include: ['leaflet', 'react-leaflet'],
+      },
       define: {
         'process.env.API_KEY': JSON.stringify(env.GEMINI_API_KEY),
         'process.env.GEMINI_API_KEY': JSON.stringify(env.GEMINI_API_KEY)
