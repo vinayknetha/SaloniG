@@ -60,7 +60,11 @@ export const AppointmentsDashboard: React.FC<Props> = ({ stores, staff, currentU
     setLoading(true);
     try {
       let url = `/api/appointments?date=${selectedDate}`;
-      
+
+      // Filter by business for multi-tenancy isolation
+      if (currentUser?.businessId) {
+        url += `&businessId=${currentUser.businessId}`;
+      }
       // Use managerStoreId directly if it's a valid UUID, otherwise don't filter by store
       if (managerStoreId) {
         url += `&storeId=${managerStoreId}`;
@@ -68,7 +72,7 @@ export const AppointmentsDashboard: React.FC<Props> = ({ stores, staff, currentU
       if (statusFilter !== 'all') {
         url += `&status=${statusFilter}`;
       }
-      
+
       const res = await fetch(url);
       if (res.ok) {
         const data = await res.json();
@@ -94,7 +98,8 @@ export const AppointmentsDashboard: React.FC<Props> = ({ stores, staff, currentU
       body: JSON.stringify({
         status: newStatus,
         confirmedBy: currentUser?.id,
-        assignedStaffId: assignedStaffId || undefined
+        assignedStaffId: assignedStaffId || undefined,
+        businessId: currentUser?.businessId
       })
     });
 

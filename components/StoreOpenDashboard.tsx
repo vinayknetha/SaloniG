@@ -368,7 +368,8 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
           openedBy: currentUser?.id,
           openedByName: currentUser?.name,
           openingCash: parseFloat(openingCash) || 0,
-          notes
+          notes,
+          businessId: currentUser?.businessId
         })
       });
 
@@ -440,7 +441,8 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
           closedByName: currentUser?.name,
           closingCash: closeOutBalance,
           closingResponsibility: closingResponsibility,
-          notes
+          notes,
+          businessId: currentUser?.businessId
         })
       });
 

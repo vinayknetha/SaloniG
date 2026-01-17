@@ -177,6 +177,7 @@ export interface Employee {
   netBalance?: number;
   
   tenantId?: string;
+  businessId?: string;
   isOnline?: boolean;
   currentLocation?: GeoLocation;
   lastLocationUpdate?: number;

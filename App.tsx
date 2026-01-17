@@ -130,17 +130,19 @@ const App: React.FC = () => {
 
   useEffect(() => {
     const fetchData = async () => {
+      if (!barber.isLoggedIn || !barber.currentUser?.businessId) return;
+      const businessId = barber.currentUser.businessId;
       try {
         const [storesRes, staffRes] = await Promise.all([
-          fetch('/api/stores'),
-          fetch('/api/staff')
+          fetch(`/api/stores?businessId=${businessId}`),
+          fetch(`/api/staff?businessId=${businessId}`)
         ]);
-        
+
         const storesJson = storesRes.ok ? await storesRes.json() : { data: [] };
         const staffJson = staffRes.ok ? await staffRes.json() : [];
         const stores = Array.isArray(storesJson) ? storesJson : (storesJson.data || []);
         const staffData = Array.isArray(staffJson) ? staffJson : (staffJson.data || []);
-        
+
         const staff: Employee[] = staffData.map((s: any) => ({
           id: s.id,
           name: s.displayName || `${s.firstName} ${s.lastName}`,
@@ -151,22 +153,24 @@ const App: React.FC = () => {
           cashAdvanceLimit: s.cashAdvanceLimit,
           ...s
         }));
-        
+
         setBarber(prev => ({ ...prev, stores, staff }));
       } catch (error) {
         console.error('Failed to fetch stores/staff from API:', error);
       }
     };
     fetchData();
-  }, []);
+  }, [barber.isLoggedIn, barber.currentUser?.businessId]);
 
-  // Fetch cash data from API on mount
+  // Fetch cash data from API when logged in
   useEffect(() => {
     const fetchCashData = async () => {
+      if (!barber.isLoggedIn || !barber.currentUser?.businessId) return;
+      const businessId = barber.currentUser.businessId;
       try {
         const [requestsRes, opsRes] = await Promise.all([
-          fetch('/api/cash-requests'),
-          fetch('/api/cash-ops')
+          fetch(`/api/cash-requests?businessId=${businessId}`),
+          fetch(`/api/cash-ops?businessId=${businessId}`)
         ]);
         const cashRequests = requestsRes.ok ? await requestsRes.json() : [];
         const rawOps = opsRes.ok ? await opsRes.json() : [];
@@ -177,13 +181,15 @@ const App: React.FC = () => {
       }
     };
     fetchCashData();
-  }, []);
+  }, [barber.isLoggedIn, barber.currentUser?.businessId]);
 
-  // Fetch service history from API on mount
+  // Fetch service history from API when logged in
   useEffect(() => {
     const fetchHistory = async () => {
+      if (!barber.isLoggedIn || !barber.currentUser?.businessId) return;
+      const businessId = barber.currentUser.businessId;
       try {
-        const res = await fetch('/api/service-history');
+        const res = await fetch(`/api/service-history?businessId=${businessId}`);
         if (res.ok) {
           const result = await res.json();
           const history = Array.isArray(result) ? result : (result.data || []);
@@ -194,16 +200,18 @@ const App: React.FC = () => {
       }
     };
     fetchHistory();
-  }, []);
+  }, [barber.isLoggedIn, barber.currentUser?.businessId]);
 
   // Fetch barber's assigned appointments
   useEffect(() => {
     const fetchMyAppointments = async () => {
       if (!barber.currentUser?.staffId && !barber.currentUser?.id) return;
+      if (!barber.currentUser?.businessId) return;
       const staffId = barber.currentUser.staffId || barber.currentUser.id;
+      const businessId = barber.currentUser.businessId;
       const today = new Date().toISOString().split('T')[0];
       try {
-        const res = await fetch(`/api/appointments?assignedStaffId=${staffId}&date=${today}&statusIn=confirmed,checked_in`);
+        const res = await fetch(`/api/appointments?assignedStaffId=${staffId}&date=${today}&statusIn=confirmed,checked_in&businessId=${businessId}`);
         if (res.ok) {
           const appointments = await res.json();
           setMyAppointments(appointments);
@@ -217,7 +225,7 @@ const App: React.FC = () => {
       const interval = setInterval(fetchMyAppointments, 30000);
       return () => clearInterval(interval);
     }
-  }, [barber.isLoggedIn, barber.currentUser?.id]);
+  }, [barber.isLoggedIn, barber.currentUser?.id, barber.currentUser?.businessId]);
 
   // Fetch store open status
   useEffect(() => {
@@ -763,7 +771,7 @@ const App: React.FC = () => {
         const res = await fetch(`/api/appointments/${appointment.appointmentId}/status`, {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ status: 'in_progress' })
+          body: JSON.stringify({ status: 'in_progress', businessId: barber.currentUser?.businessId })
         });
 
         if (!res.ok) {
@@ -855,7 +863,8 @@ const App: React.FC = () => {
           storeId: barber.currentUser?.storeId || '',
           employeeId: barber.currentUser?.id || '',
           employeeName: barber.currentUser?.name || '',
-          splitPayments: completedSession.splitPayments || null
+          splitPayments: completedSession.splitPayments || null,
+          businessId: barber.currentUser?.businessId
         })
       });
       
@@ -891,7 +900,10 @@ const App: React.FC = () => {
         const response = await fetch('/api/stores', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(newStoreData),
+          body: JSON.stringify({
+            ...newStoreData,
+            businessId: barber.currentUser?.businessId
+          }),
         });
         if (response.ok) {
           const savedStore = await response.json();
@@ -970,7 +982,8 @@ const App: React.FC = () => {
           addressProofUrl: newEmployee.addressProofUrl,
           photoUrl: newEmployee.photoUrl,
           status: newEmployee.status,
-          primaryStoreId: newEmployee.storeId
+          primaryStoreId: newEmployee.storeId,
+          businessId: barber.currentUser?.businessId
         })
       });
       
@@ -1081,7 +1094,8 @@ const App: React.FC = () => {
             requesterRole: req.requesterRole,
             storeId: req.storeId,
             amount: req.amount,
-            reason: req.reason
+            reason: req.reason,
+            businessId: barber.currentUser?.businessId
           })
         });
         if (response.ok) {
@@ -1140,7 +1154,8 @@ const App: React.FC = () => {
             category: op.category,
             amount: op.amount,
             description: op.description,
-            recordedBy: op.performedBy
+            recordedBy: op.performedBy,
+            businessId: barber.currentUser?.businessId
           })
         });
         if (response.ok) {
