@@ -3014,6 +3014,8 @@ app.get('/api/services/categories', async (req, res) => {
 // Get full service catalog (all services with categories)
 app.get('/api/services/catalog', async (req, res) => {
   try {
+    const { businessId } = req.query;
+
     // Check if service_categories table exists
     const tableCheck = await pool.query(`
       SELECT EXISTS (
@@ -3023,6 +3025,14 @@ app.get('/api/services/catalog', async (req, res) => {
     `);
 
     let result;
+    const params: any[] = [];
+    let businessFilter = '';
+
+    if (businessId) {
+      params.push(businessId);
+      businessFilter = ` AND s.business_id = $${params.length}`;
+    }
+
     if (tableCheck.rows[0].exists) {
       // With categories
       result = await pool.query(`
@@ -3034,9 +3044,9 @@ app.get('/api/services/catalog', async (req, res) => {
                sc.category_code as "categoryCode"
         FROM services s
         LEFT JOIN service_categories sc ON s.category_id = sc.category_id
-        WHERE s.is_deleted = FALSE
+        WHERE s.is_deleted = FALSE${businessFilter}
         ORDER BY COALESCE(sc.display_order, 99), s.service_name
-      `);
+      `, params);
     } else {
       // Without categories table
       result = await pool.query(`
@@ -3046,9 +3056,9 @@ app.get('/api/services/catalog', async (req, res) => {
                s.gender_applicable as "genderApplicable",
                NULL as "categoryId", 'Other' as category, 'OTHER' as "categoryCode"
         FROM services s
-        WHERE s.is_deleted = FALSE
+        WHERE s.is_deleted = FALSE${businessFilter}
         ORDER BY s.service_name
-      `);
+      `, params);
     }
 
     res.json(result.rows.map(row => ({
@@ -3104,7 +3114,21 @@ app.post('/api/services', async (req, res) => {
 app.put('/api/services/:serviceId', async (req, res) => {
   try {
     const { serviceId } = req.params;
-    const { name, description, duration, price, memberPrice, categoryId, genderApplicable, status } = req.body;
+    const { name, description, duration, price, memberPrice, categoryId, genderApplicable, status, businessId } = req.body;
+
+    if (!businessId) {
+      return res.status(400).json({ error: 'businessId is required' });
+    }
+
+    // Verify service belongs to this business
+    const serviceCheck = await pool.query(
+      'SELECT service_id FROM services WHERE service_id = $1 AND business_id = $2',
+      [serviceId, businessId]
+    );
+
+    if (serviceCheck.rows.length === 0) {
+      return res.status(403).json({ error: 'Service not found or does not belong to this business' });
+    }
 
     await pool.query(`
       UPDATE services SET
@@ -3131,7 +3155,21 @@ app.put('/api/services/:serviceId', async (req, res) => {
 app.patch('/api/services/:serviceId/status', async (req, res) => {
   try {
     const { serviceId } = req.params;
-    const { status } = req.body;
+    const { status, businessId } = req.body;
+
+    if (!businessId) {
+      return res.status(400).json({ error: 'businessId is required' });
+    }
+
+    // Verify service belongs to this business
+    const serviceCheck = await pool.query(
+      'SELECT service_id FROM services WHERE service_id = $1 AND business_id = $2',
+      [serviceId, businessId]
+    );
+
+    if (serviceCheck.rows.length === 0) {
+      return res.status(403).json({ error: 'Service not found or does not belong to this business' });
+    }
 
     await pool.query(`
       UPDATE services SET status = $1, updated_at = CURRENT_TIMESTAMP
@@ -3149,6 +3187,21 @@ app.patch('/api/services/:serviceId/status', async (req, res) => {
 app.delete('/api/services/:serviceId', async (req, res) => {
   try {
     const { serviceId } = req.params;
+    const { businessId } = req.query;
+
+    if (!businessId) {
+      return res.status(400).json({ error: 'businessId is required' });
+    }
+
+    // Verify service belongs to this business
+    const serviceCheck = await pool.query(
+      'SELECT service_id FROM services WHERE service_id = $1 AND business_id = $2',
+      [serviceId, businessId]
+    );
+
+    if (serviceCheck.rows.length === 0) {
+      return res.status(403).json({ error: 'Service not found or does not belong to this business' });
+    }
 
     await pool.query(`
       UPDATE services SET is_deleted = TRUE, deleted_at = CURRENT_TIMESTAMP
