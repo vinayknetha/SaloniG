@@ -427,13 +427,15 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({ stores, allStaff, on
                           
                           {/* Phone Number First */}
                           <div className="relative">
-                              <input 
-                                  type="tel" 
-                                  required 
-                                  placeholder="Phone Number" 
-                                  value={clientPhone} 
+                              <input
+                                  type="tel"
+                                  required
+                                  placeholder="Phone Number"
+                                  value={clientPhone}
+                                  maxLength={10}
                                   onChange={e => {
-                                      setClientPhone(e.target.value);
+                                      const digitsOnly = e.target.value.replace(/\D/g, '').slice(0, 10);
+                                      setClientPhone(digitsOnly);
                                       // Reset returning customer state when phone changes
                                       if (isReturningCustomer) {
                                           setIsReturningCustomer(false);
