@@ -81,6 +81,21 @@ import {
   violationQuerySchema,
   acknowledgeViolationSchema
 } from './schemas/location.schema.js';
+import {
+  loginSchema,
+  registerSchema,
+  forgotPasswordSchema,
+  resetPasswordSchema,
+  staffInviteSchema,
+  acceptInviteSchema,
+  tokenParamSchema
+} from './schemas/auth.schema.js';
+import {
+  createTenantSchema,
+  updateTenantSchema,
+  tenantQuerySchema,
+  tenantIdParamSchema
+} from './schemas/tenant.schema.js';
 
 // Service imports
 import { CommissionService } from './services/commissionService.js';
@@ -88,6 +103,7 @@ import { NotificationService } from './services/notificationService.js';
 import { RecurringAppointmentService } from './services/recurringAppointmentService.js';
 import { LocationTrackingService } from './services/locationTrackingService.js';
 import { StoreClosingService } from './services/storeClosingService.js';
+import { AuthService } from './services/authService.js';
 
 // Utility imports
 import {
@@ -137,6 +153,7 @@ const notificationService = new NotificationService(pool);
 const recurringService = new RecurringAppointmentService(pool);
 const locationTrackingService = new LocationTrackingService(pool);
 const storeClosingService = new StoreClosingService(pool, notificationService);
+const authService = new AuthService(pool);
 
 const isValidUUID = (str: string): boolean => {
   const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -147,111 +164,575 @@ const isValidUUID = (str: string): boolean => {
 // AUTHENTICATION
 // ============================================================================
 
-// Staff credentials (email -> password mapping)
-const STAFF_CREDENTIALS: Record<string, { password: string; role?: string }> = {
-  'biju@urbancuts.in': { password: 'barber123' },
-  'arun.m@salonig.com': { password: 'manager123', role: 'Manager' },
-  'anitha@salonig.com': { password: 'owner123', role: 'Owner' }
-};
-
-// Login endpoint
-app.post('/api/auth/login', async (req, res) => {
+// Login endpoint - database-backed authentication
+app.post('/api/auth/login', writeLimiter, validate(loginSchema), async (req, res) => {
   try {
     const { email, password } = req.body;
+    const ipAddress = req.ip || req.socket.remoteAddress;
 
-    if (!email || !password) {
-      return sendBadRequest(res, 'Email and password are required');
-    }
+    // First, try database authentication
+    const authResult = await authService.authenticateUser(email, password, ipAddress);
 
-    // Check credentials
-    const credentials = STAFF_CREDENTIALS[email.toLowerCase()];
-    if (!credentials || credentials.password !== password) {
-      return res.status(401).json({
-        success: false,
-        error: 'UNAUTHORIZED',
-        message: 'Invalid email or password'
-      });
-    }
+    if (authResult.success && authResult.user) {
+      // User authenticated via database - fetch staff details
+      const result = await pool.query(`
+        SELECT
+          s.staff_id as "staffId",
+          s.staff_id as "id",
+          u.display_name as "displayName",
+          u.display_name as "name",
+          u.email,
+          u.phone,
+          u.user_type as "userType",
+          s.designation,
+          COALESCE(s.can_open_store, FALSE) as "canOpenStore",
+          COALESCE(s.can_close_store, FALSE) as "canCloseStore",
+          COALESCE(ssa.store_id, (SELECT store_id FROM stores WHERE business_id = u.business_id LIMIT 1)) as "storeId",
+          COALESCE(st.store_name, (SELECT store_name FROM stores WHERE business_id = u.business_id LIMIT 1)) as "storeName"
+        FROM users u
+        LEFT JOIN staff s ON s.user_id = u.user_id AND s.status = 'active'
+        LEFT JOIN staff_store_assignments ssa ON s.staff_id = ssa.staff_id
+        LEFT JOIN stores st ON ssa.store_id = st.store_id
+        WHERE u.user_id = $1
+        LIMIT 1
+      `, [authResult.user.userId]);
 
-    // Fetch staff details from database with assigned store
-    const result = await pool.query(`
-      SELECT
-        s.staff_id as "staffId",
-        s.staff_id as "id",
-        u.display_name as "displayName",
-        u.display_name as "name",
-        u.email,
-        u.phone,
-        s.designation,
-        COALESCE(s.can_open_store, FALSE) as "canOpenStore",
-        COALESCE(s.can_close_store, FALSE) as "canCloseStore",
-        COALESCE(ssa.store_id, (SELECT store_id FROM stores LIMIT 1)) as "storeId",
-        COALESCE(st.store_name, (SELECT store_name FROM stores LIMIT 1)) as "storeName"
-      FROM staff s
-      JOIN users u ON s.user_id = u.user_id
-      LEFT JOIN staff_store_assignments ssa ON s.staff_id = ssa.staff_id
-      LEFT JOIN stores st ON ssa.store_id = st.store_id
-      WHERE LOWER(u.email) = LOWER($1) AND s.status = 'active'
-      LIMIT 1
-    `, [email]);
-
-    if (result.rows.length === 0) {
-      return res.status(401).json({
-        success: false,
-        error: 'UNAUTHORIZED',
-        message: 'Staff account not found or inactive'
-      });
-    }
-
-    const staff = result.rows[0];
-
-    // Determine role - use override from credentials if specified, otherwise from designation
-    let role = 'Barber';
-    let roles = ['Barber'];
-    let canOpenStore = staff.canOpenStore;
-    let canCloseStore = staff.canCloseStore;
-
-    if (credentials.role) {
-      // Use role override from credentials
-      role = credentials.role;
-      if (role === 'Owner') {
-        roles = ['Owner', 'Manager', 'Barber'];
-        canOpenStore = true;
-        canCloseStore = true;
-      } else if (role === 'Manager') {
-        roles = ['Manager', 'Barber'];
-        canOpenStore = true;
-        canCloseStore = true;
+      if (result.rows.length === 0) {
+        return res.status(401).json({
+          success: false,
+          error: 'UNAUTHORIZED',
+          message: 'User account not properly configured'
+        });
       }
-    } else {
-      // Determine from designation
-      const designation = (staff.designation || '').toLowerCase();
-      if (designation.includes('owner')) {
+
+      const userData = result.rows[0];
+      const userType = userData.userType || 'employee';
+
+      // Determine role from user_type and designation
+      let role = 'Barber';
+      let roles = ['Barber'];
+      let canOpenStore = userData.canOpenStore || false;
+      let canCloseStore = userData.canCloseStore || false;
+
+      if (userType === 'owner') {
         role = 'Owner';
         roles = ['Owner', 'Manager', 'Barber'];
-      } else if (designation.includes('manager')) {
-        role = 'Manager';
-        roles = ['Manager', 'Barber'];
-      } else if (designation.includes('barber') || designation.includes('stylist')) {
-        role = 'Barber';
-        roles = ['Barber'];
-      } else if (designation.includes('receptionist')) {
-        role = 'Receptionist';
-        roles = ['Receptionist'];
+        canOpenStore = true;
+        canCloseStore = true;
+      } else if (userType === 'superadmin') {
+        role = 'SuperAdmin';
+        roles = ['SuperAdmin'];
+      } else {
+        const designation = (userData.designation || '').toLowerCase();
+        if (designation.includes('owner')) {
+          role = 'Owner';
+          roles = ['Owner', 'Manager', 'Barber'];
+          canOpenStore = true;
+          canCloseStore = true;
+        } else if (designation.includes('manager')) {
+          role = 'Manager';
+          roles = ['Manager', 'Barber'];
+          canOpenStore = true;
+          canCloseStore = true;
+        } else if (designation.includes('barber') || designation.includes('stylist')) {
+          role = 'Barber';
+          roles = ['Barber'];
+        } else if (designation.includes('receptionist')) {
+          role = 'Receptionist';
+          roles = ['Receptionist'];
+        }
       }
+
+      return sendSuccess(res, {
+        ...userData,
+        role,
+        roles,
+        canOpenStore,
+        canCloseStore,
+        name: userData.displayName || `${authResult.user.firstName} ${authResult.user.lastName}`
+      }, 'Login successful');
     }
 
-    sendSuccess(res, {
-      ...staff,
-      role,
-      roles,
-      canOpenStore,
-      canCloseStore,
-      name: staff.displayName
-    }, 'Login successful');
+    // Database auth failed - return error
+    return res.status(401).json({
+      success: false,
+      error: 'UNAUTHORIZED',
+      message: authResult.error || 'Invalid email or password'
+    });
   } catch (error) {
     console.error('Login error:', error);
     sendInternalError(res, 'Login failed');
+  }
+});
+
+// Register endpoint - self-service business owner signup
+app.post('/api/auth/register', writeLimiter, validate(registerSchema), async (req, res) => {
+  try {
+    const result = await authService.registerBusinessOwner({
+      businessName: req.body.businessName,
+      tradingName: req.body.tradingName,
+      industryType: req.body.industryType,
+      firstName: req.body.firstName,
+      lastName: req.body.lastName,
+      email: req.body.email,
+      phone: req.body.phone,
+      password: req.body.password,
+      storeName: req.body.storeName,
+      storeAddress: req.body.storeAddress,
+      storeCity: req.body.storeCity,
+      storeState: req.body.storeState,
+      storePincode: req.body.storePincode,
+      storePhone: req.body.storePhone
+    });
+
+    if (!result.success) {
+      return sendBadRequest(res, result.error || 'Registration failed');
+    }
+
+    sendCreated(res, {
+      userId: result.userId,
+      businessId: result.businessId,
+      storeId: result.storeId
+    }, 'Registration successful. Please check your email to verify your account.');
+  } catch (error) {
+    console.error('Registration error:', error);
+    sendInternalError(res, 'Registration failed');
+  }
+});
+
+// Forgot password endpoint
+app.post('/api/auth/forgot-password', writeLimiter, validate(forgotPasswordSchema), async (req, res) => {
+  try {
+    const { email } = req.body;
+    const result = await authService.generatePasswordResetToken(email);
+
+    // Always return success to prevent email enumeration
+    // In a real app, send the email with the token here
+    if (result.token) {
+      console.log(`Password reset token for ${email}: ${result.token}`);
+      // TODO: Send email with reset link containing token
+    }
+
+    sendSuccess(res, null, 'If an account exists with this email, you will receive a password reset link.');
+  } catch (error) {
+    console.error('Forgot password error:', error);
+    sendInternalError(res, 'Failed to process request');
+  }
+});
+
+// Reset password endpoint
+app.post('/api/auth/reset-password', writeLimiter, validate(resetPasswordSchema), async (req, res) => {
+  try {
+    const { token, password } = req.body;
+    const result = await authService.resetPassword(token, password);
+
+    if (!result.success) {
+      return sendBadRequest(res, result.error || 'Password reset failed');
+    }
+
+    sendSuccess(res, null, 'Password has been reset successfully. You can now login with your new password.');
+  } catch (error) {
+    console.error('Reset password error:', error);
+    sendInternalError(res, 'Password reset failed');
+  }
+});
+
+// ============================================================================
+// STAFF INVITATIONS
+// ============================================================================
+
+// Send staff invitation
+app.post('/api/staff/invite', writeLimiter, validate(staffInviteSchema), async (req, res) => {
+  try {
+    // TODO: Add proper auth middleware to get current user
+    // For now, require businessId and invitedBy in the request
+    const { email, storeId, designation, department, employmentType, invitationMessage, businessId, invitedBy, invitedByName } = req.body;
+
+    if (!businessId || !invitedBy) {
+      return sendBadRequest(res, 'Business ID and inviter information required');
+    }
+
+    const result = await authService.createStaffInvitation({
+      businessId,
+      storeId,
+      email,
+      designation,
+      department,
+      employmentType,
+      invitedBy,
+      invitedByName: invitedByName || 'Manager',
+      invitationMessage
+    });
+
+    if (!result.success) {
+      return sendBadRequest(res, result.error || 'Failed to send invitation');
+    }
+
+    // In a real app, send email with invitation link here
+    console.log(`Staff invitation token for ${email}: ${result.token}`);
+
+    sendCreated(res, {
+      invitationId: result.invitationId
+    }, 'Invitation sent successfully');
+  } catch (error) {
+    console.error('Staff invitation error:', error);
+    sendInternalError(res, 'Failed to send invitation');
+  }
+});
+
+// Get invitation details by token
+app.get('/api/staff/invite/:token', async (req, res) => {
+  try {
+    const { token } = req.params;
+    const result = await authService.getInvitationByToken(token);
+
+    if (!result.success) {
+      return sendNotFound(res, result.error || 'Invitation not found');
+    }
+
+    sendSuccess(res, result.invitation);
+  } catch (error) {
+    console.error('Get invitation error:', error);
+    sendInternalError(res, 'Failed to get invitation');
+  }
+});
+
+// Accept invitation and create staff account
+app.post('/api/staff/accept-invite', writeLimiter, validate(acceptInviteSchema), async (req, res) => {
+  try {
+    const { token, firstName, lastName, phone, password } = req.body;
+
+    const result = await authService.acceptInvitation({
+      token,
+      firstName,
+      lastName,
+      phone,
+      password
+    });
+
+    if (!result.success) {
+      return sendBadRequest(res, result.error || 'Failed to accept invitation');
+    }
+
+    sendCreated(res, {
+      userId: result.userId,
+      staffId: result.staffId
+    }, 'Account created successfully. You can now login.');
+  } catch (error) {
+    console.error('Accept invitation error:', error);
+    sendInternalError(res, 'Failed to accept invitation');
+  }
+});
+
+// ============================================================================
+// TENANT MANAGEMENT (SuperAdmin)
+// ============================================================================
+
+// List all tenants
+app.get('/api/tenants', async (req, res) => {
+  try {
+    const pagination = parsePaginationParams(req.query);
+    const { status, subscriptionPlan, search } = req.query;
+
+    let whereClause = "WHERE be.is_deleted = false";
+    const params: any[] = [];
+
+    if (status) {
+      params.push(status);
+      whereClause += ` AND be.status = $${params.length}`;
+    }
+
+    // Note: subscriptionPlan would need to be added to business_entities table
+    // For now, we'll skip this filter
+
+    if (search) {
+      params.push(`%${search}%`);
+      whereClause += ` AND (be.business_name ILIKE $${params.length} OR be.trading_name ILIKE $${params.length})`;
+    }
+
+    const orderBy = buildOrderByClause(pagination, 'business_entities', 'business_name');
+
+    const dataQuery = `
+      SELECT
+        be.business_id as "id",
+        be.business_name as "name",
+        be.trading_name as "tradingName",
+        be.industry_type as "industryType",
+        be.primary_email as "contactEmail",
+        be.primary_phone as "contactPhone",
+        be.status,
+        be.created_at as "joinedAt",
+        u.display_name as "ownerName",
+        u.email as "ownerEmail",
+        (SELECT COUNT(*) FROM stores WHERE business_id = be.business_id AND is_deleted = false) as "storeCount",
+        (SELECT COUNT(*) FROM staff WHERE business_id = be.business_id AND is_deleted = false) as "staffCount"
+      FROM business_entities be
+      LEFT JOIN users u ON be.owner_user_id = u.user_id
+      ${whereClause}
+      ${orderBy}
+      LIMIT $${params.length + 1} OFFSET $${params.length + 2}
+    `;
+
+    const countQuery = `SELECT COUNT(*) FROM business_entities be ${whereClause}`;
+
+    const { rows, total } = await executePaginatedQuery(
+      pool,
+      dataQuery,
+      countQuery,
+      [...params, pagination.limit, pagination.offset],
+      params
+    );
+
+    sendSuccess(res, rows, undefined, { limit: pagination.limit, offset: pagination.offset, total });
+  } catch (error) {
+    console.error('Error fetching tenants:', error);
+    sendInternalError(res, 'Failed to fetch tenants');
+  }
+});
+
+// Get tenant by ID
+app.get('/api/tenants/:id', async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    if (!isValidUUID(id)) {
+      return sendBadRequest(res, 'Invalid tenant ID');
+    }
+
+    const result = await pool.query(`
+      SELECT
+        be.business_id as "id",
+        be.business_name as "name",
+        be.trading_name as "tradingName",
+        be.business_type as "businessType",
+        be.industry_type as "industryType",
+        be.registration_number as "registrationNumber",
+        be.gstin,
+        be.pan_number as "panNumber",
+        be.registered_address_line1 as "addressLine1",
+        be.registered_address_line2 as "addressLine2",
+        be.registered_city as "city",
+        be.registered_state as "state",
+        be.registered_pincode as "pincode",
+        be.primary_email as "contactEmail",
+        be.primary_phone as "contactPhone",
+        be.status,
+        be.created_at as "joinedAt",
+        u.user_id as "ownerId",
+        u.display_name as "ownerName",
+        u.email as "ownerEmail",
+        u.phone as "ownerPhone"
+      FROM business_entities be
+      LEFT JOIN users u ON be.owner_user_id = u.user_id
+      WHERE be.business_id = $1 AND be.is_deleted = false
+    `, [id]);
+
+    if (result.rows.length === 0) {
+      return sendNotFound(res, 'Tenant not found');
+    }
+
+    sendSuccess(res, result.rows[0]);
+  } catch (error) {
+    console.error('Error fetching tenant:', error);
+    sendInternalError(res, 'Failed to fetch tenant');
+  }
+});
+
+// Create new tenant (SuperAdmin)
+app.post('/api/tenants', writeLimiter, validate(createTenantSchema), async (req, res) => {
+  const client = await pool.connect();
+
+  try {
+    await client.query('BEGIN');
+
+    const data = req.body;
+
+    // Check if owner email already exists
+    const existingUser = await client.query(
+      'SELECT user_id FROM users WHERE LOWER(email) = LOWER($1)',
+      [data.ownerEmail]
+    );
+
+    if (existingUser.rows.length > 0) {
+      await client.query('ROLLBACK');
+      return sendBadRequest(res, 'An account with this email already exists');
+    }
+
+    // Create business entity
+    const businessResult = await client.query(`
+      INSERT INTO business_entities (
+        business_name, trading_name, business_type, industry_type,
+        primary_email, primary_phone,
+        registered_address_line1, registered_address_line2,
+        registered_city, registered_state, registered_pincode,
+        status
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+      RETURNING business_id
+    `, [
+      data.businessName,
+      data.tradingName || null,
+      data.businessType || 'pvt_ltd',
+      data.industryType || 'salon',
+      data.primaryEmail || data.ownerEmail,
+      data.primaryPhone || data.ownerPhone || null,
+      data.registeredAddressLine1 || null,
+      data.registeredAddressLine2 || null,
+      data.registeredCity || null,
+      data.registeredState || null,
+      data.registeredPincode || null,
+      data.status || 'active'
+    ]);
+
+    const businessId = businessResult.rows[0].business_id;
+
+    // Generate a temporary password for the owner
+    const tempPassword = Math.random().toString(36).slice(-8) + 'A1!';
+    const passwordHash = await authService.hashPassword(tempPassword);
+
+    // Create owner user
+    const userResult = await client.query(`
+      INSERT INTO users (
+        business_id, email, phone, password_hash,
+        first_name, last_name, display_name,
+        user_type, is_email_verified, status
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, 'owner', false, 'active')
+      RETURNING user_id
+    `, [
+      businessId,
+      data.ownerEmail,
+      data.ownerPhone || null,
+      passwordHash,
+      data.ownerFirstName,
+      data.ownerLastName,
+      `${data.ownerFirstName} ${data.ownerLastName}`
+    ]);
+
+    const userId = userResult.rows[0].user_id;
+
+    // Update business with owner reference
+    await client.query(
+      'UPDATE business_entities SET owner_user_id = $1 WHERE business_id = $2',
+      [userId, businessId]
+    );
+
+    let storeId: string | undefined;
+
+    // Create first store if requested
+    if (data.createStore && data.storeName) {
+      const storeCode = `st${Date.now()}`;
+      const storeResult = await client.query(`
+        INSERT INTO stores (
+          business_id, store_code, store_name, address_line1,
+          city, state, pincode, store_phone, is_active
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, true)
+        RETURNING store_id
+      `, [
+        businessId,
+        storeCode,
+        data.storeName,
+        data.storeAddress || '',
+        data.storeCity || '',
+        data.storeState || '',
+        data.storePincode || '',
+        data.storePhone || ''
+      ]);
+      storeId = storeResult.rows[0].store_id;
+    }
+
+    await client.query('COMMIT');
+
+    // In production, send email with temp password
+    console.log(`Tenant created. Owner temp password for ${data.ownerEmail}: ${tempPassword}`);
+
+    sendCreated(res, {
+      businessId,
+      userId,
+      storeId,
+      tempPassword // Remove in production - send via email instead
+    }, 'Tenant created successfully');
+  } catch (error) {
+    await client.query('ROLLBACK');
+    console.error('Error creating tenant:', error);
+    sendInternalError(res, 'Failed to create tenant');
+  } finally {
+    client.release();
+  }
+});
+
+// Update tenant
+app.put('/api/tenants/:id', writeLimiter, validate(updateTenantSchema), async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    if (!isValidUUID(id)) {
+      return sendBadRequest(res, 'Invalid tenant ID');
+    }
+
+    const data = req.body;
+
+    // Build dynamic update query
+    const updates: string[] = [];
+    const values: any[] = [];
+    let paramCount = 0;
+
+    if (data.businessName !== undefined) {
+      paramCount++;
+      updates.push(`business_name = $${paramCount}`);
+      values.push(data.businessName);
+    }
+    if (data.tradingName !== undefined) {
+      paramCount++;
+      updates.push(`trading_name = $${paramCount}`);
+      values.push(data.tradingName);
+    }
+    if (data.industryType !== undefined) {
+      paramCount++;
+      updates.push(`industry_type = $${paramCount}`);
+      values.push(data.industryType);
+    }
+    if (data.businessType !== undefined) {
+      paramCount++;
+      updates.push(`business_type = $${paramCount}`);
+      values.push(data.businessType);
+    }
+    if (data.primaryEmail !== undefined) {
+      paramCount++;
+      updates.push(`primary_email = $${paramCount}`);
+      values.push(data.primaryEmail);
+    }
+    if (data.primaryPhone !== undefined) {
+      paramCount++;
+      updates.push(`primary_phone = $${paramCount}`);
+      values.push(data.primaryPhone);
+    }
+    if (data.status !== undefined) {
+      paramCount++;
+      updates.push(`status = $${paramCount}`);
+      values.push(data.status);
+    }
+
+    if (updates.length === 0) {
+      return sendBadRequest(res, 'No fields to update');
+    }
+
+    updates.push('updated_at = CURRENT_TIMESTAMP');
+    values.push(id);
+
+    const result = await pool.query(`
+      UPDATE business_entities
+      SET ${updates.join(', ')}
+      WHERE business_id = $${paramCount + 1} AND is_deleted = false
+      RETURNING business_id as "id", business_name as "name", status
+    `, values);
+
+    if (result.rows.length === 0) {
+      return sendNotFound(res, 'Tenant not found');
+    }
+
+    sendSuccess(res, result.rows[0], 'Tenant updated successfully');
+  } catch (error) {
+    console.error('Error updating tenant:', error);
+    sendInternalError(res, 'Failed to update tenant');
   }
 });
 

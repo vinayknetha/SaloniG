@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { Tenant, Employee, Store, ActiveSession } from '../types';
 import { formatCurrency } from '../constants';
-import { Building2, Users, IndianRupee, MapPin, Search } from 'lucide-react';
+import { Building2, Users, IndianRupee, MapPin, Search, LayoutDashboard, Settings } from 'lucide-react';
+import { TenantManagement } from './superadmin/TenantManagement';
 
 interface SuperAdminDashboardProps {
   tenants: Tenant[];
@@ -10,20 +11,53 @@ interface SuperAdminDashboardProps {
   globalHistory: ActiveSession[];
 }
 
-export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({ 
-  tenants, allStaff, allStores, globalHistory 
+type TabType = 'overview' | 'tenants';
+
+export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
+  tenants, allStaff, allStores, globalHistory
 }) => {
+  const [activeTab, setActiveTab] = useState<TabType>('overview');
   const [searchTerm, setSearchTerm] = useState('');
 
   const totalRevenue = globalHistory.reduce((sum, s) => sum + s.totalAmount, 0);
   const totalActiveStaff = allStaff.filter(s => s.isOnline).length;
-  
-  const filteredTenants = tenants.filter(t => 
+
+  const filteredTenants = tenants.filter(t =>
     t.name.toLowerCase().includes(searchTerm.toLowerCase())
   );
 
   return (
-    <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
+    <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
+      {/* Tab Navigation */}
+      <div className="flex gap-2 p-1 bg-slate-900 rounded-xl w-fit">
+        <button
+          onClick={() => setActiveTab('overview')}
+          className={`px-4 py-2 rounded-lg font-bold text-sm flex items-center gap-2 transition-all ${
+            activeTab === 'overview'
+              ? 'bg-indigo-600 text-white'
+              : 'text-slate-400 hover:text-white hover:bg-slate-800'
+          }`}
+        >
+          <LayoutDashboard className="w-4 h-4" />
+          Overview
+        </button>
+        <button
+          onClick={() => setActiveTab('tenants')}
+          className={`px-4 py-2 rounded-lg font-bold text-sm flex items-center gap-2 transition-all ${
+            activeTab === 'tenants'
+              ? 'bg-indigo-600 text-white'
+              : 'text-slate-400 hover:text-white hover:bg-slate-800'
+          }`}
+        >
+          <Building2 className="w-4 h-4" />
+          Tenants
+        </button>
+      </div>
+
+      {activeTab === 'tenants' ? (
+        <TenantManagement />
+      ) : (
+      <div className="space-y-8">
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
         <div className="bg-slate-900 border border-slate-800 p-5 rounded-3xl">
           <p className="text-slate-500 text-xs font-bold uppercase tracking-wider mb-2">Total Tenants</p>
@@ -120,6 +154,8 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
           </table>
         </div>
       </div>
+      </div>
+      )}
     </div>
   );
 };

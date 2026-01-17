@@ -25,15 +25,43 @@ import { useToast } from './src/contexts';
 import { isSameDay } from './utils/date';
 import * as SessionPersistence from './src/utils/sessionPersistence';
 import { Scissors, ClipboardList, CheckCircle, History as HistoryIcon, LayoutDashboard, LogOut, User, ChevronDown, BarChart3, Repeat, Store as StoreIcon, Users, Wallet, Globe, ArrowRight as ArrowRightIcon, Bell, Star, Calendar, DoorOpen, ShieldCheck, Settings, MapPin } from 'lucide-react';
+import { ForgotPassword } from './components/auth/ForgotPassword';
+import { ResetPassword } from './components/auth/ResetPassword';
+import { AcceptInvite } from './components/auth/AcceptInvite';
+import { TenantOnboarding } from './components/onboarding/TenantOnboarding';
 
 type ViewMode = 'dashboard' | 'history' | 'stores' | 'staff' | 'cash' | 'appointments' | 'storeOpen' | 'superadmin' | 'settings' | 'liveTracking' | 'services' | 'servicesCatalog';
 type AppMode = 'landing' | 'staff' | 'client';
+type AuthView = 'login' | 'forgot-password' | 'reset-password' | 'accept-invite' | 'signup';
 
 
 const App: React.FC = () => {
   const toast = useToast();
   const [appMode, setAppMode] = useState<AppMode>('landing');
+  const [authView, setAuthView] = useState<AuthView>('login');
+  const [authToken, setAuthToken] = useState<string>('');
   const [selectedLandingStore, setSelectedLandingStore] = useState<Store | null>(null);
+
+  // Check URL for auth tokens on mount
+  useEffect(() => {
+    const urlParams = new URLSearchParams(window.location.search);
+    const resetToken = urlParams.get('reset-token');
+    const inviteToken = urlParams.get('invite-token');
+
+    if (resetToken) {
+      setAuthToken(resetToken);
+      setAuthView('reset-password');
+      setAppMode('staff');
+      // Clean URL
+      window.history.replaceState({}, document.title, window.location.pathname);
+    } else if (inviteToken) {
+      setAuthToken(inviteToken);
+      setAuthView('accept-invite');
+      setAppMode('staff');
+      // Clean URL
+      window.history.replaceState({}, document.title, window.location.pathname);
+    }
+  }, []);
 
   const [barber, setBarber] = useState<BarberState>({
     isLoggedIn: false,
@@ -1161,9 +1189,65 @@ const App: React.FC = () => {
     );
   }
 
-  // RENDER: Staff Login
+  // RENDER: Staff Login and Auth Views
   if (!barber.isLoggedIn) {
-    return <LoginPage onLogin={handleLogin} onEnterClientPortal={() => setAppMode('landing')} />;
+    if (authView === 'forgot-password') {
+      return (
+        <ForgotPassword
+          onBack={() => setAuthView('login')}
+        />
+      );
+    }
+
+    if (authView === 'reset-password' && authToken) {
+      return (
+        <ResetPassword
+          token={authToken}
+          onSuccess={() => {
+            setAuthView('login');
+            setAuthToken('');
+          }}
+          onBack={() => {
+            setAuthView('login');
+            setAuthToken('');
+          }}
+        />
+      );
+    }
+
+    if (authView === 'accept-invite' && authToken) {
+      return (
+        <AcceptInvite
+          token={authToken}
+          onSuccess={() => {
+            setAuthView('login');
+            setAuthToken('');
+          }}
+          onInvalidToken={() => {
+            setAuthView('login');
+            setAuthToken('');
+          }}
+        />
+      );
+    }
+
+    if (authView === 'signup') {
+      return (
+        <TenantOnboarding
+          onSuccess={() => setAuthView('login')}
+          onBack={() => setAuthView('login')}
+        />
+      );
+    }
+
+    return (
+      <LoginPage
+        onLogin={handleLogin}
+        onEnterClientPortal={() => setAppMode('landing')}
+        onForgotPassword={() => setAuthView('forgot-password')}
+        onSignup={() => setAuthView('signup')}
+      />
+    );
   }
 
   const isSuperAdmin = barber.currentUser?.role === 'SuperAdmin' || barber.currentUser?.roles?.includes('SuperAdmin');

@@ -6,9 +6,11 @@ import { useToast } from '../src/contexts';
 interface LoginPageProps {
   onLogin: (employee: Employee) => void;
   onEnterClientPortal: () => void;
+  onForgotPassword?: () => void;
+  onSignup?: () => void;
 }
 
-export const LoginPage: React.FC<LoginPageProps> = ({ onLogin, onEnterClientPortal }) => {
+export const LoginPage: React.FC<LoginPageProps> = ({ onLogin, onEnterClientPortal, onForgotPassword, onSignup }) => {
   const toast = useToast();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -114,6 +116,18 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin, onEnterClientPort
               </div>
             </div>
 
+            {onForgotPassword && (
+              <div className="text-right">
+                <button
+                  type="button"
+                  onClick={onForgotPassword}
+                  className="text-sm text-indigo-400 hover:text-indigo-300 font-medium transition-colors"
+                >
+                  Forgot password?
+                </button>
+              </div>
+            )}
+
             <button
               type="submit"
               disabled={isLoading}
@@ -131,6 +145,20 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin, onEnterClientPort
               )}
             </button>
           </form>
+
+          {onSignup && (
+            <div className="mt-4 pt-4 border-t border-slate-800">
+              <p className="text-center text-slate-500 text-sm">
+                New business?{' '}
+                <button
+                  onClick={onSignup}
+                  className="text-indigo-400 font-bold hover:text-indigo-300 transition-colors"
+                >
+                  Create an account
+                </button>
+              </p>
+            </div>
+          )}
 
           <div className="mt-6">
             <button
