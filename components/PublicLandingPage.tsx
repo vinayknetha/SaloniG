@@ -438,8 +438,8 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, o
                           closeMinutes = ch * 60 + cm;
                         }
                         
-                        const opensLater = isOpenToday && currentMinutes < openMinutes;
-                        const closedForDay = isOpenToday && currentMinutes >= closeMinutes;
+                        const beforeOpening = currentMinutes < openMinutes;
+                        const afterClosing = currentMinutes >= closeMinutes;
 
                         return (
                           <div className="bg-slate-800/60 rounded-xl p-3 border border-slate-700/50">
@@ -456,22 +456,14 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, o
                                     <span className="w-1.5 h-1.5 bg-green-400 rounded-full animate-pulse"></span>
                                     Open Now
                                   </span>
-                                ) : opensLater ? (
+                                ) : (
                                   <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-amber-500/15 text-amber-400 border border-amber-500/25">
                                     Opens {formatTime(todayHours?.open || store.openingTime)}
-                                  </span>
-                                ) : closedForDay ? (
-                                  <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-slate-600/30 text-slate-400 border border-slate-600/30">
-                                    Closed for today
-                                  </span>
-                                ) : (
-                                  <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-green-500/15 text-green-400 border border-green-500/25">
-                                    Open today
                                   </span>
                                 )
                               ) : (
                                 <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-red-500/10 text-red-400 border border-red-500/20">
-                                  Closed today
+                                  Off today
                                 </span>
                               )}
                             </div>
@@ -487,7 +479,7 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, o
                                     style={{ 
                                       width: isCurrentlyOpen 
                                         ? `${Math.min(100, Math.max(0, ((currentMinutes - openMinutes) / (closeMinutes - openMinutes)) * 100))}%`
-                                        : opensLater ? '0%' : '100%'
+                                        : beforeOpening ? '0%' : '100%'
                                     }}
                                   />
                                 </div>
