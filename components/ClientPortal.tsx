@@ -223,7 +223,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({ stores, allStaff, on
     ? storeServices.filter(s =>
         s.name.toLowerCase().includes(serviceSearchQuery.toLowerCase())
       )
-    : storeServices.slice(0, 5); // Show first 5 when no search
+    : storeServices; // Show all services
 
   // Customer lookup by phone
   const handlePhoneLookup = async (phone: string) => {
@@ -624,10 +624,10 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({ stores, allStaff, on
                               )}
                           </div>
 
-                          {/* Show hint when not searching */}
-                          {!serviceSearchQuery && storeServices.length > 5 && (
+                          {/* Show total services count */}
+                          {storeServices.length > 0 && (
                               <p className="text-xs text-slate-500 text-center">
-                                  Type to search {storeServices.length} available services
+                                  {storeServices.length} services available
                               </p>
                           )}
                       </div>
