@@ -246,6 +246,7 @@ app.post('/api/auth/login', writeLimiter, validate(loginSchema), async (req, res
 
       return sendSuccess(res, {
         ...userData,
+        businessId: userData.businessId || authResult.user?.businessId,
         role,
         roles,
         canOpenStore,
