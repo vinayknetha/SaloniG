@@ -1,0 +1,530 @@
+import React, { useState, useEffect } from 'react';
+import { Building2, User, MapPin, ArrowRight, ArrowLeft, Loader2, CheckCircle, Eye, EyeOff, AlertCircle, Scissors } from 'lucide-react';
+
+interface TenantOnboardingProps {
+  onSuccess: () => void;
+  onBack: () => void;
+}
+
+type Step = 'business' | 'owner' | 'store';
+
+interface FormData {
+  // Business info
+  businessName: string;
+  tradingName: string;
+  industryType: 'salon' | 'barbershop' | 'spa' | 'beauty_parlor';
+
+  // Owner info
+  firstName: string;
+  lastName: string;
+  email: string;
+  phone: string;
+  password: string;
+  confirmPassword: string;
+
+  // Store info (optional)
+  storeName: string;
+  storeAddress: string;
+  storeCity: string;
+  storeState: string;
+  storePincode: string;
+  storePhone: string;
+}
+
+const INDUSTRY_OPTIONS = [
+  { value: 'salon', label: 'Salon' },
+  { value: 'barbershop', label: 'Barbershop' },
+  { value: 'spa', label: 'Spa' },
+  { value: 'beauty_parlor', label: 'Beauty Parlor' }
+];
+
+export const TenantOnboarding: React.FC<TenantOnboardingProps> = ({ onSuccess, onBack }) => {
+  const [currentStep, setCurrentStep] = useState<Step>('business');
+  const [formData, setFormData] = useState<FormData>({
+    businessName: '',
+    tradingName: '',
+    industryType: 'salon',
+    firstName: '',
+    lastName: '',
+    email: '',
+    phone: '',
+    password: '',
+    confirmPassword: '',
+    storeName: '',
+    storeAddress: '',
+    storeCity: '',
+    storeState: '',
+    storePincode: '',
+    storePhone: ''
+  });
+  const [showPassword, setShowPassword] = useState(false);
+  const [isLoading, setIsLoading] = useState(false);
+  const [isSuccess, setIsSuccess] = useState(false);
+  const [error, setError] = useState('');
+  const [validationErrors, setValidationErrors] = useState<string[]>([]);
+
+  const steps: { key: Step; label: string; icon: React.ReactNode }[] = [
+    { key: 'business', label: 'Business Info', icon: <Building2 className="w-4 h-4" /> },
+    { key: 'owner', label: 'Owner Account', icon: <User className="w-4 h-4" /> },
+    { key: 'store', label: 'First Store', icon: <MapPin className="w-4 h-4" /> }
+  ];
+
+  useEffect(() => {
+    const errors: string[] = [];
+    if (formData.password) {
+      if (formData.password.length < 8) errors.push('At least 8 characters');
+      if (!/[A-Z]/.test(formData.password)) errors.push('One uppercase letter');
+      if (!/[a-z]/.test(formData.password)) errors.push('One lowercase letter');
+      if (!/[0-9]/.test(formData.password)) errors.push('One number');
+    }
+    setValidationErrors(errors);
+  }, [formData.password]);
+
+  const updateField = (field: keyof FormData, value: string) => {
+    setFormData(prev => ({ ...prev, [field]: value }));
+    setError('');
+  };
+
+  const validateBusinessStep = (): boolean => {
+    if (!formData.businessName.trim()) {
+      setError('Business name is required');
+      return false;
+    }
+    if (formData.businessName.length < 2) {
+      setError('Business name must be at least 2 characters');
+      return false;
+    }
+    return true;
+  };
+
+  const validateOwnerStep = (): boolean => {
+    if (!formData.firstName.trim() || !formData.lastName.trim()) {
+      setError('First and last name are required');
+      return false;
+    }
+    if (!formData.email.trim()) {
+      setError('Email is required');
+      return false;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email)) {
+      setError('Please enter a valid email address');
+      return false;
+    }
+    if (validationErrors.length > 0) {
+      setError('Please fix password requirements');
+      return false;
+    }
+    if (formData.password !== formData.confirmPassword) {
+      setError('Passwords do not match');
+      return false;
+    }
+    return true;
+  };
+
+  const handleNext = () => {
+    setError('');
+    if (currentStep === 'business') {
+      if (validateBusinessStep()) {
+        setCurrentStep('owner');
+      }
+    } else if (currentStep === 'owner') {
+      if (validateOwnerStep()) {
+        setCurrentStep('store');
+      }
+    }
+  };
+
+  const handleBack = () => {
+    setError('');
+    if (currentStep === 'owner') {
+      setCurrentStep('business');
+    } else if (currentStep === 'store') {
+      setCurrentStep('owner');
+    } else {
+      onBack();
+    }
+  };
+
+  const handleSubmit = async () => {
+    setError('');
+    setIsLoading(true);
+
+    try {
+      const response = await fetch('/api/auth/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(formData)
+      });
+
+      if (response.ok) {
+        setIsSuccess(true);
+      } else {
+        const data = await response.json();
+        setError(data.message || 'Registration failed');
+      }
+    } catch (err) {
+      setError('Unable to connect to server');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  if (isSuccess) {
+    return (
+      <div className="min-h-screen flex items-center justify-center p-4 bg-slate-950">
+        <div className="w-full max-w-md">
+          <div className="bg-slate-900/50 backdrop-blur-xl border border-slate-800 p-8 rounded-3xl text-center">
+            <div className="w-16 h-16 bg-green-500/10 rounded-full flex items-center justify-center mx-auto mb-6">
+              <CheckCircle className="w-8 h-8 text-green-400" />
+            </div>
+            <h2 className="text-2xl font-bold text-white mb-4">Welcome to SalonMate!</h2>
+            <p className="text-slate-400 mb-6">
+              Your business <span className="text-white font-medium">{formData.businessName}</span> has been registered successfully.
+              You can now login with your email and password.
+            </p>
+            <button
+              onClick={onSuccess}
+              className="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-bold py-3 rounded-2xl transition-colors"
+            >
+              Go to Login
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen flex items-center justify-center p-4 bg-slate-950">
+      <div className="absolute top-[-10%] left-[-10%] w-[40%] h-[40%] bg-indigo-600/10 rounded-full blur-[120px]" />
+      <div className="absolute bottom-[-10%] right-[-10%] w-[40%] h-[40%] bg-purple-600/10 rounded-full blur-[120px]" />
+
+      <div className="w-full max-w-lg relative z-10">
+        {/* Logo */}
+        <div className="text-center mb-6">
+          <div className="inline-flex items-center justify-center w-16 h-16 bg-indigo-600 rounded-3xl shadow-2xl shadow-indigo-600/20 mb-4 transform -rotate-6">
+            <Scissors className="text-white w-8 h-8" />
+          </div>
+          <h1 className="text-2xl font-black text-white">Create Your Business</h1>
+          <p className="text-slate-400 text-sm mt-1">Get started with SalonMate in minutes</p>
+        </div>
+
+        {/* Step Indicator */}
+        <div className="flex justify-between items-center mb-8 px-4">
+          {steps.map((step, index) => {
+            const isActive = step.key === currentStep;
+            const isPast = steps.findIndex(s => s.key === currentStep) > index;
+
+            return (
+              <React.Fragment key={step.key}>
+                <div className="flex flex-col items-center">
+                  <div className={`w-10 h-10 rounded-xl flex items-center justify-center transition-all ${
+                    isActive ? 'bg-indigo-600 text-white' :
+                    isPast ? 'bg-green-500/20 text-green-400 border border-green-500/30' :
+                    'bg-slate-800 text-slate-500 border border-slate-700'
+                  }`}>
+                    {isPast ? <CheckCircle className="w-5 h-5" /> : step.icon}
+                  </div>
+                  <span className={`text-xs font-bold mt-2 ${
+                    isActive ? 'text-white' : isPast ? 'text-green-400' : 'text-slate-500'
+                  }`}>{step.label}</span>
+                </div>
+                {index < steps.length - 1 && (
+                  <div className={`flex-1 h-0.5 mx-2 ${isPast ? 'bg-green-500/50' : 'bg-slate-700'}`} />
+                )}
+              </React.Fragment>
+            );
+          })}
+        </div>
+
+        <div className="bg-slate-900/50 backdrop-blur-xl border border-slate-800 p-6 sm:p-8 rounded-3xl">
+          {/* Business Info Step */}
+          {currentStep === 'business' && (
+            <div className="space-y-5">
+              <div className="space-y-2">
+                <label className="text-xs font-bold uppercase tracking-widest text-slate-500 ml-1">Business Name *</label>
+                <div className="relative">
+                  <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
+                    <Building2 className="h-5 w-5 text-slate-500" />
+                  </div>
+                  <input
+                    type="text"
+                    value={formData.businessName}
+                    onChange={(e) => updateField('businessName', e.target.value)}
+                    placeholder="e.g., Urban Cuts Salon"
+                    className="w-full bg-slate-800/50 border border-slate-700 focus:border-indigo-500 rounded-2xl py-4 pl-12 pr-4 outline-none text-white transition-all placeholder:text-slate-600"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <label className="text-xs font-bold uppercase tracking-widest text-slate-500 ml-1">Trading Name (Optional)</label>
+                <input
+                  type="text"
+                  value={formData.tradingName}
+                  onChange={(e) => updateField('tradingName', e.target.value)}
+                  placeholder="Brand name if different"
+                  className="w-full bg-slate-800/50 border border-slate-700 focus:border-indigo-500 rounded-2xl py-4 px-4 outline-none text-white transition-all placeholder:text-slate-600"
+                />
+              </div>
+
+              <div className="space-y-2">
+                <label className="text-xs font-bold uppercase tracking-widest text-slate-500 ml-1">Industry Type</label>
+                <div className="grid grid-cols-2 gap-3">
+                  {INDUSTRY_OPTIONS.map(option => (
+                    <button
+                      key={option.value}
+                      type="button"
+                      onClick={() => updateField('industryType', option.value as any)}
+                      className={`py-3 px-4 rounded-xl text-sm font-bold transition-all ${
+                        formData.industryType === option.value
+                          ? 'bg-indigo-600 text-white border border-indigo-500'
+                          : 'bg-slate-800/50 text-slate-300 border border-slate-700 hover:border-slate-600'
+                      }`}
+                    >
+                      {option.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Owner Account Step */}
+          {currentStep === 'owner' && (
+            <div className="space-y-4">
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <label className="text-xs font-bold uppercase tracking-widest text-slate-500 ml-1">First Name *</label>
+                  <input
+                    type="text"
+                    value={formData.firstName}
+                    onChange={(e) => updateField('firstName', e.target.value)}
+                    placeholder="First name"
+                    className="w-full bg-slate-800/50 border border-slate-700 focus:border-indigo-500 rounded-2xl py-3 px-4 outline-none text-white transition-all placeholder:text-slate-600"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <label className="text-xs font-bold uppercase tracking-widest text-slate-500 ml-1">Last Name *</label>
+                  <input
+                    type="text"
+                    value={formData.lastName}
+                    onChange={(e) => updateField('lastName', e.target.value)}
+                    placeholder="Last name"
+                    className="w-full bg-slate-800/50 border border-slate-700 focus:border-indigo-500 rounded-2xl py-3 px-4 outline-none text-white transition-all placeholder:text-slate-600"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <label className="text-xs font-bold uppercase tracking-widest text-slate-500 ml-1">Email *</label>
+                <input
+                  type="email"
+                  value={formData.email}
+                  onChange={(e) => updateField('email', e.target.value)}
+                  placeholder="your@email.com"
+                  className="w-full bg-slate-800/50 border border-slate-700 focus:border-indigo-500 rounded-2xl py-3 px-4 outline-none text-white transition-all placeholder:text-slate-600"
+                />
+              </div>
+
+              <div className="space-y-2">
+                <label className="text-xs font-bold uppercase tracking-widest text-slate-500 ml-1">Phone (Optional)</label>
+                <input
+                  type="tel"
+                  value={formData.phone}
+                  onChange={(e) => updateField('phone', e.target.value.replace(/\D/g, '').slice(0, 10))}
+                  placeholder="10-digit phone number"
+                  className="w-full bg-slate-800/50 border border-slate-700 focus:border-indigo-500 rounded-2xl py-3 px-4 outline-none text-white transition-all placeholder:text-slate-600"
+                />
+              </div>
+
+              <div className="space-y-2">
+                <label className="text-xs font-bold uppercase tracking-widest text-slate-500 ml-1">Password *</label>
+                <div className="relative">
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    value={formData.password}
+                    onChange={(e) => updateField('password', e.target.value)}
+                    placeholder="Create password"
+                    className="w-full bg-slate-800/50 border border-slate-700 focus:border-indigo-500 rounded-2xl py-3 px-4 pr-12 outline-none text-white transition-all placeholder:text-slate-600"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword(!showPassword)}
+                    className="absolute inset-y-0 right-0 pr-4 flex items-center"
+                  >
+                    {showPassword ? (
+                      <EyeOff className="h-5 w-5 text-slate-500 hover:text-slate-300" />
+                    ) : (
+                      <Eye className="h-5 w-5 text-slate-500 hover:text-slate-300" />
+                    )}
+                  </button>
+                </div>
+                {formData.password && validationErrors.length > 0 && (
+                  <div className="space-y-1">
+                    {validationErrors.map((err, i) => (
+                      <p key={i} className="text-xs text-amber-400 flex items-center gap-1">
+                        <AlertCircle className="w-3 h-3" /> {err}
+                      </p>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="space-y-2">
+                <label className="text-xs font-bold uppercase tracking-widest text-slate-500 ml-1">Confirm Password *</label>
+                <input
+                  type="password"
+                  value={formData.confirmPassword}
+                  onChange={(e) => updateField('confirmPassword', e.target.value)}
+                  placeholder="Confirm password"
+                  className="w-full bg-slate-800/50 border border-slate-700 focus:border-indigo-500 rounded-2xl py-3 px-4 outline-none text-white transition-all placeholder:text-slate-600"
+                />
+                {formData.password && formData.confirmPassword && formData.password !== formData.confirmPassword && (
+                  <p className="text-xs text-red-400 flex items-center gap-1">
+                    <AlertCircle className="w-3 h-3" /> Passwords do not match
+                  </p>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* First Store Step */}
+          {currentStep === 'store' && (
+            <div className="space-y-4">
+              <div className="bg-slate-800/50 border border-slate-700 rounded-xl p-4 mb-4">
+                <p className="text-slate-400 text-sm">
+                  You can add your first store now, or skip this step and add stores later from your dashboard.
+                </p>
+              </div>
+
+              <div className="space-y-2">
+                <label className="text-xs font-bold uppercase tracking-widest text-slate-500 ml-1">Store Name</label>
+                <input
+                  type="text"
+                  value={formData.storeName}
+                  onChange={(e) => updateField('storeName', e.target.value)}
+                  placeholder="e.g., Main Branch"
+                  className="w-full bg-slate-800/50 border border-slate-700 focus:border-indigo-500 rounded-2xl py-3 px-4 outline-none text-white transition-all placeholder:text-slate-600"
+                />
+              </div>
+
+              <div className="space-y-2">
+                <label className="text-xs font-bold uppercase tracking-widest text-slate-500 ml-1">Address</label>
+                <input
+                  type="text"
+                  value={formData.storeAddress}
+                  onChange={(e) => updateField('storeAddress', e.target.value)}
+                  placeholder="Street address"
+                  className="w-full bg-slate-800/50 border border-slate-700 focus:border-indigo-500 rounded-2xl py-3 px-4 outline-none text-white transition-all placeholder:text-slate-600"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <label className="text-xs font-bold uppercase tracking-widest text-slate-500 ml-1">City</label>
+                  <input
+                    type="text"
+                    value={formData.storeCity}
+                    onChange={(e) => updateField('storeCity', e.target.value)}
+                    placeholder="City"
+                    className="w-full bg-slate-800/50 border border-slate-700 focus:border-indigo-500 rounded-2xl py-3 px-4 outline-none text-white transition-all placeholder:text-slate-600"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <label className="text-xs font-bold uppercase tracking-widest text-slate-500 ml-1">State</label>
+                  <input
+                    type="text"
+                    value={formData.storeState}
+                    onChange={(e) => updateField('storeState', e.target.value)}
+                    placeholder="State"
+                    className="w-full bg-slate-800/50 border border-slate-700 focus:border-indigo-500 rounded-2xl py-3 px-4 outline-none text-white transition-all placeholder:text-slate-600"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <label className="text-xs font-bold uppercase tracking-widest text-slate-500 ml-1">Pincode</label>
+                  <input
+                    type="text"
+                    value={formData.storePincode}
+                    onChange={(e) => updateField('storePincode', e.target.value.replace(/\D/g, '').slice(0, 6))}
+                    placeholder="Pincode"
+                    className="w-full bg-slate-800/50 border border-slate-700 focus:border-indigo-500 rounded-2xl py-3 px-4 outline-none text-white transition-all placeholder:text-slate-600"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <label className="text-xs font-bold uppercase tracking-widest text-slate-500 ml-1">Store Phone</label>
+                  <input
+                    type="tel"
+                    value={formData.storePhone}
+                    onChange={(e) => updateField('storePhone', e.target.value.replace(/\D/g, '').slice(0, 10))}
+                    placeholder="Phone"
+                    className="w-full bg-slate-800/50 border border-slate-700 focus:border-indigo-500 rounded-2xl py-3 px-4 outline-none text-white transition-all placeholder:text-slate-600"
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+
+          {error && (
+            <div className="bg-red-500/10 border border-red-500/20 rounded-xl p-3 mt-4">
+              <p className="text-red-400 text-sm text-center">{error}</p>
+            </div>
+          )}
+
+          {/* Navigation Buttons */}
+          <div className="flex gap-3 mt-6">
+            <button
+              type="button"
+              onClick={handleBack}
+              className="flex-1 py-3 bg-slate-800 hover:bg-slate-700 text-white font-bold rounded-2xl transition-colors flex items-center justify-center gap-2"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              {currentStep === 'business' ? 'Cancel' : 'Back'}
+            </button>
+
+            {currentStep === 'store' ? (
+              <button
+                type="button"
+                onClick={handleSubmit}
+                disabled={isLoading}
+                className="flex-1 py-3 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white font-bold rounded-2xl transition-colors flex items-center justify-center gap-2"
+              >
+                {isLoading ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    Creating...
+                  </>
+                ) : (
+                  <>
+                    Complete Setup
+                    <CheckCircle className="w-4 h-4" />
+                  </>
+                )}
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={handleNext}
+                className="flex-1 py-3 bg-indigo-600 hover:bg-indigo-500 text-white font-bold rounded-2xl transition-colors flex items-center justify-center gap-2"
+              >
+                Next
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Already have an account */}
+        <p className="text-center text-slate-500 text-sm mt-6">
+          Already have an account?{' '}
+          <button onClick={onBack} className="text-indigo-400 font-bold hover:underline">
+            Sign In
+          </button>
+        </p>
+      </div>
+    </div>
+  );
+};
