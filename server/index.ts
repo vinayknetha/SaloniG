@@ -184,6 +184,7 @@ app.post('/api/auth/login', writeLimiter, validate(loginSchema), async (req, res
           u.email,
           u.phone,
           u.user_type as "userType",
+          u.business_id as "businessId",
           s.designation,
           COALESCE(s.can_open_store, FALSE) as "canOpenStore",
           COALESCE(s.can_close_store, FALSE) as "canCloseStore",
@@ -344,13 +345,7 @@ app.post('/api/auth/reset-password', writeLimiter, validate(resetPasswordSchema)
 // Send staff invitation
 app.post('/api/staff/invite', writeLimiter, validate(staffInviteSchema), async (req, res) => {
   try {
-    // TODO: Add proper auth middleware to get current user
-    // For now, require businessId and invitedBy in the request
     const { email, storeId, designation, department, employmentType, invitationMessage, businessId, invitedBy, invitedByName } = req.body;
-
-    if (!businessId || !invitedBy) {
-      return sendBadRequest(res, 'Business ID and inviter information required');
-    }
 
     const result = await authService.createStaffInvitation({
       businessId,
@@ -739,15 +734,22 @@ app.put('/api/tenants/:id', writeLimiter, validate(updateTenantSchema), async (r
 app.get('/api/stores', async (req, res) => {
   try {
     const pagination = parsePaginationParams(req.query);
-    const { isActive } = req.query;
+    const { isActive, businessId } = req.query;
 
-    let whereClause = '';
+    const conditions: string[] = [];
     const params: any[] = [];
+
+    if (businessId) {
+      params.push(businessId);
+      conditions.push(`business_id = $${params.length}`);
+    }
 
     if (isActive !== undefined) {
       params.push(isActive === 'true');
-      whereClause = `WHERE is_active = $${params.length}`;
+      conditions.push(`is_active = $${params.length}`);
     }
+
+    const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
 
     const orderBy = buildOrderByClause(pagination, 'stores', 'store_name');
 
@@ -784,15 +786,19 @@ app.get('/api/stores', async (req, res) => {
 
 app.post('/api/stores', writeLimiter, validate(createStoreSchema), async (req, res) => {
   try {
-    const { name, address, phone, isActive, managerName, latitude, longitude, city, state, pincode } = req.body;
-
-    const legacyId = `st${Date.now()}`;
-    const businessResult = await pool.query('SELECT business_id FROM business_entities LIMIT 1');
-    const businessId = businessResult.rows[0]?.business_id;
+    const { name, address, phone, isActive, managerName, latitude, longitude, city, state, pincode, businessId } = req.body;
 
     if (!businessId) {
-      return sendInternalError(res, 'No business entity found');
+      return res.status(400).json({ error: 'businessId is required' });
     }
+
+    // Validate businessId exists
+    const businessCheck = await pool.query('SELECT business_id FROM business_entities WHERE business_id = $1', [businessId]);
+    if (businessCheck.rows.length === 0) {
+      return res.status(400).json({ error: 'Invalid businessId' });
+    }
+
+    const legacyId = `st${Date.now()}`;
 
     const result = await pool.query(
       `INSERT INTO stores (business_id, store_code, store_name, address_line1, city, state, pincode, store_phone, is_active, manager_name, legacy_id, latitude, longitude)
@@ -815,10 +821,20 @@ app.post('/api/stores', writeLimiter, validate(createStoreSchema), async (req, r
 app.put('/api/stores/:storeId/hours', async (req, res) => {
   try {
     const { storeId } = req.params;
-    const { operatingHours } = req.body;
+    const { operatingHours, businessId } = req.body;
 
     if (!operatingHours || typeof operatingHours !== 'object') {
       return res.status(400).json({ error: 'Operating hours object is required' });
+    }
+
+    if (!businessId) {
+      return res.status(400).json({ error: 'businessId is required' });
+    }
+
+    // Verify store belongs to business
+    const storeCheck = await pool.query('SELECT store_id FROM stores WHERE store_id = $1 AND business_id = $2', [storeId, businessId]);
+    if (storeCheck.rows.length === 0) {
+      return res.status(403).json({ error: 'Store does not belong to this business' });
     }
 
     await pool.query(`
@@ -839,7 +855,17 @@ app.put('/api/stores/:storeId/hours', async (req, res) => {
 app.put('/api/stores/:storeId/config', async (req, res) => {
   try {
     const { storeId } = req.params;
-    const { autoCloseEnabled, autoCloseAfterMinutes } = req.body;
+    const { autoCloseEnabled, autoCloseAfterMinutes, businessId } = req.body;
+
+    if (!businessId) {
+      return res.status(400).json({ error: 'businessId is required' });
+    }
+
+    // Verify store belongs to business
+    const storeCheck = await pool.query('SELECT store_id FROM stores WHERE store_id = $1 AND business_id = $2', [storeId, businessId]);
+    if (storeCheck.rows.length === 0) {
+      return res.status(403).json({ error: 'Store does not belong to this business' });
+    }
 
     await pool.query(`
       UPDATE stores
@@ -860,10 +886,20 @@ app.put('/api/stores/:storeId/config', async (req, res) => {
 app.put('/api/stores/:storeId/services', async (req, res) => {
   try {
     const { storeId } = req.params;
-    const { services } = req.body;
+    const { services, businessId } = req.body;
 
     if (!Array.isArray(services)) {
       return res.status(400).json({ error: 'Services must be an array' });
+    }
+
+    if (!businessId) {
+      return res.status(400).json({ error: 'businessId is required' });
+    }
+
+    // Verify store belongs to business
+    const storeCheck = await pool.query('SELECT store_id FROM stores WHERE store_id = $1 AND business_id = $2', [storeId, businessId]);
+    if (storeCheck.rows.length === 0) {
+      return res.status(403).json({ error: 'Store does not belong to this business' });
     }
 
     const client = await pool.connect();
@@ -954,13 +990,18 @@ app.delete('/api/stores/:id', writeLimiter, async (req, res) => {
 
 app.get('/api/service-history', async (req, res) => {
   try {
-    const { employeeId, storeId } = req.query;
+    const { employeeId, storeId, businessId } = req.query;
     const pagination = parsePaginationParams(req.query);
 
     let whereClause = '';
     const params: any[] = [];
 
     const conditions: string[] = [];
+
+    if (businessId) {
+      params.push(businessId);
+      conditions.push(`store_id IN (SELECT store_id FROM stores WHERE business_id = $${params.length})`);
+    }
     if (employeeId) {
       params.push(employeeId);
       conditions.push(`employee_id = $${params.length}`);
@@ -1028,8 +1069,20 @@ app.get('/api/service-history', async (req, res) => {
 
 app.post('/api/service-history', async (req, res) => {
   try {
-    const { clientId, clientName, clientPhone, clientEmail, services, startTime, endTime, totalAmount, tipAmount, paymentMethod, sessionType, storeId, employeeId, employeeName, splitPayments } = req.body;
-    
+    const { clientId, clientName, clientPhone, clientEmail, services, startTime, endTime, totalAmount, tipAmount, paymentMethod, sessionType, storeId, employeeId, employeeName, splitPayments, businessId } = req.body;
+
+    if (!businessId) {
+      return res.status(400).json({ error: 'businessId is required' });
+    }
+
+    // Validate storeId belongs to businessId
+    if (storeId) {
+      const storeCheck = await pool.query('SELECT store_id FROM stores WHERE store_id = $1 AND business_id = $2', [storeId, businessId]);
+      if (storeCheck.rows.length === 0) {
+        return res.status(400).json({ error: 'Store does not belong to this business' });
+      }
+    }
+
     const sessionId = `sess_${Date.now()}`;
     const result = await pool.query(
       `INSERT INTO service_history (id, client_id, client_name, client_phone, client_email, services, start_time, end_time, total_amount, tip_amount, payment_method, session_type, store_id, employee_id, employee_name, split_payments)
@@ -1037,7 +1090,7 @@ app.post('/api/service-history', async (req, res) => {
        RETURNING id`,
       [sessionId, clientId, clientName, clientPhone, clientEmail, JSON.stringify(services), new Date(startTime), endTime ? new Date(endTime) : null, totalAmount, tipAmount || 0, paymentMethod, sessionType, storeId, employeeId, employeeName, splitPayments ? JSON.stringify(splitPayments) : null]
     );
-    
+
     res.json({ id: result.rows[0].id, success: true });
   } catch (error) {
     console.error('Error creating service history:', error);
@@ -1048,11 +1101,17 @@ app.post('/api/service-history', async (req, res) => {
 // Customer lookup by phone (for returning customer detection)
 app.get('/api/customers/lookup', async (req, res) => {
   try {
-    const { phone } = req.query;
+    const { phone, businessId } = req.query;
     if (!phone) {
       return res.status(400).json({ error: 'Phone number required' });
     }
-    
+
+    // Build parameterized business filter
+    const storeFilterClause = businessId
+      ? `AND store_id IN (SELECT store_id FROM stores WHERE business_id = $2)`
+      : '';
+    const params = businessId ? [phone, businessId] : [phone];
+
     // First check service_history (completed sessions)
     const serviceHistoryResult = await pool.query(`
       SELECT client_name as "customerName",
@@ -1060,12 +1119,12 @@ app.get('/api/customers/lookup', async (req, res) => {
              client_email as "customerEmail",
              employee_id as "lastStaffId",
              store_id as "lastStoreId"
-      FROM service_history 
-      WHERE client_phone = $1
+      FROM service_history
+      WHERE client_phone = $1 ${storeFilterClause}
       ORDER BY start_time DESC
       LIMIT 1
-    `, [phone]);
-    
+    `, params);
+
     // Then check appointments
     const appointmentsResult = await pool.query(`
       SELECT DISTINCT ON (customer_phone)
@@ -1075,41 +1134,41 @@ app.get('/api/customers/lookup', async (req, res) => {
         preferred_staff_id as "preferredStaffId",
         assigned_staff_id as "lastStaffId",
         store_id as "lastStoreId"
-      FROM appointments 
-      WHERE customer_phone = $1 AND is_deleted = false
+      FROM appointments
+      WHERE customer_phone = $1 AND is_deleted = false ${storeFilterClause}
       ORDER BY customer_phone, created_at DESC
-    `, [phone]);
-    
+    `, params);
+
     // Check if customer found in either table
     const fromServiceHistory = serviceHistoryResult.rows[0];
     const fromAppointments = appointmentsResult.rows[0];
-    
+
     if (!fromServiceHistory && !fromAppointments) {
       return res.json({ found: false });
     }
-    
+
     // Prefer service_history data (actual completed visits)
     const customer = fromServiceHistory || fromAppointments;
-    
+
     // Get most frequently used staff from service_history (actual visits)
     const staffFromHistory = await pool.query(`
       SELECT employee_id as "staffId", COUNT(*) as visits
       FROM service_history
-      WHERE client_phone = $1 AND employee_id IS NOT NULL
+      WHERE client_phone = $1 AND employee_id IS NOT NULL ${storeFilterClause}
       GROUP BY employee_id
       ORDER BY visits DESC
       LIMIT 1
-    `, [phone]);
-    
+    `, params);
+
     // Fallback to appointments if no service history
     const staffFromAppointments = await pool.query(`
       SELECT assigned_staff_id as "staffId", COUNT(*) as visits
       FROM appointments
-      WHERE customer_phone = $1 AND assigned_staff_id IS NOT NULL AND is_deleted = false
+      WHERE customer_phone = $1 AND assigned_staff_id IS NOT NULL AND is_deleted = false ${storeFilterClause}
       GROUP BY assigned_staff_id
       ORDER BY visits DESC
       LIMIT 1
-    `, [phone]);
+    `, params);
     
     const preferredPro = staffFromHistory.rows[0]?.staffId 
       || staffFromAppointments.rows[0]?.staffId 
@@ -1138,20 +1197,29 @@ app.get('/api/customers/lookup', async (req, res) => {
 app.get('/api/clients/:phone', async (req, res) => {
   try {
     const { phone } = req.params;
+    const { businessId } = req.query;
 
-    // Get profile
-    const profileResult = await pool.query(`
+    // Build query with optional businessId filter
+    let profileQuery = `
       SELECT
         cp.*,
         s.full_name as "preferredStaffName"
       FROM client_profiles cp
       LEFT JOIN staff s ON cp.preferred_staff_id = s.staff_id
       WHERE cp.client_phone = $1
-    `, [phone]);
+    `;
+    const profileParams: any[] = [phone];
+
+    if (businessId) {
+      profileQuery += ` AND cp.business_id = $2`;
+      profileParams.push(businessId);
+    }
+
+    const profileResult = await pool.query(profileQuery, profileParams);
 
     if (profileResult.rows.length === 0) {
       // Profile doesn't exist, try to build from service history
-      const historyResult = await pool.query(`
+      let historyQuery = `
         SELECT
           client_phone, client_name, client_email,
           COUNT(*) as total_visits,
@@ -1161,8 +1229,17 @@ app.get('/api/clients/:phone', async (req, res) => {
           MAX(start_time) as last_visit
         FROM service_history
         WHERE client_phone = $1
-        GROUP BY client_phone, client_name, client_email
-      `, [phone]);
+      `;
+      const historyParams: any[] = [phone];
+
+      if (businessId) {
+        historyQuery += ` AND store_id IN (SELECT store_id FROM stores WHERE business_id = $2)`;
+        historyParams.push(businessId);
+      }
+
+      historyQuery += ` GROUP BY client_phone, client_name, client_email`;
+
+      const historyResult = await pool.query(historyQuery, historyParams);
 
       if (historyResult.rows.length === 0) {
         return res.status(404).json({ error: 'Client not found' });
@@ -1203,6 +1280,16 @@ app.post('/api/clients', async (req, res) => {
 
     if (!clientPhone) {
       return res.status(400).json({ error: 'Client phone is required' });
+    }
+
+    if (!businessId) {
+      return res.status(400).json({ error: 'businessId is required' });
+    }
+
+    // Validate businessId exists
+    const businessCheck = await pool.query('SELECT business_id FROM business_entities WHERE business_id = $1', [businessId]);
+    if (businessCheck.rows.length === 0) {
+      return res.status(400).json({ error: 'Invalid businessId' });
     }
 
     const result = await pool.query(`
@@ -1247,7 +1334,17 @@ app.post('/api/clients', async (req, res) => {
 app.put('/api/clients/:phone', async (req, res) => {
   try {
     const { phone } = req.params;
-    const updates = req.body;
+    const { businessId, ...updates } = req.body;
+
+    if (!businessId) {
+      return res.status(400).json({ error: 'businessId is required' });
+    }
+
+    // Verify client belongs to business
+    const clientCheck = await pool.query('SELECT profile_id FROM client_profiles WHERE client_phone = $1 AND business_id = $2', [phone, businessId]);
+    if (clientCheck.rows.length === 0) {
+      return res.status(403).json({ error: 'Client not found or does not belong to this business' });
+    }
 
     // Build dynamic update query
     const allowedFields = [
@@ -1276,11 +1373,12 @@ app.put('/api/clients/:phone', async (req, res) => {
 
     setClauses.push(`updated_at = CURRENT_TIMESTAMP`);
     values.push(phone);
+    values.push(businessId);
 
     const result = await pool.query(`
       UPDATE client_profiles
       SET ${setClauses.join(', ')}
-      WHERE client_phone = $${paramIndex}
+      WHERE client_phone = $${paramIndex} AND business_id = $${paramIndex + 1}
       RETURNING *
     `, values);
 
@@ -1299,9 +1397,9 @@ app.put('/api/clients/:phone', async (req, res) => {
 app.get('/api/clients/:phone/history', async (req, res) => {
   try {
     const { phone } = req.params;
-    const { limit = 20, offset = 0 } = req.query;
+    const { limit = 20, offset = 0, businessId } = req.query;
 
-    const result = await pool.query(`
+    let query = `
       SELECT
         session_id as "sessionId",
         client_name as "clientName",
@@ -1317,14 +1415,27 @@ app.get('/api/clients/:phone/history', async (req, res) => {
         session_type as "sessionType"
       FROM service_history
       WHERE client_phone = $1
-      ORDER BY start_time DESC
-      LIMIT $2 OFFSET $3
-    `, [phone, limit, offset]);
+    `;
+    const params: any[] = [phone];
 
-    const countResult = await pool.query(
-      'SELECT COUNT(*) FROM service_history WHERE client_phone = $1',
-      [phone]
-    );
+    if (businessId) {
+      params.push(businessId);
+      query += ` AND store_id IN (SELECT store_id FROM stores WHERE business_id = $${params.length})`;
+    }
+
+    params.push(limit, offset);
+    query += ` ORDER BY start_time DESC LIMIT $${params.length - 1} OFFSET $${params.length}`;
+
+    const result = await pool.query(query, params);
+
+    let countQuery = 'SELECT COUNT(*) FROM service_history WHERE client_phone = $1';
+    const countParams: any[] = [phone];
+    if (businessId) {
+      countParams.push(businessId);
+      countQuery += ` AND store_id IN (SELECT store_id FROM stores WHERE business_id = $2)`;
+    }
+
+    const countResult = await pool.query(countQuery, countParams);
 
     res.json({
       data: result.rows,
@@ -1344,8 +1455,9 @@ app.get('/api/clients/:phone/history', async (req, res) => {
 app.get('/api/clients/:phone/notes', async (req, res) => {
   try {
     const { phone } = req.params;
+    const { businessId } = req.query;
 
-    const result = await pool.query(`
+    let query = `
       SELECT
         note_id as "noteId",
         session_id as "sessionId",
@@ -1358,8 +1470,17 @@ app.get('/api/clients/:phone/notes', async (req, res) => {
         created_at as "createdAt"
       FROM client_notes
       WHERE client_phone = $1
-      ORDER BY is_pinned DESC, created_at DESC
-    `, [phone]);
+    `;
+    const params: any[] = [phone];
+
+    if (businessId) {
+      params.push(businessId);
+      query += ` AND store_id IN (SELECT store_id FROM stores WHERE business_id = $${params.length})`;
+    }
+
+    query += ` ORDER BY is_pinned DESC, created_at DESC`;
+
+    const result = await pool.query(query, params);
 
     res.json({ data: result.rows });
   } catch (error) {
@@ -1397,7 +1518,22 @@ app.post('/api/clients/:phone/notes', async (req, res) => {
 app.put('/api/clients/notes/:noteId', async (req, res) => {
   try {
     const { noteId } = req.params;
-    const { content, noteType, isPinned, isImportant } = req.body;
+    const { content, noteType, isPinned, isImportant, businessId } = req.body;
+
+    if (!businessId) {
+      return res.status(400).json({ error: 'businessId is required' });
+    }
+
+    // Verify note belongs to a client of this business
+    const noteCheck = await pool.query(`
+      SELECT cn.note_id FROM client_notes cn
+      JOIN client_profiles cp ON cn.client_phone = cp.client_phone
+      WHERE cn.note_id = $1 AND cp.business_id = $2
+    `, [noteId, businessId]);
+
+    if (noteCheck.rows.length === 0) {
+      return res.status(403).json({ error: 'Note not found or does not belong to this business' });
+    }
 
     const result = await pool.query(`
       UPDATE client_notes
@@ -1425,6 +1561,22 @@ app.put('/api/clients/notes/:noteId', async (req, res) => {
 app.delete('/api/clients/notes/:noteId', async (req, res) => {
   try {
     const { noteId } = req.params;
+    const { businessId } = req.query;
+
+    if (!businessId) {
+      return res.status(400).json({ error: 'businessId is required' });
+    }
+
+    // Verify note belongs to a client of this business
+    const noteCheck = await pool.query(`
+      SELECT cn.note_id FROM client_notes cn
+      JOIN client_profiles cp ON cn.client_phone = cp.client_phone
+      WHERE cn.note_id = $1 AND cp.business_id = $2
+    `, [noteId, businessId]);
+
+    if (noteCheck.rows.length === 0) {
+      return res.status(403).json({ error: 'Note not found or does not belong to this business' });
+    }
 
     const result = await pool.query(
       'DELETE FROM client_notes WHERE note_id = $1 RETURNING note_id',
@@ -1446,8 +1598,9 @@ app.delete('/api/clients/notes/:noteId', async (req, res) => {
 app.get('/api/clients/:phone/photos', async (req, res) => {
   try {
     const { phone } = req.params;
+    const { businessId } = req.query;
 
-    const result = await pool.query(`
+    let query = `
       SELECT
         photo_id as "photoId",
         session_id as "sessionId",
@@ -1462,8 +1615,17 @@ app.get('/api/clients/:phone/photos', async (req, res) => {
         is_favorite as "isFavorite"
       FROM service_photos
       WHERE client_phone = $1
-      ORDER BY is_favorite DESC, taken_at DESC
-    `, [phone]);
+    `;
+    const params: any[] = [phone];
+
+    if (businessId) {
+      params.push(businessId);
+      query += ` AND store_id IN (SELECT store_id FROM stores WHERE business_id = $${params.length})`;
+    }
+
+    query += ` ORDER BY is_favorite DESC, taken_at DESC`;
+
+    const result = await pool.query(query, params);
 
     res.json({ data: result.rows });
   } catch (error) {
@@ -1501,6 +1663,22 @@ app.post('/api/clients/:phone/photos', async (req, res) => {
 app.put('/api/clients/photos/:photoId/favorite', async (req, res) => {
   try {
     const { photoId } = req.params;
+    const { businessId } = req.body;
+
+    if (!businessId) {
+      return res.status(400).json({ error: 'businessId is required' });
+    }
+
+    // Verify photo belongs to a store of this business
+    const photoCheck = await pool.query(`
+      SELECT sp.photo_id FROM service_photos sp
+      JOIN stores s ON sp.store_id = s.store_id
+      WHERE sp.photo_id = $1 AND s.business_id = $2
+    `, [photoId, businessId]);
+
+    if (photoCheck.rows.length === 0) {
+      return res.status(403).json({ error: 'Photo not found or does not belong to this business' });
+    }
 
     const result = await pool.query(`
       UPDATE service_photos
@@ -1524,6 +1702,22 @@ app.put('/api/clients/photos/:photoId/favorite', async (req, res) => {
 app.delete('/api/clients/photos/:photoId', async (req, res) => {
   try {
     const { photoId } = req.params;
+    const { businessId } = req.query;
+
+    if (!businessId) {
+      return res.status(400).json({ error: 'businessId is required' });
+    }
+
+    // Verify photo belongs to a store of this business
+    const photoCheck = await pool.query(`
+      SELECT sp.photo_id FROM service_photos sp
+      JOIN stores s ON sp.store_id = s.store_id
+      WHERE sp.photo_id = $1 AND s.business_id = $2
+    `, [photoId, businessId]);
+
+    if (photoCheck.rows.length === 0) {
+      return res.status(403).json({ error: 'Photo not found or does not belong to this business' });
+    }
 
     const result = await pool.query(
       'DELETE FROM service_photos WHERE photo_id = $1 RETURNING photo_id',
@@ -1545,8 +1739,9 @@ app.delete('/api/clients/photos/:photoId', async (req, res) => {
 app.get('/api/clients/:phone/tags', async (req, res) => {
   try {
     const { phone } = req.params;
+    const { businessId } = req.query;
 
-    const result = await pool.query(`
+    let query = `
       SELECT
         ct.tag_id as "tagId",
         ct.tag_name as "tagName",
@@ -1556,7 +1751,15 @@ app.get('/api/clients/:phone/tags', async (req, res) => {
       FROM client_tag_assignments cta
       JOIN client_tags ct ON cta.tag_id = ct.tag_id
       WHERE cta.client_phone = $1
-    `, [phone]);
+    `;
+    const params: any[] = [phone];
+
+    if (businessId) {
+      params.push(businessId);
+      query += ` AND ct.business_id = $${params.length}`;
+    }
+
+    const result = await pool.query(query, params);
 
     res.json({ data: result.rows });
   } catch (error) {
@@ -1593,6 +1796,21 @@ app.post('/api/clients/:phone/tags', async (req, res) => {
 app.delete('/api/clients/:phone/tags/:tagId', async (req, res) => {
   try {
     const { phone, tagId } = req.params;
+    const { businessId } = req.query;
+
+    if (!businessId) {
+      return res.status(400).json({ error: 'businessId is required' });
+    }
+
+    // Verify the tag belongs to this business
+    const tagCheck = await pool.query(
+      'SELECT tag_id FROM client_tags WHERE tag_id = $1 AND business_id = $2',
+      [tagId, businessId]
+    );
+
+    if (tagCheck.rows.length === 0) {
+      return res.status(403).json({ error: 'Tag not found or does not belong to this business' });
+    }
 
     await pool.query(
       'DELETE FROM client_tag_assignments WHERE client_phone = $1 AND tag_id = $2',
@@ -1654,7 +1872,7 @@ app.post('/api/client-tags', async (req, res) => {
 // Search clients
 app.get('/api/clients', async (req, res) => {
   try {
-    const { search, status, isVip, limit = 20, offset = 0 } = req.query;
+    const { search, status, isVip, businessId, limit = 20, offset = 0 } = req.query;
 
     let query = `
       SELECT
@@ -1666,6 +1884,11 @@ app.get('/api/clients', async (req, res) => {
     `;
     const params: any[] = [];
     let paramIndex = 1;
+
+    if (businessId) {
+      query += ` AND cp.business_id = $${paramIndex++}`;
+      params.push(businessId);
+    }
 
     if (search) {
       query += ` AND (cp.client_name ILIKE $${paramIndex} OR cp.client_phone ILIKE $${paramIndex} OR cp.client_email ILIKE $${paramIndex})`;
@@ -1754,12 +1977,12 @@ app.get('/api/staff/availability', async (req, res) => {
 // Appointments API
 app.get('/api/appointments', async (req, res) => {
   try {
-    const { storeId, status, date, assignedStaffId, statusIn } = req.query;
+    const { storeId, status, date, assignedStaffId, statusIn, businessId } = req.query;
     let query = `
       SELECT appointment_id as "appointmentId", appointment_number as "appointmentNumber",
              customer_name as "customerName", customer_phone as "customerPhone", customer_email as "customerEmail",
              store_id as "storeId", preferred_staff_id as "preferredStaffId", assigned_staff_id as "assignedStaffId",
-             booking_source as "bookingSource", appointment_date as "appointmentDate", 
+             booking_source as "bookingSource", appointment_date as "appointmentDate",
              appointment_start_time as "appointmentStartTime", appointment_end_time as "appointmentEndTime",
              total_duration_minutes as "totalDurationMinutes", estimated_amount as "estimatedAmount",
              status, confirmation_status as "confirmationStatus", customer_notes as "customerNotes",
@@ -1767,7 +1990,11 @@ app.get('/api/appointments', async (req, res) => {
       FROM appointments WHERE is_deleted = false
     `;
     const params: string[] = [];
-    
+
+    if (businessId) {
+      params.push(businessId as string);
+      query += ` AND store_id IN (SELECT store_id FROM stores WHERE business_id = $${params.length})`;
+    }
     if (storeId) {
       params.push(storeId as string);
       query += ` AND store_id = $${params.length}`;
@@ -1789,9 +2016,9 @@ app.get('/api/appointments', async (req, res) => {
       params.push(assignedStaffId as string);
       query += ` AND assigned_staff_id = $${params.length}`;
     }
-    
+
     query += ' ORDER BY appointment_date DESC, appointment_start_time ASC';
-    
+
     const result = await pool.query(query, params);
     res.json(result.rows);
   } catch (error) {
@@ -1802,21 +2029,23 @@ app.get('/api/appointments', async (req, res) => {
 
 app.post('/api/appointments', async (req, res) => {
   try {
-    const { 
+    const {
       customerName, customerPhone, customerEmail, customerGender,
-      storeId, preferredStaffId, assignedStaffId, bookingSource, 
+      storeId, preferredStaffId, assignedStaffId, bookingSource,
       appointmentDate, appointmentStartTime, appointmentEndTime,
       totalDurationMinutes, estimatedAmount, services,
       customerNotes, specialRequests, staffPreference,
-      autoConfirm, confirmedBy
+      autoConfirm, confirmedBy, businessId
     } = req.body;
-    
-    // Get business ID
-    const businessResult = await pool.query('SELECT business_id FROM business_entities LIMIT 1');
-    const businessId = businessResult.rows[0]?.business_id;
-    
+
     if (!businessId) {
-      return res.status(500).json({ error: 'No business entity found' });
+      return res.status(400).json({ error: 'businessId is required' });
+    }
+
+    // Validate businessId exists
+    const businessCheck = await pool.query('SELECT business_id FROM business_entities WHERE business_id = $1', [businessId]);
+    if (businessCheck.rows.length === 0) {
+      return res.status(400).json({ error: 'Invalid businessId' });
     }
     
     // Calculate end time from start time + duration
@@ -1890,11 +2119,26 @@ app.post('/api/appointments', async (req, res) => {
 app.patch('/api/appointments/:id/status', async (req, res) => {
   try {
     const { id } = req.params;
-    const { status, assignedStaffId } = req.body;
-    
+    const { status, assignedStaffId, businessId } = req.body;
+
+    if (!businessId) {
+      return res.status(400).json({ error: 'businessId is required' });
+    }
+
+    // Verify appointment belongs to a store of this business
+    const appointmentCheck = await pool.query(`
+      SELECT a.appointment_id FROM appointments a
+      JOIN stores s ON a.store_id = s.store_id
+      WHERE a.appointment_id = $1 AND s.business_id = $2
+    `, [id, businessId]);
+
+    if (appointmentCheck.rows.length === 0) {
+      return res.status(403).json({ error: 'Appointment not found or does not belong to this business' });
+    }
+
     let query = 'UPDATE appointments SET status = $1, updated_at = CURRENT_TIMESTAMP';
     const params: any[] = [status];
-    
+
     if (assignedStaffId) {
       params.push(assignedStaffId);
       query += `, assigned_staff_id = $${params.length}`;
@@ -1902,16 +2146,16 @@ app.patch('/api/appointments/:id/status', async (req, res) => {
     if (status === 'confirmed') {
       query += ', confirmed_at = CURRENT_TIMESTAMP, confirmation_status = \'confirmed\'';
     }
-    
+
     params.push(id);
     query += ` WHERE appointment_id = $${params.length} RETURNING appointment_id`;
-    
+
     const result = await pool.query(query, params);
-    
+
     if (result.rows.length === 0) {
       return res.status(404).json({ error: 'Appointment not found' });
     }
-    
+
     res.json({ success: true });
   } catch (error) {
     console.error('Error updating appointment status:', error);
@@ -1921,18 +2165,22 @@ app.patch('/api/appointments/:id/status', async (req, res) => {
 
 app.get('/api/cash-requests', async (req, res) => {
   try {
-    const { status, storeId } = req.query;
-    let query = `SELECT cr.id, cr.requester_id as "requesterId", cr.requester_name as "requesterName", 
-                        cr.requester_role as "requesterRole", cr.store_id as "storeId", cr.amount, cr.reason, 
-                        cr.status, cr.request_date as "requestDate", cr.processed_at as "processedAt", 
-                        cr.processed_by as "processedBy", 
+    const { status, storeId, businessId } = req.query;
+    let query = `SELECT cr.id, cr.requester_id as "requesterId", cr.requester_name as "requesterName",
+                        cr.requester_role as "requesterRole", cr.store_id as "storeId", cr.amount, cr.reason,
+                        cr.status, cr.request_date as "requestDate", cr.processed_at as "processedAt",
+                        cr.processed_by as "processedBy",
                         COALESCE(s.full_name, CONCAT(u.first_name, ' ', u.last_name)) as "processedByName"
                  FROM cash_requests cr
                  LEFT JOIN staff s ON cr.processed_by::uuid = s.staff_id
                  LEFT JOIN users u ON s.user_id = u.user_id`;
     const params: string[] = [];
     const conditions: string[] = [];
-    
+
+    if (businessId) {
+      conditions.push(`cr.store_id IN (SELECT store_id FROM stores WHERE business_id = $${params.length + 1})`);
+      params.push(businessId as string);
+    }
     if (status) {
       conditions.push(`cr.status = $${params.length + 1}`);
       params.push(status as string);
@@ -1962,16 +2210,29 @@ app.get('/api/cash-requests', async (req, res) => {
 
 app.post('/api/cash-requests', async (req, res) => {
   try {
-    const { requesterId, requesterName, requesterRole, storeId, amount, reason } = req.body;
+    const { requesterId, requesterName, requesterRole, storeId, amount, reason, businessId } = req.body;
+
+    if (!businessId) {
+      return res.status(400).json({ error: 'businessId is required' });
+    }
+
+    // Validate storeId belongs to businessId
+    if (storeId) {
+      const storeCheck = await pool.query('SELECT store_id FROM stores WHERE store_id = $1 AND business_id = $2', [storeId, businessId]);
+      if (storeCheck.rows.length === 0) {
+        return res.status(400).json({ error: 'Store does not belong to this business' });
+      }
+    }
+
     const id = `cr_${Date.now()}`;
     const requestDate = Date.now();
-    
+
     await pool.query(
       `INSERT INTO cash_requests (id, requester_id, requester_name, requester_role, store_id, amount, reason, status, request_date)
        VALUES ($1, $2, $3, $4, $5, $6, $7, 'PENDING', $8)`,
       [id, requesterId, requesterName, requesterRole, storeId, amount, reason, requestDate]
     );
-    
+
     res.json({ id, requesterId, requesterName, requesterRole, storeId, amount, reason, status: 'PENDING', requestDate });
   } catch (error) {
     console.error('Error creating cash request:', error);
@@ -2058,17 +2319,21 @@ app.put('/api/cash-requests/:id', async (req, res) => {
 
 app.get('/api/cash-ops', async (req, res) => {
   try {
-    const { storeId, date } = req.query;
-    let query = `SELECT id, store_id as "storeId", type, category, amount, description, 
+    const { storeId, date, businessId } = req.query;
+    let query = `SELECT id, store_id as "storeId", type, category, amount, description,
                         recorded_by as "recordedBy", date FROM cash_ops`;
     const params: string[] = [];
     const conditions: string[] = [];
-    
+
+    if (businessId) {
+      conditions.push(`store_id IN (SELECT store_id FROM stores WHERE business_id = $${params.length + 1})`);
+      params.push(businessId as string);
+    }
     if (storeId) {
       conditions.push(`store_id = $${params.length + 1}`);
       params.push(storeId as string);
     }
-    
+
     if (conditions.length > 0) {
       query += ' WHERE ' + conditions.join(' AND ');
     }
@@ -2088,16 +2353,29 @@ app.get('/api/cash-ops', async (req, res) => {
 
 app.post('/api/cash-ops', async (req, res) => {
   try {
-    const { storeId, type, category, amount, description, recordedBy } = req.body;
+    const { storeId, type, category, amount, description, recordedBy, businessId } = req.body;
+
+    if (!businessId) {
+      return res.status(400).json({ error: 'businessId is required' });
+    }
+
+    // Validate storeId belongs to businessId
+    if (storeId) {
+      const storeCheck = await pool.query('SELECT store_id FROM stores WHERE store_id = $1 AND business_id = $2', [storeId, businessId]);
+      if (storeCheck.rows.length === 0) {
+        return res.status(400).json({ error: 'Store does not belong to this business' });
+      }
+    }
+
     const id = `cop_${Date.now()}`;
     const date = Date.now();
-    
+
     await pool.query(
       `INSERT INTO cash_ops (id, store_id, type, category, amount, description, recorded_by, date)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
       [id, storeId, type, category, amount, description, recordedBy, date]
     );
-    
+
     res.json({ id, storeId, type, category, amount, description, recordedBy, date });
   } catch (error) {
     console.error('Error creating cash operation:', error);
@@ -2107,8 +2385,10 @@ app.post('/api/cash-ops', async (req, res) => {
 
 app.get('/api/users', async (req, res) => {
   try {
-    const result = await pool.query(`
-      SELECT u.user_id as id, u.email, u.phone, u.display_name as "displayName",
+    const { businessId } = req.query;
+
+    let query = `
+      SELECT DISTINCT u.user_id as id, u.email, u.phone, u.display_name as "displayName",
              u.first_name as "firstName", u.last_name as "lastName",
              u.status, u.last_login_at as "lastLoginAt", u.created_at as "createdAt",
              COALESCE(
@@ -2116,8 +2396,17 @@ app.get('/api/users', async (req, res) => {
                '[]'
              ) as roles
       FROM users u
-      ORDER BY u.display_name
-    `);
+    `;
+    const params: any[] = [];
+
+    if (businessId) {
+      query += ` JOIN staff s ON u.user_id = s.user_id WHERE s.business_id = $1`;
+      params.push(businessId);
+    }
+
+    query += ` ORDER BY u.display_name`;
+
+    const result = await pool.query(query, params);
     res.json(result.rows);
   } catch (error) {
     console.error('Error fetching users:', error);
@@ -2127,7 +2416,7 @@ app.get('/api/users', async (req, res) => {
 
 app.get('/api/staff', async (req, res) => {
   try {
-    const { storeId } = req.query;
+    const { storeId, businessId } = req.query;
     let query = `
       SELECT s.staff_id as id, s.employee_code as "employeeCode",
              u.first_name as "firstName", u.last_name as "lastName", u.display_name as "displayName",
@@ -2165,13 +2454,23 @@ app.get('/api/staff', async (req, res) => {
       LEFT JOIN employee_balances eb ON s.staff_id = eb.staff_id
     `;
     const params: string[] = [];
-    
+    const conditions: string[] = [];
+
+    if (businessId) {
+      params.push(businessId as string);
+      conditions.push(`s.business_id = $${params.length}`);
+    }
+
     if (storeId) {
-      query += ` WHERE s.staff_id IN (
-        SELECT staff_id FROM staff_store_assignments 
-        WHERE store_id = $1 AND status = 'active'
-      )`;
       params.push(storeId as string);
+      conditions.push(`s.staff_id IN (
+        SELECT staff_id FROM staff_store_assignments
+        WHERE store_id = $${params.length} AND status = 'active'
+      )`);
+    }
+
+    if (conditions.length > 0) {
+      query += ` WHERE ${conditions.join(' AND ')}`;
     }
     
     query += ' ORDER BY u.display_name';
@@ -2272,17 +2571,22 @@ app.post('/api/staff', async (req, res) => {
       reportsTo, defaultShiftStart, defaultShiftEnd, weeklyOffDays, specializations, skillLevel,
       certifications, payType, baseSalary, hourlyRate, dailyRate, commissionEnabled, commissionPercentage,
       commissionType, tipEligible, tipPoolParticipant, bankName, bankAccountNumber, bankIfscCode,
-      bankAccountHolderName, resumeUrl, idProofUrl, addressProofUrl, photoUrl, status, primaryStoreId
+      bankAccountHolderName, resumeUrl, idProofUrl, addressProofUrl, photoUrl, status, primaryStoreId,
+      businessId
     } = req.body;
-    
+
     if (!firstName || !lastName) {
       return res.status(400).json({ error: 'First name and last name are required' });
     }
-    
-    const businessResult = await pool.query('SELECT business_id FROM business_entities LIMIT 1');
-    const businessId = businessResult.rows[0]?.business_id;
+
     if (!businessId) {
-      return res.status(500).json({ error: 'No business entity found' });
+      return res.status(400).json({ error: 'businessId is required' });
+    }
+
+    // Validate businessId exists
+    const businessCheck = await pool.query('SELECT business_id FROM business_entities WHERE business_id = $1', [businessId]);
+    if (businessCheck.rows.length === 0) {
+      return res.status(400).json({ error: 'Invalid businessId' });
     }
     
     const userResult = await pool.query(
@@ -2351,12 +2655,17 @@ app.put('/api/staff/:id', async (req, res) => {
       certifications, payType, baseSalary, hourlyRate, dailyRate, commissionEnabled, commissionPercentage,
       commissionType, tipEligible, tipPoolParticipant, bankName, bankAccountNumber, bankIfscCode,
       bankAccountHolderName, resumeUrl, idProofUrl, addressProofUrl, photoUrl, status, primaryStoreId,
-      canOpenStore, canCloseStore
+      canOpenStore, canCloseStore, businessId
     } = req.body;
-    
-    const staffCheck = await pool.query('SELECT user_id FROM staff WHERE staff_id = $1', [id]);
+
+    if (!businessId) {
+      return res.status(400).json({ error: 'businessId is required' });
+    }
+
+    // Verify staff belongs to business
+    const staffCheck = await pool.query('SELECT user_id FROM staff WHERE staff_id = $1 AND business_id = $2', [id, businessId]);
     if (staffCheck.rows.length === 0) {
-      return res.status(404).json({ error: 'Staff not found' });
+      return res.status(403).json({ error: 'Staff not found or does not belong to this business' });
     }
     const userId = staffCheck.rows[0].user_id;
     
@@ -2422,25 +2731,29 @@ app.put('/api/staff/:id/store-assignment', async (req, res) => {
       return res.status(400).json({ success: false, error: 'Invalid staff ID format - must be a valid UUID' });
     }
     const { id } = paramResult.data;
-    
+
     // Validate body
     const bodyResult = staffStoreAssignmentSchema.safeParse(req.body);
     if (!bodyResult.success) {
       return res.status(400).json({ success: false, error: 'Invalid store ID format - must be a valid UUID or null' });
     }
-    const { storeId } = bodyResult.data;
-    
-    // Verify staff exists
-    const staffCheck = await pool.query('SELECT staff_id FROM staff WHERE staff_id = $1 AND is_deleted = false', [id]);
-    if (staffCheck.rows.length === 0) {
-      return res.status(404).json({ success: false, error: 'Staff member not found' });
+    const { storeId, businessId } = req.body;
+
+    if (!businessId) {
+      return res.status(400).json({ success: false, error: 'businessId is required' });
     }
-    
-    // If storeId provided, verify store exists
+
+    // Verify staff belongs to business
+    const staffCheck = await pool.query('SELECT staff_id FROM staff WHERE staff_id = $1 AND business_id = $2 AND is_deleted = false', [id, businessId]);
+    if (staffCheck.rows.length === 0) {
+      return res.status(403).json({ success: false, error: 'Staff not found or does not belong to this business' });
+    }
+
+    // If storeId provided, verify store belongs to same business
     if (storeId) {
-      const storeCheck = await pool.query('SELECT store_id FROM stores WHERE store_id = $1 AND is_deleted = false', [storeId]);
+      const storeCheck = await pool.query('SELECT store_id FROM stores WHERE store_id = $1 AND business_id = $2 AND is_deleted = false', [storeId, businessId]);
       if (storeCheck.rows.length === 0) {
-        return res.status(404).json({ success: false, error: 'Store not found' });
+        return res.status(403).json({ success: false, error: 'Store not found or does not belong to this business' });
       }
     }
     
@@ -2476,6 +2789,18 @@ app.put('/api/staff/:id/store-assignment', async (req, res) => {
 app.delete('/api/staff/:id', async (req, res) => {
   try {
     const { id } = req.params;
+    const { businessId } = req.query;
+
+    if (!businessId) {
+      return res.status(400).json({ error: 'businessId is required' });
+    }
+
+    // Verify staff belongs to business
+    const staffCheck = await pool.query('SELECT staff_id FROM staff WHERE staff_id = $1 AND business_id = $2', [id, businessId]);
+    if (staffCheck.rows.length === 0) {
+      return res.status(403).json({ error: 'Staff not found or does not belong to this business' });
+    }
+
     await pool.query('UPDATE staff SET is_deleted = true, deleted_at = CURRENT_TIMESTAMP WHERE staff_id = $1', [id]);
     res.json({ success: true });
   } catch (error) {
@@ -2486,7 +2811,7 @@ app.delete('/api/staff/:id', async (req, res) => {
 
 app.get('/api/services', async (req, res) => {
   try {
-    const { storeId } = req.query;
+    const { storeId, businessId } = req.query;
 
     // If storeId provided, check if store has specific services configured
     if (storeId) {
@@ -2520,7 +2845,15 @@ app.get('/api/services', async (req, res) => {
       }
     }
 
-    // Default: return all active services
+    // Build query with optional businessId filter
+    const params: any[] = [];
+    const conditions: string[] = ['s.status = \'active\''];
+
+    if (businessId) {
+      params.push(businessId);
+      conditions.push(`s.business_id = $${params.length}`);
+    }
+
     const result = await pool.query(`
       SELECT s.service_id as id, s.service_code as code, s.service_name as name,
              s.service_description as description, s.duration_minutes as duration,
@@ -2528,9 +2861,9 @@ app.get('/api/services', async (req, res) => {
              sc.category_name as category, sc.category_code as "categoryCode"
       FROM services s
       JOIN service_categories sc ON s.category_id = sc.category_id
-      WHERE s.status = 'active'
+      WHERE ${conditions.join(' AND ')}
       ORDER BY sc.display_order, s.service_name
-    `);
+    `, params);
     res.json(result.rows.map(row => ({
       ...row,
       price: parseFloat(row.price),
@@ -2732,12 +3065,22 @@ app.get('/api/services/catalog', async (req, res) => {
 // Create a new service
 app.post('/api/services', async (req, res) => {
   try {
-    const { name, description, duration, price, memberPrice, categoryId, genderApplicable, status } = req.body;
+    const { name, description, duration, price, memberPrice, categoryId, genderApplicable, status, businessId } = req.body;
+
+    if (!businessId) {
+      return res.status(400).json({ error: 'businessId is required' });
+    }
+
+    // Validate businessId exists
+    const businessCheck = await pool.query('SELECT business_id FROM business_entities WHERE business_id = $1', [businessId]);
+    if (businessCheck.rows.length === 0) {
+      return res.status(400).json({ error: 'Invalid businessId' });
+    }
 
     // Generate service code
     const codeResult = await pool.query(`
-      SELECT COUNT(*) + 1 as num FROM services WHERE business_id = 'b1000001-0000-0000-0000-000000000001'
-    `);
+      SELECT COUNT(*) + 1 as num FROM services WHERE business_id = $1
+    `, [businessId]);
     const serviceCode = `SVC-${String(codeResult.rows[0].num).padStart(3, '0')}`;
 
     const result = await pool.query(`
@@ -2746,9 +3089,9 @@ app.post('/api/services', async (req, res) => {
         duration_minutes, base_price, member_price, category_id,
         gender_applicable, status
       ) VALUES (
-        'b1000001-0000-0000-0000-000000000001', $1, $2, $3, $4, $5, $6, $7, $8, $9
+        $1, $2, $3, $4, $5, $6, $7, $8, $9, $10
       ) RETURNING service_id as id
-    `, [serviceCode, name, description, duration, price, memberPrice || null, categoryId, genderApplicable, status || 'active']);
+    `, [businessId, serviceCode, name, description, duration, price, memberPrice || null, categoryId, genderApplicable, status || 'active']);
 
     res.json({ success: true, id: result.rows[0].id, code: serviceCode });
   } catch (error) {
@@ -2821,7 +3164,7 @@ app.delete('/api/services/:serviceId', async (req, res) => {
 
 app.get('/api/sessions', async (req, res) => {
   try {
-    const { storeId, date, status } = req.query;
+    const { storeId, date, status, businessId } = req.query;
     let query = `
       SELECT s.session_id as id, s.session_code as code, s.customer_name as "customerName",
              s.customer_phone as "customerPhone", s.customer_gender as "customerGender",
@@ -2838,7 +3181,11 @@ app.get('/api/sessions', async (req, res) => {
     `;
     const params: string[] = [];
     const conditions: string[] = [];
-    
+
+    if (businessId) {
+      conditions.push(`st.business_id = $${params.length + 1}`);
+      params.push(businessId as string);
+    }
     if (storeId) {
       conditions.push(`s.store_id = $${params.length + 1}`);
       params.push(storeId as string);
@@ -2851,7 +3198,7 @@ app.get('/api/sessions', async (req, res) => {
       conditions.push(`s.status = $${params.length + 1}`);
       params.push(status as string);
     }
-    
+
     if (conditions.length > 0) {
       query += ' WHERE ' + conditions.join(' AND ');
     }
@@ -3021,7 +3368,7 @@ app.delete('/api/active-session/:staffId', async (req, res) => {
 
 app.get('/api/attendance', async (req, res) => {
   try {
-    const { storeId, date } = req.query;
+    const { storeId, date, businessId } = req.query;
     let query = `
       SELECT ecr.clock_id as id, ecr.clock_date as date, ecr.clock_in_time as "clockIn",
              ecr.clock_out_time as "clockOut", ecr.scheduled_hours as "scheduledHours",
@@ -3035,7 +3382,11 @@ app.get('/api/attendance', async (req, res) => {
     `;
     const params: string[] = [];
     const conditions: string[] = [];
-    
+
+    if (businessId) {
+      conditions.push(`st.business_id = $${params.length + 1}`);
+      params.push(businessId as string);
+    }
     if (storeId) {
       conditions.push(`ecr.store_id = $${params.length + 1}`);
       params.push(storeId as string);
@@ -3044,7 +3395,7 @@ app.get('/api/attendance', async (req, res) => {
       conditions.push(`ecr.clock_date = $${params.length + 1}`);
       params.push(date as string);
     }
-    
+
     if (conditions.length > 0) {
       query += ' WHERE ' + conditions.join(' AND ');
     }
@@ -3060,7 +3411,7 @@ app.get('/api/attendance', async (req, res) => {
 
 app.get('/api/galla/daily', async (req, res) => {
   try {
-    const { storeId, date } = req.query;
+    const { storeId, date, businessId } = req.query;
     let query = `
       SELECT gdr.daily_record_id as id, gdr.record_date as date, gdr.opening_balance as "openingBalance",
              gdr.closing_balance as "closingBalance", gdr.total_cash_in as "totalCashIn",
@@ -3074,7 +3425,11 @@ app.get('/api/galla/daily', async (req, res) => {
     `;
     const params: string[] = [];
     const conditions: string[] = [];
-    
+
+    if (businessId) {
+      conditions.push(`st.business_id = $${params.length + 1}`);
+      params.push(businessId as string);
+    }
     if (storeId) {
       conditions.push(`gdr.store_id = $${params.length + 1}`);
       params.push(storeId as string);
@@ -3083,7 +3438,7 @@ app.get('/api/galla/daily', async (req, res) => {
       conditions.push(`gdr.record_date = $${params.length + 1}`);
       params.push(date as string);
     }
-    
+
     if (conditions.length > 0) {
       query += ' WHERE ' + conditions.join(' AND ');
     }
@@ -3107,7 +3462,12 @@ app.get('/api/galla/daily', async (req, res) => {
 
 app.get('/api/store-operations/status', async (req, res) => {
   try {
+    const { businessId } = req.query;
     const today = new Date().toISOString().split('T')[0];
+
+    // Build parameterized business filter
+    const businessFilterClause = businessId ? `AND s.business_id = $2` : '';
+    const params = businessId ? [today, businessId] : [today];
 
     // Get today's records OR any unclosed records from previous days
     // This handles overnight/multi-day operations that weren't closed
@@ -3134,10 +3494,11 @@ app.get('/api/store-operations/status', async (req, res) => {
       LEFT JOIN users opened_user ON opened_user.user_id = opened_staff.user_id
       LEFT JOIN staff closed_staff ON closed_staff.staff_id = sdo.closed_by
       LEFT JOIN users closed_user ON closed_user.user_id = closed_staff.user_id
-      WHERE sdo.operation_date = $1
-         OR (sdo.status = 'opened' AND sdo.closed_at IS NULL AND sdo.opened_at IS NOT NULL)
+      WHERE (sdo.operation_date = $1
+         OR (sdo.status = 'opened' AND sdo.closed_at IS NULL AND sdo.opened_at IS NOT NULL))
+         ${businessFilterClause}
       ORDER BY sdo.operation_date DESC
-    `, [today]);
+    `, params);
 
     // Get last closed information for each store (most recent closed operation before today)
     const lastClosedResult = await pool.query(`
@@ -3149,13 +3510,15 @@ app.get('/api/store-operations/status', async (req, res) => {
              sdo.auto_closed as "lastAutoClosed",
              u.display_name as "lastClosedByName"
       FROM store_daily_operations sdo
+      JOIN stores s ON s.store_id = sdo.store_id
       LEFT JOIN staff st ON st.staff_id = sdo.closed_by
       LEFT JOIN users u ON u.user_id = st.user_id
       WHERE sdo.operation_date < $1
         AND sdo.status = 'closed'
         AND sdo.closed_at IS NOT NULL
+        ${businessFilterClause}
       ORDER BY sdo.store_id, sdo.operation_date DESC
-    `, [today]);
+    `, params);
 
     const lastClosedMap = new Map(lastClosedResult.rows.map(r => [r.storeId, r]));
 
@@ -3408,7 +3771,7 @@ app.patch('/api/store-operations/update-cash', async (req, res) => {
 // Get store operations history
 app.get('/api/store-operations/history', async (req, res) => {
   try {
-    const { storeId, startDate, endDate, status } = req.query;
+    const { storeId, startDate, endDate, status, businessId } = req.query;
     const pagination = parsePaginationParams(req.query);
 
     let query = `
@@ -3444,6 +3807,11 @@ app.get('/api/store-operations/history', async (req, res) => {
     `;
     const params: any[] = [];
     let paramIndex = 1;
+
+    if (businessId) {
+      query += ` AND s.business_id = $${paramIndex++}`;
+      params.push(businessId);
+    }
 
     if (storeId) {
       query += ` AND sdo.store_id = $${paramIndex++}`;
@@ -3543,7 +3911,7 @@ app.get('/api/store-operations/stats', async (req, res) => {
 // Get commission entries with filters
 app.get('/api/commissions', async (req, res) => {
   try {
-    const { staffId, storeId, status, sourceType, dateFrom, dateTo, payoutId } = req.query;
+    const { staffId, storeId, status, sourceType, dateFrom, dateTo, payoutId, businessId } = req.query;
     const pagination = parsePaginationParams(req.query);
 
     let query = `
@@ -3574,6 +3942,10 @@ app.get('/api/commissions', async (req, res) => {
     const params: any[] = [];
     const conditions: string[] = [];
 
+    if (businessId) {
+      params.push(businessId);
+      conditions.push(`s.business_id = $${params.length}`);
+    }
     if (staffId) {
       params.push(staffId);
       conditions.push(`ce.staff_id = $${params.length}`);
@@ -3640,7 +4012,19 @@ app.get('/api/commissions', async (req, res) => {
 // Process service history to create commission entries
 app.post('/api/commissions/calculate', writeLimiter, validate(calculateCommissionSchema), async (req, res) => {
   try {
-    const { staffId, storeId, dateFrom, dateTo } = req.body;
+    const { staffId, storeId, dateFrom, dateTo, businessId } = req.body;
+
+    if (!businessId) {
+      return res.status(400).json({ error: 'businessId is required' });
+    }
+
+    // Validate storeId belongs to businessId
+    if (storeId) {
+      const storeCheck = await pool.query('SELECT store_id FROM stores WHERE store_id = $1 AND business_id = $2', [storeId, businessId]);
+      if (storeCheck.rows.length === 0) {
+        return res.status(400).json({ error: 'Store does not belong to this business' });
+      }
+    }
 
     const result = await commissionService.processServiceHistoryCommissions(
       storeId,
@@ -3661,8 +4045,20 @@ app.post('/api/commissions', writeLimiter, validate(createCommissionEntrySchema)
   try {
     const {
       staffId, storeId, sourceType, sourceId, serviceAmount, tipAmount,
-      commissionType, commissionRate, commissionAmount, entryDate, description, status
+      commissionType, commissionRate, commissionAmount, entryDate, description, status, businessId
     } = req.body;
+
+    if (!businessId) {
+      return res.status(400).json({ error: 'businessId is required' });
+    }
+
+    // Validate storeId belongs to businessId
+    if (storeId) {
+      const storeCheck = await pool.query('SELECT store_id FROM stores WHERE store_id = $1 AND business_id = $2', [storeId, businessId]);
+      if (storeCheck.rows.length === 0) {
+        return res.status(400).json({ error: 'Store does not belong to this business' });
+      }
+    }
 
     const result = await pool.query(`
       INSERT INTO commission_entries (
@@ -3819,7 +4215,19 @@ app.get('/api/commissions/payouts', async (req, res) => {
 // Create a payout batch
 app.post('/api/commissions/payouts', writeLimiter, validate(createPayoutSchema), async (req, res) => {
   try {
-    const { staffId, storeId, periodStart, periodEnd, deductions, bonuses, paymentMethod, notes } = req.body;
+    const { staffId, storeId, periodStart, periodEnd, deductions, bonuses, paymentMethod, notes, businessId } = req.body;
+
+    if (!businessId) {
+      return res.status(400).json({ error: 'businessId is required' });
+    }
+
+    // Validate storeId belongs to businessId
+    if (storeId) {
+      const storeCheck = await pool.query('SELECT store_id FROM stores WHERE store_id = $1 AND business_id = $2', [storeId, businessId]);
+      if (storeCheck.rows.length === 0) {
+        return res.status(400).json({ error: 'Store does not belong to this business' });
+      }
+    }
 
     const result = await commissionService.createPayout(staffId, periodStart, periodEnd, {
       storeId,
@@ -3919,8 +4327,20 @@ app.post('/api/commissions/rules', writeLimiter, async (req, res) => {
   try {
     const {
       staffId, storeId, ruleName, commissionType, basePercentage, flatAmount,
-      minServiceAmount, tierStructure, tipSharePercentage, effectiveFrom, effectiveTo, priority
+      minServiceAmount, tierStructure, tipSharePercentage, effectiveFrom, effectiveTo, priority, businessId
     } = req.body;
+
+    if (!businessId) {
+      return res.status(400).json({ error: 'businessId is required' });
+    }
+
+    // Validate storeId belongs to businessId
+    if (storeId) {
+      const storeCheck = await pool.query('SELECT store_id FROM stores WHERE store_id = $1 AND business_id = $2', [storeId, businessId]);
+      if (storeCheck.rows.length === 0) {
+        return res.status(400).json({ error: 'Store does not belong to this business' });
+      }
+    }
 
     const result = await pool.query(`
       INSERT INTO commission_rules (
@@ -3956,8 +4376,22 @@ app.put('/api/commissions/rules/:id', writeLimiter, async (req, res) => {
     const { id } = req.params;
     const {
       ruleName, commissionType, basePercentage, flatAmount, minServiceAmount,
-      tierStructure, tipSharePercentage, effectiveFrom, effectiveTo, priority, isActive
+      tierStructure, tipSharePercentage, effectiveFrom, effectiveTo, priority, isActive, businessId
     } = req.body;
+
+    if (!businessId) {
+      return res.status(400).json({ error: 'businessId is required' });
+    }
+
+    // Verify commission rule belongs to this business
+    const ruleCheck = await pool.query(
+      'SELECT rule_id FROM commission_rules WHERE rule_id = $1 AND business_id = $2',
+      [id, businessId]
+    );
+
+    if (ruleCheck.rows.length === 0) {
+      return res.status(403).json({ error: 'Commission rule not found or does not belong to this business' });
+    }
 
     const result = await pool.query(`
       UPDATE commission_rules SET
@@ -4005,6 +4439,21 @@ app.put('/api/commissions/rules/:id', writeLimiter, async (req, res) => {
 app.delete('/api/commissions/rules/:id', writeLimiter, async (req, res) => {
   try {
     const { id } = req.params;
+    const { businessId } = req.query;
+
+    if (!businessId) {
+      return res.status(400).json({ error: 'businessId is required' });
+    }
+
+    // Verify commission rule belongs to this business
+    const ruleCheck = await pool.query(
+      'SELECT rule_id FROM commission_rules WHERE rule_id = $1 AND business_id = $2',
+      [id, businessId]
+    );
+
+    if (ruleCheck.rows.length === 0) {
+      return res.status(403).json({ error: 'Commission rule not found or does not belong to this business' });
+    }
 
     const result = await pool.query(`
       UPDATE commission_rules SET is_deleted = true, is_active = false, updated_at = CURRENT_TIMESTAMP
@@ -6099,10 +6548,10 @@ app.get('/api/analytics/forecast', async (req, res) => {
 // Get shifts for a store/date range
 app.get('/api/shifts', async (req, res) => {
   try {
-    const { storeId, startDate, endDate, staffId, status } = req.query;
+    const { storeId, startDate, endDate, staffId, status, businessId } = req.query;
 
-    if (!storeId) {
-      return sendBadRequest(res, 'Store ID is required');
+    if (!storeId && !businessId) {
+      return sendBadRequest(res, 'Store ID or Business ID is required');
     }
 
     let query = `
@@ -6125,10 +6574,21 @@ app.get('/api/shifts', async (req, res) => {
         ss.actual_end_time as "actualEndTime"
       FROM staff_shifts ss
       LEFT JOIN staff s ON ss.staff_id = s.staff_id
-      WHERE ss.store_id = $1
+      LEFT JOIN stores st ON ss.store_id = st.store_id
+      WHERE 1=1
     `;
-    const params: any[] = [storeId];
-    let paramIndex = 2;
+    const params: any[] = [];
+    let paramIndex = 1;
+
+    if (businessId) {
+      query += ` AND st.business_id = $${paramIndex++}`;
+      params.push(businessId);
+    }
+
+    if (storeId) {
+      query += ` AND ss.store_id = $${paramIndex++}`;
+      params.push(storeId);
+    }
 
     if (startDate) {
       query += ` AND ss.shift_date >= $${paramIndex++}`;
@@ -6165,11 +6625,21 @@ app.post('/api/shifts', writeLimiter, async (req, res) => {
   try {
     const {
       staffId, storeId, shiftDate, startTime, endTime,
-      breakMinutes, isOpeningShift, isClosingShift, positionType, notes, createdBy
+      breakMinutes, isOpeningShift, isClosingShift, positionType, notes, createdBy, businessId
     } = req.body;
 
     if (!staffId || !storeId || !shiftDate || !startTime || !endTime) {
       return sendBadRequest(res, 'Missing required fields');
+    }
+
+    if (!businessId) {
+      return res.status(400).json({ error: 'businessId is required' });
+    }
+
+    // Validate storeId belongs to businessId
+    const storeCheck = await pool.query('SELECT store_id FROM stores WHERE store_id = $1 AND business_id = $2', [storeId, businessId]);
+    if (storeCheck.rows.length === 0) {
+      return res.status(400).json({ error: 'Store does not belong to this business' });
     }
 
     const result = await pool.query(`
@@ -6321,7 +6791,7 @@ app.get('/api/shifts/weekly/:storeId', async (req, res) => {
 // Get shift swap requests
 app.get('/api/shift-swaps', async (req, res) => {
   try {
-    const { storeId, staffId, status } = req.query;
+    const { storeId, staffId, status, businessId } = req.query;
 
     let query = `
       SELECT
@@ -6343,10 +6813,16 @@ app.get('/api/shift-swaps', async (req, res) => {
       JOIN staff_shifts os ON sr.original_shift_id = os.shift_id
       LEFT JOIN staff rs ON sr.requesting_staff_id = rs.staff_id
       LEFT JOIN staff ts ON sr.target_staff_id = ts.staff_id
+      LEFT JOIN stores st ON os.store_id = st.store_id
       WHERE 1=1
     `;
     const params: any[] = [];
     let paramIndex = 1;
+
+    if (businessId) {
+      query += ` AND st.business_id = $${paramIndex++}`;
+      params.push(businessId);
+    }
 
     if (storeId) {
       query += ` AND os.store_id = $${paramIndex++}`;
@@ -6378,11 +6854,25 @@ app.post('/api/shift-swaps', writeLimiter, async (req, res) => {
   try {
     const {
       originalShiftId, requestingStaffId, swapType, targetStaffId,
-      targetShiftId, reason, expiresAt
+      targetShiftId, reason, expiresAt, businessId
     } = req.body;
 
     if (!originalShiftId || !requestingStaffId || !swapType) {
       return sendBadRequest(res, 'Missing required fields');
+    }
+
+    if (!businessId) {
+      return res.status(400).json({ error: 'businessId is required' });
+    }
+
+    // Validate shift belongs to businessId
+    const shiftCheck = await pool.query(`
+      SELECT ss.shift_id FROM staff_shifts ss
+      JOIN stores st ON ss.store_id = st.store_id
+      WHERE ss.shift_id = $1 AND st.business_id = $2
+    `, [originalShiftId, businessId]);
+    if (shiftCheck.rows.length === 0) {
+      return res.status(400).json({ error: 'Shift does not belong to this business' });
     }
 
     const result = await pool.query(`
@@ -6437,7 +6927,7 @@ app.put('/api/shift-swaps/:swapId', writeLimiter, async (req, res) => {
 // Get leave requests
 app.get('/api/leaves', async (req, res) => {
   try {
-    const { storeId, staffId, status, startDate, endDate } = req.query;
+    const { storeId, staffId, status, startDate, endDate, businessId } = req.query;
 
     let query = `
       SELECT
@@ -6460,10 +6950,16 @@ app.get('/api/leaves', async (req, res) => {
       FROM leave_requests lr
       LEFT JOIN staff s ON lr.staff_id = s.staff_id
       LEFT JOIN staff r ON lr.reviewed_by = r.staff_id
+      LEFT JOIN stores st ON lr.store_id = st.store_id
       WHERE 1=1
     `;
     const params: any[] = [];
     let paramIndex = 1;
+
+    if (businessId) {
+      query += ` AND st.business_id = $${paramIndex++}`;
+      params.push(businessId);
+    }
 
     if (storeId) {
       query += ` AND lr.store_id = $${paramIndex++}`;
@@ -6505,11 +7001,23 @@ app.post('/api/leaves', writeLimiter, async (req, res) => {
   try {
     const {
       staffId, storeId, leaveType, startDate, endDate,
-      halfDayStart, halfDayEnd, reason
+      halfDayStart, halfDayEnd, reason, businessId
     } = req.body;
 
     if (!staffId || !leaveType || !startDate || !endDate) {
       return sendBadRequest(res, 'Missing required fields');
+    }
+
+    if (!businessId) {
+      return res.status(400).json({ error: 'businessId is required' });
+    }
+
+    // Validate storeId belongs to businessId
+    if (storeId) {
+      const storeCheck = await pool.query('SELECT store_id FROM stores WHERE store_id = $1 AND business_id = $2', [storeId, businessId]);
+      if (storeCheck.rows.length === 0) {
+        return res.status(400).json({ error: 'Store does not belong to this business' });
+      }
     }
 
     // Calculate total days

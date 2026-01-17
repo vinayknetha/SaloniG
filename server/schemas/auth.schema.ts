@@ -65,7 +65,10 @@ export const resetPasswordSchema = z.object({
 // Staff invite schema
 export const staffInviteSchema = z.object({
   email: z.string().email('Invalid email format'),
+  businessId: z.string().uuid('Invalid business ID'),
   storeId: z.string().uuid('Invalid store ID').optional(),
+  invitedBy: z.string().uuid('Invalid inviter ID'),
+  invitedByName: z.string().max(200).optional(),
   designation: z.string().max(100).optional(),
   department: z.enum(['hair', 'beauty', 'spa', 'nails', 'reception', 'management', 'other']).default('hair'),
   employmentType: z.enum(['full_time', 'part_time', 'contract', 'intern']).default('full_time'),

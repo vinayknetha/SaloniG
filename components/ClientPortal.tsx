@@ -308,7 +308,8 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({ stores, allStaff, on
           services: selectedServiceDetails.map(s => ({ name: s.name, price: s.price, duration: s.estimatedDuration || 15 })),
           staffPreference: selectedBarberId ? 'preferred' : 'any',
           autoConfirm: isManager,
-          confirmedBy: isManager ? currentUser?.id : null
+          confirmedBy: isManager ? currentUser?.id : null,
+          businessId: currentUser?.businessId
         })
       });
 

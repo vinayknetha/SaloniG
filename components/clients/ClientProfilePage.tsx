@@ -11,12 +11,15 @@ import ClientServiceHistory from './ClientServiceHistory';
 import ClientNotesSection from './ClientNotesSection';
 import ClientPhotoGallery from './ClientPhotoGallery';
 import ClientPreferencesPanel from './ClientPreferencesPanel';
+import { useAuth } from '../../src/contexts/AuthContext';
 
 type TabType = 'history' | 'notes' | 'photos' | 'preferences';
 
 const ClientProfilePage: React.FC = () => {
   const { phone } = useParams<{ phone: string }>();
   const navigate = useNavigate();
+  const { currentUser } = useAuth();
+  const businessId = currentUser?.businessId;
 
   const [profile, setProfile] = useState<ClientProfile | null>(null);
   const [notes, setNotes] = useState<ClientNote[]>([]);
@@ -55,11 +58,12 @@ const ClientProfilePage: React.FC = () => {
       setProfile(profileData);
 
       // Fetch notes, photos, history, and tags in parallel
+      const businessQuery = businessId ? `?businessId=${businessId}` : '';
       const [notesRes, photosRes, historyRes, tagsRes] = await Promise.all([
-        fetch(`/api/clients/${encodeURIComponent(clientPhone)}/notes`),
-        fetch(`/api/clients/${encodeURIComponent(clientPhone)}/photos`),
-        fetch(`/api/clients/${encodeURIComponent(clientPhone)}/history`),
-        fetch('/api/client-tags')
+        fetch(`/api/clients/${encodeURIComponent(clientPhone)}/notes${businessQuery}`),
+        fetch(`/api/clients/${encodeURIComponent(clientPhone)}/photos${businessQuery}`),
+        fetch(`/api/clients/${encodeURIComponent(clientPhone)}/history${businessQuery}`),
+        fetch(`/api/client-tags${businessQuery}`)
       ]);
 
       if (notesRes.ok) {
@@ -116,7 +120,7 @@ const ClientProfilePage: React.FC = () => {
       const res = await fetch(`/api/clients/${encodeURIComponent(phone)}/notes`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(note)
+        body: JSON.stringify({ ...note, businessId })
       });
 
       if (res.ok) {
@@ -132,10 +136,10 @@ const ClientProfilePage: React.FC = () => {
     if (!phone) return;
 
     try {
-      const res = await fetch(`/api/clients/${encodeURIComponent(phone)}/notes/${noteId}`, {
+      const res = await fetch(`/api/clients/notes/${noteId}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(updates)
+        body: JSON.stringify({ ...updates, businessId })
       });
 
       if (res.ok) {
@@ -151,7 +155,7 @@ const ClientProfilePage: React.FC = () => {
     if (!phone) return;
 
     try {
-      const res = await fetch(`/api/clients/${encodeURIComponent(phone)}/notes/${noteId}`, {
+      const res = await fetch(`/api/clients/notes/${noteId}?businessId=${businessId}`, {
         method: 'DELETE'
       });
 
@@ -170,7 +174,7 @@ const ClientProfilePage: React.FC = () => {
       const res = await fetch(`/api/clients/${encodeURIComponent(phone)}/photos`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(photo)
+        body: JSON.stringify({ ...photo, businessId })
       });
 
       if (res.ok) {
@@ -186,7 +190,7 @@ const ClientProfilePage: React.FC = () => {
     if (!phone) return;
 
     try {
-      const res = await fetch(`/api/clients/${encodeURIComponent(phone)}/photos/${photoId}`, {
+      const res = await fetch(`/api/clients/photos/${photoId}?businessId=${businessId}`, {
         method: 'DELETE'
       });
 
@@ -202,11 +206,18 @@ const ClientProfilePage: React.FC = () => {
     if (!phone) return;
 
     try {
-      const res = await fetch(`/api/clients/${encodeURIComponent(phone)}/tags`, {
-        method: isAdding ? 'POST' : 'DELETE',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ tagId })
-      });
+      let res;
+      if (isAdding) {
+        res = await fetch(`/api/clients/${encodeURIComponent(phone)}/tags`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ tagId, businessId })
+        });
+      } else {
+        res = await fetch(`/api/clients/${encodeURIComponent(phone)}/tags/${tagId}?businessId=${businessId}`, {
+          method: 'DELETE'
+        });
+      }
 
       if (res.ok && profile) {
         const tag = availableTags.find(t => t.tagId === tagId);
