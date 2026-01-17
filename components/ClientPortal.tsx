@@ -183,8 +183,10 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({ stores, allStaff, on
       if (res.ok) {
         const data = await res.json();
         const servicesList = data.data || data || [];
-        if (servicesList.length > 0) {
-          setStoreServices(servicesList.map((s: any) => ({
+        // Filter to only show services enabled for this store
+        const enabledServices = servicesList.filter((s: any) => s.isEnabled === true);
+        if (enabledServices.length > 0) {
+          setStoreServices(enabledServices.map((s: any) => ({
             id: s.serviceId || s.service_id || s.id,
             name: s.serviceName || s.service_name || s.name,
             price: s.customPrice || s.price || s.base_price || 0,
