@@ -413,65 +413,124 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, o
                     )}
 
                     {/* Operating Hours & Status */}
-                    <div className="space-y-2">
-                      {/* Today's hours */}
-                      <div className="flex items-center gap-2 text-sm">
-                        <Clock className="w-3.5 h-3.5 text-slate-600" />
-                        {(() => {
-                          const today = getTodayDayName();
-                          const todayHours = getStoreHoursForDay(store, today);
-                          const isOpen = store.operatingHours ? isStoreOpenNow(store) : store.isOpen;
+                    <div className="space-y-3">
+                      {/* Today's hours with smart status */}
+                      {(() => {
+                        const today = getTodayDayName();
+                        const todayHours = getStoreHoursForDay(store, today);
+                        const isCurrentlyOpen = store.operatingHours ? isStoreOpenNow(store) : store.isOpen;
+                        const isOpenToday = todayHours?.isOpen ?? true;
+                        
+                        const now = new Date();
+                        const currentMinutes = now.getHours() * 60 + now.getMinutes();
+                        let openMinutes = 0;
+                        let closeMinutes = 0;
+                        
+                        if (todayHours?.open && todayHours?.close) {
+                          const [oh, om] = todayHours.open.split(':').map(Number);
+                          const [ch, cm] = todayHours.close.split(':').map(Number);
+                          openMinutes = oh * 60 + om;
+                          closeMinutes = ch * 60 + cm;
+                        } else if (store.openingTime && store.closingTime) {
+                          const [oh, om] = store.openingTime.split(':').map(Number);
+                          const [ch, cm] = store.closingTime.split(':').map(Number);
+                          openMinutes = oh * 60 + om;
+                          closeMinutes = ch * 60 + cm;
+                        }
+                        
+                        const opensLater = isOpenToday && currentMinutes < openMinutes;
+                        const closedForDay = isOpenToday && currentMinutes >= closeMinutes;
 
-                          return (
-                            <>
-                              {todayHours ? (
-                                <span className="text-slate-400">
-                                  {todayHours.isOpen
-                                    ? `${formatTime(todayHours.open)} - ${formatTime(todayHours.close)}`
-                                    : 'Closed today'}
-                                  <span className="text-slate-600 ml-1">
-                                    ({today.charAt(0).toUpperCase() + today.slice(1)})
+                        return (
+                          <div className="bg-slate-800/60 rounded-xl p-3 border border-slate-700/50">
+                            <div className="flex items-center justify-between mb-2">
+                              <div className="flex items-center gap-2">
+                                <Clock className="w-4 h-4 text-indigo-400" />
+                                <span className="text-white font-medium text-sm">
+                                  {today.charAt(0).toUpperCase() + today.slice(1)}
+                                </span>
+                              </div>
+                              {isOpenToday ? (
+                                isCurrentlyOpen ? (
+                                  <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-green-500/15 text-green-400 border border-green-500/25 flex items-center gap-1">
+                                    <span className="w-1.5 h-1.5 bg-green-400 rounded-full animate-pulse"></span>
+                                    Open Now
                                   </span>
-                                </span>
-                              ) : store.openingTime && store.closingTime ? (
-                                <span className="text-slate-400">
-                                  {formatTime(store.openingTime)} - {formatTime(store.closingTime)}
-                                </span>
+                                ) : opensLater ? (
+                                  <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-amber-500/15 text-amber-400 border border-amber-500/25">
+                                    Opens {formatTime(todayHours?.open || store.openingTime)}
+                                  </span>
+                                ) : closedForDay ? (
+                                  <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-slate-600/30 text-slate-400 border border-slate-600/30">
+                                    Closed for today
+                                  </span>
+                                ) : (
+                                  <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-green-500/15 text-green-400 border border-green-500/25">
+                                    Open today
+                                  </span>
+                                )
                               ) : (
-                                <span className="text-slate-500">Hours not set</span>
+                                <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-red-500/10 text-red-400 border border-red-500/20">
+                                  Closed today
+                                </span>
                               )}
-                              <span className={`ml-auto px-2 py-0.5 rounded-full text-xs font-bold ${
-                                isOpen
-                                  ? 'bg-green-500/10 text-green-400 border border-green-500/20'
-                                  : 'bg-red-500/10 text-red-400 border border-red-500/20'
-                              }`}>
-                                {isOpen ? 'Open' : 'Closed'}
-                              </span>
-                            </>
-                          );
-                        })()}
-                      </div>
+                            </div>
+                            
+                            {isOpenToday && (todayHours || (store.openingTime && store.closingTime)) && (
+                              <div className="flex items-center justify-center gap-3 text-sm">
+                                <span className="text-slate-300 font-medium">
+                                  {formatTime(todayHours?.open || store.openingTime)}
+                                </span>
+                                <div className="flex-1 h-1 bg-slate-700 rounded-full overflow-hidden max-w-[120px]">
+                                  <div 
+                                    className={`h-full rounded-full ${isCurrentlyOpen ? 'bg-green-500' : 'bg-slate-600'}`}
+                                    style={{ 
+                                      width: isCurrentlyOpen 
+                                        ? `${Math.min(100, Math.max(0, ((currentMinutes - openMinutes) / (closeMinutes - openMinutes)) * 100))}%`
+                                        : opensLater ? '0%' : '100%'
+                                    }}
+                                  />
+                                </div>
+                                <span className="text-slate-300 font-medium">
+                                  {formatTime(todayHours?.close || store.closingTime)}
+                                </span>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })()}
 
-                      {/* Weekly hours grid */}
+                      {/* Weekly hours - compact view */}
                       {store.operatingHours && (
-                        <div className="grid grid-cols-7 gap-1 text-[10px]">
+                        <div className="flex gap-1">
                           {DAYS.map(day => {
                             const dayHours = getStoreHoursForDay(store, day);
                             const isToday = day === getTodayDayName();
+                            const isOpenDay = dayHours?.isOpen ?? false;
                             return (
                               <div
                                 key={day}
-                                className={`text-center p-1 rounded ${
+                                className={`flex-1 text-center py-1.5 px-0.5 rounded-lg transition-all ${
                                   isToday
-                                    ? 'bg-indigo-600/20 border border-indigo-500/30'
-                                    : 'bg-slate-800/50'
+                                    ? 'bg-indigo-600/25 border border-indigo-500/40 ring-1 ring-indigo-500/20'
+                                    : isOpenDay
+                                      ? 'bg-slate-800/40 border border-slate-700/30'
+                                      : 'bg-slate-900/40 border border-slate-800/30'
                                 }`}
                               >
-                                <div className={`font-bold ${isToday ? 'text-indigo-400' : 'text-slate-500'}`}>
+                                <div className={`text-[10px] font-bold ${
+                                  isToday ? 'text-indigo-400' : isOpenDay ? 'text-slate-400' : 'text-slate-600'
+                                }`}>
                                   {DAY_LABELS[day]}
                                 </div>
-                                <div className={`${dayHours?.isOpen ? 'text-slate-400' : 'text-red-400/70'}`}>
-                                  {dayHours?.isOpen ? formatTime(dayHours.open).replace(' ', '') : 'Off'}
+                                <div className={`text-[9px] mt-0.5 ${
+                                  isToday 
+                                    ? 'text-indigo-300' 
+                                    : isOpenDay 
+                                      ? 'text-slate-500' 
+                                      : 'text-red-400/60'
+                                }`}>
+                                  {isOpenDay ? formatTime(dayHours?.open).replace(' ', '').replace(':00', '') : 'Off'}
                                 </div>
                               </div>
                             );
