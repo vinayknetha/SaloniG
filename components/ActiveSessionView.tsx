@@ -10,9 +10,10 @@ interface ActiveSessionViewProps {
   onUpdateSession: (session: ActiveSession) => void;
   onCompleteSession: (method: PaymentMethod, sendReview: boolean) => void; // Keeps original signature but we pass primary method
   storeId?: string; // Optional store ID to filter services
+  businessId?: string; // Business ID for multi-tenancy
 }
 
-export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, client, onUpdateSession, onCompleteSession, storeId }) => {
+export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, client, onUpdateSession, onCompleteSession, storeId, businessId }) => {
   const [totalElapsed, setTotalElapsed] = useState(0);
   const [showAddService, setShowAddService] = useState(false);
   const [tipAmount, setTipAmount] = useState<number>(session.tipAmount || 0);
@@ -53,7 +54,10 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
     const fetchServices = async () => {
       setLoadingServices(true);
       try {
-        const url = storeId ? `/api/services?storeId=${storeId}` : '/api/services';
+        const params = new URLSearchParams();
+        if (storeId) params.append('storeId', storeId);
+        if (businessId) params.append('businessId', businessId);
+        const url = `/api/services${params.toString() ? `?${params.toString()}` : ''}`;
         const response = await fetch(url);
         if (response.ok) {
           const data = await response.json();
@@ -75,7 +79,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
       }
     };
     fetchServices();
-  }, [storeId]);
+  }, [storeId, businessId]);
 
   useEffect(() => {
     const interval = setInterval(() => {

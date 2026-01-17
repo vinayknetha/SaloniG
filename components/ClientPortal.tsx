@@ -197,7 +197,9 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({ stores, allStaff, on
       }
 
       // Fallback to general services API
-      const fallbackRes = await fetch(`/api/services?storeId=${storeId}`);
+      const params = new URLSearchParams({ storeId });
+      if (currentUser?.businessId) params.append('businessId', currentUser.businessId);
+      const fallbackRes = await fetch(`/api/services?${params.toString()}`);
       if (fallbackRes.ok) {
         const data = await fallbackRes.json();
         const servicesList = data.data || data || [];

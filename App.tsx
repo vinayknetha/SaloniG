@@ -1499,6 +1499,7 @@ const App: React.FC = () => {
              <ServicesList
                 storeId={barber.currentUser?.storeId}
                 storeName={barber.currentUser?.storeName}
+                businessId={barber.currentUser?.businessId}
              />
         ) : viewMode === 'servicesCatalog' && isOwner ? (
              <ServicesCatalog businessId={barber.currentUser?.businessId} />
@@ -1534,10 +1535,11 @@ const App: React.FC = () => {
                 onClearInitialSelection={() => setSelectedEmployeeForView(null)}
              />
         ) : viewMode === 'stores' && isOwner ? (
-             <StoreManagement 
-                stores={barber.stores} 
+             <StoreManagement
+                stores={barber.stores}
                 staff={barber.staff}
-                onAddStore={handleAddStore} 
+                businessId={barber.currentUser?.businessId}
+                onAddStore={handleAddStore}
                 onUpdateStore={handleUpdateStore}
                 onUpdateStaffStore={handleUpdateStaffStore}
                 onViewEmployee={(employee) => {
@@ -1769,6 +1771,7 @@ const App: React.FC = () => {
                     onUpdateSession={handleUpdateSession}
                     onCompleteSession={handleCompleteSession}
                     storeId={barber.currentUser?.storeId}
+                    businessId={barber.currentUser?.businessId}
                   />
                 )}
                 

@@ -16,9 +16,10 @@ interface Service {
 interface ServicesListProps {
   storeId?: string;
   storeName?: string;
+  businessId?: string;
 }
 
-export const ServicesList: React.FC<ServicesListProps> = ({ storeId, storeName }) => {
+export const ServicesList: React.FC<ServicesListProps> = ({ storeId, storeName, businessId }) => {
   const [services, setServices] = useState<Service[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
@@ -28,7 +29,10 @@ export const ServicesList: React.FC<ServicesListProps> = ({ storeId, storeName }
     const fetchServices = async () => {
       setLoading(true);
       try {
-        const url = storeId ? `/api/services?storeId=${storeId}` : '/api/services';
+        const params = new URLSearchParams();
+        if (storeId) params.append('storeId', storeId);
+        if (businessId) params.append('businessId', businessId);
+        const url = `/api/services${params.toString() ? `?${params.toString()}` : ''}`;
         const response = await fetch(url);
         if (response.ok) {
           const data = await response.json();
@@ -41,7 +45,7 @@ export const ServicesList: React.FC<ServicesListProps> = ({ storeId, storeName }
       }
     };
     fetchServices();
-  }, [storeId]);
+  }, [storeId, businessId]);
 
   // Get unique categories
   const categories = ['all', ...new Set(services.map(s => s.category).filter(Boolean))];

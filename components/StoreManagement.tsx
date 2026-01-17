@@ -23,6 +23,7 @@ interface StoreService {
 interface StoreManagementProps {
   stores: Store[];
   staff: Employee[];
+  businessId?: string;
   onAddStore: (store: Omit<Store, 'id'>) => void;
   onUpdateStore: (store: Store) => void;
   onUpdateStaffStore: (employeeId: string, storeId: string | undefined) => void;
@@ -31,7 +32,7 @@ interface StoreManagementProps {
 
 type EditTab = 'profile' | 'timings' | 'config' | 'services';
 
-export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff, onAddStore, onUpdateStore, onUpdateStaffStore, onViewEmployee }) => {
+export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff, businessId, onAddStore, onUpdateStore, onUpdateStaffStore, onViewEmployee }) => {
   const toast = useToast();
   // Store Modal State
   const [isStoreModalOpen, setIsStoreModalOpen] = useState(false);
@@ -97,7 +98,10 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff,
   // Fetch all services
   const fetchAllServices = async () => {
     try {
-      const response = await fetch('/api/services');
+      const url = businessId
+        ? `/api/services?businessId=${businessId}`
+        : '/api/services';
+      const response = await fetch(url);
       if (response.ok) {
         const data = await response.json();
         setAllServices(data);
