@@ -2975,6 +2975,8 @@ app.get('/api/stores/:storeId/services', async (req, res) => {
 // Get all service categories
 app.get('/api/services/categories', async (req, res) => {
   try {
+    const { businessId } = req.query;
+
     // Check if service_categories table exists
     const tableCheck = await pool.query(`
       SELECT EXISTS (
@@ -2997,17 +2999,145 @@ app.get('/api/services/categories', async (req, res) => {
       ]);
     }
 
-    const result = await pool.query(`
+    let query = `
       SELECT category_id as id, category_code as code, category_name as name,
              category_description as description, display_order as "displayOrder"
       FROM service_categories
       WHERE is_active = TRUE
-      ORDER BY display_order, category_name
-    `);
+    `;
+    const params: any[] = [];
+
+    if (businessId) {
+      params.push(businessId);
+      query += ` AND business_id = $${params.length}`;
+    }
+
+    query += ` ORDER BY display_order, category_name`;
+
+    const result = await pool.query(query, params);
     res.json(result.rows);
   } catch (error) {
     console.error('Error fetching categories:', error);
     res.status(500).json({ error: 'Failed to fetch categories' });
+  }
+});
+
+// Create a new service category
+app.post('/api/services/categories', async (req, res) => {
+  try {
+    const { name, code, description, displayOrder, businessId } = req.body;
+
+    if (!businessId) {
+      return res.status(400).json({ error: 'businessId is required' });
+    }
+
+    if (!name || !code) {
+      return res.status(400).json({ error: 'name and code are required' });
+    }
+
+    // Check if category code already exists for this business
+    const existingCheck = await pool.query(
+      'SELECT category_id FROM service_categories WHERE category_code = $1 AND business_id = $2',
+      [code.toUpperCase(), businessId]
+    );
+
+    if (existingCheck.rows.length > 0) {
+      return res.status(400).json({ error: 'Category code already exists for this business' });
+    }
+
+    const result = await pool.query(`
+      INSERT INTO service_categories (category_id, business_id, category_code, category_name, category_description, display_order, is_active, created_at, updated_at)
+      VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, TRUE, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+      RETURNING category_id as id, category_code as code, category_name as name, category_description as description, display_order as "displayOrder"
+    `, [businessId, code.toUpperCase(), name, description || null, displayOrder || 0]);
+
+    res.status(201).json(result.rows[0]);
+  } catch (error) {
+    console.error('Error creating category:', error);
+    res.status(500).json({ error: 'Failed to create category' });
+  }
+});
+
+// Update a service category
+app.put('/api/services/categories/:categoryId', async (req, res) => {
+  try {
+    const { categoryId } = req.params;
+    const { name, code, description, displayOrder, businessId } = req.body;
+
+    if (!businessId) {
+      return res.status(400).json({ error: 'businessId is required' });
+    }
+
+    // Verify category belongs to this business
+    const categoryCheck = await pool.query(
+      'SELECT category_id FROM service_categories WHERE category_id = $1 AND business_id = $2',
+      [categoryId, businessId]
+    );
+
+    if (categoryCheck.rows.length === 0) {
+      return res.status(403).json({ error: 'Category not found or does not belong to this business' });
+    }
+
+    const result = await pool.query(`
+      UPDATE service_categories SET
+        category_name = COALESCE($1, category_name),
+        category_code = COALESCE($2, category_code),
+        category_description = $3,
+        display_order = COALESCE($4, display_order),
+        updated_at = CURRENT_TIMESTAMP
+      WHERE category_id = $5
+      RETURNING category_id as id, category_code as code, category_name as name, category_description as description, display_order as "displayOrder"
+    `, [name, code?.toUpperCase(), description, displayOrder, categoryId]);
+
+    res.json(result.rows[0]);
+  } catch (error) {
+    console.error('Error updating category:', error);
+    res.status(500).json({ error: 'Failed to update category' });
+  }
+});
+
+// Delete a service category (soft delete by setting is_active = false)
+app.delete('/api/services/categories/:categoryId', async (req, res) => {
+  try {
+    const { categoryId } = req.params;
+    const { businessId } = req.query;
+
+    if (!businessId) {
+      return res.status(400).json({ error: 'businessId is required' });
+    }
+
+    // Verify category belongs to this business
+    const categoryCheck = await pool.query(
+      'SELECT category_id FROM service_categories WHERE category_id = $1 AND business_id = $2',
+      [categoryId, businessId]
+    );
+
+    if (categoryCheck.rows.length === 0) {
+      return res.status(403).json({ error: 'Category not found or does not belong to this business' });
+    }
+
+    // Check if any services are using this category
+    const servicesCheck = await pool.query(
+      'SELECT service_id FROM services WHERE category_id = $1 AND is_deleted = FALSE',
+      [categoryId]
+    );
+
+    if (servicesCheck.rows.length > 0) {
+      return res.status(400).json({
+        error: 'Cannot delete category with existing services. Please reassign or delete services first.',
+        servicesCount: servicesCheck.rows.length
+      });
+    }
+
+    await pool.query(`
+      UPDATE service_categories SET is_active = FALSE, updated_at = CURRENT_TIMESTAMP
+      WHERE category_id = $1
+    `, [categoryId]);
+
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Error deleting category:', error);
+    res.status(500).json({ error: 'Failed to delete category' });
   }
 });
 
