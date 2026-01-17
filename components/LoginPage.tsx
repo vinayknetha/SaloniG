@@ -47,6 +47,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin, onEnterClientPort
           roles: user.roles || [user.role || 'Staff'],
           storeId: user.storeId,
           storeName: user.storeName,
+          businessId: user.businessId,
           canOpenStore: user.canOpenStore || false,
           canCloseStore: user.canCloseStore || false
         });
