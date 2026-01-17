@@ -55,12 +55,15 @@ export const ServicesCatalog: React.FC<ServicesCatalogProps> = ({ businessId }) 
   useEffect(() => {
     fetchServices();
     fetchCategories();
-  }, []);
+  }, [businessId]);
 
   const fetchServices = async () => {
     setLoading(true);
     try {
-      const response = await fetch('/api/services/catalog');
+      const url = businessId
+        ? `/api/services/catalog?businessId=${businessId}`
+        : '/api/services/catalog';
+      const response = await fetch(url);
       if (response.ok) {
         const data = await response.json();
         setServices(data);
@@ -74,7 +77,10 @@ export const ServicesCatalog: React.FC<ServicesCatalogProps> = ({ businessId }) 
 
   const fetchCategories = async () => {
     try {
-      const response = await fetch('/api/services/categories');
+      const url = businessId
+        ? `/api/services/categories?businessId=${businessId}`
+        : '/api/services/categories';
+      const response = await fetch(url);
       if (response.ok) {
         const data = await response.json();
         setCategories(data);
@@ -143,7 +149,7 @@ export const ServicesCatalog: React.FC<ServicesCatalogProps> = ({ businessId }) 
       const response = await fetch(url, {
         method,
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(formData)
+        body: JSON.stringify({ ...formData, businessId })
       });
 
       if (response.ok) {
@@ -168,7 +174,7 @@ export const ServicesCatalog: React.FC<ServicesCatalogProps> = ({ businessId }) 
       const response = await fetch(`/api/services/${service.id}/status`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status: newStatus })
+        body: JSON.stringify({ status: newStatus, businessId })
       });
       if (response.ok) {
         fetchServices();

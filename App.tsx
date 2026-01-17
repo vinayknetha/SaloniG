@@ -1501,7 +1501,7 @@ const App: React.FC = () => {
                 storeName={barber.currentUser?.storeName}
              />
         ) : viewMode === 'servicesCatalog' && isOwner ? (
-             <ServicesCatalog />
+             <ServicesCatalog businessId={barber.currentUser?.businessId} />
         ) : viewMode === 'superadmin' && isSuperAdmin ? (
              <SuperAdminDashboard
                 tenants={tenants}
