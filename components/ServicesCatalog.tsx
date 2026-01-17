@@ -53,16 +53,22 @@ export const ServicesCatalog: React.FC<ServicesCatalogProps> = ({ businessId }) 
 
   // Fetch services and categories
   useEffect(() => {
+    // Don't fetch until businessId is available to ensure tenant isolation
+    if (!businessId) {
+      setServices([]);
+      setCategories([]);
+      setLoading(false);
+      return;
+    }
     fetchServices();
     fetchCategories();
   }, [businessId]);
 
   const fetchServices = async () => {
+    if (!businessId) return;
     setLoading(true);
     try {
-      const url = businessId
-        ? `/api/services/catalog?businessId=${businessId}`
-        : '/api/services/catalog';
+      const url = `/api/services/catalog?businessId=${businessId}`;
       const response = await fetch(url);
       if (response.ok) {
         const data = await response.json();
@@ -76,10 +82,9 @@ export const ServicesCatalog: React.FC<ServicesCatalogProps> = ({ businessId }) 
   };
 
   const fetchCategories = async () => {
+    if (!businessId) return;
     try {
-      const url = businessId
-        ? `/api/services/categories?businessId=${businessId}`
-        : '/api/services/categories';
+      const url = `/api/services/categories?businessId=${businessId}`;
       const response = await fetch(url);
       if (response.ok) {
         const data = await response.json();
