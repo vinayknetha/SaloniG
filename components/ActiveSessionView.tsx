@@ -49,15 +49,22 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
     [PaymentMethod.NO_SHOW]: 0,
   });
 
-  // Fetch services from API based on store
+  // Fetch services from API based on store - requires businessId for tenant isolation
   useEffect(() => {
+    // Don't fetch until businessId is available to ensure tenant isolation
+    if (!businessId) {
+      setAvailableServices([]);
+      setLoadingServices(false);
+      return;
+    }
+
     const fetchServices = async () => {
       setLoadingServices(true);
       try {
         const params = new URLSearchParams();
         if (storeId) params.append('storeId', storeId);
-        if (businessId) params.append('businessId', businessId);
-        const url = `/api/services${params.toString() ? `?${params.toString()}` : ''}`;
+        params.append('businessId', businessId);
+        const url = `/api/services?${params.toString()}`;
         const response = await fetch(url);
         if (response.ok) {
           const data = await response.json();

@@ -95,12 +95,14 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff,
   const [clockedInStaff, setClockedInStaff] = useState<{ staffId: string; clockInTime: string }[]>([]);
   const [teamTab, setTeamTab] = useState<'store' | 'all'>('store');
 
-  // Fetch all services
+  // Fetch all services - requires businessId for tenant isolation
   const fetchAllServices = async () => {
+    if (!businessId) {
+      setAllServices([]);
+      return;
+    }
     try {
-      const url = businessId
-        ? `/api/services?businessId=${businessId}`
-        : '/api/services';
+      const url = `/api/services?businessId=${businessId}`;
       const response = await fetch(url);
       if (response.ok) {
         const data = await response.json();
