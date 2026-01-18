@@ -667,6 +667,176 @@ app.get('/api/auth/passcode/status', async (req, res) => {
 });
 
 // ============================================================================
+// USER PROFILE
+// ============================================================================
+
+// Get current user profile
+app.get('/api/profile', async (req, res) => {
+  try {
+    const { userId } = req.query;
+
+    if (!userId || typeof userId !== 'string') {
+      return sendBadRequest(res, 'userId query parameter is required');
+    }
+
+    const result = await pool.query(`
+      SELECT
+        u.user_id as "userId",
+        u.email,
+        u.first_name as "firstName",
+        u.last_name as "lastName",
+        u.display_name as "displayName",
+        u.phone,
+        u.user_type as "userType",
+        u.business_id as "businessId",
+        s.employee_code as "employeeCode",
+        s.designation as "role",
+        st.name as "storeName"
+      FROM users u
+      LEFT JOIN staff s ON u.user_id = s.user_id
+      LEFT JOIN stores st ON s.store_id = st.store_id
+      WHERE u.user_id = $1
+        AND u.status = 'active'
+        AND u.is_deleted = false
+    `, [userId]);
+
+    if (result.rows.length === 0) {
+      return sendNotFound(res, 'User not found');
+    }
+
+    sendSuccess(res, result.rows[0]);
+  } catch (error) {
+    console.error('Get profile error:', error);
+    sendInternalError(res, 'Failed to get profile');
+  }
+});
+
+// Update user profile
+app.put('/api/profile', writeLimiter, async (req, res) => {
+  try {
+    const { userId, firstName, lastName, phone } = req.body;
+
+    if (!userId) {
+      return sendBadRequest(res, 'userId is required');
+    }
+
+    // Validate firstName and lastName
+    if (firstName !== undefined && (typeof firstName !== 'string' || firstName.length < 1 || firstName.length > 100)) {
+      return sendBadRequest(res, 'First name must be between 1 and 100 characters');
+    }
+    if (lastName !== undefined && (typeof lastName !== 'string' || lastName.length < 1 || lastName.length > 100)) {
+      return sendBadRequest(res, 'Last name must be between 1 and 100 characters');
+    }
+
+    // Build display name
+    const displayName = `${firstName || ''} ${lastName || ''}`.trim();
+
+    // Update user table
+    await pool.query(`
+      UPDATE users
+      SET
+        first_name = COALESCE($1, first_name),
+        last_name = COALESCE($2, last_name),
+        display_name = COALESCE(NULLIF($3, ''), display_name),
+        phone = COALESCE($4, phone),
+        updated_at = NOW()
+      WHERE user_id = $5
+        AND status = 'active'
+        AND is_deleted = false
+    `, [firstName, lastName, displayName, phone, userId]);
+
+    // Also update staff table if exists
+    await pool.query(`
+      UPDATE staff
+      SET
+        first_name = COALESCE($1, first_name),
+        last_name = COALESCE($2, last_name),
+        display_name = COALESCE(NULLIF($3, ''), display_name),
+        phone = COALESCE($4, phone),
+        updated_at = NOW()
+      WHERE user_id = $5
+        AND status = 'active'
+    `, [firstName, lastName, displayName, phone, userId]);
+
+    sendSuccess(res, null, 'Profile updated successfully');
+  } catch (error) {
+    console.error('Update profile error:', error);
+    sendInternalError(res, 'Failed to update profile');
+  }
+});
+
+// Change password (requires current password)
+app.post('/api/auth/change-password', writeLimiter, async (req, res) => {
+  try {
+    const { userId, currentPassword, newPassword, confirmPassword } = req.body;
+
+    if (!userId || !currentPassword || !newPassword || !confirmPassword) {
+      return sendBadRequest(res, 'All fields are required');
+    }
+
+    // Validate new password
+    if (newPassword.length < 8) {
+      return sendBadRequest(res, 'Password must be at least 8 characters');
+    }
+    if (!/[A-Z]/.test(newPassword)) {
+      return sendBadRequest(res, 'Password must contain at least one uppercase letter');
+    }
+    if (!/[a-z]/.test(newPassword)) {
+      return sendBadRequest(res, 'Password must contain at least one lowercase letter');
+    }
+    if (!/[0-9]/.test(newPassword)) {
+      return sendBadRequest(res, 'Password must contain at least one number');
+    }
+
+    if (newPassword !== confirmPassword) {
+      return sendBadRequest(res, 'New passwords do not match');
+    }
+
+    // Get current password hash
+    const userResult = await pool.query(`
+      SELECT password_hash as "passwordHash"
+      FROM users
+      WHERE user_id = $1
+        AND status = 'active'
+        AND is_deleted = false
+    `, [userId]);
+
+    if (userResult.rows.length === 0) {
+      return sendNotFound(res, 'User not found');
+    }
+
+    const { passwordHash } = userResult.rows[0];
+
+    // Verify current password
+    const isValid = await bcrypt.compare(currentPassword, passwordHash);
+    if (!isValid) {
+      return sendBadRequest(res, 'Current password is incorrect');
+    }
+
+    // Check if new password is same as current
+    const isSame = await bcrypt.compare(newPassword, passwordHash);
+    if (isSame) {
+      return sendBadRequest(res, 'New password must be different from current password');
+    }
+
+    // Hash new password and update
+    const newHash = await bcrypt.hash(newPassword, 12);
+    await pool.query(`
+      UPDATE users
+      SET
+        password_hash = $1,
+        updated_at = NOW()
+      WHERE user_id = $2
+    `, [newHash, userId]);
+
+    sendSuccess(res, null, 'Password changed successfully');
+  } catch (error) {
+    console.error('Change password error:', error);
+    sendInternalError(res, 'Failed to change password');
+  }
+});
+
+// ============================================================================
 // STAFF INVITATIONS
 // ============================================================================
 
@@ -1744,11 +1914,11 @@ app.get('/api/superadmin/global-staff', async (req, res) => {
         s.business_id as "businessId",
         st.store_name as "storeName",
         be.business_name as "businessName",
-        COALESCE(cs.is_clocked_in, false) as "isOnline"
+        CASE WHEN ecr.clock_id IS NOT NULL THEN true ELSE false END as "isOnline"
       FROM staff s
       LEFT JOIN stores st ON s.store_id = st.store_id
       LEFT JOIN business_entities be ON s.business_id = be.business_id
-      LEFT JOIN clock_sessions cs ON s.staff_id = cs.staff_id AND cs.clock_out_time IS NULL
+      LEFT JOIN employee_clock_records ecr ON s.staff_id = ecr.staff_id AND ecr.clock_out_time IS NULL
       WHERE s.is_active = true
       ORDER BY be.business_name, s.first_name
     `);

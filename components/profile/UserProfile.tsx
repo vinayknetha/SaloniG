@@ -1,0 +1,723 @@
+import React, { useState, useEffect } from 'react';
+import { ArrowLeft, User, Lock, KeyRound, Loader2, Check, X, Eye, EyeOff, AlertTriangle, Save } from 'lucide-react';
+import { useToast } from '../../src/contexts';
+import { Employee } from '../../types';
+
+interface UserProfileProps {
+  currentUser: Employee;
+  onBack: () => void;
+  onUpdateUser: (updates: Partial<Employee>) => void;
+}
+
+interface ProfileData {
+  firstName: string;
+  lastName: string;
+  phone: string;
+  email: string;
+  employeeCode: string;
+  role: string;
+  storeName: string;
+}
+
+export const UserProfile: React.FC<UserProfileProps> = ({ currentUser, onBack, onUpdateUser }) => {
+  const toast = useToast();
+  const [isLoading, setIsLoading] = useState(true);
+  const [isSaving, setIsSaving] = useState(false);
+  const [hasChanges, setHasChanges] = useState(false);
+
+  // Profile data
+  const [profile, setProfile] = useState<ProfileData>({
+    firstName: '',
+    lastName: '',
+    phone: '',
+    email: '',
+    employeeCode: '',
+    role: '',
+    storeName: ''
+  });
+  const [originalProfile, setOriginalProfile] = useState<ProfileData | null>(null);
+
+  // Password change
+  const [showPasswordForm, setShowPasswordForm] = useState(false);
+  const [passwordForm, setPasswordForm] = useState({
+    currentPassword: '',
+    newPassword: '',
+    confirmPassword: ''
+  });
+  const [passwordError, setPasswordError] = useState('');
+  const [isChangingPassword, setIsChangingPassword] = useState(false);
+  const [showCurrentPassword, setShowCurrentPassword] = useState(false);
+  const [showNewPassword, setShowNewPassword] = useState(false);
+
+  // Passcode change
+  const [showPasscodeForm, setShowPasscodeForm] = useState(false);
+  const [hasPasscode, setHasPasscode] = useState(false);
+  const [passcodeForm, setPasscodeForm] = useState({
+    oldPasscode: '',
+    newPasscode: '',
+    confirmNewPasscode: ''
+  });
+  const [passcodeError, setPasscodeError] = useState('');
+  const [isChangingPasscode, setIsChangingPasscode] = useState(false);
+  const [showRemovePasscodeConfirm, setShowRemovePasscodeConfirm] = useState(false);
+
+  // Load profile data
+  useEffect(() => {
+    const loadProfile = async () => {
+      setIsLoading(true);
+      try {
+        const [profileRes, passcodeRes] = await Promise.all([
+          fetch(`/api/profile?userId=${currentUser.id}`),
+          fetch(`/api/auth/passcode/status?userId=${currentUser.id}`)
+        ]);
+
+        if (profileRes.ok) {
+          const data = await profileRes.json();
+          const profileData: ProfileData = {
+            firstName: data.data?.firstName || currentUser.firstName || '',
+            lastName: data.data?.lastName || currentUser.lastName || '',
+            phone: data.data?.phone || currentUser.phone || '',
+            email: data.data?.email || currentUser.email || '',
+            employeeCode: data.data?.employeeCode || currentUser.employeeCode || '',
+            role: currentUser.role || '',
+            storeName: currentUser.storeName || ''
+          };
+          setProfile(profileData);
+          setOriginalProfile(profileData);
+        } else {
+          // Fallback to currentUser data
+          const profileData: ProfileData = {
+            firstName: currentUser.firstName || '',
+            lastName: currentUser.lastName || '',
+            phone: currentUser.phone || '',
+            email: currentUser.email || '',
+            employeeCode: currentUser.employeeCode || '',
+            role: currentUser.role || '',
+            storeName: currentUser.storeName || ''
+          };
+          setProfile(profileData);
+          setOriginalProfile(profileData);
+        }
+
+        if (passcodeRes.ok) {
+          const passcodeData = await passcodeRes.json();
+          setHasPasscode(passcodeData.data?.hasPasscode || false);
+        }
+      } catch (error) {
+        console.error('Failed to load profile:', error);
+        toast.error('Error', 'Failed to load profile data');
+        // Fallback to currentUser data
+        const profileData: ProfileData = {
+          firstName: currentUser.firstName || '',
+          lastName: currentUser.lastName || '',
+          phone: currentUser.phone || '',
+          email: currentUser.email || '',
+          employeeCode: currentUser.employeeCode || '',
+          role: currentUser.role || '',
+          storeName: currentUser.storeName || ''
+        };
+        setProfile(profileData);
+        setOriginalProfile(profileData);
+      } finally {
+        setIsLoading(false);
+      }
+    };
+
+    loadProfile();
+  }, [currentUser, toast]);
+
+  // Check for changes
+  useEffect(() => {
+    if (originalProfile) {
+      const changed =
+        profile.firstName !== originalProfile.firstName ||
+        profile.lastName !== originalProfile.lastName ||
+        profile.phone !== originalProfile.phone;
+      setHasChanges(changed);
+    }
+  }, [profile, originalProfile]);
+
+  const handleProfileChange = (field: keyof ProfileData, value: string) => {
+    setProfile(prev => ({ ...prev, [field]: value }));
+  };
+
+  const handleSaveProfile = async () => {
+    if (!hasChanges) return;
+
+    setIsSaving(true);
+    try {
+      const response = await fetch('/api/profile', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          userId: currentUser.id,
+          firstName: profile.firstName,
+          lastName: profile.lastName,
+          phone: profile.phone
+        })
+      });
+
+      if (response.ok) {
+        toast.success('Profile Updated', 'Your profile has been saved successfully');
+        setOriginalProfile({ ...profile });
+        setHasChanges(false);
+        // Update the currentUser in parent
+        onUpdateUser({
+          firstName: profile.firstName,
+          lastName: profile.lastName,
+          phone: profile.phone,
+          name: `${profile.firstName} ${profile.lastName}`.trim()
+        });
+      } else {
+        const data = await response.json();
+        toast.error('Error', data.message || 'Failed to update profile');
+      }
+    } catch (error) {
+      console.error('Failed to save profile:', error);
+      toast.error('Error', 'Failed to save profile');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const validatePassword = (password: string): string | null => {
+    if (password.length < 8) return 'Password must be at least 8 characters';
+    if (!/[A-Z]/.test(password)) return 'Password must contain at least one uppercase letter';
+    if (!/[a-z]/.test(password)) return 'Password must contain at least one lowercase letter';
+    if (!/[0-9]/.test(password)) return 'Password must contain at least one number';
+    return null;
+  };
+
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPasswordError('');
+
+    const { currentPassword, newPassword, confirmPassword } = passwordForm;
+
+    if (!currentPassword) {
+      setPasswordError('Current password is required');
+      return;
+    }
+
+    const validationError = validatePassword(newPassword);
+    if (validationError) {
+      setPasswordError(validationError);
+      return;
+    }
+
+    if (newPassword !== confirmPassword) {
+      setPasswordError('New passwords do not match');
+      return;
+    }
+
+    if (currentPassword === newPassword) {
+      setPasswordError('New password must be different from current password');
+      return;
+    }
+
+    setIsChangingPassword(true);
+    try {
+      const response = await fetch('/api/auth/change-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          userId: currentUser.id,
+          currentPassword,
+          newPassword,
+          confirmPassword
+        })
+      });
+
+      if (response.ok) {
+        toast.success('Password Changed', 'Your password has been updated successfully');
+        setShowPasswordForm(false);
+        setPasswordForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
+      } else {
+        const data = await response.json();
+        setPasswordError(data.message || 'Failed to change password');
+      }
+    } catch (error) {
+      console.error('Failed to change password:', error);
+      setPasswordError('Failed to connect to server');
+    } finally {
+      setIsChangingPassword(false);
+    }
+  };
+
+  const handleChangePasscode = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPasscodeError('');
+
+    const { oldPasscode, newPasscode, confirmNewPasscode } = passcodeForm;
+
+    if (!/^\d{4}$/.test(oldPasscode) || !/^\d{4}$/.test(newPasscode)) {
+      setPasscodeError('Passcodes must be 4 digits');
+      return;
+    }
+
+    if (newPasscode !== confirmNewPasscode) {
+      setPasscodeError('New passcodes do not match');
+      return;
+    }
+
+    if (oldPasscode === newPasscode) {
+      setPasscodeError('New passcode must be different');
+      return;
+    }
+
+    setIsChangingPasscode(true);
+    try {
+      const response = await fetch(`/api/auth/passcode?userId=${currentUser.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ oldPasscode, newPasscode, confirmNewPasscode })
+      });
+
+      if (response.ok) {
+        toast.success('Passcode Changed', 'Your passcode has been updated');
+        setShowPasscodeForm(false);
+        setPasscodeForm({ oldPasscode: '', newPasscode: '', confirmNewPasscode: '' });
+      } else {
+        const data = await response.json();
+        setPasscodeError(data.message || 'Failed to change passcode');
+      }
+    } catch (error) {
+      console.error('Failed to change passcode:', error);
+      setPasscodeError('Failed to connect to server');
+    } finally {
+      setIsChangingPasscode(false);
+    }
+  };
+
+  const handleRemovePasscode = async () => {
+    try {
+      const response = await fetch(`/api/auth/passcode?userId=${currentUser.id}`, {
+        method: 'DELETE'
+      });
+
+      if (response.ok) {
+        setHasPasscode(false);
+        setShowRemovePasscodeConfirm(false);
+        toast.success('Passcode Removed', 'Quick passcode login has been disabled');
+      } else {
+        toast.error('Error', 'Failed to remove passcode');
+      }
+    } catch (error) {
+      toast.error('Error', 'Failed to remove passcode');
+    }
+  };
+
+  const getInitials = () => {
+    const first = profile.firstName?.[0] || '';
+    const last = profile.lastName?.[0] || '';
+    return (first + last).toUpperCase() || currentUser.name?.[0]?.toUpperCase() || 'U';
+  };
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center min-h-[400px]">
+        <Loader2 className="w-8 h-8 text-indigo-400 animate-spin" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="max-w-2xl mx-auto">
+      {/* Header */}
+      <div className="flex items-center justify-between mb-6">
+        <button
+          onClick={onBack}
+          className="flex items-center gap-2 text-slate-400 hover:text-white transition-colors"
+        >
+          <ArrowLeft className="w-5 h-5" />
+          <span className="font-medium">Back</span>
+        </button>
+        <h1 className="text-xl font-black text-white">My Profile</h1>
+        <div className="w-20" /> {/* Spacer for centering */}
+      </div>
+
+      {/* Profile Card */}
+      <div className="bg-slate-800/50 border border-slate-700/50 rounded-3xl overflow-hidden">
+        {/* Profile Header */}
+        <div className="p-6 border-b border-slate-700/50">
+          <div className="flex items-center gap-4">
+            <div className="w-16 h-16 bg-indigo-500/20 rounded-2xl flex items-center justify-center">
+              <span className="text-2xl font-black text-indigo-400">{getInitials()}</span>
+            </div>
+            <div>
+              <h2 className="text-xl font-black text-white">
+                {profile.firstName} {profile.lastName}
+              </h2>
+              <div className="flex items-center gap-2 mt-1">
+                <span className="text-sm font-medium text-slate-400">{profile.role}</span>
+                {profile.storeName && (
+                  <>
+                    <span className="text-slate-600">•</span>
+                    <span className="text-sm font-medium text-emerald-400">{profile.storeName}</span>
+                  </>
+                )}
+              </div>
+              {profile.email && (
+                <p className="text-sm text-slate-500 mt-1">{profile.email}</p>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Personal Information */}
+        <div className="p-6 border-b border-slate-700/50">
+          <h3 className="text-xs font-black uppercase tracking-wider text-slate-500 mb-4">
+            Personal Information
+          </h3>
+
+          <div className="space-y-4">
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <label className="block text-sm font-medium text-slate-400 mb-2">First Name</label>
+                <input
+                  type="text"
+                  value={profile.firstName}
+                  onChange={(e) => handleProfileChange('firstName', e.target.value)}
+                  className="w-full bg-slate-700/50 border border-slate-600/50 rounded-xl py-2.5 px-4 text-white placeholder:text-slate-500 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-slate-400 mb-2">Last Name</label>
+                <input
+                  type="text"
+                  value={profile.lastName}
+                  onChange={(e) => handleProfileChange('lastName', e.target.value)}
+                  className="w-full bg-slate-700/50 border border-slate-600/50 rounded-xl py-2.5 px-4 text-white placeholder:text-slate-500 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-slate-400 mb-2">Phone</label>
+              <input
+                type="tel"
+                value={profile.phone}
+                onChange={(e) => handleProfileChange('phone', e.target.value)}
+                placeholder="+91 9876543210"
+                className="w-full bg-slate-700/50 border border-slate-600/50 rounded-xl py-2.5 px-4 text-white placeholder:text-slate-500 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+              />
+            </div>
+
+            {/* Read-only fields */}
+            <div>
+              <label className="block text-sm font-medium text-slate-400 mb-2">
+                Email <Lock className="w-3 h-3 inline-block text-slate-500 ml-1" />
+              </label>
+              <input
+                type="text"
+                value={profile.email}
+                disabled
+                className="w-full bg-slate-800/50 border border-slate-700/50 rounded-xl py-2.5 px-4 text-slate-400 cursor-not-allowed"
+              />
+            </div>
+
+            {profile.employeeCode && (
+              <div>
+                <label className="block text-sm font-medium text-slate-400 mb-2">
+                  Employee Code <Lock className="w-3 h-3 inline-block text-slate-500 ml-1" />
+                </label>
+                <input
+                  type="text"
+                  value={profile.employeeCode}
+                  disabled
+                  className="w-full bg-slate-800/50 border border-slate-700/50 rounded-xl py-2.5 px-4 text-slate-400 cursor-not-allowed"
+                />
+              </div>
+            )}
+
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <label className="block text-sm font-medium text-slate-400 mb-2">
+                  Role <Lock className="w-3 h-3 inline-block text-slate-500 ml-1" />
+                </label>
+                <input
+                  type="text"
+                  value={profile.role}
+                  disabled
+                  className="w-full bg-slate-800/50 border border-slate-700/50 rounded-xl py-2.5 px-4 text-slate-400 cursor-not-allowed"
+                />
+              </div>
+              {profile.storeName && (
+                <div>
+                  <label className="block text-sm font-medium text-slate-400 mb-2">
+                    Store <Lock className="w-3 h-3 inline-block text-slate-500 ml-1" />
+                  </label>
+                  <input
+                    type="text"
+                    value={profile.storeName}
+                    disabled
+                    className="w-full bg-slate-800/50 border border-slate-700/50 rounded-xl py-2.5 px-4 text-slate-400 cursor-not-allowed"
+                  />
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Security Section */}
+        <div className="p-6 border-b border-slate-700/50">
+          <h3 className="text-xs font-black uppercase tracking-wider text-slate-500 mb-4">
+            Security
+          </h3>
+
+          {/* Change Password */}
+          {!showPasswordForm ? (
+            <button
+              onClick={() => setShowPasswordForm(true)}
+              className="w-full flex items-center gap-3 p-4 bg-slate-700/30 hover:bg-slate-700/50 rounded-2xl transition-colors text-left"
+            >
+              <div className="w-10 h-10 bg-indigo-500/10 rounded-xl flex items-center justify-center">
+                <Lock className="w-5 h-5 text-indigo-400" />
+              </div>
+              <div>
+                <p className="text-white font-semibold">Change Password</p>
+                <p className="text-sm text-slate-400">Update your account password</p>
+              </div>
+            </button>
+          ) : (
+            <div className="p-4 bg-slate-700/30 rounded-2xl mb-4">
+              <div className="flex items-center justify-between mb-4">
+                <h4 className="text-white font-semibold">Change Password</h4>
+                <button
+                  onClick={() => {
+                    setShowPasswordForm(false);
+                    setPasswordForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
+                    setPasswordError('');
+                  }}
+                  className="text-slate-400 hover:text-white"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+              <form onSubmit={handleChangePassword} className="space-y-3">
+                <div className="relative">
+                  <input
+                    type={showCurrentPassword ? 'text' : 'password'}
+                    placeholder="Current password"
+                    value={passwordForm.currentPassword}
+                    onChange={(e) => setPasswordForm({ ...passwordForm, currentPassword: e.target.value })}
+                    className="w-full bg-slate-700 border border-slate-600 rounded-xl py-2.5 px-4 pr-10 text-white placeholder:text-slate-500"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowCurrentPassword(!showCurrentPassword)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
+                  >
+                    {showCurrentPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+                <div className="relative">
+                  <input
+                    type={showNewPassword ? 'text' : 'password'}
+                    placeholder="New password"
+                    value={passwordForm.newPassword}
+                    onChange={(e) => setPasswordForm({ ...passwordForm, newPassword: e.target.value })}
+                    className="w-full bg-slate-700 border border-slate-600 rounded-xl py-2.5 px-4 pr-10 text-white placeholder:text-slate-500"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowNewPassword(!showNewPassword)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
+                  >
+                    {showNewPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+                <input
+                  type="password"
+                  placeholder="Confirm new password"
+                  value={passwordForm.confirmPassword}
+                  onChange={(e) => setPasswordForm({ ...passwordForm, confirmPassword: e.target.value })}
+                  className="w-full bg-slate-700 border border-slate-600 rounded-xl py-2.5 px-4 text-white placeholder:text-slate-500"
+                />
+                <p className="text-xs text-slate-500">
+                  Password must be at least 8 characters with uppercase, lowercase, and a number
+                </p>
+                {passwordError && (
+                  <p className="text-red-400 text-sm">{passwordError}</p>
+                )}
+                <div className="flex gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowPasswordForm(false);
+                      setPasswordForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
+                      setPasswordError('');
+                    }}
+                    className="flex-1 bg-slate-600 hover:bg-slate-500 text-white text-sm font-medium py-2.5 rounded-xl transition-colors"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={isChangingPassword}
+                    className="flex-1 bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-medium py-2.5 rounded-xl transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
+                  >
+                    {isChangingPassword ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
+                    Save
+                  </button>
+                </div>
+              </form>
+            </div>
+          )}
+
+          {/* Change Passcode */}
+          {hasPasscode && !showPasscodeForm && !showRemovePasscodeConfirm && (
+            <div className="mt-4 space-y-3">
+              <button
+                onClick={() => setShowPasscodeForm(true)}
+                className="w-full flex items-center gap-3 p-4 bg-slate-700/30 hover:bg-slate-700/50 rounded-2xl transition-colors text-left"
+              >
+                <div className="w-10 h-10 bg-emerald-500/10 rounded-xl flex items-center justify-center">
+                  <KeyRound className="w-5 h-5 text-emerald-400" />
+                </div>
+                <div>
+                  <p className="text-white font-semibold">Change Passcode</p>
+                  <p className="text-sm text-slate-400">Update your 4-digit quick login passcode</p>
+                </div>
+              </button>
+
+              <button
+                onClick={() => setShowRemovePasscodeConfirm(true)}
+                className="w-full flex items-center gap-3 p-4 bg-red-500/5 hover:bg-red-500/10 rounded-2xl transition-colors text-left"
+              >
+                <div className="w-10 h-10 bg-red-500/10 rounded-xl flex items-center justify-center">
+                  <X className="w-5 h-5 text-red-400" />
+                </div>
+                <div>
+                  <p className="text-red-400 font-semibold">Remove Passcode</p>
+                  <p className="text-sm text-slate-400">Disable quick passcode login</p>
+                </div>
+              </button>
+            </div>
+          )}
+
+          {/* Change Passcode Form */}
+          {showPasscodeForm && (
+            <div className="mt-4 p-4 bg-slate-700/30 rounded-2xl">
+              <div className="flex items-center justify-between mb-4">
+                <h4 className="text-white font-semibold">Change Passcode</h4>
+                <button
+                  onClick={() => {
+                    setShowPasscodeForm(false);
+                    setPasscodeForm({ oldPasscode: '', newPasscode: '', confirmNewPasscode: '' });
+                    setPasscodeError('');
+                  }}
+                  className="text-slate-400 hover:text-white"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+              <form onSubmit={handleChangePasscode} className="space-y-3">
+                <input
+                  type="password"
+                  inputMode="numeric"
+                  maxLength={4}
+                  placeholder="Current passcode (4 digits)"
+                  value={passcodeForm.oldPasscode}
+                  onChange={(e) => setPasscodeForm({ ...passcodeForm, oldPasscode: e.target.value.replace(/\D/g, '') })}
+                  className="w-full bg-slate-700 border border-slate-600 rounded-xl py-2.5 px-4 text-white placeholder:text-slate-500 text-center tracking-[1em]"
+                />
+                <input
+                  type="password"
+                  inputMode="numeric"
+                  maxLength={4}
+                  placeholder="New passcode (4 digits)"
+                  value={passcodeForm.newPasscode}
+                  onChange={(e) => setPasscodeForm({ ...passcodeForm, newPasscode: e.target.value.replace(/\D/g, '') })}
+                  className="w-full bg-slate-700 border border-slate-600 rounded-xl py-2.5 px-4 text-white placeholder:text-slate-500 text-center tracking-[1em]"
+                />
+                <input
+                  type="password"
+                  inputMode="numeric"
+                  maxLength={4}
+                  placeholder="Confirm new passcode"
+                  value={passcodeForm.confirmNewPasscode}
+                  onChange={(e) => setPasscodeForm({ ...passcodeForm, confirmNewPasscode: e.target.value.replace(/\D/g, '') })}
+                  className="w-full bg-slate-700 border border-slate-600 rounded-xl py-2.5 px-4 text-white placeholder:text-slate-500 text-center tracking-[1em]"
+                />
+                {passcodeError && (
+                  <p className="text-red-400 text-sm">{passcodeError}</p>
+                )}
+                <div className="flex gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowPasscodeForm(false);
+                      setPasscodeForm({ oldPasscode: '', newPasscode: '', confirmNewPasscode: '' });
+                      setPasscodeError('');
+                    }}
+                    className="flex-1 bg-slate-600 hover:bg-slate-500 text-white text-sm font-medium py-2.5 rounded-xl transition-colors"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={isChangingPasscode}
+                    className="flex-1 bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-medium py-2.5 rounded-xl transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
+                  >
+                    {isChangingPasscode ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
+                    Save
+                  </button>
+                </div>
+              </form>
+            </div>
+          )}
+
+          {/* Remove Passcode Confirmation */}
+          {showRemovePasscodeConfirm && (
+            <div className="mt-4 p-4 bg-red-500/10 border border-red-500/20 rounded-2xl">
+              <div className="flex items-start gap-3 mb-4">
+                <AlertTriangle className="w-5 h-5 text-red-400 flex-shrink-0 mt-0.5" />
+                <div>
+                  <h4 className="text-red-400 font-semibold">Remove Passcode?</h4>
+                  <p className="text-slate-400 text-sm mt-1">
+                    You will need to use your password to login on all devices.
+                  </p>
+                </div>
+              </div>
+              <div className="flex gap-2">
+                <button
+                  onClick={() => setShowRemovePasscodeConfirm(false)}
+                  className="flex-1 bg-slate-700 hover:bg-slate-600 text-white text-sm font-medium py-2.5 rounded-xl transition-colors"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={handleRemovePasscode}
+                  className="flex-1 bg-red-500 hover:bg-red-400 text-white text-sm font-medium py-2.5 rounded-xl transition-colors"
+                >
+                  Remove Passcode
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Save Button */}
+        <div className="p-6">
+          <button
+            onClick={handleSaveProfile}
+            disabled={!hasChanges || isSaving}
+            className={`w-full flex items-center justify-center gap-2 py-3.5 rounded-2xl font-bold text-sm transition-colors ${
+              hasChanges
+                ? 'bg-indigo-600 hover:bg-indigo-500 text-white'
+                : 'bg-slate-700/50 text-slate-500 cursor-not-allowed'
+            }`}
+          >
+            {isSaving ? (
+              <Loader2 className="w-5 h-5 animate-spin" />
+            ) : (
+              <Save className="w-5 h-5" />
+            )}
+            {isSaving ? 'Saving...' : 'Save Changes'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
