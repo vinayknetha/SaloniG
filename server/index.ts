@@ -1727,6 +1727,107 @@ app.get('/api/superadmin/global-history', async (req, res) => {
   }
 });
 
+// Super Admin Global Staff - returns ALL staff across ALL tenants
+app.get('/api/superadmin/global-staff', async (req, res) => {
+  try {
+    const result = await pool.query(`
+      SELECT
+        s.staff_id as "id",
+        s.employee_code as "employeeCode",
+        s.first_name as "firstName",
+        s.last_name as "lastName",
+        s.email,
+        s.phone,
+        s.role,
+        s.store_id as "storeId",
+        s.is_active as "isActive",
+        s.business_id as "businessId",
+        st.store_name as "storeName",
+        be.business_name as "businessName",
+        COALESCE(cs.is_clocked_in, false) as "isOnline"
+      FROM staff s
+      LEFT JOIN stores st ON s.store_id = st.store_id
+      LEFT JOIN business_entities be ON s.business_id = be.business_id
+      LEFT JOIN clock_sessions cs ON s.staff_id = cs.staff_id AND cs.clock_out_time IS NULL
+      WHERE s.is_active = true
+      ORDER BY be.business_name, s.first_name
+    `);
+
+    const staff = result.rows.map((row: any) => ({
+      id: row.id,
+      staffId: row.id,
+      employeeCode: row.employeeCode,
+      firstName: row.firstName,
+      lastName: row.lastName,
+      name: `${row.firstName} ${row.lastName}`.trim(),
+      email: row.email,
+      phone: row.phone,
+      role: row.role,
+      storeId: row.storeId,
+      storeName: row.storeName,
+      isActive: row.isActive,
+      businessId: row.businessId,
+      businessName: row.businessName,
+      isOnline: row.isOnline,
+      tenantId: row.businessId
+    }));
+
+    sendSuccess(res, staff);
+  } catch (error) {
+    console.error('Error fetching global staff:', error);
+    sendInternalError(res, 'Failed to fetch global staff');
+  }
+});
+
+// Super Admin Global Stores - returns ALL stores across ALL tenants
+app.get('/api/superadmin/global-stores', async (req, res) => {
+  try {
+    const result = await pool.query(`
+      SELECT
+        s.store_id as "id",
+        s.legacy_id as "legacyId",
+        s.store_name as "name",
+        s.address,
+        s.phone,
+        s.is_active as "isActive",
+        s.manager_name as "managerName",
+        s.latitude,
+        s.longitude,
+        s.city,
+        s.state,
+        s.pincode,
+        s.business_id as "businessId",
+        be.business_name as "businessName"
+      FROM stores s
+      LEFT JOIN business_entities be ON s.business_id = be.business_id
+      WHERE be.status != 'suspended'
+      ORDER BY be.business_name, s.store_name
+    `);
+
+    const stores = result.rows.map((row: any) => ({
+      id: row.legacyId || row.id,
+      storeId: row.id,
+      name: row.name,
+      address: row.address,
+      phone: row.phone,
+      isActive: row.isActive,
+      managerName: row.managerName,
+      latitude: row.latitude,
+      longitude: row.longitude,
+      city: row.city,
+      state: row.state,
+      pincode: row.pincode,
+      businessId: row.businessId,
+      businessName: row.businessName
+    }));
+
+    sendSuccess(res, stores);
+  } catch (error) {
+    console.error('Error fetching global stores:', error);
+    sendInternalError(res, 'Failed to fetch global stores');
+  }
+});
+
 app.get('/api/stores', async (req, res) => {
   try {
     const pagination = parsePaginationParams(req.query);
