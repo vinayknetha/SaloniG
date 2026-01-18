@@ -37,7 +37,16 @@ export const createStaffSchema = z.object({
   hireDate: z.string().optional(),
   emergencyContact: z.string().max(100).optional(),
   emergencyPhone: optionalPhoneSchema,
-  notes: z.string().max(500).optional()
+  notes: z.string().max(500).optional(),
+  // Optional password for Quick Add mode
+  password: z.string()
+    .min(8, 'Password must be at least 8 characters')
+    .regex(/[A-Z]/, 'Password must contain at least one uppercase letter')
+    .regex(/[a-z]/, 'Password must contain at least one lowercase letter')
+    .regex(/[0-9]/, 'Password must contain at least one number')
+    .optional(),
+  // Flag to trigger invitation instead of direct creation
+  sendInvite: z.boolean().optional()
 });
 
 // Update staff schema (all fields optional)
