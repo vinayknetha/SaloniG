@@ -137,7 +137,7 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
             </thead>
             <tbody className="divide-y divide-slate-800">
               {filteredTenants.map(tenant => {
-                const staffCount = allStaff.filter(s => s.tenantId === tenant.id).length;
+                const staffCount = allStaff.filter(s => s.businessId === tenant.id).length;
                 return (
                   <tr key={tenant.id} className="hover:bg-slate-800/50 transition-colors">
                     <td className="px-6 py-4">
