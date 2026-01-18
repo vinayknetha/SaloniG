@@ -158,9 +158,9 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
                       </span>
                     </td>
                     <td className="px-6 py-4">
-                      <span className={`flex items-center gap-1.5 text-xs font-bold ${tenant.status === 'ACTIVE' ? 'text-green-400' : 'text-red-400'}`}>
-                        <span className={`w-2 h-2 rounded-full ${tenant.status === 'ACTIVE' ? 'bg-green-400' : 'bg-red-400'}`} />
-                        {tenant.status}
+                      <span className={`flex items-center gap-1.5 text-xs font-bold ${tenant.status?.toLowerCase() === 'active' ? 'text-green-400' : 'text-red-400'}`}>
+                        <span className={`w-2 h-2 rounded-full ${tenant.status?.toLowerCase() === 'active' ? 'bg-green-400' : 'bg-red-400'}`} />
+                        {tenant.status?.toUpperCase()}
                       </span>
                     </td>
                     <td className="px-6 py-4 text-slate-300 font-mono">{staffCount}</td>
