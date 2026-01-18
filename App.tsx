@@ -448,17 +448,19 @@ const App: React.FC = () => {
       activeSession: restoredSession
     }));
 
-    // Save auth for session persistence
-    const storeName = barber.stores.find(s => s.id === assignedStoreId || s.storeId === assignedStoreId)?.name || '';
-    AuthPersistence.save({
-      userId: employee.id,
-      staffId: staffId,
-      businessId: employee.businessId,
-      storeId: assignedStoreId || '',
-      storeName: storeName,
-      userName: employee.name,
-      role: activeRole
-    });
+    // Save auth for session persistence (only if we have valid identifiers)
+    if (staffId && employee.businessId) {
+      const storeName = barber.stores.find(s => s.id === assignedStoreId || s.storeId === assignedStoreId)?.name || employee.storeName || '';
+      AuthPersistence.save({
+        userId: employee.id || staffId,
+        staffId: staffId,
+        businessId: employee.businessId,
+        storeId: assignedStoreId || '',
+        storeName: storeName,
+        userName: employee.name || employee.displayName || '',
+        role: activeRole
+      });
+    }
 
     // Set default view based on role
     if (activeRole === 'SuperAdmin' || employee.roles?.includes('SuperAdmin')) {
