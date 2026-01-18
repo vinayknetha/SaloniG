@@ -538,6 +538,8 @@ app.get('/api/tenants/:id', async (req, res) => {
         be.primary_email as "contactEmail",
         be.primary_phone as "contactPhone",
         be.status,
+        be.suspension_reason as "suspensionReason",
+        be.suspended_at as "suspendedAt",
         be.created_at as "joinedAt",
         u.user_id as "ownerId",
         u.display_name as "ownerName",
@@ -737,6 +739,20 @@ app.put('/api/tenants/:id', writeLimiter, validate(updateTenantSchema), async (r
       paramCount++;
       updates.push(`status = $${paramCount}`);
       values.push(data.status);
+
+      // Handle suspension-specific fields
+      if (data.status === 'suspended') {
+        paramCount++;
+        updates.push(`suspension_reason = $${paramCount}`);
+        values.push(data.suspensionReason || null);
+        paramCount++;
+        updates.push(`suspended_at = $${paramCount}`);
+        values.push(new Date());
+      } else if (data.status === 'active' && previousStatus === 'suspended') {
+        // Clear suspension fields when reactivating
+        updates.push(`suspension_reason = NULL`);
+        updates.push(`suspended_at = NULL`);
+      }
     }
 
     if (updates.length === 0) {
@@ -750,7 +766,7 @@ app.put('/api/tenants/:id', writeLimiter, validate(updateTenantSchema), async (r
       UPDATE business_entities
       SET ${updates.join(', ')}
       WHERE business_id = $${paramCount + 1} AND is_deleted = false
-      RETURNING business_id as "id", business_name as "name", status, primary_email as "primaryEmail"
+      RETURNING business_id as "id", business_name as "name", status, primary_email as "primaryEmail", suspension_reason as "suspensionReason", suspended_at as "suspendedAt"
     `, values);
 
     if (result.rows.length === 0) {
@@ -772,6 +788,13 @@ app.put('/api/tenants/:id', writeLimiter, validate(updateTenantSchema), async (r
       }
 
       if (ownerEmail) {
+        const reasonHtml = updatedBusiness.suspensionReason
+          ? `<p><strong>Reason:</strong> ${updatedBusiness.suspensionReason}</p>`
+          : '';
+        const reasonText = updatedBusiness.suspensionReason
+          ? `\n\nReason: ${updatedBusiness.suspensionReason}`
+          : '';
+
         const suspensionEmail = await emailService.sendEmail({
           to: ownerEmail,
           subject: `Your Business Account Has Been Suspended - ${updatedBusiness.name}`,
@@ -783,6 +806,7 @@ app.put('/api/tenants/:id', writeLimiter, validate(updateTenantSchema), async (r
               <div style="padding: 30px; background: #f9fafb; border: 1px solid #e5e7eb;">
                 <p>Dear Business Owner,</p>
                 <p>Your business account <strong>${updatedBusiness.name}</strong> has been suspended.</p>
+                ${reasonHtml}
                 <p>While suspended:</p>
                 <ul>
                   <li>Users cannot log in to the system</li>
@@ -799,7 +823,7 @@ app.put('/api/tenants/:id', writeLimiter, validate(updateTenantSchema), async (r
               </div>
             </div>
           `,
-          text: `Your business account ${updatedBusiness.name} has been suspended.\n\nWhile suspended:\n- Users cannot log in to the system\n- API operations are blocked\n- Existing appointments remain in the system\n\nIf you believe this is an error or would like to discuss reactivation, please contact our support team at support@salonmate.com.`
+          text: `Your business account ${updatedBusiness.name} has been suspended.${reasonText}\n\nWhile suspended:\n- Users cannot log in to the system\n- API operations are blocked\n- Existing appointments remain in the system\n\nIf you believe this is an error or would like to discuss reactivation, please contact our support team at support@salonmate.com.`
         });
 
         if (!suspensionEmail.success) {
@@ -856,7 +880,12 @@ app.put('/api/tenants/:id', writeLimiter, validate(updateTenantSchema), async (r
       }
     }
 
-    sendSuccess(res, { id: updatedBusiness.id, name: updatedBusiness.name, status: updatedBusiness.status }, 'Tenant updated successfully');
+    const responseData: any = { id: updatedBusiness.id, name: updatedBusiness.name, status: updatedBusiness.status };
+    if (updatedBusiness.status === 'suspended') {
+      responseData.suspensionReason = updatedBusiness.suspensionReason;
+      responseData.suspendedAt = updatedBusiness.suspendedAt;
+    }
+    sendSuccess(res, responseData, 'Tenant updated successfully');
   } catch (error) {
     console.error('Error updating tenant:', error);
     sendInternalError(res, 'Failed to update tenant');

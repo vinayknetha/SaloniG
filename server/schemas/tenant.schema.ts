@@ -66,7 +66,8 @@ export const updateTenantSchema = z.object({
   registeredPincode: z.string().max(10).optional(),
 
   subscriptionPlan: z.enum(['basic', 'pro', 'enterprise']).optional(),
-  status: z.enum(['active', 'inactive', 'suspended', 'trial']).optional()
+  status: z.enum(['active', 'inactive', 'suspended', 'trial']).optional(),
+  suspensionReason: z.string().max(500, 'Suspension reason must be less than 500 characters').optional()
 });
 
 // Tenant query schema
