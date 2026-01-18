@@ -68,17 +68,34 @@ const App: React.FC = () => {
   // Restore auth session on app load
   useEffect(() => {
     const restoreAuthSession = async () => {
+      console.log('=== AUTH RESTORE START ===');
       const storedAuth = AuthPersistence.restore();
-      if (!storedAuth || !AuthPersistence.isValid(storedAuth)) {
+      console.log('Stored auth:', storedAuth);
+
+      if (!storedAuth) {
+        console.log('No stored auth found');
         setSessionRestoring(false);
         return;
       }
 
+      if (!AuthPersistence.isValid(storedAuth)) {
+        console.log('Stored auth is expired');
+        AuthPersistence.clear();
+        setSessionRestoring(false);
+        return;
+      }
+
+      console.log('Auth is valid, attempting to restore...');
+
       try {
         // Verify session with server by fetching staff data
+        console.log('Fetching staff data for:', storedAuth.staffId);
         const response = await fetch(`/api/staff/${storedAuth.staffId}?businessId=${storedAuth.businessId}`);
+        console.log('API response status:', response.status);
+
         if (response.ok) {
           const staffData = await response.json();
+          console.log('Staff data received:', staffData);
 
           // Restore the barber state
           setBarber(prev => ({
@@ -97,14 +114,16 @@ const App: React.FC = () => {
             status: BarberStatus.IDLE
           }));
 
+          console.log('=== AUTH RESTORE SUCCESS ===');
           setAppMode('staff');
           AuthPersistence.extendSession(); // Extend session on successful restore
         } else {
           // Session invalid on server - clear local storage
+          console.log('API returned error, clearing auth. Status:', response.status);
           AuthPersistence.clear();
         }
       } catch (error) {
-        console.error('Failed to restore session:', error);
+        console.error('Failed to restore session (network error):', error);
         // Network error - still try to restore from local data for offline use
         setBarber(prev => ({
           ...prev,
@@ -449,9 +468,11 @@ const App: React.FC = () => {
     }));
 
     // Save auth for session persistence (only if we have valid identifiers)
+    console.log('=== AUTH SAVE CHECK ===');
+    console.log('staffId:', staffId, 'businessId:', employee.businessId);
     if (staffId && employee.businessId) {
       const storeName = barber.stores.find(s => s.id === assignedStoreId || s.storeId === assignedStoreId)?.name || employee.storeName || '';
-      AuthPersistence.save({
+      const authData = {
         userId: employee.id || staffId,
         staffId: staffId,
         businessId: employee.businessId,
@@ -459,7 +480,12 @@ const App: React.FC = () => {
         storeName: storeName,
         userName: employee.name || employee.displayName || '',
         role: activeRole
-      });
+      };
+      console.log('Saving auth data:', authData);
+      AuthPersistence.save(authData);
+      console.log('Auth saved. Verify in localStorage:', localStorage.getItem('salonmate_auth'));
+    } else {
+      console.log('NOT saving auth - missing staffId or businessId');
     }
 
     // Set default view based on role
