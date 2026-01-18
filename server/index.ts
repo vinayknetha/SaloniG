@@ -409,6 +409,24 @@ app.get('/api/auth/device/check', async (req, res) => {
   }
 });
 
+// Recognize device for quick login (checks 7-day expiry)
+app.get('/api/auth/device/recognize', async (req, res) => {
+  try {
+    const fingerprint = req.query.fingerprint as string;
+
+    if (!fingerprint || fingerprint.length !== 64 || !/^[a-f0-9]{64}$/i.test(fingerprint)) {
+      return sendBadRequest(res, 'Invalid device fingerprint');
+    }
+
+    const result = await deviceService.recognizeDevice(fingerprint);
+
+    sendSuccess(res, result);
+  } catch (error) {
+    console.error('Device recognize error:', error);
+    sendInternalError(res, 'Device recognition failed');
+  }
+});
+
 // Set up passcode + register device
 app.post('/api/auth/passcode/setup', writeLimiter, validate(setupPasscodeSchema), async (req, res) => {
   try {

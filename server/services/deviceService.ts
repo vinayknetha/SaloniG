@@ -29,6 +29,18 @@ interface RecognizedUser {
   hasPasscode: boolean;
 }
 
+interface DeviceRecognitionResult {
+  recognized: boolean;
+  reason?: 'unknown' | 'expired' | 'no_passcode' | 'locked';
+  user?: {
+    userId: string;
+    displayName: string;
+    email: string;
+    avatar?: string;
+    lastLogin: Date;
+  };
+}
+
 export class DeviceService {
   private pool: Pool;
 
@@ -226,6 +238,76 @@ export class DeviceService {
       `, [fingerprint, ipAddress || null]);
     } catch (error) {
       console.error('Update device usage error:', error);
+    }
+  }
+
+  /**
+   * Recognize a device for quick login
+   * Returns user info if device is trusted and last used within 7 days
+   */
+  async recognizeDevice(fingerprint: string): Promise<DeviceRecognitionResult> {
+    const EXPIRY_DAYS = 7;
+
+    try {
+      // Look up device and associated user
+      const result = await this.pool.query(`
+        SELECT
+          u.user_id as "userId",
+          u.display_name as "displayName",
+          u.email,
+          u.profile_photo_url as "avatar",
+          td.last_used_at as "lastLogin",
+          up.is_active as "hasPasscode",
+          up.locked_until as "lockedUntil"
+        FROM trusted_devices td
+        JOIN users u ON td.user_id = u.user_id
+        LEFT JOIN user_passcodes up ON u.user_id = up.user_id
+        WHERE td.device_fingerprint = $1
+          AND td.is_active = true
+          AND u.status = 'active'
+        ORDER BY td.last_used_at DESC
+        LIMIT 1
+      `, [fingerprint]);
+
+      // Device not found
+      if (result.rows.length === 0) {
+        return { recognized: false, reason: 'unknown' };
+      }
+
+      const record = result.rows[0];
+
+      // Check if last login is within 7 days
+      const lastLogin = new Date(record.lastLogin);
+      const daysSinceLastLogin = (Date.now() - lastLogin.getTime()) / (1000 * 60 * 60 * 24);
+
+      if (daysSinceLastLogin > EXPIRY_DAYS) {
+        return { recognized: false, reason: 'expired' };
+      }
+
+      // Check if user has an active passcode
+      if (!record.hasPasscode) {
+        return { recognized: false, reason: 'no_passcode' };
+      }
+
+      // Check if passcode is locked
+      if (record.lockedUntil && new Date(record.lockedUntil) > new Date()) {
+        return { recognized: false, reason: 'locked' };
+      }
+
+      // Device recognized - return user info
+      return {
+        recognized: true,
+        user: {
+          userId: record.userId,
+          displayName: record.displayName,
+          email: record.email,
+          avatar: record.avatar || undefined,
+          lastLogin: lastLogin
+        }
+      };
+    } catch (error) {
+      console.error('Recognize device error:', error);
+      return { recognized: false, reason: 'unknown' };
     }
   }
 }

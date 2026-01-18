@@ -77,7 +77,7 @@ const App: React.FC = () => {
     }
   }, []);
 
-  // Check for device recognition for passcode login
+  // Check for device recognition for passcode login (7-day expiry)
   useEffect(() => {
     const checkDeviceRecognition = async () => {
       // Don't check if URL has auth tokens
@@ -88,22 +88,32 @@ const App: React.FC = () => {
 
       try {
         const fingerprint = await getDeviceFingerprint();
-        const response = await fetch(`/api/auth/device/check?fingerprint=${fingerprint}`);
+        // Use the new recognize endpoint that checks 7-day expiry
+        const response = await fetch(`/api/auth/device/recognize?fingerprint=${fingerprint}`);
 
         if (response.ok) {
           const data = await response.json();
-          if (data.data?.recognized && data.data?.hasPasscode) {
+          if (data.data?.recognized && data.data?.user) {
+            // Device recognized within 7 days - show passcode login directly
+            const user = data.data.user;
             setRecognizedUser({
-              userId: data.data.userId,
-              displayName: data.data.displayName,
-              hasPasscode: data.data.hasPasscode
+              userId: user.userId,
+              displayName: user.displayName,
+              hasPasscode: true
             });
             saveRecognizedUser({
-              userId: data.data.userId,
-              displayName: data.data.displayName,
-              hasPasscode: data.data.hasPasscode
+              userId: user.userId,
+              displayName: user.displayName,
+              hasPasscode: true
             });
+            // Auto-show passcode login for quick access
+            setShowPasscodeLogin(true);
+          } else if (data.data?.reason === 'expired') {
+            // Device known but last login > 7 days ago - require full password
+            // Don't set recognizedUser, user will see normal login form
+            console.log('Device recognized but session expired (>7 days). Requiring password.');
           }
+          // For 'unknown' or 'no_passcode' reasons, just show normal login
         }
       } catch (error) {
         console.error('Device recognition check failed:', error);
