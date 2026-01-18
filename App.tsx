@@ -287,7 +287,51 @@ const App: React.FC = () => {
           ...s
         }));
 
-        setBarber(prev => ({ ...prev, stores, staff }));
+        // Correct the currentUser's storeId if it's a legacy code instead of UUID
+        // UUID pattern: 8-4-4-4-12 hex characters
+        const isValidUUID = (id: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
+
+        setBarber(prev => {
+          let correctedStoreId = prev.currentUser?.storeId;
+          let storeIdWasCorrected = false;
+
+          // If storeId is not a valid UUID, try to find the correct UUID from stores
+          if (prev.currentUser?.storeId && !isValidUUID(prev.currentUser.storeId) && stores.length > 0) {
+            // Look for a store where legacy id matches the current storeId
+            const matchingStore = stores.find((s: any) => s.id === prev.currentUser?.storeId);
+            if (matchingStore) {
+              correctedStoreId = matchingStore.storeId || matchingStore.id;
+            } else {
+              // Fallback to first store's UUID
+              correctedStoreId = stores[0].storeId || stores[0].id;
+            }
+            storeIdWasCorrected = true;
+          }
+
+          // If no storeId at all, assign the first store's UUID
+          if (!correctedStoreId && stores.length > 0) {
+            correctedStoreId = stores[0].storeId || stores[0].id;
+            storeIdWasCorrected = true;
+          }
+
+          // Update stored auth if storeId was corrected
+          if (storeIdWasCorrected && correctedStoreId) {
+            const storedAuth = AuthPersistence.restore();
+            if (storedAuth) {
+              storedAuth.storeId = correctedStoreId;
+              const storeName = stores.find((s: any) => s.storeId === correctedStoreId || s.id === correctedStoreId)?.name || storedAuth.storeName;
+              storedAuth.storeName = storeName;
+              AuthPersistence.save(storedAuth);
+            }
+          }
+
+          return {
+            ...prev,
+            stores,
+            staff,
+            currentUser: prev.currentUser ? { ...prev.currentUser, storeId: correctedStoreId } : prev.currentUser
+          };
+        });
       } catch (error) {
         console.error('Failed to fetch stores/staff from API:', error);
       }
@@ -469,8 +513,9 @@ const App: React.FC = () => {
       assignedStoreId = primaryStore.storeId;
     }
     // Fallback to first store in system if no assignment
+    // Use storeId (UUID) if available, otherwise fall back to id (legacy code)
     if (!assignedStoreId && barber.stores.length > 0) {
-      assignedStoreId = barber.stores[0].id;
+      assignedStoreId = barber.stores[0].storeId || barber.stores[0].id;
     }
 
     // Check for any active session from before logout (server first, localStorage fallback)
