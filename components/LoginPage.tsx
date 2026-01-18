@@ -1,16 +1,24 @@
 import React, { useState } from 'react';
-import { Scissors, Lock, User, ArrowRight, Globe, Loader2 } from 'lucide-react';
+import { Scissors, Lock, User, ArrowRight, Globe, Loader2, KeyRound } from 'lucide-react';
 import { Employee } from '../types';
 import { useToast } from '../src/contexts';
+
+interface RecognizedUser {
+  userId: string;
+  displayName: string;
+  hasPasscode: boolean;
+}
 
 interface LoginPageProps {
   onLogin: (employee: Employee) => void;
   onEnterClientPortal: () => void;
   onForgotPassword?: () => void;
   onSignup?: () => void;
+  recognizedUser?: RecognizedUser | null;
+  onPasscodeLogin?: () => void;
 }
 
-export const LoginPage: React.FC<LoginPageProps> = ({ onLogin, onEnterClientPortal, onForgotPassword, onSignup }) => {
+export const LoginPage: React.FC<LoginPageProps> = ({ onLogin, onEnterClientPortal, onForgotPassword, onSignup, recognizedUser, onPasscodeLogin }) => {
   const toast = useToast();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -82,6 +90,32 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin, onEnterClientPort
         </div>
 
         <div className="bg-slate-900/50 backdrop-blur-xl border border-slate-800 p-6 sm:p-8 rounded-[2rem] sm:rounded-[2.5rem] shadow-2xl">
+          {/* Quick Passcode Login Option */}
+          {recognizedUser && recognizedUser.hasPasscode && onPasscodeLogin && (
+            <div className="mb-6">
+              <button
+                onClick={onPasscodeLogin}
+                className="w-full bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white font-bold py-4 rounded-2xl transition-all shadow-lg shadow-indigo-600/20 active:scale-95 flex items-center justify-center gap-3"
+              >
+                <div className="w-10 h-10 bg-white/20 rounded-full flex items-center justify-center">
+                  <span className="text-lg font-bold">
+                    {recognizedUser.displayName.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase()}
+                  </span>
+                </div>
+                <div className="text-left">
+                  <div className="text-sm opacity-80">Welcome back</div>
+                  <div className="font-black">{recognizedUser.displayName}</div>
+                </div>
+                <KeyRound className="w-5 h-5 ml-auto" />
+              </button>
+              <div className="flex items-center gap-4 my-4">
+                <div className="flex-1 h-px bg-slate-700" />
+                <span className="text-slate-500 text-xs font-medium">or sign in with email</span>
+                <div className="flex-1 h-px bg-slate-700" />
+              </div>
+            </div>
+          )}
+
           <form onSubmit={handleLogin} className="space-y-4 sm:space-y-5">
             <div className="space-y-2">
               <label className="text-xs font-bold uppercase tracking-widest text-slate-500 ml-1">Email</label>

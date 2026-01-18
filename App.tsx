@@ -25,11 +25,16 @@ import { useToast } from './src/contexts';
 import { isSameDay } from './utils/date';
 import * as SessionPersistence from './src/utils/sessionPersistence';
 import { AuthPersistence } from './src/utils/authPersistence';
-import { Scissors, ClipboardList, CheckCircle, History as HistoryIcon, LayoutDashboard, LogOut, User, ChevronDown, BarChart3, Repeat, Store as StoreIcon, Users, Wallet, Globe, ArrowRight as ArrowRightIcon, Bell, Star, Calendar, DoorOpen, ShieldCheck, Settings, MapPin, Loader2 } from 'lucide-react';
+import { Scissors, ClipboardList, CheckCircle, History as HistoryIcon, LayoutDashboard, LogOut, User, ChevronDown, BarChart3, Repeat, Store as StoreIcon, Users, Wallet, Globe, ArrowRight as ArrowRightIcon, Bell, Star, Calendar, DoorOpen, ShieldCheck, Settings, MapPin, Loader2, Smartphone } from 'lucide-react';
 import { ForgotPassword } from './components/auth/ForgotPassword';
 import { ResetPassword } from './components/auth/ResetPassword';
 import { AcceptInvite } from './components/auth/AcceptInvite';
+import { PasscodeSetup } from './components/auth/PasscodeSetup';
+import { PasscodeLogin } from './components/auth/PasscodeLogin';
+import { DeviceManager } from './components/auth/DeviceManager';
 import { TenantOnboarding } from './components/onboarding/TenantOnboarding';
+import { getDeviceFingerprint } from './src/utils/deviceFingerprint';
+import { hasSkippedPasscodeSetup, saveRecognizedUser, getRecognizedUser, clearRecognizedUser } from './src/utils/passcodePersistence';
 
 type ViewMode = 'dashboard' | 'history' | 'stores' | 'staff' | 'cash' | 'appointments' | 'storeOpen' | 'superadmin' | 'settings' | 'liveTracking' | 'services' | 'servicesCatalog';
 type AppMode = 'landing' | 'staff' | 'client';
@@ -43,6 +48,13 @@ const App: React.FC = () => {
   const [authToken, setAuthToken] = useState<string>('');
   const [selectedLandingStore, setSelectedLandingStore] = useState<Store | null>(null);
   const [sessionRestoring, setSessionRestoring] = useState(true);
+
+  // Passcode login states
+  const [showPasscodeLogin, setShowPasscodeLogin] = useState(false);
+  const [showPasscodeSetup, setShowPasscodeSetup] = useState(false);
+  const [showDeviceManager, setShowDeviceManager] = useState(false);
+  const [recognizedUser, setRecognizedUser] = useState<{ userId: string; displayName: string; hasPasscode: boolean } | null>(null);
+  const [pendingLoginUser, setPendingLoginUser] = useState<Employee | null>(null);
 
   // Check URL for auth tokens on mount
   useEffect(() => {
@@ -63,6 +75,42 @@ const App: React.FC = () => {
       // Clean URL
       window.history.replaceState({}, document.title, window.location.pathname);
     }
+  }, []);
+
+  // Check for device recognition for passcode login
+  useEffect(() => {
+    const checkDeviceRecognition = async () => {
+      // Don't check if URL has auth tokens
+      const urlParams = new URLSearchParams(window.location.search);
+      if (urlParams.get('reset-token') || urlParams.get('invite-token')) {
+        return;
+      }
+
+      try {
+        const fingerprint = await getDeviceFingerprint();
+        const response = await fetch(`/api/auth/device/check?fingerprint=${fingerprint}`);
+
+        if (response.ok) {
+          const data = await response.json();
+          if (data.data?.recognized && data.data?.hasPasscode) {
+            setRecognizedUser({
+              userId: data.data.userId,
+              displayName: data.data.displayName,
+              hasPasscode: data.data.hasPasscode
+            });
+            saveRecognizedUser({
+              userId: data.data.userId,
+              displayName: data.data.displayName,
+              hasPasscode: data.data.hasPasscode
+            });
+          }
+        }
+      } catch (error) {
+        console.error('Device recognition check failed:', error);
+      }
+    };
+
+    checkDeviceRecognition();
   }, []);
 
   // Restore auth session on app load
@@ -475,6 +523,24 @@ const App: React.FC = () => {
       setViewMode('superadmin');
     } else {
       setViewMode('dashboard');
+    }
+
+    // Check if user should be prompted to set up passcode
+    const userId = employee.id || staffId;
+    if (userId && !hasSkippedPasscodeSetup(userId)) {
+      try {
+        const passcodeStatusRes = await fetch(`/api/auth/passcode/status?userId=${userId}`);
+        if (passcodeStatusRes.ok) {
+          const statusData = await passcodeStatusRes.json();
+          if (!statusData.data?.hasPasscode) {
+            // User doesn't have passcode set up - prompt them
+            setPendingLoginUser(employee);
+            setShowPasscodeSetup(true);
+          }
+        }
+      } catch (error) {
+        console.error('Failed to check passcode status:', error);
+      }
     }
   };
 
@@ -1355,6 +1421,39 @@ const App: React.FC = () => {
       );
     }
 
+    // Show passcode login if device is recognized and user has passcode
+    if (recognizedUser && recognizedUser.hasPasscode && showPasscodeLogin) {
+      return (
+        <PasscodeLogin
+          userId={recognizedUser.userId}
+          displayName={recognizedUser.displayName}
+          onLogin={(employee) => {
+            setShowPasscodeLogin(false);
+            setRecognizedUser(null);
+            handleLogin(employee);
+          }}
+          onUsePassword={() => {
+            setShowPasscodeLogin(false);
+          }}
+        />
+      );
+    }
+
+    // Auto-show passcode login if user was recognized
+    if (recognizedUser && recognizedUser.hasPasscode && !showPasscodeLogin) {
+      // Show the passcode login option on the login page
+      return (
+        <LoginPage
+          onLogin={handleLogin}
+          onEnterClientPortal={() => setAppMode('landing')}
+          onForgotPassword={() => setAuthView('forgot-password')}
+          onSignup={() => setAuthView('signup')}
+          recognizedUser={recognizedUser}
+          onPasscodeLogin={() => setShowPasscodeLogin(true)}
+        />
+      );
+    }
+
     return (
       <LoginPage
         onLogin={handleLogin}
@@ -1390,6 +1489,31 @@ const App: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-slate-950 pb-20">
+      {/* Passcode Setup Modal */}
+      {showPasscodeSetup && pendingLoginUser && (
+        <PasscodeSetup
+          userId={pendingLoginUser.id || ''}
+          displayName={pendingLoginUser.name || pendingLoginUser.displayName || ''}
+          onComplete={() => {
+            setShowPasscodeSetup(false);
+            setPendingLoginUser(null);
+            AuthPersistence.updatePasscodeStatus(true);
+          }}
+          onSkip={() => {
+            setShowPasscodeSetup(false);
+            setPendingLoginUser(null);
+          }}
+        />
+      )}
+
+      {/* Device Manager Modal */}
+      {showDeviceManager && barber.currentUser?.id && (
+        <DeviceManager
+          userId={barber.currentUser.id}
+          onClose={() => setShowDeviceManager(false)}
+        />
+      )}
+
       <header className="bg-slate-900 border-b border-slate-800 p-3 sm:p-4 sticky top-0 z-50">
         <div className="max-w-6xl mx-auto flex items-center justify-between">
           <div className="flex items-center gap-3">
@@ -1559,10 +1683,23 @@ const App: React.FC = () => {
                       </div>
                     )}
 
-                    <div className="border-t border-slate-700/50 mt-1 pt-1">
-                      <button 
+                    <div className="py-1">
+                      <button
                         type="button"
-                        onClick={handleLogout} 
+                        onClick={() => {
+                          setShowDeviceManager(true);
+                          setIsProfileMenuOpen(false);
+                        }}
+                        className="w-full flex items-center gap-3 px-4 py-2 rounded-xl text-slate-300 hover:bg-slate-700 font-bold text-sm transition-colors group"
+                      >
+                        <Smartphone className="w-4 h-4 text-slate-500 group-hover:text-indigo-400" /> Trusted Devices
+                      </button>
+                    </div>
+
+                    <div className="border-t border-slate-700/50 mt-1 pt-1">
+                      <button
+                        type="button"
+                        onClick={handleLogout}
                         className="w-full flex items-center gap-3 px-4 py-3 rounded-xl text-red-400 hover:bg-red-400/10 font-bold text-sm transition-colors"
                       >
                         <LogOut className="w-4 h-4" /> Sign Out
@@ -1633,6 +1770,7 @@ const App: React.FC = () => {
                 onUpdateStaff={handleUpdateStaff}
                 initialSelectedEmployee={selectedEmployeeForView}
                 onClearInitialSelection={() => setSelectedEmployeeForView(null)}
+                currentUser={barber.currentUser}
              />
         ) : viewMode === 'stores' && isOwner ? (
              <StoreManagement

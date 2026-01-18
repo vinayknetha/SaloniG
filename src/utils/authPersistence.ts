@@ -11,6 +11,8 @@ interface StoredAuth {
   role: string;
   loginTime: number;
   expiresAt: number;
+  hasPasscode?: boolean;
+  deviceRegistered?: boolean;
 }
 
 export const AuthPersistence = {
@@ -46,6 +48,22 @@ export const AuthPersistence = {
     const auth = this.restore();
     if (auth) {
       auth.expiresAt = Date.now() + SESSION_DURATION;
+      localStorage.setItem(AUTH_KEY, JSON.stringify(auth));
+    }
+  },
+
+  updatePasscodeStatus(hasPasscode: boolean): void {
+    const auth = this.restore();
+    if (auth) {
+      auth.hasPasscode = hasPasscode;
+      localStorage.setItem(AUTH_KEY, JSON.stringify(auth));
+    }
+  },
+
+  updateDeviceRegistered(registered: boolean): void {
+    const auth = this.restore();
+    if (auth) {
+      auth.deviceRegistered = registered;
       localStorage.setItem(AUTH_KEY, JSON.stringify(auth));
     }
   }
