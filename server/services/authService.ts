@@ -81,8 +81,10 @@ export class AuthService {
           u.user_type as "userType",
           u.business_id as "businessId",
           u.is_email_verified as "isEmailVerified",
-          u.status
+          u.status,
+          be.status as "businessStatus"
         FROM users u
+        LEFT JOIN business_entities be ON u.business_id = be.business_id
         WHERE LOWER(u.email) = LOWER($1)
           AND u.status = 'active'
           AND u.is_deleted = false
@@ -94,6 +96,12 @@ export class AuthService {
       }
 
       const user = result.rows[0];
+
+      // Check if business is suspended
+      if (user.businessStatus === 'suspended') {
+        await this.logAuthEvent(user.userId, 'failed_login', ipAddress, false, 'Business suspended');
+        return { success: false, error: 'BUSINESS_SUSPENDED' };
+      }
 
       // Check if password exists (might be null for legacy users)
       if (!user.passwordHash) {

@@ -160,6 +160,22 @@ const isValidUUID = (str: string): boolean => {
   return uuidRegex.test(str);
 };
 
+const validateBusinessId = async (businessId: string, res: express.Response): Promise<boolean> => {
+  const result = await pool.query(
+    'SELECT business_id, status FROM business_entities WHERE business_id = $1',
+    [businessId]
+  );
+  if (result.rows.length === 0) {
+    res.status(400).json({ error: 'Invalid businessId' });
+    return false;
+  }
+  if (result.rows[0].status === 'suspended') {
+    res.status(403).json({ error: 'BUSINESS_SUSPENDED', message: 'Business account is suspended' });
+    return false;
+  }
+  return true;
+};
+
 // ============================================================================
 // AUTHENTICATION
 // ============================================================================
@@ -256,6 +272,13 @@ app.post('/api/auth/login', writeLimiter, validate(loginSchema), async (req, res
     }
 
     // Database auth failed - return error
+    if (authResult.error === 'BUSINESS_SUSPENDED') {
+      return res.status(403).json({
+        success: false,
+        error: 'BUSINESS_SUSPENDED',
+        message: 'Your business account has been suspended. Please contact support.'
+      });
+    }
     return res.status(401).json({
       success: false,
       error: 'UNAUTHORIZED',
@@ -793,11 +816,8 @@ app.post('/api/stores', writeLimiter, validate(createStoreSchema), async (req, r
       return res.status(400).json({ error: 'businessId is required' });
     }
 
-    // Validate businessId exists
-    const businessCheck = await pool.query('SELECT business_id FROM business_entities WHERE business_id = $1', [businessId]);
-    if (businessCheck.rows.length === 0) {
-      return res.status(400).json({ error: 'Invalid businessId' });
-    }
+    // Validate businessId exists and is not suspended
+    if (!await validateBusinessId(businessId, res)) return;
 
     const legacyId = `st${Date.now()}`;
 
@@ -1287,11 +1307,8 @@ app.post('/api/clients', async (req, res) => {
       return res.status(400).json({ error: 'businessId is required' });
     }
 
-    // Validate businessId exists
-    const businessCheck = await pool.query('SELECT business_id FROM business_entities WHERE business_id = $1', [businessId]);
-    if (businessCheck.rows.length === 0) {
-      return res.status(400).json({ error: 'Invalid businessId' });
-    }
+    // Validate businessId exists and is not suspended
+    if (!await validateBusinessId(businessId, res)) return;
 
     const result = await pool.query(`
       INSERT INTO client_profiles (
@@ -2043,12 +2060,9 @@ app.post('/api/appointments', async (req, res) => {
       return res.status(400).json({ error: 'businessId is required' });
     }
 
-    // Validate businessId exists
-    const businessCheck = await pool.query('SELECT business_id FROM business_entities WHERE business_id = $1', [businessId]);
-    if (businessCheck.rows.length === 0) {
-      return res.status(400).json({ error: 'Invalid businessId' });
-    }
-    
+    // Validate businessId exists and is not suspended
+    if (!await validateBusinessId(businessId, res)) return;
+
     // Calculate end time from start time + duration
     const duration = totalDurationMinutes || 30;
     let calcEndTime = appointmentEndTime;
@@ -2584,12 +2598,9 @@ app.post('/api/staff', async (req, res) => {
       return res.status(400).json({ error: 'businessId is required' });
     }
 
-    // Validate businessId exists
-    const businessCheck = await pool.query('SELECT business_id FROM business_entities WHERE business_id = $1', [businessId]);
-    if (businessCheck.rows.length === 0) {
-      return res.status(400).json({ error: 'Invalid businessId' });
-    }
-    
+    // Validate businessId exists and is not suspended
+    if (!await validateBusinessId(businessId, res)) return;
+
     const userResult = await pool.query(
       `INSERT INTO users (first_name, last_name, display_name, email, phone, status, profile_photo_url)
        VALUES ($1, $2, $3, $4, $5, 'active', $6)
@@ -3212,11 +3223,8 @@ app.post('/api/services', async (req, res) => {
       return res.status(400).json({ error: 'businessId is required' });
     }
 
-    // Validate businessId exists
-    const businessCheck = await pool.query('SELECT business_id FROM business_entities WHERE business_id = $1', [businessId]);
-    if (businessCheck.rows.length === 0) {
-      return res.status(400).json({ error: 'Invalid businessId' });
-    }
+    // Validate businessId exists and is not suspended
+    if (!await validateBusinessId(businessId, res)) return;
 
     // Generate service code
     const codeResult = await pool.query(`
