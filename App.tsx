@@ -254,11 +254,7 @@ const App: React.FC = () => {
     }
   });
 
-  const [tenants, setTenants] = useState<Tenant[]>([
-    { id: '1', name: 'SalonMate Calicut', contactEmail: 'calicut@salonmate.in', subscriptionPlan: 'PRO', status: 'ACTIVE', joinedAt: Date.now() - 180 * 24 * 60 * 60 * 1000 },
-    { id: '2', name: 'StyleCut Kochi', contactEmail: 'kochi@stylecut.in', subscriptionPlan: 'BASIC', status: 'ACTIVE', joinedAt: Date.now() - 90 * 24 * 60 * 60 * 1000 },
-    { id: '3', name: 'GroomZone Trivandrum', contactEmail: 'tvm@groomzone.in', subscriptionPlan: 'ENTERPRISE', status: 'ACTIVE', joinedAt: Date.now() - 30 * 24 * 60 * 60 * 1000 },
-  ]);
+  const [tenants, setTenants] = useState<Tenant[]>([]);
 
 
   useEffect(() => {
@@ -378,6 +374,35 @@ const App: React.FC = () => {
     };
     fetchHistory();
   }, [barber.isLoggedIn, barber.currentUser?.businessId]);
+
+  // Fetch tenants data for Super Admin
+  useEffect(() => {
+    const fetchTenants = async () => {
+      const isSuperAdminUser = barber.currentUser?.role === 'SuperAdmin' || barber.currentUser?.roles?.includes('SuperAdmin');
+      if (!barber.isLoggedIn || !isSuperAdminUser) return;
+
+      try {
+        const res = await fetch('/api/tenants');
+        if (res.ok) {
+          const result = await res.json();
+          const tenantsData = Array.isArray(result) ? result : (result.data || []);
+          // Transform API data to match Tenant interface
+          const transformedTenants = tenantsData.map((t: any) => ({
+            id: t.businessId || t.id,
+            name: t.businessName || t.name,
+            contactEmail: t.contactEmail || t.email,
+            subscriptionPlan: t.subscriptionPlan || 'BASIC',
+            status: t.status || 'ACTIVE',
+            joinedAt: t.createdAt ? new Date(t.createdAt).getTime() : Date.now()
+          }));
+          setTenants(transformedTenants);
+        }
+      } catch (error) {
+        console.error('Failed to fetch tenants:', error);
+      }
+    };
+    fetchTenants();
+  }, [barber.isLoggedIn, barber.currentUser?.role, barber.currentUser?.roles]);
 
   // Fetch barber's assigned appointments
   useEffect(() => {
