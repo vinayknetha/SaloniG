@@ -808,6 +808,54 @@ app.put('/api/tenants/:id', writeLimiter, validate(updateTenantSchema), async (r
       }
     }
 
+    // Send reactivation email if status changed from 'suspended' to 'active'
+    if (data.status === 'active' && previousStatus === 'suspended') {
+      let ownerEmail = updatedBusiness.primaryEmail;
+      if (!ownerEmail) {
+        const ownerResult = await pool.query(
+          `SELECT email FROM users WHERE business_id = $1 AND user_type = 'owner' LIMIT 1`,
+          [id]
+        );
+        ownerEmail = ownerResult.rows[0]?.email;
+      }
+
+      if (ownerEmail) {
+        const reactivationEmail = await emailService.sendEmail({
+          to: ownerEmail,
+          subject: `Your Business Account Has Been Reactivated - ${updatedBusiness.name}`,
+          html: `
+            <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+              <div style="background: #16a34a; color: white; padding: 20px; text-align: center;">
+                <h1 style="margin: 0;">Account Reactivated</h1>
+              </div>
+              <div style="padding: 30px; background: #f9fafb; border: 1px solid #e5e7eb;">
+                <p>Dear Business Owner,</p>
+                <p>Great news! Your business account <strong>${updatedBusiness.name}</strong> has been reactivated.</p>
+                <p>You now have full access to:</p>
+                <ul>
+                  <li>Log in to the system</li>
+                  <li>Manage appointments and bookings</li>
+                  <li>Access all platform features</li>
+                </ul>
+                <p>Thank you for your patience. We're glad to have you back!</p>
+                <p style="margin-top: 30px;">
+                  <a href="https://salonmate.com/login" style="background: #4f46e5; color: white; padding: 12px 24px; text-decoration: none; border-radius: 6px;">Log In Now</a>
+                </p>
+              </div>
+              <div style="text-align: center; padding: 20px; color: #6b7280; font-size: 12px;">
+                <p>This is an automated message from SalonMate.</p>
+              </div>
+            </div>
+          `,
+          text: `Great news! Your business account ${updatedBusiness.name} has been reactivated.\n\nYou now have full access to:\n- Log in to the system\n- Manage appointments and bookings\n- Access all platform features\n\nThank you for your patience. We're glad to have you back!\n\nLog in at: https://salonmate.com/login`
+        });
+
+        if (!reactivationEmail.success) {
+          console.error('Failed to send reactivation email:', reactivationEmail.error);
+        }
+      }
+    }
+
     sendSuccess(res, { id: updatedBusiness.id, name: updatedBusiness.name, status: updatedBusiness.status }, 'Tenant updated successfully');
   } catch (error) {
     console.error('Error updating tenant:', error);
