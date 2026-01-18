@@ -1,20 +1,22 @@
 import React, { useState } from 'react';
 import { Tenant, Employee, Store, ActiveSession } from '../types';
 import { formatCurrency } from '../constants';
-import { Building2, Users, IndianRupee, MapPin, Search, LayoutDashboard, Settings } from 'lucide-react';
+import { Building2, Users, IndianRupee, MapPin, Search, LayoutDashboard, Settings, UserCog } from 'lucide-react';
 import { TenantManagement } from './superadmin/TenantManagement';
+import { UserBrowser } from './superadmin/UserBrowser';
 
 interface SuperAdminDashboardProps {
   tenants: Tenant[];
   allStaff: Employee[];
   allStores: Store[];
   globalHistory: ActiveSession[];
+  onImpersonate?: (userId: string, mode: 'view_only' | 'full_access') => void;
 }
 
-type TabType = 'overview' | 'tenants';
+type TabType = 'overview' | 'tenants' | 'users';
 
 export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
-  tenants, allStaff, allStores, globalHistory
+  tenants, allStaff, allStores, globalHistory, onImpersonate
 }) => {
   const [activeTab, setActiveTab] = useState<TabType>('overview');
   const [searchTerm, setSearchTerm] = useState('');
@@ -52,10 +54,26 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
           <Building2 className="w-4 h-4" />
           Tenants
         </button>
+        <button
+          onClick={() => setActiveTab('users')}
+          className={`px-4 py-2 rounded-lg font-bold text-sm flex items-center gap-2 transition-all ${
+            activeTab === 'users'
+              ? 'bg-indigo-600 text-white'
+              : 'text-slate-400 hover:text-white hover:bg-slate-800'
+          }`}
+        >
+          <UserCog className="w-4 h-4" />
+          Users
+        </button>
       </div>
 
       {activeTab === 'tenants' ? (
         <TenantManagement />
+      ) : activeTab === 'users' ? (
+        <UserBrowser
+          tenants={tenants.map(t => ({ id: t.id, name: t.name }))}
+          onImpersonate={onImpersonate || (() => {})}
+        />
       ) : (
       <div className="space-y-8">
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">

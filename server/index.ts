@@ -1330,6 +1330,344 @@ app.put('/api/tenants/:id', writeLimiter, validate(updateTenantSchema), async (r
   }
 });
 
+// ============================================================================
+// SUPERADMIN USER IMPERSONATION
+// ============================================================================
+
+// List all users across tenants (for SuperAdmin)
+app.get('/api/superadmin/users', async (req, res) => {
+  try {
+    const pagination = parsePaginationParams(req.query);
+    const { search, businessId, status, role } = req.query;
+
+    let whereClause = "WHERE u.is_deleted = false AND u.user_type != 'superadmin'";
+    const params: any[] = [];
+
+    if (search) {
+      params.push(`%${search}%`);
+      whereClause += ` AND (u.display_name ILIKE $${params.length} OR u.email ILIKE $${params.length} OR u.phone ILIKE $${params.length})`;
+    }
+
+    if (businessId && isValidUUID(businessId as string)) {
+      params.push(businessId);
+      whereClause += ` AND u.business_id = $${params.length}`;
+    }
+
+    if (status) {
+      params.push(status);
+      whereClause += ` AND u.status = $${params.length}`;
+    }
+
+    if (role) {
+      params.push(role);
+      whereClause += ` AND (u.user_type = $${params.length} OR s.designation ILIKE $${params.length})`;
+    }
+
+    const orderBy = buildOrderByClause(pagination, 'users', 'display_name');
+
+    const dataQuery = `
+      SELECT
+        u.user_id as "userId",
+        u.display_name as "displayName",
+        u.email,
+        u.phone,
+        u.user_type as "userType",
+        u.status,
+        u.business_id as "businessId",
+        be.business_name as "businessName",
+        s.staff_id as "staffId",
+        s.designation,
+        st.store_id as "storeId",
+        st.store_name as "storeName",
+        u.last_login_at as "lastLoginAt",
+        u.created_at as "createdAt"
+      FROM users u
+      LEFT JOIN business_entities be ON u.business_id = be.business_id
+      LEFT JOIN staff s ON s.user_id = u.user_id AND s.status = 'active'
+      LEFT JOIN staff_store_assignments ssa ON s.staff_id = ssa.staff_id
+      LEFT JOIN stores st ON ssa.store_id = st.store_id
+      ${whereClause}
+      ${orderBy}
+      LIMIT $${params.length + 1} OFFSET $${params.length + 2}
+    `;
+
+    const countQuery = `
+      SELECT COUNT(DISTINCT u.user_id)
+      FROM users u
+      LEFT JOIN staff s ON s.user_id = u.user_id AND s.status = 'active'
+      ${whereClause}
+    `;
+
+    const { rows, total } = await executePaginatedQuery(
+      pool,
+      dataQuery,
+      countQuery,
+      [...params, pagination.limit, pagination.offset],
+      params
+    );
+
+    sendSuccess(res, rows, undefined, { limit: pagination.limit, offset: pagination.offset, total });
+  } catch (error) {
+    console.error('Error fetching users for SuperAdmin:', error);
+    sendInternalError(res, 'Failed to fetch users');
+  }
+});
+
+// Start impersonation session
+app.post('/api/superadmin/impersonate', writeLimiter, async (req, res) => {
+  try {
+    const { superAdminUserId, userId, mode } = req.body;
+
+    // Validate inputs
+    if (!superAdminUserId || !userId) {
+      return sendBadRequest(res, 'superAdminUserId and userId are required');
+    }
+
+    if (!isValidUUID(superAdminUserId) || !isValidUUID(userId)) {
+      return sendBadRequest(res, 'Invalid UUID format');
+    }
+
+    if (mode && !['view_only', 'full_access'].includes(mode)) {
+      return sendBadRequest(res, 'Invalid mode. Must be view_only or full_access');
+    }
+
+    // Verify superAdmin is actually a SuperAdmin
+    const adminCheck = await pool.query(
+      `SELECT user_id, user_type FROM users WHERE user_id = $1 AND user_type = 'superadmin' AND status = 'active'`,
+      [superAdminUserId]
+    );
+
+    if (adminCheck.rows.length === 0) {
+      return res.status(403).json({
+        success: false,
+        error: 'FORBIDDEN',
+        message: 'Only Super Admins can impersonate users'
+      });
+    }
+
+    // Verify target user exists and is not a SuperAdmin
+    const userCheck = await pool.query(
+      `SELECT user_id, user_type, display_name, email, business_id FROM users WHERE user_id = $1 AND is_deleted = false`,
+      [userId]
+    );
+
+    if (userCheck.rows.length === 0) {
+      return sendNotFound(res, 'User not found');
+    }
+
+    const targetUser = userCheck.rows[0];
+
+    if (targetUser.user_type === 'superadmin') {
+      return res.status(403).json({
+        success: false,
+        error: 'FORBIDDEN',
+        message: 'Cannot impersonate another Super Admin'
+      });
+    }
+
+    // Check for any existing active impersonation sessions for this admin and end them
+    await pool.query(
+      `UPDATE impersonation_sessions
+       SET status = 'ended', ended_at = CURRENT_TIMESTAMP, end_reason = 'new_session', updated_at = CURRENT_TIMESTAMP
+       WHERE super_admin_user_id = $1 AND status = 'active'`,
+      [superAdminUserId]
+    );
+
+    // Get IP address
+    const ipAddress = req.ip || req.socket.remoteAddress;
+    const userAgent = req.get('User-Agent') || '';
+
+    // Create impersonation session
+    const sessionResult = await pool.query(
+      `INSERT INTO impersonation_sessions (
+        super_admin_user_id, impersonated_user_id, impersonated_business_id,
+        mode, ip_address, user_agent, status
+      ) VALUES ($1, $2, $3, $4, $5, $6, 'active')
+      RETURNING session_id, started_at`,
+      [superAdminUserId, userId, targetUser.business_id, mode || 'view_only', ipAddress, userAgent]
+    );
+
+    const session = sessionResult.rows[0];
+
+    // Get full user details for the impersonated user
+    const userDetails = await pool.query(`
+      SELECT
+        u.user_id as "userId",
+        COALESCE(s.staff_id, u.user_id) as "staffId",
+        COALESCE(s.staff_id, u.user_id) as "id",
+        u.display_name as "displayName",
+        u.display_name as "name",
+        u.email,
+        u.phone,
+        u.user_type as "userType",
+        u.business_id as "businessId",
+        be.business_name as "businessName",
+        s.designation,
+        COALESCE(s.can_open_store, FALSE) as "canOpenStore",
+        COALESCE(s.can_close_store, FALSE) as "canCloseStore",
+        COALESCE(ssa.store_id, (SELECT store_id FROM stores WHERE business_id = u.business_id LIMIT 1)) as "storeId",
+        COALESCE(st.store_name, (SELECT store_name FROM stores WHERE business_id = u.business_id LIMIT 1)) as "storeName"
+      FROM users u
+      LEFT JOIN business_entities be ON u.business_id = be.business_id
+      LEFT JOIN staff s ON s.user_id = u.user_id AND s.status = 'active'
+      LEFT JOIN staff_store_assignments ssa ON s.staff_id = ssa.staff_id
+      LEFT JOIN stores st ON ssa.store_id = st.store_id
+      WHERE u.user_id = $1
+      LIMIT 1
+    `, [userId]);
+
+    const impersonatedUser = userDetails.rows[0];
+
+    // Determine role from user_type and designation
+    let role = 'Barber';
+    let roles = ['Barber'];
+
+    if (impersonatedUser.userType === 'owner') {
+      role = 'Owner';
+      roles = ['Owner', 'Manager', 'Barber'];
+    } else {
+      const designation = (impersonatedUser.designation || '').toLowerCase();
+      if (designation.includes('owner')) {
+        role = 'Owner';
+        roles = ['Owner', 'Manager', 'Barber'];
+      } else if (designation.includes('manager')) {
+        role = 'Manager';
+        roles = ['Manager', 'Barber'];
+      } else if (designation.includes('barber') || designation.includes('stylist')) {
+        role = 'Barber';
+        roles = ['Barber'];
+      } else if (designation.includes('receptionist')) {
+        role = 'Receptionist';
+        roles = ['Receptionist'];
+      }
+    }
+
+    sendSuccess(res, {
+      sessionId: session.session_id,
+      startedAt: session.started_at,
+      mode: mode || 'view_only',
+      impersonatedUser: {
+        ...impersonatedUser,
+        role,
+        roles,
+        canOpenStore: impersonatedUser.canOpenStore || role === 'Owner' || role === 'Manager',
+        canCloseStore: impersonatedUser.canCloseStore || role === 'Owner' || role === 'Manager'
+      }
+    }, 'Impersonation session started');
+  } catch (error) {
+    console.error('Error starting impersonation:', error);
+    sendInternalError(res, 'Failed to start impersonation session');
+  }
+});
+
+// End impersonation session
+app.post('/api/superadmin/impersonate/end', writeLimiter, async (req, res) => {
+  try {
+    const { sessionId, superAdminUserId, reason } = req.body;
+
+    if (!sessionId && !superAdminUserId) {
+      return sendBadRequest(res, 'sessionId or superAdminUserId is required');
+    }
+
+    let query = '';
+    let params: any[] = [];
+
+    if (sessionId) {
+      if (!isValidUUID(sessionId)) {
+        return sendBadRequest(res, 'Invalid session ID format');
+      }
+      query = `
+        UPDATE impersonation_sessions
+        SET status = 'ended', ended_at = CURRENT_TIMESTAMP, end_reason = $1, updated_at = CURRENT_TIMESTAMP
+        WHERE session_id = $2 AND status = 'active'
+        RETURNING session_id, super_admin_user_id, impersonated_user_id, started_at, ended_at
+      `;
+      params = [reason || 'manual', sessionId];
+    } else {
+      if (!isValidUUID(superAdminUserId)) {
+        return sendBadRequest(res, 'Invalid superAdminUserId format');
+      }
+      query = `
+        UPDATE impersonation_sessions
+        SET status = 'ended', ended_at = CURRENT_TIMESTAMP, end_reason = $1, updated_at = CURRENT_TIMESTAMP
+        WHERE super_admin_user_id = $2 AND status = 'active'
+        RETURNING session_id, super_admin_user_id, impersonated_user_id, started_at, ended_at
+      `;
+      params = [reason || 'manual', superAdminUserId];
+    }
+
+    const result = await pool.query(query, params);
+
+    if (result.rows.length === 0) {
+      return sendNotFound(res, 'No active impersonation session found');
+    }
+
+    sendSuccess(res, result.rows[0], 'Impersonation session ended');
+  } catch (error) {
+    console.error('Error ending impersonation:', error);
+    sendInternalError(res, 'Failed to end impersonation session');
+  }
+});
+
+// Get impersonation session history (for audit)
+app.get('/api/superadmin/impersonation-history', async (req, res) => {
+  try {
+    const pagination = parsePaginationParams(req.query);
+    const { superAdminUserId, impersonatedUserId } = req.query;
+
+    let whereClause = "WHERE 1=1";
+    const params: any[] = [];
+
+    if (superAdminUserId && isValidUUID(superAdminUserId as string)) {
+      params.push(superAdminUserId);
+      whereClause += ` AND is.super_admin_user_id = $${params.length}`;
+    }
+
+    if (impersonatedUserId && isValidUUID(impersonatedUserId as string)) {
+      params.push(impersonatedUserId);
+      whereClause += ` AND is.impersonated_user_id = $${params.length}`;
+    }
+
+    const dataQuery = `
+      SELECT
+        is.session_id as "sessionId",
+        is.mode,
+        is.started_at as "startedAt",
+        is.ended_at as "endedAt",
+        is.end_reason as "endReason",
+        is.status,
+        is.ip_address as "ipAddress",
+        sa.display_name as "superAdminName",
+        sa.email as "superAdminEmail",
+        iu.display_name as "impersonatedUserName",
+        iu.email as "impersonatedUserEmail",
+        be.business_name as "impersonatedBusinessName"
+      FROM impersonation_sessions is
+      LEFT JOIN users sa ON is.super_admin_user_id = sa.user_id
+      LEFT JOIN users iu ON is.impersonated_user_id = iu.user_id
+      LEFT JOIN business_entities be ON is.impersonated_business_id = be.business_id
+      ${whereClause}
+      ORDER BY is.started_at DESC
+      LIMIT $${params.length + 1} OFFSET $${params.length + 2}
+    `;
+
+    const countQuery = `SELECT COUNT(*) FROM impersonation_sessions is ${whereClause}`;
+
+    const { rows, total } = await executePaginatedQuery(
+      pool,
+      dataQuery,
+      countQuery,
+      [...params, pagination.limit, pagination.offset],
+      params
+    );
+
+    sendSuccess(res, rows, undefined, { limit: pagination.limit, offset: pagination.offset, total });
+  } catch (error) {
+    console.error('Error fetching impersonation history:', error);
+    sendInternalError(res, 'Failed to fetch impersonation history');
+  }
+});
+
 app.get('/api/stores', async (req, res) => {
   try {
     const pagination = parsePaginationParams(req.query);
