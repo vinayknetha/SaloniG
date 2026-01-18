@@ -455,6 +455,36 @@ const App: React.FC = () => {
     fetchGlobalHistory();
   }, [barber.isLoggedIn, barber.currentUser?.role, barber.currentUser?.roles]);
 
+  // Fetch global staff and stores for Super Admin
+  useEffect(() => {
+    const fetchGlobalData = async () => {
+      const isSuperAdminUser = barber.currentUser?.role === 'SuperAdmin' || barber.currentUser?.roles?.includes('SuperAdmin');
+      if (!barber.isLoggedIn || !isSuperAdminUser) return;
+
+      try {
+        const [staffRes, storesRes] = await Promise.all([
+          fetch('/api/superadmin/global-staff'),
+          fetch('/api/superadmin/global-stores')
+        ]);
+
+        if (staffRes.ok) {
+          const staffResult = await staffRes.json();
+          const staff = Array.isArray(staffResult) ? staffResult : (staffResult.data || []);
+          setBarber(prev => ({ ...prev, staff }));
+        }
+
+        if (storesRes.ok) {
+          const storesResult = await storesRes.json();
+          const stores = Array.isArray(storesResult) ? storesResult : (storesResult.data || []);
+          setBarber(prev => ({ ...prev, stores }));
+        }
+      } catch (error) {
+        console.error('Failed to fetch global staff/stores:', error);
+      }
+    };
+    fetchGlobalData();
+  }, [barber.isLoggedIn, barber.currentUser?.role, barber.currentUser?.roles]);
+
   // Fetch barber's assigned appointments
   useEffect(() => {
     const fetchMyAppointments = async () => {
