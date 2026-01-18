@@ -435,6 +435,26 @@ const App: React.FC = () => {
     fetchTenants();
   }, [barber.isLoggedIn, barber.currentUser?.role, barber.currentUser?.roles]);
 
+  // Fetch global service history for Super Admin
+  useEffect(() => {
+    const fetchGlobalHistory = async () => {
+      const isSuperAdminUser = barber.currentUser?.role === 'SuperAdmin' || barber.currentUser?.roles?.includes('SuperAdmin');
+      if (!barber.isLoggedIn || !isSuperAdminUser) return;
+
+      try {
+        const res = await fetch('/api/superadmin/global-history?limit=1000');
+        if (res.ok) {
+          const result = await res.json();
+          const history = Array.isArray(result) ? result : (result.data || []);
+          setBarber(prev => ({ ...prev, history }));
+        }
+      } catch (error) {
+        console.error('Failed to fetch global service history:', error);
+      }
+    };
+    fetchGlobalHistory();
+  }, [barber.isLoggedIn, barber.currentUser?.role, barber.currentUser?.roles]);
+
   // Fetch barber's assigned appointments
   useEffect(() => {
     const fetchMyAppointments = async () => {

@@ -1668,6 +1668,65 @@ app.get('/api/superadmin/impersonation-history', async (req, res) => {
   }
 });
 
+// Super Admin Global Service History - returns ALL service history across ALL tenants
+app.get('/api/superadmin/global-history', async (req, res) => {
+  try {
+    const pagination = parsePaginationParams(req.query);
+    const orderBy = buildOrderByClause(pagination, 'service-history', 'start_time');
+
+    const dataQuery = `
+      SELECT sh.id, sh.client_id as "clientId", sh.client_name as "clientName", sh.client_phone as "clientPhone",
+             sh.client_email as "clientEmail", sh.services, sh.start_time as "startTime", sh.end_time as "endTime",
+             sh.total_amount as "totalAmount", sh.tip_amount as "tipAmount", sh.payment_method as "paymentMethod",
+             sh.session_type as "sessionType", sh.store_id as "storeId", sh.employee_id as "employeeId",
+             sh.employee_name as "employeeName", s.store_name as "storeName", be.business_name as "businessName"
+      FROM service_history sh
+      LEFT JOIN stores s ON sh.store_id = s.store_id
+      LEFT JOIN business_entities be ON s.business_id = be.business_id
+      ${orderBy}
+      LIMIT $1 OFFSET $2
+    `;
+
+    const countQuery = 'SELECT COUNT(*) FROM service_history';
+
+    const { rows, total } = await executePaginatedQuery(
+      pool,
+      dataQuery,
+      countQuery,
+      [pagination.limit, pagination.offset],
+      []
+    );
+
+    const sessions = rows.map((row: any) => ({
+      id: row.id,
+      clientId: row.clientId,
+      client: {
+        id: row.clientId,
+        name: row.clientName,
+        phone: row.clientPhone,
+        email: row.clientEmail
+      },
+      services: row.services,
+      startTime: new Date(row.startTime).getTime(),
+      endTime: row.endTime ? new Date(row.endTime).getTime() : null,
+      totalAmount: parseFloat(row.totalAmount),
+      tipAmount: parseFloat(row.tipAmount || 0),
+      paymentMethod: row.paymentMethod,
+      type: row.sessionType,
+      storeId: row.storeId,
+      storeName: row.storeName,
+      businessName: row.businessName,
+      employeeId: row.employeeId,
+      employeeName: row.employeeName
+    }));
+
+    sendSuccess(res, sessions, undefined, { limit: pagination.limit, offset: pagination.offset, total });
+  } catch (error) {
+    console.error('Error fetching global service history:', error);
+    sendInternalError(res, 'Failed to fetch global service history');
+  }
+});
+
 app.get('/api/stores', async (req, res) => {
   try {
     const pagination = parsePaginationParams(req.query);
