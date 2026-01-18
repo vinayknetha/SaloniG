@@ -109,6 +109,7 @@ export interface StoreAssignment {
 export interface Employee {
   id: string;
   staffId?: string;
+  userId?: string;
   name: string;
   role: string;
   roles: string[];
