@@ -895,40 +895,51 @@ app.put('/api/tenants/:id', writeLimiter, validate(updateTenantSchema), async (r
 app.get('/api/stores', async (req, res) => {
   try {
     const pagination = parsePaginationParams(req.query);
-    const { isActive, businessId } = req.query;
+    const { isActive, businessId, includeAll } = req.query;
 
     const conditions: string[] = [];
     const params: any[] = [];
 
+    // Exclude stores from suspended businesses unless includeAll=true (for admin use)
+    if (includeAll !== 'true') {
+      conditions.push(`be.status != 'suspended'`);
+    }
+
     if (businessId) {
       params.push(businessId);
-      conditions.push(`business_id = $${params.length}`);
+      conditions.push(`s.business_id = $${params.length}`);
     }
 
     if (isActive !== undefined) {
       params.push(isActive === 'true');
-      conditions.push(`is_active = $${params.length}`);
+      conditions.push(`s.is_active = $${params.length}`);
     }
 
     const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
 
-    const orderBy = buildOrderByClause(pagination, 'stores', 'store_name');
+    const orderBy = buildOrderByClause(pagination, 's', 'store_name');
 
-    // Data query with pagination
+    // Data query with pagination - JOIN with business_entities to filter suspended
     const dataQuery = `
-      SELECT legacy_id as id, store_name as name, address_line1 as address, store_phone as phone,
-             is_active as "isActive", manager_name as "managerName", store_id as "storeId",
-             latitude, longitude, city, state, pincode,
-             (operating_hours->>'openTime')::text as "openingTime",
-             (operating_hours->>'closeTime')::text as "closingTime",
-             operating_hours as "operatingHours"
-      FROM stores ${whereClause}
+      SELECT s.legacy_id as id, s.store_name as name, s.address_line1 as address, s.store_phone as phone,
+             s.is_active as "isActive", s.manager_name as "managerName", s.store_id as "storeId",
+             s.latitude, s.longitude, s.city, s.state, s.pincode,
+             (s.operating_hours->>'openTime')::text as "openingTime",
+             (s.operating_hours->>'closeTime')::text as "closingTime",
+             s.operating_hours as "operatingHours"
+      FROM stores s
+      JOIN business_entities be ON s.business_id = be.business_id
+      ${whereClause}
       ${orderBy}
       LIMIT $${params.length + 1} OFFSET $${params.length + 2}
     `;
 
     // Count query
-    const countQuery = `SELECT COUNT(*) FROM stores ${whereClause}`;
+    const countQuery = `
+      SELECT COUNT(*) FROM stores s
+      JOIN business_entities be ON s.business_id = be.business_id
+      ${whereClause}
+    `;
 
     const { rows, total } = await executePaginatedQuery(
       pool,
