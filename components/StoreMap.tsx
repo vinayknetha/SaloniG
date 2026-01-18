@@ -63,7 +63,7 @@ const FitBounds: React.FC<{ stores: DisplayStore[]; userLocation: { lat: number;
 
     if (validStores.length === 0 && !userLocation) return;
 
-    const points: [number, number][] = validStores.map(s => [s.latitude!, s.longitude!]);
+    const points: [number, number][] = validStores.map(s => [Number(s.latitude), Number(s.longitude)]);
 
     if (userLocation) {
       points.push([userLocation.lat, userLocation.lng]);
@@ -91,8 +91,8 @@ export const StoreMap: React.FC<StoreMapProps> = ({ stores, userLocation, onSele
       return [userLocation.lat, userLocation.lng] as [number, number];
     }
     if (validStores.length > 0) {
-      const avgLat = validStores.reduce((sum, s) => sum + s.latitude!, 0) / validStores.length;
-      const avgLng = validStores.reduce((sum, s) => sum + s.longitude!, 0) / validStores.length;
+      const avgLat = validStores.reduce((sum, s) => sum + Number(s.latitude), 0) / validStores.length;
+      const avgLng = validStores.reduce((sum, s) => sum + Number(s.longitude), 0) / validStores.length;
       return [avgLat, avgLng] as [number, number];
     }
     // Default to Kerala, India
@@ -141,7 +141,7 @@ export const StoreMap: React.FC<StoreMapProps> = ({ stores, userLocation, onSele
         {validStores.map((store) => (
           <Marker
             key={store.id}
-            position={[store.latitude!, store.longitude!]}
+            position={[Number(store.latitude), Number(store.longitude)]}
             icon={storeIcon}
           >
             <Popup>
