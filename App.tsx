@@ -24,7 +24,8 @@ import { useLocationTracking } from './src/hooks/useLocationTracking';
 import { useToast } from './src/contexts';
 import { isSameDay } from './utils/date';
 import * as SessionPersistence from './src/utils/sessionPersistence';
-import { Scissors, ClipboardList, CheckCircle, History as HistoryIcon, LayoutDashboard, LogOut, User, ChevronDown, BarChart3, Repeat, Store as StoreIcon, Users, Wallet, Globe, ArrowRight as ArrowRightIcon, Bell, Star, Calendar, DoorOpen, ShieldCheck, Settings, MapPin } from 'lucide-react';
+import { AuthPersistence } from './src/utils/authPersistence';
+import { Scissors, ClipboardList, CheckCircle, History as HistoryIcon, LayoutDashboard, LogOut, User, ChevronDown, BarChart3, Repeat, Store as StoreIcon, Users, Wallet, Globe, ArrowRight as ArrowRightIcon, Bell, Star, Calendar, DoorOpen, ShieldCheck, Settings, MapPin, Loader2 } from 'lucide-react';
 import { ForgotPassword } from './components/auth/ForgotPassword';
 import { ResetPassword } from './components/auth/ResetPassword';
 import { AcceptInvite } from './components/auth/AcceptInvite';
@@ -41,6 +42,7 @@ const App: React.FC = () => {
   const [authView, setAuthView] = useState<AuthView>('login');
   const [authToken, setAuthToken] = useState<string>('');
   const [selectedLandingStore, setSelectedLandingStore] = useState<Store | null>(null);
+  const [sessionRestoring, setSessionRestoring] = useState(true);
 
   // Check URL for auth tokens on mount
   useEffect(() => {
@@ -61,6 +63,71 @@ const App: React.FC = () => {
       // Clean URL
       window.history.replaceState({}, document.title, window.location.pathname);
     }
+  }, []);
+
+  // Restore auth session on app load
+  useEffect(() => {
+    const restoreAuthSession = async () => {
+      const storedAuth = AuthPersistence.restore();
+      if (!storedAuth || !AuthPersistence.isValid(storedAuth)) {
+        setSessionRestoring(false);
+        return;
+      }
+
+      try {
+        // Verify session with server by fetching staff data
+        const response = await fetch(`/api/staff/${storedAuth.staffId}?businessId=${storedAuth.businessId}`);
+        if (response.ok) {
+          const staffData = await response.json();
+
+          // Restore the barber state
+          setBarber(prev => ({
+            ...prev,
+            isLoggedIn: true,
+            currentUser: {
+              id: staffData.userId || storedAuth.userId,
+              staffId: storedAuth.staffId,
+              businessId: storedAuth.businessId,
+              storeId: storedAuth.storeId,
+              storeName: storedAuth.storeName,
+              name: staffData.displayName || staffData.name || storedAuth.userName,
+              role: storedAuth.role,
+              roles: staffData.designation ? [staffData.designation] : [storedAuth.role]
+            },
+            status: BarberStatus.IDLE
+          }));
+
+          setAppMode('staff');
+          AuthPersistence.extendSession(); // Extend session on successful restore
+        } else {
+          // Session invalid on server - clear local storage
+          AuthPersistence.clear();
+        }
+      } catch (error) {
+        console.error('Failed to restore session:', error);
+        // Network error - still try to restore from local data for offline use
+        setBarber(prev => ({
+          ...prev,
+          isLoggedIn: true,
+          currentUser: {
+            id: storedAuth.userId,
+            staffId: storedAuth.staffId,
+            businessId: storedAuth.businessId,
+            storeId: storedAuth.storeId,
+            storeName: storedAuth.storeName,
+            name: storedAuth.userName,
+            role: storedAuth.role,
+            roles: [storedAuth.role]
+          },
+          status: BarberStatus.IDLE
+        }));
+        setAppMode('staff');
+      } finally {
+        setSessionRestoring(false);
+      }
+    };
+
+    restoreAuthSession();
   }, []);
 
   const [barber, setBarber] = useState<BarberState>({
@@ -381,6 +448,18 @@ const App: React.FC = () => {
       activeSession: restoredSession
     }));
 
+    // Save auth for session persistence
+    const storeName = barber.stores.find(s => s.id === assignedStoreId || s.storeId === assignedStoreId)?.name || '';
+    AuthPersistence.save({
+      userId: employee.id,
+      staffId: staffId,
+      businessId: employee.businessId,
+      storeId: assignedStoreId || '',
+      storeName: storeName,
+      userName: employee.name,
+      role: activeRole
+    });
+
     // Set default view based on role
     if (activeRole === 'SuperAdmin' || employee.roles?.includes('SuperAdmin')) {
       setViewMode('superadmin');
@@ -397,7 +476,9 @@ const App: React.FC = () => {
   };
 
   const confirmLogout = () => {
+    AuthPersistence.clear(); // Clear stored auth
     setShowLogoutModal(false);
+    setAppMode('landing'); // Return to landing page
     setBarber(prev => ({
       ...prev,
       isLoggedIn: false,
@@ -1169,6 +1250,15 @@ const App: React.FC = () => {
         console.error('Error creating cash operation:', error);
       }
   };
+
+  // Show loading state while restoring session
+  if (sessionRestoring) {
+    return (
+      <div className="min-h-screen bg-slate-950 flex items-center justify-center">
+        <Loader2 className="w-8 h-8 text-indigo-400 animate-spin" />
+      </div>
+    );
+  }
 
   // RENDER: Public Landing Page (new default)
   if (appMode === 'landing') {
