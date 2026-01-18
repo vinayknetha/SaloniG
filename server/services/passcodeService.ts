@@ -78,6 +78,8 @@ export class PasscodeService {
     ipAddress?: string
   ): Promise<PasscodeResult & { user?: UserInfo }> {
     try {
+      console.log('[PasscodeVerify] Starting verification for userId:', userId);
+
       // Get passcode record
       const passcodeResult = await this.pool.query(`
         SELECT passcode_hash, is_active, failed_attempts, locked_until
@@ -85,12 +87,15 @@ export class PasscodeService {
         WHERE user_id = $1
       `, [userId]);
 
+      console.log('[PasscodeVerify] Query result rows:', passcodeResult.rows.length);
+
       if (passcodeResult.rows.length === 0) {
         await this.logAttempt(userId, deviceFingerprint, ipAddress, false, 'No passcode set');
         return { success: false, error: 'Passcode not set up' };
       }
 
       const passcodeRecord = passcodeResult.rows[0];
+      console.log('[PasscodeVerify] Hash length:', passcodeRecord.passcode_hash?.length, 'is_active:', passcodeRecord.is_active);
 
       // Check if passcode is active
       if (!passcodeRecord.is_active) {
@@ -105,7 +110,9 @@ export class PasscodeService {
       }
 
       // Verify passcode
+      console.log('[PasscodeVerify] Comparing passcode...');
       const isValid = await this.comparePasscode(passcode, passcodeRecord.passcode_hash);
+      console.log('[PasscodeVerify] Comparison result:', isValid);
 
       if (!isValid) {
         const newFailedAttempts = passcodeRecord.failed_attempts + 1;
@@ -177,8 +184,9 @@ export class PasscodeService {
         success: true,
         user: userResult.rows[0]
       };
-    } catch (error) {
-      console.error('Verify passcode error:', error);
+    } catch (error: any) {
+      console.error('Verify passcode error:', error?.message || error);
+      console.error('Verify passcode stack:', error?.stack);
       return { success: false, error: 'Verification failed' };
     }
   }
