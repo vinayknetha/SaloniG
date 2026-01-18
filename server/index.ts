@@ -3424,7 +3424,28 @@ app.delete('/api/staff/:id', async (req, res) => {
 
 app.get('/api/services', async (req, res) => {
   try {
-    const { storeId, businessId } = req.query;
+    let { storeId, businessId } = req.query;
+
+    // Validate storeId is a UUID - if not, try to look it up by legacy_id or ignore it
+    const isValidUUID = (id: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
+
+    if (storeId && typeof storeId === 'string' && !isValidUUID(storeId)) {
+      // storeId looks like a legacy code, try to look up the actual UUID
+      try {
+        const storeResult = await pool.query(
+          'SELECT store_id FROM stores WHERE legacy_id = $1 LIMIT 1',
+          [storeId]
+        );
+        if (storeResult.rows.length > 0) {
+          storeId = storeResult.rows[0].store_id;
+        } else {
+          // Legacy code not found, ignore storeId and filter by businessId only
+          storeId = undefined;
+        }
+      } catch {
+        storeId = undefined;
+      }
+    }
 
     // If storeId provided, check if store has specific services configured
     if (storeId) {
