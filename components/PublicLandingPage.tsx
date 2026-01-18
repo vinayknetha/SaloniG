@@ -75,7 +75,12 @@ interface DayHours {
 const getStoreHoursForDay = (store: any, day: string): DayHours | null => {
   const hours = store.operatingHours?.[day];
   if (!hours) return null;
-  return hours;
+  // Map openTime/closeTime to open/close for consistency
+  return {
+    open: hours.openTime || hours.open,
+    close: hours.closeTime || hours.close,
+    isOpen: hours.isOpen
+  };
 };
 
 // Check if store is open now based on per-day hours
