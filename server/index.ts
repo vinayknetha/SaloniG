@@ -104,6 +104,7 @@ import { RecurringAppointmentService } from './services/recurringAppointmentServ
 import { LocationTrackingService } from './services/locationTrackingService.js';
 import { StoreClosingService } from './services/storeClosingService.js';
 import { AuthService } from './services/authService.js';
+import { EmailService } from './services/emailService.js';
 
 // Utility imports
 import {
@@ -154,6 +155,7 @@ const recurringService = new RecurringAppointmentService(pool);
 const locationTrackingService = new LocationTrackingService(pool);
 const storeClosingService = new StoreClosingService(pool, notificationService);
 const authService = new AuthService(pool);
+const emailService = new EmailService();
 
 const isValidUUID = (str: string): boolean => {
   const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -689,6 +691,13 @@ app.put('/api/tenants/:id', writeLimiter, validate(updateTenantSchema), async (r
 
     const data = req.body;
 
+    // Get current status before update (for suspension notification)
+    const currentBusiness = await pool.query(
+      'SELECT status, business_name, primary_email FROM business_entities WHERE business_id = $1',
+      [id]
+    );
+    const previousStatus = currentBusiness.rows[0]?.status;
+
     // Build dynamic update query
     const updates: string[] = [];
     const values: any[] = [];
@@ -741,14 +750,65 @@ app.put('/api/tenants/:id', writeLimiter, validate(updateTenantSchema), async (r
       UPDATE business_entities
       SET ${updates.join(', ')}
       WHERE business_id = $${paramCount + 1} AND is_deleted = false
-      RETURNING business_id as "id", business_name as "name", status
+      RETURNING business_id as "id", business_name as "name", status, primary_email as "primaryEmail"
     `, values);
 
     if (result.rows.length === 0) {
       return sendNotFound(res, 'Tenant not found');
     }
 
-    sendSuccess(res, result.rows[0], 'Tenant updated successfully');
+    const updatedBusiness = result.rows[0];
+
+    // Send suspension email if status changed to 'suspended'
+    if (data.status === 'suspended' && previousStatus !== 'suspended') {
+      // Get owner email from users table if primary_email not set
+      let ownerEmail = updatedBusiness.primaryEmail;
+      if (!ownerEmail) {
+        const ownerResult = await pool.query(
+          `SELECT email FROM users WHERE business_id = $1 AND user_type = 'owner' LIMIT 1`,
+          [id]
+        );
+        ownerEmail = ownerResult.rows[0]?.email;
+      }
+
+      if (ownerEmail) {
+        const suspensionEmail = await emailService.sendEmail({
+          to: ownerEmail,
+          subject: `Your Business Account Has Been Suspended - ${updatedBusiness.name}`,
+          html: `
+            <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+              <div style="background: #dc2626; color: white; padding: 20px; text-align: center;">
+                <h1 style="margin: 0;">Account Suspended</h1>
+              </div>
+              <div style="padding: 30px; background: #f9fafb; border: 1px solid #e5e7eb;">
+                <p>Dear Business Owner,</p>
+                <p>Your business account <strong>${updatedBusiness.name}</strong> has been suspended.</p>
+                <p>While suspended:</p>
+                <ul>
+                  <li>Users cannot log in to the system</li>
+                  <li>API operations are blocked</li>
+                  <li>Existing appointments remain in the system</li>
+                </ul>
+                <p>If you believe this is an error or would like to discuss reactivation, please contact our support team.</p>
+                <p style="margin-top: 30px;">
+                  <a href="mailto:support@salonmate.com" style="background: #4f46e5; color: white; padding: 12px 24px; text-decoration: none; border-radius: 6px;">Contact Support</a>
+                </p>
+              </div>
+              <div style="text-align: center; padding: 20px; color: #6b7280; font-size: 12px;">
+                <p>This is an automated message from SalonMate.</p>
+              </div>
+            </div>
+          `,
+          text: `Your business account ${updatedBusiness.name} has been suspended.\n\nWhile suspended:\n- Users cannot log in to the system\n- API operations are blocked\n- Existing appointments remain in the system\n\nIf you believe this is an error or would like to discuss reactivation, please contact our support team at support@salonmate.com.`
+        });
+
+        if (!suspensionEmail.success) {
+          console.error('Failed to send suspension email:', suspensionEmail.error);
+        }
+      }
+    }
+
+    sendSuccess(res, { id: updatedBusiness.id, name: updatedBusiness.name, status: updatedBusiness.status }, 'Tenant updated successfully');
   } catch (error) {
     console.error('Error updating tenant:', error);
     sendInternalError(res, 'Failed to update tenant');
