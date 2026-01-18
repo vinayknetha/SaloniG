@@ -692,11 +692,76 @@ const App: React.FC = () => {
       return;
     }
 
+    // Check if geofence is required for clock-in
+    let latitude: number | undefined;
+    let longitude: number | undefined;
+    let accuracy: number | undefined;
+
+    try {
+      const settingsRes = await fetch('/api/settings/notifications');
+      if (settingsRes.ok) {
+        const settingsData = await settingsRes.json();
+        const isGeofenceRequired = settingsData.data?.geofenceRequiredForClockIn ?? true;
+
+        if (isGeofenceRequired) {
+          // Get user's location
+          if (!('geolocation' in navigator)) {
+            toast.error('Location Required', 'Location services are not available on this device');
+            return;
+          }
+
+          try {
+            const position = await new Promise<GeolocationPosition>((resolve, reject) => {
+              navigator.geolocation.getCurrentPosition(resolve, reject, {
+                enableHighAccuracy: true,
+                timeout: 15000,
+                maximumAge: 0
+              });
+            });
+
+            latitude = position.coords.latitude;
+            longitude = position.coords.longitude;
+            accuracy = position.coords.accuracy;
+
+            // Check if within geofence
+            const geofenceRes = await fetch('/api/location/geofence-check', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ storeId, latitude, longitude })
+            });
+
+            if (geofenceRes.ok) {
+              const geofenceData = await geofenceRes.json();
+              if (!geofenceData.data?.isWithinGeofence) {
+                const distance = Math.round(geofenceData.data?.distanceFromStoreMeters || 0);
+                toast.error('Location Required', `You are ${distance}m away from the store. Please be at the store location to clock in.`);
+                return;
+              }
+            }
+          } catch (geoError: any) {
+            if (geoError.code === 1) {
+              toast.error('Location Required', 'Location permission denied. Please enable location access to clock in.');
+            } else if (geoError.code === 2) {
+              toast.error('Location Unavailable', 'Could not determine your location. Please try again.');
+            } else if (geoError.code === 3) {
+              toast.error('Location Timeout', 'Location request timed out. Please try again.');
+            } else {
+              toast.error('Location Error', 'Failed to verify your location. Please try again.');
+            }
+            return;
+          }
+        }
+      }
+    } catch (error) {
+      console.error('Failed to check geofence settings:', error);
+      // Continue without geofence check if settings fetch fails
+    }
+
     try {
       const response = await fetch('/api/clock/in', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ staffId, storeId, method: 'app' })
+        body: JSON.stringify({ staffId, storeId, method: 'app', latitude, longitude, accuracy })
       });
 
       if (!response.ok) {
