@@ -92,10 +92,13 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
           </div>
         </div>
         <div className="bg-slate-900 border border-slate-800 p-5 rounded-3xl">
-          <p className="text-slate-500 text-xs font-bold uppercase tracking-wider mb-2">Active Staff Now</p>
+          <p className="text-slate-500 text-xs font-bold uppercase tracking-wider mb-2">Staff Online</p>
           <div className="flex items-center gap-3">
             <div className="bg-blue-500/10 p-3 rounded-xl"><Users className="w-6 h-6 text-blue-400" /></div>
-            <span className="text-3xl font-black text-white">{totalActiveStaff}</span>
+            <div className="flex items-baseline gap-1">
+              <span className="text-3xl font-black text-white">{totalActiveStaff}</span>
+              <span className="text-xl font-bold text-slate-500">/ {allStaff.length}</span>
+            </div>
           </div>
         </div>
         <div className="bg-slate-900 border border-slate-800 p-5 rounded-3xl">
