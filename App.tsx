@@ -33,8 +33,10 @@ import { PasscodeSetup } from './components/auth/PasscodeSetup';
 import { PasscodeLogin } from './components/auth/PasscodeLogin';
 import { DeviceManager } from './components/auth/DeviceManager';
 import { TenantOnboarding } from './components/onboarding/TenantOnboarding';
+import { ImpersonationBanner } from './components/ImpersonationBanner';
 import { getDeviceFingerprint } from './src/utils/deviceFingerprint';
 import { hasSkippedPasscodeSetup, saveRecognizedUser, getRecognizedUser, clearRecognizedUser } from './src/utils/passcodePersistence';
+import type { ImpersonationState } from './src/utils/authPersistence';
 
 type ViewMode = 'dashboard' | 'history' | 'stores' | 'staff' | 'cash' | 'appointments' | 'storeOpen' | 'superadmin' | 'settings' | 'liveTracking' | 'services' | 'servicesCatalog';
 type AppMode = 'landing' | 'staff' | 'client';
@@ -256,6 +258,35 @@ const App: React.FC = () => {
 
   const [tenants, setTenants] = useState<Tenant[]>([]);
 
+  // Impersonation state
+  const [impersonation, setImpersonation] = useState<{
+    isActive: boolean;
+    mode: 'view_only' | 'full_access' | null;
+    sessionId: string | null;
+    originalAdmin: {
+      userId: string;
+      staffId: string;
+      displayName: string;
+      role: string;
+    } | null;
+    impersonatedUser: {
+      userId: string;
+      staffId: string;
+      displayName: string;
+      businessId: string;
+      businessName?: string;
+      storeId?: string;
+      storeName?: string;
+      role: string;
+      roles: string[];
+    } | null;
+  }>({
+    isActive: false,
+    mode: null,
+    sessionId: null,
+    originalAdmin: null,
+    impersonatedUser: null
+  });
 
   useEffect(() => {
     const fetchData = async () => {
@@ -647,6 +678,178 @@ const App: React.FC = () => {
     }));
     setViewMode('dashboard');
   };
+
+  // Impersonation handlers
+  const handleImpersonate = async (userId: string, mode: 'view_only' | 'full_access') => {
+    if (!barber.currentUser) return;
+
+    try {
+      const response = await fetch('/api/superadmin/impersonate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          superAdminUserId: barber.currentUser.id || barber.currentUser.staffId,
+          userId,
+          mode
+        })
+      });
+
+      if (!response.ok) {
+        const error = await response.json();
+        toast.error('Impersonation Failed', error.message || 'Failed to start impersonation');
+        return;
+      }
+
+      const result = await response.json();
+      const data = result.data;
+
+      // Save original admin info
+      const originalAdmin = {
+        userId: barber.currentUser.id || barber.currentUser.staffId || '',
+        staffId: barber.currentUser.staffId || barber.currentUser.id || '',
+        displayName: barber.currentUser.name || '',
+        role: barber.currentUser.role || 'SuperAdmin'
+      };
+
+      // Set impersonation state
+      setImpersonation({
+        isActive: true,
+        mode: data.mode,
+        sessionId: data.sessionId,
+        originalAdmin,
+        impersonatedUser: {
+          userId: data.impersonatedUser.userId,
+          staffId: data.impersonatedUser.staffId,
+          displayName: data.impersonatedUser.displayName || data.impersonatedUser.name,
+          businessId: data.impersonatedUser.businessId,
+          businessName: data.impersonatedUser.businessName,
+          storeId: data.impersonatedUser.storeId,
+          storeName: data.impersonatedUser.storeName,
+          role: data.impersonatedUser.role,
+          roles: data.impersonatedUser.roles
+        }
+      });
+
+      // Save to local storage for persistence
+      AuthPersistence.saveImpersonation({
+        isActive: true,
+        mode: data.mode,
+        sessionId: data.sessionId,
+        originalSuperAdmin: originalAdmin,
+        impersonatedUser: {
+          userId: data.impersonatedUser.userId,
+          staffId: data.impersonatedUser.staffId,
+          displayName: data.impersonatedUser.displayName || data.impersonatedUser.name,
+          businessId: data.impersonatedUser.businessId,
+          businessName: data.impersonatedUser.businessName,
+          storeId: data.impersonatedUser.storeId,
+          storeName: data.impersonatedUser.storeName,
+          role: data.impersonatedUser.role,
+          roles: data.impersonatedUser.roles
+        }
+      });
+
+      // Update the barber state to impersonated user
+      setBarber(prev => ({
+        ...prev,
+        currentUser: {
+          ...data.impersonatedUser,
+          id: data.impersonatedUser.staffId,
+          name: data.impersonatedUser.displayName || data.impersonatedUser.name
+        }
+      }));
+
+      // Set view mode to dashboard for the impersonated user
+      setViewMode('dashboard');
+
+      toast.success(
+        mode === 'view_only' ? 'Viewing User' : 'Acting as User',
+        `Now ${mode === 'view_only' ? 'viewing' : 'acting'} as ${data.impersonatedUser.displayName || data.impersonatedUser.name}`
+      );
+    } catch (error) {
+      console.error('Impersonation error:', error);
+      toast.error('Error', 'Failed to start impersonation session');
+    }
+  };
+
+  const handleExitImpersonation = async () => {
+    if (!impersonation.isActive || !impersonation.originalAdmin) return;
+
+    try {
+      // End impersonation session on the server
+      await fetch('/api/superadmin/impersonate/end', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          sessionId: impersonation.sessionId,
+          reason: 'manual'
+        })
+      });
+
+      // Restore original SuperAdmin user
+      const originalAdmin = impersonation.originalAdmin;
+
+      setBarber(prev => ({
+        ...prev,
+        currentUser: {
+          id: originalAdmin.staffId,
+          staffId: originalAdmin.staffId,
+          name: originalAdmin.displayName,
+          role: originalAdmin.role,
+          roles: ['SuperAdmin'],
+          businessId: '', // SuperAdmin doesn't have a specific business
+          storeId: ''
+        }
+      }));
+
+      // Clear impersonation state
+      setImpersonation({
+        isActive: false,
+        mode: null,
+        sessionId: null,
+        originalAdmin: null,
+        impersonatedUser: null
+      });
+
+      AuthPersistence.clearImpersonation();
+
+      // Return to SuperAdmin dashboard
+      setViewMode('superadmin');
+
+      toast.success('Impersonation Ended', 'You are now back as Super Admin');
+    } catch (error) {
+      console.error('Error ending impersonation:', error);
+      toast.error('Error', 'Failed to end impersonation session');
+    }
+  };
+
+  // Restore impersonation state on app load
+  useEffect(() => {
+    const restoreImpersonation = () => {
+      const stored = AuthPersistence.restoreImpersonation();
+      if (stored && stored.isActive) {
+        setImpersonation({
+          isActive: true,
+          mode: stored.mode,
+          sessionId: stored.sessionId,
+          originalAdmin: stored.originalSuperAdmin,
+          impersonatedUser: stored.impersonatedUser
+        });
+
+        // Update barber state to impersonated user
+        setBarber(prev => ({
+          ...prev,
+          currentUser: {
+            ...stored.impersonatedUser,
+            id: stored.impersonatedUser.staffId,
+            name: stored.impersonatedUser.displayName
+          }
+        }));
+      }
+    };
+
+    restoreImpersonation();
+  }, []);
 
   const switchRole = (newRole: string) => {
     if (!barber.currentUser) return;
@@ -1634,7 +1837,17 @@ const App: React.FC = () => {
   // If Manager/Owner, they might want to see "Assigned to Others" too, but let's stick to the prompt's request for "My Appointments".
 
   return (
-    <div className="min-h-screen bg-slate-950 pb-20">
+    <div className={`min-h-screen bg-slate-950 pb-20 ${impersonation.isActive ? 'pt-12' : ''}`}>
+      {/* Impersonation Banner */}
+      {impersonation.isActive && impersonation.mode && impersonation.impersonatedUser && (
+        <ImpersonationBanner
+          mode={impersonation.mode}
+          impersonatedUserName={impersonation.impersonatedUser.displayName}
+          impersonatedBusinessName={impersonation.impersonatedUser.businessName}
+          onExit={handleExitImpersonation}
+        />
+      )}
+
       {/* Passcode Setup Modal */}
       {showPasscodeSetup && pendingLoginUser && (
         <PasscodeSetup
@@ -1892,6 +2105,7 @@ const App: React.FC = () => {
                 allStaff={barber.staff}
                 allStores={barber.stores}
                 globalHistory={barber.history}
+                onImpersonate={handleImpersonate}
              />
         ) : viewMode === 'settings' && isOwner ? (
              <NotificationSettings />
