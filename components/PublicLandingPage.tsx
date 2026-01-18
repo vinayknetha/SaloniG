@@ -169,8 +169,8 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, o
           const distance = calculateDistance(
             userLocation.lat,
             userLocation.lng,
-            store.latitude,
-            store.longitude
+            Number(store.latitude),
+            Number(store.longitude)
           );
           return { ...store, _dist: distance };
         }
