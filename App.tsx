@@ -526,10 +526,11 @@ const App: React.FC = () => {
     }
 
     // Check if user should be prompted to set up passcode
-    const userId = employee.id || staffId;
-    if (userId && !hasSkippedPasscodeSetup(userId)) {
+    // Use userId (from users table) for passcode, not id (which is staffId)
+    const passcodeUserId = employee.userId || employee.id || staffId;
+    if (passcodeUserId && !hasSkippedPasscodeSetup(passcodeUserId)) {
       try {
-        const passcodeStatusRes = await fetch(`/api/auth/passcode/status?userId=${userId}`);
+        const passcodeStatusRes = await fetch(`/api/auth/passcode/status?userId=${passcodeUserId}`);
         if (passcodeStatusRes.ok) {
           const statusData = await passcodeStatusRes.json();
           if (!statusData.data?.hasPasscode) {
@@ -1492,7 +1493,7 @@ const App: React.FC = () => {
       {/* Passcode Setup Modal */}
       {showPasscodeSetup && pendingLoginUser && (
         <PasscodeSetup
-          userId={pendingLoginUser.id || ''}
+          userId={pendingLoginUser.userId || pendingLoginUser.id || ''}
           displayName={pendingLoginUser.name || pendingLoginUser.displayName || ''}
           onComplete={() => {
             setShowPasscodeSetup(false);
