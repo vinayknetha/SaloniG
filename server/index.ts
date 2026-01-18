@@ -5,6 +5,7 @@ import { Pool } from 'pg';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import cron from 'node-cron';
+import * as bcrypt from 'bcrypt';
 
 // Middleware imports
 import { corsConfig } from './middleware/corsConfig.js';
@@ -91,6 +92,14 @@ import {
   tokenParamSchema
 } from './schemas/auth.schema.js';
 import {
+  setupPasscodeSchema,
+  verifyPasscodeSchema,
+  changePasscodeSchema,
+  deviceCheckSchema,
+  skipPasscodeSchema,
+  revokeDeviceParamSchema
+} from './schemas/passcode.schema.js';
+import {
   createTenantSchema,
   updateTenantSchema,
   tenantQuerySchema,
@@ -105,6 +114,8 @@ import { LocationTrackingService } from './services/locationTrackingService.js';
 import { StoreClosingService } from './services/storeClosingService.js';
 import { AuthService } from './services/authService.js';
 import { EmailService } from './services/emailService.js';
+import { PasscodeService } from './services/passcodeService.js';
+import { DeviceService } from './services/deviceService.js';
 
 // Utility imports
 import {
@@ -156,6 +167,8 @@ const locationTrackingService = new LocationTrackingService(pool);
 const storeClosingService = new StoreClosingService(pool, notificationService);
 const authService = new AuthService(pool);
 const emailService = new EmailService();
+const passcodeService = new PasscodeService(pool);
+const deviceService = new DeviceService(pool);
 
 const isValidUUID = (str: string): boolean => {
   const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -366,6 +379,267 @@ app.post('/api/auth/reset-password', writeLimiter, validate(resetPasswordSchema)
 });
 
 // ============================================================================
+// QUICK PASSCODE LOGIN
+// ============================================================================
+
+// Check if device is recognized (for quick login)
+app.get('/api/auth/device/check', async (req, res) => {
+  try {
+    const fingerprint = req.query.fingerprint as string;
+
+    if (!fingerprint || fingerprint.length !== 64) {
+      return sendBadRequest(res, 'Invalid device fingerprint');
+    }
+
+    const user = await deviceService.getUserByDeviceFingerprint(fingerprint);
+
+    if (!user) {
+      return sendSuccess(res, { recognized: false });
+    }
+
+    sendSuccess(res, {
+      recognized: true,
+      userId: user.userId,
+      displayName: user.displayName,
+      hasPasscode: user.hasPasscode
+    });
+  } catch (error) {
+    console.error('Device check error:', error);
+    sendInternalError(res, 'Device check failed');
+  }
+});
+
+// Set up passcode + register device
+app.post('/api/auth/passcode/setup', writeLimiter, validate(setupPasscodeSchema), async (req, res) => {
+  try {
+    const { userId } = req.query;
+    const { passcode, deviceFingerprint, deviceInfo } = req.body;
+    const ipAddress = req.ip || req.socket.remoteAddress;
+
+    if (!userId || typeof userId !== 'string') {
+      return sendBadRequest(res, 'userId query parameter is required');
+    }
+
+    // Set up passcode
+    const passcodeResult = await passcodeService.setupPasscode(userId, passcode);
+    if (!passcodeResult.success) {
+      return sendBadRequest(res, passcodeResult.error || 'Failed to set up passcode');
+    }
+
+    // Register device
+    const deviceResult = await deviceService.registerDevice(userId, deviceFingerprint, deviceInfo, ipAddress);
+    if (!deviceResult.success) {
+      return sendBadRequest(res, deviceResult.error || 'Failed to register device');
+    }
+
+    sendCreated(res, {
+      success: true,
+      deviceId: deviceResult.deviceId
+    }, 'Passcode set up successfully');
+  } catch (error) {
+    console.error('Passcode setup error:', error);
+    sendInternalError(res, 'Failed to set up passcode');
+  }
+});
+
+// Quick login with passcode
+app.post('/api/auth/passcode/verify', writeLimiter, validate(verifyPasscodeSchema), async (req, res) => {
+  try {
+    const { userId, passcode, deviceFingerprint } = req.body;
+    const ipAddress = req.ip || req.socket.remoteAddress;
+
+    // Check if device is trusted
+    const isTrusted = await deviceService.isDeviceTrusted(userId, deviceFingerprint);
+    if (!isTrusted) {
+      return sendBadRequest(res, 'Device not recognized. Please login with password.');
+    }
+
+    // Verify passcode
+    const result = await passcodeService.verifyPasscode(userId, passcode, deviceFingerprint, ipAddress);
+
+    if (!result.success) {
+      return res.status(401).json({
+        error: result.error,
+        locked: result.locked || false,
+        remainingAttempts: result.remainingAttempts
+      });
+    }
+
+    // Update device last used
+    await deviceService.updateDeviceUsage(deviceFingerprint, ipAddress);
+
+    // Get full user details for session
+    const staffResult = await pool.query(`
+      SELECT
+        u.user_id as "userId",
+        COALESCE(s.staff_id, u.user_id) as "staffId",
+        u.display_name as "displayName",
+        u.email,
+        s.designation,
+        s.primary_store_id as "storeId",
+        st.store_name as "storeName",
+        u.business_id as "businessId",
+        u.user_type as "userType"
+      FROM users u
+      LEFT JOIN staff s ON u.user_id = s.user_id
+      LEFT JOIN stores st ON s.primary_store_id = st.store_id
+      WHERE u.user_id = $1 AND u.status = 'active'
+    `, [userId]);
+
+    if (staffResult.rows.length === 0) {
+      return sendBadRequest(res, 'User not found');
+    }
+
+    const user = staffResult.rows[0];
+
+    sendSuccess(res, {
+      id: user.staffId,
+      staffId: user.staffId,
+      userId: user.userId,
+      name: user.displayName,
+      displayName: user.displayName,
+      email: user.email,
+      role: user.designation || user.userType || 'Staff',
+      designation: user.designation,
+      storeId: user.storeId,
+      storeName: user.storeName,
+      businessId: user.businessId
+    }, 'Login successful');
+  } catch (error) {
+    console.error('Passcode verify error:', error);
+    sendInternalError(res, 'Verification failed');
+  }
+});
+
+// Skip passcode setup (register device only)
+app.post('/api/auth/passcode/skip', writeLimiter, validate(skipPasscodeSchema), async (req, res) => {
+  try {
+    const { userId } = req.query;
+    const { deviceFingerprint } = req.body;
+    const ipAddress = req.ip || req.socket.remoteAddress;
+
+    if (!userId || typeof userId !== 'string') {
+      return sendBadRequest(res, 'userId query parameter is required');
+    }
+
+    // Register device anyway so we can recognize user later
+    await deviceService.registerDevice(userId, deviceFingerprint, undefined, ipAddress);
+
+    sendSuccess(res, { success: true }, 'Setup skipped');
+  } catch (error) {
+    console.error('Skip passcode error:', error);
+    sendInternalError(res, 'Failed to skip setup');
+  }
+});
+
+// List user's trusted devices
+app.get('/api/auth/devices', async (req, res) => {
+  try {
+    const { userId, currentFingerprint } = req.query;
+
+    if (!userId || typeof userId !== 'string') {
+      return sendBadRequest(res, 'userId query parameter is required');
+    }
+
+    const devices = await deviceService.getUserDevices(
+      userId,
+      typeof currentFingerprint === 'string' ? currentFingerprint : undefined
+    );
+
+    sendSuccess(res, devices);
+  } catch (error) {
+    console.error('Get devices error:', error);
+    sendInternalError(res, 'Failed to get devices');
+  }
+});
+
+// Revoke a trusted device
+app.delete('/api/auth/devices/:deviceId', async (req, res) => {
+  try {
+    const { deviceId } = req.params;
+    const { userId } = req.query;
+
+    if (!userId || typeof userId !== 'string') {
+      return sendBadRequest(res, 'userId query parameter is required');
+    }
+
+    const result = await deviceService.revokeDevice(userId, deviceId);
+
+    if (!result.success) {
+      return sendNotFound(res, result.error || 'Device not found');
+    }
+
+    sendSuccess(res, null, 'Device revoked successfully');
+  } catch (error) {
+    console.error('Revoke device error:', error);
+    sendInternalError(res, 'Failed to revoke device');
+  }
+});
+
+// Change passcode
+app.put('/api/auth/passcode', writeLimiter, validate(changePasscodeSchema), async (req, res) => {
+  try {
+    const { userId } = req.query;
+    const { oldPasscode, newPasscode } = req.body;
+
+    if (!userId || typeof userId !== 'string') {
+      return sendBadRequest(res, 'userId query parameter is required');
+    }
+
+    const result = await passcodeService.changePasscode(userId, oldPasscode, newPasscode);
+
+    if (!result.success) {
+      return sendBadRequest(res, result.error || 'Failed to change passcode');
+    }
+
+    sendSuccess(res, null, 'Passcode changed successfully');
+  } catch (error) {
+    console.error('Change passcode error:', error);
+    sendInternalError(res, 'Failed to change passcode');
+  }
+});
+
+// Remove passcode
+app.delete('/api/auth/passcode', async (req, res) => {
+  try {
+    const { userId } = req.query;
+
+    if (!userId || typeof userId !== 'string') {
+      return sendBadRequest(res, 'userId query parameter is required');
+    }
+
+    const result = await passcodeService.removePasscode(userId);
+
+    if (!result.success) {
+      return sendBadRequest(res, result.error || 'Failed to remove passcode');
+    }
+
+    sendSuccess(res, null, 'Passcode removed successfully');
+  } catch (error) {
+    console.error('Remove passcode error:', error);
+    sendInternalError(res, 'Failed to remove passcode');
+  }
+});
+
+// Check if user has passcode
+app.get('/api/auth/passcode/status', async (req, res) => {
+  try {
+    const { userId } = req.query;
+
+    if (!userId || typeof userId !== 'string') {
+      return sendBadRequest(res, 'userId query parameter is required');
+    }
+
+    const hasPasscode = await passcodeService.hasPasscode(userId);
+
+    sendSuccess(res, { hasPasscode });
+  } catch (error) {
+    console.error('Passcode status error:', error);
+    sendInternalError(res, 'Failed to check passcode status');
+  }
+});
+
+// ============================================================================
 // STAFF INVITATIONS
 // ============================================================================
 
@@ -390,11 +664,18 @@ app.post('/api/staff/invite', writeLimiter, validate(staffInviteSchema), async (
       return sendBadRequest(res, result.error || 'Failed to send invitation');
     }
 
+    // Generate invite URL
+    const appUrl = process.env.APP_URL || 'http://localhost:5000';
+    const inviteUrl = `${appUrl}?invite-token=${result.token}`;
+
     // In a real app, send email with invitation link here
     console.log(`Staff invitation token for ${email}: ${result.token}`);
+    console.log(`Invite URL: ${inviteUrl}`);
 
     sendCreated(res, {
-      invitationId: result.invitationId
+      invitationId: result.invitationId,
+      token: result.token,
+      inviteUrl
     }, 'Invitation sent successfully');
   } catch (error) {
     console.error('Staff invitation error:', error);
@@ -443,6 +724,135 @@ app.post('/api/staff/accept-invite', writeLimiter, validate(acceptInviteSchema),
   } catch (error) {
     console.error('Accept invitation error:', error);
     sendInternalError(res, 'Failed to accept invitation');
+  }
+});
+
+// List pending invitations for a business
+app.get('/api/staff/invitations', async (req, res) => {
+  try {
+    const { businessId } = req.query;
+
+    if (!businessId || typeof businessId !== 'string') {
+      return sendBadRequest(res, 'businessId query parameter is required');
+    }
+
+    const result = await pool.query(`
+      SELECT
+        si.invitation_id as id,
+        si.email,
+        si.designation,
+        si.department,
+        si.employment_type as "employmentType",
+        si.status,
+        si.invited_by as "invitedBy",
+        si.invited_by_name as "invitedByName",
+        si.token,
+        si.created_at as "createdAt",
+        si.expires_at as "expiresAt",
+        s.store_id as "storeId",
+        s.store_name as "storeName"
+      FROM staff_invitations si
+      LEFT JOIN stores s ON si.store_id = s.store_id
+      WHERE si.business_id = $1
+        AND si.status = 'pending'
+        AND si.expires_at > NOW()
+      ORDER BY si.created_at DESC
+    `, [businessId]);
+
+    sendSuccess(res, result.rows);
+  } catch (error) {
+    console.error('Error fetching invitations:', error);
+    sendInternalError(res, 'Failed to fetch invitations');
+  }
+});
+
+// Cancel a pending invitation
+app.delete('/api/staff/invitations/:id', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { businessId } = req.query;
+
+    if (!businessId || typeof businessId !== 'string') {
+      return sendBadRequest(res, 'businessId query parameter is required');
+    }
+
+    const result = await pool.query(`
+      UPDATE staff_invitations
+      SET status = 'cancelled', updated_at = NOW()
+      WHERE invitation_id = $1 AND business_id = $2 AND status = 'pending'
+      RETURNING invitation_id
+    `, [id, businessId]);
+
+    if (result.rowCount === 0) {
+      return sendNotFound(res, 'Invitation not found or already processed');
+    }
+
+    sendSuccess(res, { cancelled: true }, 'Invitation cancelled successfully');
+  } catch (error) {
+    console.error('Error cancelling invitation:', error);
+    sendInternalError(res, 'Failed to cancel invitation');
+  }
+});
+
+// Resend an invitation (generates new token)
+app.post('/api/staff/invitations/:id/resend', writeLimiter, async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { businessId } = req.body;
+
+    if (!businessId) {
+      return sendBadRequest(res, 'businessId is required');
+    }
+
+    // Get the existing invitation details
+    const existing = await pool.query(`
+      SELECT email, store_id, designation, department, employment_type, invited_by, invited_by_name
+      FROM staff_invitations
+      WHERE invitation_id = $1 AND business_id = $2 AND status = 'pending'
+    `, [id, businessId]);
+
+    if (existing.rowCount === 0) {
+      return sendNotFound(res, 'Invitation not found or already processed');
+    }
+
+    const inv = existing.rows[0];
+
+    // Create new invitation with same details
+    const result = await authService.createStaffInvitation({
+      businessId,
+      storeId: inv.store_id,
+      email: inv.email,
+      designation: inv.designation,
+      department: inv.department,
+      employmentType: inv.employment_type,
+      invitedBy: inv.invited_by,
+      invitedByName: inv.invited_by_name
+    });
+
+    if (!result.success) {
+      return sendBadRequest(res, result.error || 'Failed to resend invitation');
+    }
+
+    // Cancel the old invitation
+    await pool.query(`
+      UPDATE staff_invitations
+      SET status = 'cancelled', updated_at = NOW()
+      WHERE invitation_id = $1
+    `, [id]);
+
+    const appUrl = process.env.APP_URL || 'http://localhost:5000';
+    const inviteUrl = `${appUrl}?invite-token=${result.token}`;
+
+    console.log(`Resent invitation for ${inv.email}: ${result.token}`);
+
+    sendCreated(res, {
+      invitationId: result.invitationId,
+      token: result.token,
+      inviteUrl
+    }, 'Invitation resent successfully');
+  } catch (error) {
+    console.error('Error resending invitation:', error);
+    sendInternalError(res, 'Failed to resend invitation');
   }
 });
 
@@ -2752,7 +3162,7 @@ app.post('/api/staff', async (req, res) => {
       certifications, payType, baseSalary, hourlyRate, dailyRate, commissionEnabled, commissionPercentage,
       commissionType, tipEligible, tipPoolParticipant, bankName, bankAccountNumber, bankIfscCode,
       bankAccountHolderName, resumeUrl, idProofUrl, addressProofUrl, photoUrl, status, primaryStoreId,
-      businessId
+      businessId, password
     } = req.body;
 
     if (!firstName || !lastName) {
@@ -2766,13 +3176,21 @@ app.post('/api/staff', async (req, res) => {
     // Validate businessId exists and is not suspended
     if (!await validateBusinessId(businessId, res)) return;
 
+    // Hash password if provided (Quick Add mode)
+    let passwordHash: string | null = null;
+    if (password) {
+      passwordHash = await bcrypt.hash(password, 12);
+      console.log(`[Staff Create] Password provided, hash generated: ${passwordHash ? 'yes' : 'no'}, length: ${passwordHash?.length}`);
+    }
+
     const userResult = await pool.query(
-      `INSERT INTO users (first_name, last_name, display_name, email, phone, status, profile_photo_url)
-       VALUES ($1, $2, $3, $4, $5, 'active', $6)
-       RETURNING user_id`,
-      [firstName, lastName, displayName || `${firstName} ${lastName}`, email || null, phone || null, photoUrl || null]
+      `INSERT INTO users (first_name, last_name, display_name, email, phone, status, profile_photo_url, password_hash)
+       VALUES ($1, $2, $3, $4, $5, 'active', $6, $7)
+       RETURNING user_id, password_hash`,
+      [firstName, lastName, displayName || `${firstName} ${lastName}`, email || null, phone || null, photoUrl || null, passwordHash]
     );
     const userId = userResult.rows[0].user_id;
+    console.log(`[Staff Create] User created with id: ${userId}, password_hash saved: ${userResult.rows[0].password_hash ? 'yes' : 'no'}`);
     
     const staffResult = await pool.query(
       `INSERT INTO staff (
