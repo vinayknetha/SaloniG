@@ -2666,7 +2666,8 @@ app.get('/api/staff', async (req, res) => {
 app.get('/api/staff/:id', async (req, res) => {
   try {
     const { id } = req.params;
-    const result = await pool.query(`
+    // First try to find by staff_id
+    let result = await pool.query(`
       SELECT s.staff_id as id, s.employee_code as "employeeCode",
              u.first_name as "firstName", u.last_name as "lastName", u.display_name as "displayName",
              u.email, u.phone, s.designation, s.department, s.employment_type as "employmentType",
@@ -2703,9 +2704,24 @@ app.get('/api/staff/:id', async (req, res) => {
       LEFT JOIN employee_balances eb ON s.staff_id = eb.staff_id
       WHERE s.staff_id = $1
     `, [id]);
-    
+
+    // If not found by staff_id, try by user_id (for owners without staff records)
     if (result.rows.length === 0) {
-      return res.status(404).json({ error: 'Staff not found' });
+      result = await pool.query(`
+        SELECT u.user_id as id, u.user_id as "userId",
+               u.first_name as "firstName", u.last_name as "lastName", u.display_name as "displayName",
+               u.display_name as name,
+               u.email, u.phone, u.user_type as "userType",
+               u.business_id as "businessId",
+               u.profile_photo_url as "profileImage",
+               TRUE as "canOpenStore", TRUE as "canCloseStore"
+        FROM users u
+        WHERE u.user_id = $1
+      `, [id]);
+
+      if (result.rows.length === 0) {
+        return res.status(404).json({ error: 'Staff not found' });
+      }
     }
     
     const row = result.rows[0];
