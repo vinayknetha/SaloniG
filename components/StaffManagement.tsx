@@ -1,6 +1,22 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Employee, Store, EmploymentType, PayType, SkillLevel, StaffStatus, Department, CommissionType } from '../types';
-import { UserPlus, Search, User, Briefcase, MapPin, BadgeCheck, Shield, Users, Edit2, X, Save, HandCoins, Phone, Mail, Calendar, Clock, IndianRupee, Star, Building2, CreditCard, FileText, Award, ChevronRight } from 'lucide-react';
+import { UserPlus, Search, User, Briefcase, MapPin, BadgeCheck, Shield, Users, Edit2, X, Save, HandCoins, Phone, Mail, Calendar, Clock, IndianRupee, Star, Building2, CreditCard, FileText, Award, ChevronRight, Eye, EyeOff, Send, Copy, RefreshCw, Trash2, KeyRound } from 'lucide-react';
+
+interface Invitation {
+  id: string;
+  email: string;
+  designation?: string;
+  department?: string;
+  employmentType?: string;
+  status: string;
+  invitedBy: string;
+  invitedByName?: string;
+  token: string;
+  createdAt: string;
+  expiresAt: string;
+  storeId?: string;
+  storeName?: string;
+}
 
 interface StaffManagementProps {
   staff: Employee[];
@@ -9,6 +25,7 @@ interface StaffManagementProps {
   onUpdateStaff?: (employee: Employee) => void;
   initialSelectedEmployee?: Employee | null;
   onClearInitialSelection?: () => void;
+  currentUser?: { id: string; name: string; businessId: string };
 }
 
 const EMPLOYMENT_TYPES: { value: EmploymentType; label: string }[] = [
@@ -158,13 +175,21 @@ const initialFormData: StaffFormData = {
   canCloseStore: false,
 };
 
-export const StaffManagement: React.FC<StaffManagementProps> = ({ staff, stores, onAddStaff, onUpdateStaff, initialSelectedEmployee, onClearInitialSelection }) => {
+export const StaffManagement: React.FC<StaffManagementProps> = ({ staff, stores, onAddStaff, onUpdateStaff, initialSelectedEmployee, onClearInitialSelection, currentUser }) => {
   const [isAddMode, setIsAddMode] = useState(false);
   const [editingEmployee, setEditingEmployee] = useState<Employee | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [activeTab, setActiveTab] = useState<FormTab>('basic');
   const [formData, setFormData] = useState<StaffFormData>(initialFormData);
   const [selectedEmployee, setSelectedEmployee] = useState<Employee | null>(null);
+
+  // Onboarding mode state
+  const [onboardingMode, setOnboardingMode] = useState<'quick' | 'invite'>('quick');
+  const [tempPassword, setTempPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [pendingInvitations, setPendingInvitations] = useState<Invitation[]>([]);
+  const [inviteLoading, setInviteLoading] = useState(false);
+  const [copiedUrl, setCopiedUrl] = useState<string | null>(null);
 
   // Reference to track if we've processed the initial selection
   const hasProcessedInitialSelection = useRef(false);
@@ -174,10 +199,133 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({ staff, stores,
     return stores.find(s => s.id === storeId)?.name || 'Unknown Store';
   };
 
+  // Generate a strong random password
+  const generatePassword = () => {
+    const upper = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+    const lower = 'abcdefghijklmnopqrstuvwxyz';
+    const numbers = '0123456789';
+    const special = '!@#$%^&*';
+    const all = upper + lower + numbers + special;
+
+    let password = '';
+    password += upper[Math.floor(Math.random() * upper.length)];
+    password += lower[Math.floor(Math.random() * lower.length)];
+    password += numbers[Math.floor(Math.random() * numbers.length)];
+    password += special[Math.floor(Math.random() * special.length)];
+
+    for (let i = 4; i < 12; i++) {
+      password += all[Math.floor(Math.random() * all.length)];
+    }
+
+    // Shuffle the password
+    const shuffled = password.split('').sort(() => Math.random() - 0.5).join('');
+    setTempPassword(shuffled);
+    setShowPassword(true);
+  };
+
+  // Validate password requirements
+  const validatePassword = (pwd: string): { valid: boolean; errors: string[] } => {
+    const errors: string[] = [];
+    if (pwd.length < 8) errors.push('At least 8 characters');
+    if (!/[A-Z]/.test(pwd)) errors.push('One uppercase letter');
+    if (!/[a-z]/.test(pwd)) errors.push('One lowercase letter');
+    if (!/[0-9]/.test(pwd)) errors.push('One number');
+    return { valid: errors.length === 0, errors };
+  };
+
+  // Fetch pending invitations
+  const fetchInvitations = async () => {
+    if (!currentUser?.businessId) return;
+    try {
+      const response = await fetch(`/api/staff/invitations?businessId=${currentUser.businessId}`);
+      if (response.ok) {
+        const data = await response.json();
+        setPendingInvitations(data.data || []);
+      }
+    } catch (error) {
+      console.error('Failed to fetch invitations:', error);
+    }
+  };
+
+  // Resend invitation
+  const resendInvite = async (inviteId: string) => {
+    if (!currentUser?.businessId) return;
+    setInviteLoading(true);
+    try {
+      const response = await fetch(`/api/staff/invitations/${inviteId}/resend`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ businessId: currentUser.businessId })
+      });
+      if (response.ok) {
+        const data = await response.json();
+        await fetchInvitations();
+        if (data.data?.inviteUrl) {
+          await navigator.clipboard.writeText(data.data.inviteUrl);
+          setCopiedUrl(inviteId);
+          setTimeout(() => setCopiedUrl(null), 2000);
+        }
+      }
+    } catch (error) {
+      console.error('Failed to resend invitation:', error);
+    } finally {
+      setInviteLoading(false);
+    }
+  };
+
+  // Cancel invitation
+  const cancelInvite = async (inviteId: string) => {
+    if (!currentUser?.businessId) return;
+    setInviteLoading(true);
+    try {
+      const response = await fetch(`/api/staff/invitations/${inviteId}?businessId=${currentUser.businessId}`, {
+        method: 'DELETE'
+      });
+      if (response.ok) {
+        await fetchInvitations();
+      }
+    } catch (error) {
+      console.error('Failed to cancel invitation:', error);
+    } finally {
+      setInviteLoading(false);
+    }
+  };
+
+  // Copy invite URL to clipboard
+  const copyInviteUrl = async (token: string, inviteId: string) => {
+    const url = `${window.location.origin}?invite-token=${token}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopiedUrl(inviteId);
+      setTimeout(() => setCopiedUrl(null), 2000);
+    } catch (error) {
+      console.error('Failed to copy URL:', error);
+    }
+  };
+
+  // Format date for display
+  const formatDate = (dateStr: string) => {
+    return new Date(dateStr).toLocaleDateString('en-IN', {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric'
+    });
+  };
+
+  // Fetch invitations on mount and when currentUser changes
+  useEffect(() => {
+    if (currentUser?.businessId) {
+      fetchInvitations();
+    }
+  }, [currentUser?.businessId]);
+
   const handleOpenAdd = () => {
     setEditingEmployee(null);
     setFormData(initialFormData);
     setActiveTab('basic');
+    setOnboardingMode('quick');
+    setTempPassword('');
+    setShowPassword(false);
     setIsAddMode(true);
   };
 
@@ -252,69 +400,196 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({ staff, stores,
     }
   }, [initialSelectedEmployee]);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!formData.firstName || !formData.lastName) return;
 
-    const employeeData: Employee = {
-      id: editingEmployee?.id || `staff-${Date.now()}`,
-      name: formData.displayName || `${formData.firstName} ${formData.lastName}`,
-      role: formData.designation || 'Staff',
-      roles: [formData.designation || 'Staff'],
-      avatar: formData.photoUrl || undefined,
-      storeId: formData.primaryStoreId || undefined,
-      cashAdvanceLimit: formData.cashAdvanceLimit ? parseFloat(formData.cashAdvanceLimit) : undefined,
-      employeeCode: formData.employeeCode || undefined,
-      firstName: formData.firstName,
-      lastName: formData.lastName,
-      displayName: formData.displayName || `${formData.firstName} ${formData.lastName}`,
-      email: formData.email || undefined,
-      phone: formData.phone || undefined,
-      designation: formData.designation || undefined,
-      department: formData.department,
-      employmentType: formData.employmentType,
-      hireDate: formData.hireDate || undefined,
-      confirmationDate: formData.confirmationDate || undefined,
-      probationEndDate: formData.probationEndDate || undefined,
-      terminationDate: formData.terminationDate || undefined,
-      terminationReason: formData.terminationReason || undefined,
-      reportsTo: formData.reportsTo || undefined,
-      defaultShiftStart: formData.defaultShiftStart || undefined,
-      defaultShiftEnd: formData.defaultShiftEnd || undefined,
-      weeklyOffDays: formData.weeklyOffDays.length > 0 ? formData.weeklyOffDays : undefined,
-      specializations: formData.specializations ? formData.specializations.split(',').map(s => s.trim()) : undefined,
-      skillLevel: formData.skillLevel,
-      certifications: formData.certifications ? formData.certifications.split(',').map(s => s.trim()) : undefined,
-      payType: formData.payType,
-      baseSalary: formData.baseSalary ? parseFloat(formData.baseSalary) : undefined,
-      hourlyRate: formData.hourlyRate ? parseFloat(formData.hourlyRate) : undefined,
-      dailyRate: formData.dailyRate ? parseFloat(formData.dailyRate) : undefined,
-      commissionEnabled: formData.commissionEnabled,
-      commissionPercentage: formData.commissionPercentage ? parseFloat(formData.commissionPercentage) : undefined,
-      commissionType: formData.commissionType,
-      tipEligible: formData.tipEligible,
-      tipPoolParticipant: formData.tipPoolParticipant,
-      bankName: formData.bankName || undefined,
-      bankAccountNumber: formData.bankAccountNumber || undefined,
-      bankIfscCode: formData.bankIfscCode || undefined,
-      bankAccountHolderName: formData.bankAccountHolderName || undefined,
-      resumeUrl: formData.resumeUrl || undefined,
-      idProofUrl: formData.idProofUrl || undefined,
-      addressProofUrl: formData.addressProofUrl || undefined,
-      photoUrl: formData.photoUrl || undefined,
-      status: formData.status,
-      canOpenStore: formData.canOpenStore,
-      canCloseStore: formData.canCloseStore,
-    };
+    // For editing existing employee, use the normal flow
+    if (editingEmployee) {
+      if (!formData.firstName || !formData.lastName) return;
 
-    if (editingEmployee && onUpdateStaff) {
-      onUpdateStaff(employeeData);
-    } else {
-      onAddStaff(employeeData);
+      const employeeData: Employee = {
+        id: editingEmployee.id,
+        name: formData.displayName || `${formData.firstName} ${formData.lastName}`,
+        role: formData.designation || 'Staff',
+        roles: [formData.designation || 'Staff'],
+        avatar: formData.photoUrl || undefined,
+        storeId: formData.primaryStoreId || undefined,
+        cashAdvanceLimit: formData.cashAdvanceLimit ? parseFloat(formData.cashAdvanceLimit) : undefined,
+        employeeCode: formData.employeeCode || undefined,
+        firstName: formData.firstName,
+        lastName: formData.lastName,
+        displayName: formData.displayName || `${formData.firstName} ${formData.lastName}`,
+        email: formData.email || undefined,
+        phone: formData.phone || undefined,
+        designation: formData.designation || undefined,
+        department: formData.department,
+        employmentType: formData.employmentType,
+        hireDate: formData.hireDate || undefined,
+        confirmationDate: formData.confirmationDate || undefined,
+        probationEndDate: formData.probationEndDate || undefined,
+        terminationDate: formData.terminationDate || undefined,
+        terminationReason: formData.terminationReason || undefined,
+        reportsTo: formData.reportsTo || undefined,
+        defaultShiftStart: formData.defaultShiftStart || undefined,
+        defaultShiftEnd: formData.defaultShiftEnd || undefined,
+        weeklyOffDays: formData.weeklyOffDays.length > 0 ? formData.weeklyOffDays : undefined,
+        specializations: formData.specializations ? formData.specializations.split(',').map(s => s.trim()) : undefined,
+        skillLevel: formData.skillLevel,
+        certifications: formData.certifications ? formData.certifications.split(',').map(s => s.trim()) : undefined,
+        payType: formData.payType,
+        baseSalary: formData.baseSalary ? parseFloat(formData.baseSalary) : undefined,
+        hourlyRate: formData.hourlyRate ? parseFloat(formData.hourlyRate) : undefined,
+        dailyRate: formData.dailyRate ? parseFloat(formData.dailyRate) : undefined,
+        commissionEnabled: formData.commissionEnabled,
+        commissionPercentage: formData.commissionPercentage ? parseFloat(formData.commissionPercentage) : undefined,
+        commissionType: formData.commissionType,
+        tipEligible: formData.tipEligible,
+        tipPoolParticipant: formData.tipPoolParticipant,
+        bankName: formData.bankName || undefined,
+        bankAccountNumber: formData.bankAccountNumber || undefined,
+        bankIfscCode: formData.bankIfscCode || undefined,
+        bankAccountHolderName: formData.bankAccountHolderName || undefined,
+        resumeUrl: formData.resumeUrl || undefined,
+        idProofUrl: formData.idProofUrl || undefined,
+        addressProofUrl: formData.addressProofUrl || undefined,
+        photoUrl: formData.photoUrl || undefined,
+        status: formData.status,
+        canOpenStore: formData.canOpenStore,
+        canCloseStore: formData.canCloseStore,
+      };
+
+      if (onUpdateStaff) {
+        onUpdateStaff(employeeData);
+      }
+      setIsAddMode(false);
+      setFormData(initialFormData);
+      return;
     }
 
-    setIsAddMode(false);
-    setFormData(initialFormData);
+    // For new employee - handle based on onboarding mode
+    if (onboardingMode === 'quick') {
+      // Quick Add mode - validate password
+      if (!formData.firstName || !formData.lastName) return;
+
+      const passwordValidation = validatePassword(tempPassword);
+      if (!passwordValidation.valid) {
+        alert(`Password requirements not met: ${passwordValidation.errors.join(', ')}`);
+        return;
+      }
+
+      const employeeData: Employee & { password?: string } = {
+        id: `staff-${Date.now()}`,
+        name: formData.displayName || `${formData.firstName} ${formData.lastName}`,
+        role: formData.designation || 'Staff',
+        roles: [formData.designation || 'Staff'],
+        avatar: formData.photoUrl || undefined,
+        storeId: formData.primaryStoreId || undefined,
+        cashAdvanceLimit: formData.cashAdvanceLimit ? parseFloat(formData.cashAdvanceLimit) : undefined,
+        employeeCode: formData.employeeCode || undefined,
+        firstName: formData.firstName,
+        lastName: formData.lastName,
+        displayName: formData.displayName || `${formData.firstName} ${formData.lastName}`,
+        email: formData.email || undefined,
+        phone: formData.phone || undefined,
+        designation: formData.designation || undefined,
+        department: formData.department,
+        employmentType: formData.employmentType,
+        hireDate: formData.hireDate || undefined,
+        confirmationDate: formData.confirmationDate || undefined,
+        probationEndDate: formData.probationEndDate || undefined,
+        terminationDate: formData.terminationDate || undefined,
+        terminationReason: formData.terminationReason || undefined,
+        reportsTo: formData.reportsTo || undefined,
+        defaultShiftStart: formData.defaultShiftStart || undefined,
+        defaultShiftEnd: formData.defaultShiftEnd || undefined,
+        weeklyOffDays: formData.weeklyOffDays.length > 0 ? formData.weeklyOffDays : undefined,
+        specializations: formData.specializations ? formData.specializations.split(',').map(s => s.trim()) : undefined,
+        skillLevel: formData.skillLevel,
+        certifications: formData.certifications ? formData.certifications.split(',').map(s => s.trim()) : undefined,
+        payType: formData.payType,
+        baseSalary: formData.baseSalary ? parseFloat(formData.baseSalary) : undefined,
+        hourlyRate: formData.hourlyRate ? parseFloat(formData.hourlyRate) : undefined,
+        dailyRate: formData.dailyRate ? parseFloat(formData.dailyRate) : undefined,
+        commissionEnabled: formData.commissionEnabled,
+        commissionPercentage: formData.commissionPercentage ? parseFloat(formData.commissionPercentage) : undefined,
+        commissionType: formData.commissionType,
+        tipEligible: formData.tipEligible,
+        tipPoolParticipant: formData.tipPoolParticipant,
+        bankName: formData.bankName || undefined,
+        bankAccountNumber: formData.bankAccountNumber || undefined,
+        bankIfscCode: formData.bankIfscCode || undefined,
+        bankAccountHolderName: formData.bankAccountHolderName || undefined,
+        resumeUrl: formData.resumeUrl || undefined,
+        idProofUrl: formData.idProofUrl || undefined,
+        addressProofUrl: formData.addressProofUrl || undefined,
+        photoUrl: formData.photoUrl || undefined,
+        status: formData.status,
+        canOpenStore: formData.canOpenStore,
+        canCloseStore: formData.canCloseStore,
+        password: tempPassword,
+      };
+
+      onAddStaff(employeeData as Employee);
+      setIsAddMode(false);
+      setFormData(initialFormData);
+      setTempPassword('');
+    } else {
+      // Send Invite mode
+      if (!formData.email) {
+        alert('Email is required for sending invitation');
+        return;
+      }
+      if (!currentUser?.businessId) {
+        alert('Business context not available');
+        return;
+      }
+
+      setInviteLoading(true);
+      try {
+        const response = await fetch('/api/staff/invite', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            email: formData.email,
+            businessId: currentUser.businessId,
+            storeId: formData.primaryStoreId || undefined,
+            designation: formData.designation || undefined,
+            department: formData.department,
+            employmentType: formData.employmentType,
+            invitedBy: currentUser.id,
+            invitedByName: currentUser.name
+          })
+        });
+
+        if (response.ok) {
+          const data = await response.json();
+          await fetchInvitations();
+
+          // Copy invite URL to clipboard
+          if (data.data?.inviteUrl) {
+            try {
+              await navigator.clipboard.writeText(data.data.inviteUrl);
+              alert(`Invitation sent! The invite link has been copied to your clipboard.\n\nLink: ${data.data.inviteUrl}`);
+            } catch {
+              alert(`Invitation sent!\n\nInvite link: ${data.data.inviteUrl}\n\nPlease copy and share this link with the employee.`);
+            }
+          } else {
+            alert('Invitation sent successfully!');
+          }
+
+          setIsAddMode(false);
+          setFormData(initialFormData);
+        } else {
+          const error = await response.json();
+          alert(error.error || 'Failed to send invitation');
+        }
+      } catch (error) {
+        console.error('Failed to send invitation:', error);
+        alert('Failed to send invitation');
+      } finally {
+        setInviteLoading(false);
+      }
+    }
   };
 
   const filteredStaff = staff.filter(s => 
@@ -450,6 +725,81 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({ staff, stores,
                 placeholder="https://..."
               />
             </div>
+
+            {/* Quick Add Mode - Password Section */}
+            {!editingEmployee && onboardingMode === 'quick' && (
+              <div className="p-4 bg-slate-800/50 rounded-xl border border-slate-700 mt-4">
+                <h4 className="text-sm font-bold text-slate-300 mb-3 flex items-center gap-2">
+                  <KeyRound className="w-4 h-4 text-indigo-400" />
+                  Login Credentials
+                </h4>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div>
+                    <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">
+                      Temporary Password *
+                    </label>
+                    <div className="relative">
+                      <input
+                        type={showPassword ? 'text' : 'password'}
+                        value={tempPassword}
+                        onChange={(e) => setTempPassword(e.target.value)}
+                        className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 pr-12 text-white focus:border-indigo-500 outline-none"
+                        placeholder="Min 8 chars, 1 upper, 1 lower, 1 number"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword(!showPassword)}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
+                      >
+                        {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
+                      </button>
+                    </div>
+                    {tempPassword && (
+                      <div className="mt-2 text-xs">
+                        {validatePassword(tempPassword).valid ? (
+                          <span className="text-green-400">Password meets requirements</span>
+                        ) : (
+                          <span className="text-amber-400">
+                            Missing: {validatePassword(tempPassword).errors.join(', ')}
+                          </span>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                  <div className="flex flex-col justify-end">
+                    <button
+                      type="button"
+                      onClick={generatePassword}
+                      className="px-4 py-3 bg-slate-700 hover:bg-slate-600 text-white rounded-xl font-medium transition-colors flex items-center justify-center gap-2"
+                    >
+                      <RefreshCw className="w-4 h-4" />
+                      Generate Strong Password
+                    </button>
+                  </div>
+                </div>
+                <p className="text-xs text-amber-400 mt-3 flex items-start gap-1">
+                  <span className="text-amber-500">⚠️</span>
+                  Share this password securely with the employee. They can change it after first login.
+                </p>
+              </div>
+            )}
+
+            {/* Send Invite Mode - Info Section */}
+            {!editingEmployee && onboardingMode === 'invite' && (
+              <div className="p-4 bg-blue-900/20 rounded-xl border border-blue-700/50 mt-4">
+                <h4 className="text-sm font-bold text-blue-400 mb-2 flex items-center gap-2">
+                  <Send className="w-4 h-4" />
+                  Email Invitation
+                </h4>
+                <p className="text-sm text-slate-400">
+                  An invitation link will be generated for the employee to set up their own account.
+                  The invitation expires in 7 days. Make sure to enter a valid email address above.
+                </p>
+                <p className="text-xs text-blue-400 mt-2">
+                  The employee will receive a link to create their password and complete their profile.
+                </p>
+              </div>
+            )}
           </div>
         );
       case 'employment':
@@ -905,10 +1255,41 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({ staff, stores,
         <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-in fade-in duration-200 overflow-y-auto">
           <div className="bg-slate-900 w-full max-w-4xl rounded-3xl shadow-2xl border border-slate-700 my-8">
             <div className="flex justify-between items-center p-6 border-b border-slate-800">
-              <h3 className="text-xl font-bold text-white flex items-center gap-2">
-                {editingEmployee ? <Edit2 className="w-5 h-5 text-indigo-400" /> : <UserPlus className="w-5 h-5 text-indigo-400" />}
-                {editingEmployee ? 'Edit Employee Profile' : 'Register New Employee'}
-              </h3>
+              <div className="flex items-center gap-4">
+                <h3 className="text-xl font-bold text-white flex items-center gap-2">
+                  {editingEmployee ? <Edit2 className="w-5 h-5 text-indigo-400" /> : <UserPlus className="w-5 h-5 text-indigo-400" />}
+                  {editingEmployee ? 'Edit Employee Profile' : 'Register New Employee'}
+                </h3>
+                {/* Mode Toggle - Only show for new employees */}
+                {!editingEmployee && (
+                  <div className="flex gap-1 bg-slate-800 p-1 rounded-lg">
+                    <button
+                      type="button"
+                      onClick={() => setOnboardingMode('quick')}
+                      className={`px-3 py-1.5 rounded-md text-sm font-medium transition-all flex items-center gap-1.5 ${
+                        onboardingMode === 'quick'
+                          ? 'bg-indigo-600 text-white shadow-lg'
+                          : 'text-slate-400 hover:text-white hover:bg-slate-700'
+                      }`}
+                    >
+                      <KeyRound className="w-3.5 h-3.5" />
+                      Quick Add
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setOnboardingMode('invite')}
+                      className={`px-3 py-1.5 rounded-md text-sm font-medium transition-all flex items-center gap-1.5 ${
+                        onboardingMode === 'invite'
+                          ? 'bg-indigo-600 text-white shadow-lg'
+                          : 'text-slate-400 hover:text-white hover:bg-slate-700'
+                      }`}
+                    >
+                      <Send className="w-3.5 h-3.5" />
+                      Send Invite
+                    </button>
+                  </div>
+                )}
+              </div>
               <button onClick={() => setIsAddMode(false)} className="text-slate-500 hover:text-white"><X className="w-5 h-5" /></button>
             </div>
             
@@ -958,9 +1339,30 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({ staff, stores,
                 </div>
                 <button
                   type="submit"
-                  className="px-6 py-3 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl font-bold flex items-center gap-2 shadow-lg"
+                  disabled={inviteLoading}
+                  className={`px-6 py-3 text-white rounded-xl font-bold flex items-center gap-2 shadow-lg transition-colors ${
+                    inviteLoading
+                      ? 'bg-slate-600 cursor-not-allowed'
+                      : 'bg-indigo-600 hover:bg-indigo-500'
+                  }`}
                 >
-                  <Save className="w-5 h-5" /> {editingEmployee ? 'Save Changes' : 'Create Profile'}
+                  {inviteLoading ? (
+                    <>
+                      <RefreshCw className="w-5 h-5 animate-spin" /> Sending...
+                    </>
+                  ) : editingEmployee ? (
+                    <>
+                      <Save className="w-5 h-5" /> Save Changes
+                    </>
+                  ) : onboardingMode === 'invite' ? (
+                    <>
+                      <Send className="w-5 h-5" /> Send Invitation
+                    </>
+                  ) : (
+                    <>
+                      <Save className="w-5 h-5" /> Create Profile
+                    </>
+                  )}
                 </button>
               </div>
             </form>
@@ -968,11 +1370,86 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({ staff, stores,
         </div>
       )}
 
+      {/* Pending Invitations Section */}
+      {pendingInvitations.length > 0 && (
+        <div className="mb-6">
+          <h3 className="text-lg font-bold text-slate-300 mb-3 flex items-center gap-2">
+            <Mail className="w-5 h-5 text-amber-400" />
+            Pending Invitations ({pendingInvitations.length})
+          </h3>
+          <div className="grid gap-3">
+            {pendingInvitations.map(inv => (
+              <div
+                key={inv.id}
+                className="bg-slate-800/50 p-4 rounded-xl border border-amber-700/30 hover:border-amber-600/50 transition-colors"
+              >
+                <div className="flex flex-col sm:flex-row justify-between gap-3">
+                  <div className="flex-1">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-white font-medium">{inv.email}</span>
+                      {inv.designation && (
+                        <span className="text-xs px-2 py-0.5 bg-slate-700 rounded-full text-slate-300">
+                          {inv.designation}
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-slate-500 text-sm mt-1 flex items-center gap-2 flex-wrap">
+                      {inv.storeName && <span>{inv.storeName}</span>}
+                      {inv.storeName && <span className="text-slate-600">•</span>}
+                      <span>Expires {formatDate(inv.expiresAt)}</span>
+                      {inv.invitedByName && (
+                        <>
+                          <span className="text-slate-600">•</span>
+                          <span>Invited by {inv.invitedByName}</span>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                  <div className="flex gap-2 items-center">
+                    <button
+                      onClick={() => copyInviteUrl(inv.token, inv.id)}
+                      disabled={inviteLoading}
+                      className={`px-3 py-1.5 text-sm font-medium rounded-lg transition-colors flex items-center gap-1.5 ${
+                        copiedUrl === inv.id
+                          ? 'bg-green-600 text-white'
+                          : 'bg-slate-700 hover:bg-slate-600 text-slate-300'
+                      }`}
+                      title="Copy invite link"
+                    >
+                      <Copy className="w-3.5 h-3.5" />
+                      {copiedUrl === inv.id ? 'Copied!' : 'Copy Link'}
+                    </button>
+                    <button
+                      onClick={() => resendInvite(inv.id)}
+                      disabled={inviteLoading}
+                      className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-medium rounded-lg transition-colors flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
+                      title="Resend invitation"
+                    >
+                      <RefreshCw className={`w-3.5 h-3.5 ${inviteLoading ? 'animate-spin' : ''}`} />
+                      Resend
+                    </button>
+                    <button
+                      onClick={() => cancelInvite(inv.id)}
+                      disabled={inviteLoading}
+                      className="px-3 py-1.5 bg-red-600/20 hover:bg-red-600/40 text-red-400 text-sm font-medium rounded-lg transition-colors flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
+                      title="Cancel invitation"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       <div className="relative">
         <Search className="absolute left-4 top-3.5 w-5 h-5 text-slate-500" />
-        <input 
-          type="text" 
-          placeholder="Search by name, ID, email, or phone..." 
+        <input
+          type="text"
+          placeholder="Search by name, ID, email, or phone..."
           value={searchTerm}
           onChange={(e) => setSearchTerm(e.target.value)}
           className="w-full bg-slate-800 border border-slate-700 rounded-2xl py-3 pl-12 pr-4 text-white focus:border-indigo-500 outline-none"
