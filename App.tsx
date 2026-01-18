@@ -33,12 +33,13 @@ import { PasscodeSetup } from './components/auth/PasscodeSetup';
 import { PasscodeLogin } from './components/auth/PasscodeLogin';
 import { DeviceManager } from './components/auth/DeviceManager';
 import { TenantOnboarding } from './components/onboarding/TenantOnboarding';
+import { UserProfile } from './components/profile/UserProfile';
 import { ImpersonationBanner } from './components/ImpersonationBanner';
 import { getDeviceFingerprint } from './src/utils/deviceFingerprint';
 import { hasSkippedPasscodeSetup, saveRecognizedUser, getRecognizedUser, clearRecognizedUser } from './src/utils/passcodePersistence';
 import type { ImpersonationState } from './src/utils/authPersistence';
 
-type ViewMode = 'dashboard' | 'history' | 'stores' | 'staff' | 'cash' | 'appointments' | 'storeOpen' | 'superadmin' | 'settings' | 'liveTracking' | 'services' | 'servicesCatalog';
+type ViewMode = 'dashboard' | 'history' | 'stores' | 'staff' | 'cash' | 'appointments' | 'storeOpen' | 'superadmin' | 'settings' | 'liveTracking' | 'services' | 'servicesCatalog' | 'profile';
 type AppMode = 'landing' | 'staff' | 'client';
 type AuthView = 'login' | 'forgot-password' | 'reset-password' | 'accept-invite' | 'signup';
 
@@ -2103,6 +2104,16 @@ const App: React.FC = () => {
                       >
                         <Smartphone className="w-4 h-4 text-slate-500 group-hover:text-indigo-400" /> Trusted Devices
                       </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setViewMode('profile');
+                          setIsProfileMenuOpen(false);
+                        }}
+                        className="w-full flex items-center gap-3 px-4 py-2 rounded-xl text-slate-300 hover:bg-slate-700 font-bold text-sm transition-colors group"
+                      >
+                        <User className="w-4 h-4 text-slate-500 group-hover:text-indigo-400" /> My Profile
+                      </button>
                     </div>
 
                     <div className="border-t border-slate-700/50 mt-1 pt-1">
@@ -2123,8 +2134,19 @@ const App: React.FC = () => {
       </header>
 
       <main className="max-w-6xl mx-auto px-2 sm:px-4 mt-4 sm:mt-6">
-        
-        {viewMode === 'cash' ? (
+
+        {viewMode === 'profile' ? (
+             <UserProfile
+                currentUser={barber.currentUser!}
+                onBack={() => setViewMode('dashboard')}
+                onUpdateUser={(updates) => {
+                  setBarber(prev => ({
+                    ...prev,
+                    currentUser: prev.currentUser ? { ...prev.currentUser, ...updates } : undefined
+                  }));
+                }}
+             />
+        ) : viewMode === 'cash' ? (
              <CashManagement
                 currentUser={barber.currentUser!}
                 stores={barber.stores}
