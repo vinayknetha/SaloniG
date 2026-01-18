@@ -1919,7 +1919,7 @@ app.get('/api/superadmin/global-staff', async (req, res) => {
       LEFT JOIN stores st ON s.store_id = st.store_id
       LEFT JOIN business_entities be ON s.business_id = be.business_id
       LEFT JOIN employee_clock_records ecr ON s.staff_id = ecr.staff_id AND ecr.clock_out_time IS NULL
-      WHERE s.is_active = true
+      WHERE s.status = 'active' AND s.is_deleted = false
       ORDER BY be.business_name, s.first_name
     `);
 
