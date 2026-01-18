@@ -66,8 +66,10 @@ export const UserProfile: React.FC<UserProfileProps> = ({ currentUser, onBack, o
     const loadProfile = async () => {
       setIsLoading(true);
       try {
+        // Use userId if available (from login response), otherwise fall back to id
+        const userIdForApi = (currentUser as any).userId || currentUser.id;
         const [profileRes, passcodeRes] = await Promise.all([
-          fetch(`/api/profile?userId=${currentUser.id}`),
+          fetch(`/api/profile?userId=${userIdForApi}`),
           fetch(`/api/auth/passcode/status?userId=${currentUser.id}`)
         ]);
 
@@ -146,11 +148,12 @@ export const UserProfile: React.FC<UserProfileProps> = ({ currentUser, onBack, o
 
     setIsSaving(true);
     try {
+      const userIdForApi = (currentUser as any).userId || currentUser.id;
       const response = await fetch('/api/profile', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          userId: currentUser.id,
+          userId: userIdForApi,
           firstName: profile.firstName,
           lastName: profile.lastName,
           phone: profile.phone
@@ -217,11 +220,12 @@ export const UserProfile: React.FC<UserProfileProps> = ({ currentUser, onBack, o
 
     setIsChangingPassword(true);
     try {
+      const userIdForApi = (currentUser as any).userId || currentUser.id;
       const response = await fetch('/api/auth/change-password', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          userId: currentUser.id,
+          userId: userIdForApi,
           currentPassword,
           newPassword,
           confirmPassword
