@@ -691,10 +691,10 @@ app.get('/api/profile', async (req, res) => {
         u.business_id as "businessId",
         s.employee_code as "employeeCode",
         s.designation as "role",
-        st.name as "storeName"
+        st.store_name as "storeName"
       FROM users u
       LEFT JOIN staff s ON u.user_id = s.user_id
-      LEFT JOIN stores st ON s.store_id = st.store_id
+      LEFT JOIN stores st ON s.primary_store_id = st.store_id
       WHERE u.user_id = $1
         AND u.status = 'active'
         AND u.is_deleted = false
