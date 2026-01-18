@@ -94,6 +94,7 @@ export const PasscodeLogin: React.FC<PasscodeLoginProps> = ({
         onLogin({
           id: user.staffId || user.id,
           staffId: user.staffId || user.id,
+          userId: user.userId,  // Add userId for passcode setup
           name: user.displayName || user.name,
           email: user.email,
           role: user.role || user.designation || 'Staff',
