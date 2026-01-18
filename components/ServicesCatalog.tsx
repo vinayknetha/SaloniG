@@ -365,6 +365,7 @@ export const ServicesCatalog: React.FC<ServicesCatalogProps> = ({ businessId }) 
                           <button
                             onClick={() => handleOpenEdit(service)}
                             className="p-2 bg-slate-800 hover:bg-slate-700 rounded-lg text-slate-400 hover:text-white transition-colors"
+                            title="Edit service"
                           >
                             <Edit2 className="w-4 h-4" />
                           </button>
@@ -372,14 +373,15 @@ export const ServicesCatalog: React.FC<ServicesCatalogProps> = ({ businessId }) 
                             onClick={() => handleToggleStatus(service)}
                             className={`p-2 rounded-lg transition-colors ${
                               service.status === 'active'
-                                ? 'bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20'
-                                : 'bg-red-500/10 text-red-400 hover:bg-red-500/20'
+                                ? 'bg-red-500/10 text-red-400 hover:bg-red-500/20'
+                                : 'bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20'
                             }`}
+                            title={service.status === 'active' ? 'Deactivate service' : 'Activate service'}
                           >
                             {service.status === 'active' ? (
-                              <Check className="w-4 h-4" />
+                              <Trash2 className="w-4 h-4" />
                             ) : (
-                              <X className="w-4 h-4" />
+                              <Check className="w-4 h-4" />
                             )}
                           </button>
                         </div>
