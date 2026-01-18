@@ -510,6 +510,13 @@ app.post('/api/auth/passcode/verify', writeLimiter, validate(verifyPasscodeSchem
 
     const user = staffResult.rows[0];
 
+    // Capitalize role for consistency (owner -> Owner, manager -> Manager)
+    const rawRole = user.designation || user.userType || 'Staff';
+    const role = rawRole.charAt(0).toUpperCase() + rawRole.slice(1).toLowerCase();
+
+    // Owners and managers can open/close stores
+    const isOwnerOrManager = ['owner', 'manager'].includes(rawRole.toLowerCase());
+
     sendSuccess(res, {
       id: user.staffId,
       staffId: user.staffId,
@@ -517,11 +524,13 @@ app.post('/api/auth/passcode/verify', writeLimiter, validate(verifyPasscodeSchem
       name: user.displayName,
       displayName: user.displayName,
       email: user.email,
-      role: user.designation || user.userType || 'Staff',
+      role: role,
       designation: user.designation,
       storeId: user.storeId,
       storeName: user.storeName,
-      businessId: user.businessId
+      businessId: user.businessId,
+      canOpenStore: isOwnerOrManager,
+      canCloseStore: isOwnerOrManager
     }, 'Login successful');
   } catch (error) {
     console.error('Passcode verify error:', error);
