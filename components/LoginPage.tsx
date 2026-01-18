@@ -37,6 +37,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin, onEnterClientPort
       if (response.ok) {
         const result = await response.json();
         const user = result.data;
+        console.log('=== LOGIN API RESPONSE ===', user);
 
         onLogin({
           id: user.staffId || user.id,

@@ -195,8 +195,9 @@ app.post('/api/auth/login', writeLimiter, validate(loginSchema), async (req, res
       // User authenticated via database - fetch staff details
       const result = await pool.query(`
         SELECT
-          s.staff_id as "staffId",
-          s.staff_id as "id",
+          u.user_id as "userId",
+          COALESCE(s.staff_id, u.user_id) as "staffId",
+          COALESCE(s.staff_id, u.user_id) as "id",
           u.display_name as "displayName",
           u.display_name as "name",
           u.email,
