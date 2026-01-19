@@ -1885,8 +1885,13 @@ const App: React.FC = () => {
   }
 
   const isSuperAdmin = barber.currentUser?.role === 'SuperAdmin' || barber.currentUser?.roles?.includes('SuperAdmin');
-  const isManagementRole = !isSuperAdmin && (barber.currentUser?.role === 'Owner' || barber.currentUser?.role === 'Manager');
-  const isOwner = !isSuperAdmin && barber.currentUser?.role === 'Owner';
+  const isManagementRole = !isSuperAdmin && (
+    barber.currentUser?.role === 'Owner' ||
+    barber.currentUser?.role === 'Manager' ||
+    barber.currentUser?.roles?.includes('Owner') ||
+    barber.currentUser?.roles?.includes('Manager')
+  );
+  const isOwner = !isSuperAdmin && (barber.currentUser?.role === 'Owner' || barber.currentUser?.roles?.includes('Owner'));
   const activeRole = barber.currentUser?.role || 'Barber';
   
   // Filter incoming sessions for the current user's store
