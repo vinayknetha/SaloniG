@@ -425,7 +425,7 @@ const App: React.FC = () => {
             contactEmail: t.contactEmail || t.email,
             subscriptionPlan: t.subscriptionPlan || 'BASIC',
             status: t.status || 'ACTIVE',
-            joinedAt: t.createdAt ? new Date(t.createdAt).getTime() : Date.now()
+            joinedAt: t.joinedAt ? new Date(t.joinedAt).getTime() : (t.createdAt ? new Date(t.createdAt).getTime() : Date.now())
           }));
           setTenants(transformedTenants);
         }

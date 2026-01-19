@@ -1904,38 +1904,38 @@ app.get('/api/superadmin/global-staff', async (req, res) => {
       SELECT
         s.staff_id as "id",
         s.employee_code as "employeeCode",
-        s.first_name as "firstName",
-        s.last_name as "lastName",
-        s.email,
-        s.phone,
-        s.role,
-        s.store_id as "storeId",
-        s.is_active as "isActive",
+        u.first_name as "firstName",
+        u.last_name as "lastName",
+        u.email,
+        u.phone,
+        s.designation as "role",
+        s.primary_store_id as "storeId",
         s.business_id as "businessId",
         st.store_name as "storeName",
         be.business_name as "businessName",
         CASE WHEN ecr.clock_id IS NOT NULL THEN true ELSE false END as "isOnline"
       FROM staff s
-      LEFT JOIN stores st ON s.store_id = st.store_id
+      LEFT JOIN users u ON s.user_id = u.user_id
+      LEFT JOIN stores st ON s.primary_store_id = st.store_id
       LEFT JOIN business_entities be ON s.business_id = be.business_id
       LEFT JOIN employee_clock_records ecr ON s.staff_id = ecr.staff_id AND ecr.clock_out_time IS NULL
       WHERE s.status = 'active' AND s.is_deleted = false
-      ORDER BY be.business_name, s.first_name
+      ORDER BY be.business_name, u.first_name
     `);
 
     const staff = result.rows.map((row: any) => ({
       id: row.id,
       staffId: row.id,
       employeeCode: row.employeeCode,
-      firstName: row.firstName,
-      lastName: row.lastName,
-      name: `${row.firstName} ${row.lastName}`.trim(),
+      firstName: row.firstName || '',
+      lastName: row.lastName || '',
+      name: `${row.firstName || ''} ${row.lastName || ''}`.trim(),
       email: row.email,
       phone: row.phone,
       role: row.role,
       storeId: row.storeId,
       storeName: row.storeName,
-      isActive: row.isActive,
+      isActive: true, // Already filtered by status = 'active'
       businessId: row.businessId,
       businessName: row.businessName,
       isOnline: row.isOnline,
