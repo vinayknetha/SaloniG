@@ -396,6 +396,24 @@ export class LocationTrackingService {
       RETURNING violation_id
     `, [staffId, storeId, sessionId, location.latitude, location.longitude, distance]);
 
+    // Also create tracking_anomalies record for the UI to display
+    try {
+      // Determine severity based on distance
+      let severity = 'low';
+      if (distance > 1000) severity = 'high';
+      else if (distance > 500) severity = 'medium';
+
+      await this.pool.query(`
+        INSERT INTO tracking_anomalies (
+          staff_id, store_id, tracking_session_id,
+          anomaly_type, latitude, longitude, distance_from_store_meters,
+          severity, status
+        ) VALUES ($1, $2, $3, 'geofence_exit', $4, $5, $6, $7, 'active')
+      `, [staffId, storeId, sessionId, location.latitude, location.longitude, distance, severity]);
+    } catch (anomalyError) {
+      console.error('Error creating tracking anomaly (non-fatal):', anomalyError);
+    }
+
     return {
       violationId: result.rows[0].violation_id,
       isNew: true
@@ -411,7 +429,7 @@ export class LocationTrackingService {
   ): Promise<void> {
     await this.pool.query(`
       UPDATE geofence_violations
-      SET 
+      SET
         ended_at = CURRENT_TIMESTAMP,
         duration_minutes = EXTRACT(EPOCH FROM (CURRENT_TIMESTAMP - started_at)) / 60,
         return_latitude = $2,
@@ -419,6 +437,20 @@ export class LocationTrackingService {
         status = 'resolved'
       WHERE staff_id = $1 AND status = 'active'
     `, [staffId, location.latitude, location.longitude]);
+
+    // Also resolve tracking anomalies
+    try {
+      await this.pool.query(`
+        UPDATE tracking_anomalies
+        SET
+          resolved_at = CURRENT_TIMESTAMP,
+          duration_minutes = EXTRACT(EPOCH FROM (CURRENT_TIMESTAMP - detected_at)) / 60,
+          status = 'resolved'
+        WHERE staff_id = $1 AND status = 'active' AND anomaly_type = 'geofence_exit'
+      `, [staffId]);
+    } catch (anomalyError) {
+      console.error('Error resolving tracking anomaly (non-fatal):', anomalyError);
+    }
   }
 
   /**
