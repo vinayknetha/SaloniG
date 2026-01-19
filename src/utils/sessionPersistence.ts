@@ -103,7 +103,7 @@ export async function syncToServer(
       body: JSON.stringify({
         staffId,
         storeId,
-        clientId: session.client?.id?.startsWith('walk_') ? null : session.client?.id,
+        clientId: (session.client?.id?.startsWith('walk_') || session.client?.id?.startsWith('guest_') || session.client?.isGuest) ? null : session.client?.id,
         clientName: session.client?.name,
         clientPhone: session.client?.phone,
         clientEmail: session.client?.email,
