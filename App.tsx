@@ -1970,12 +1970,12 @@ const App: React.FC = () => {
                   </button>
                 ) : (
                   <>
-                    <button 
+                    <button
                       onClick={() => setViewMode('dashboard')}
                       className={`p-2 rounded-lg transition-all flex items-center gap-2 text-[10px] font-black uppercase tracking-widest ${viewMode === 'dashboard' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}`}
                     >
-                      {isManagementRole ? <BarChart3 className="w-3.5 h-3.5" /> : <LayoutDashboard className="w-3.5 h-3.5" />}
-                      <span className="hidden md:inline">{isManagementRole ? 'Dashboard' : 'Active'}</span>
+                      <LayoutDashboard className="w-3.5 h-3.5" />
+                      <span className="hidden md:inline">Active</span>
                     </button>
                     
                     {isOwner && (
@@ -2246,69 +2246,92 @@ const App: React.FC = () => {
         ) : isManagementRole ? (
            viewMode === 'history' ? (
                 <HistoryView history={barber.history} employeeId={isOwner ? undefined : barber.currentUser?.id} />
-           ) : (
+           ) : viewMode === 'dashboard' ? (
                 <div className="animate-in fade-in duration-500">
-                    <div className="bg-slate-900/50 border border-indigo-500/20 rounded-3xl p-6 sm:p-8 mb-6 text-center">
-                        <div className="inline-flex p-4 bg-indigo-500/10 rounded-2xl mb-4">
-                            <BarChart3 className="w-8 h-8 text-indigo-400" />
-                        </div>
-                        <h2 className="text-2xl sm:text-3xl font-black text-white mb-2">{activeRole} Dashboard</h2>
-                        <p className="text-slate-400 max-w-md mx-auto mb-6">Overview of shop performance, revenue, and service history. Operational tools are disabled in this view.</p>
+                    {/* Clock Panel for Managers - they can also perform services */}
+                    <ClockPanel
+                      state={barber}
+                      onClockIn={handleClockIn}
+                      onClockOut={handleClockOut}
+                      onToggleBreak={handleToggleBreak}
+                    />
 
-                        {/* Store Status Widget - Owner Only */}
-                        {isOwner && (
-                          <div className="mb-6 text-left max-w-2xl mx-auto">
-                            <StoreStatusWidget
-                              stores={barber.stores}
-                              onViewDetails={() => setViewMode('storeOpen')}
-                            />
+                    {/* Active Session View for Managers */}
+                    {barber.activeSession && (selectedClient || barber.activeSession.client) ? (
+                      <ActiveSessionView
+                        session={barber.activeSession}
+                        client={selectedClient || barber.activeSession.client!}
+                        onUpdateSession={handleUpdateSession}
+                        onCompleteSession={handleCompleteSession}
+                        onCancelSession={handleCancelSession}
+                      />
+                    ) : barber.status !== BarberStatus.IDLE && !barber.activeSession ? (
+                      /* Client Search for Managers when clocked in */
+                      <ClientSearch
+                        onSelectClient={handleSelectClient}
+                        currentUser={barber.currentUser}
+                      />
+                    ) : null}
+
+                    {/* Store Status Widget - Owner Only */}
+                    {isOwner && barber.status === BarberStatus.IDLE && (
+                      <div className="mb-6 text-left max-w-2xl mx-auto">
+                        <StoreStatusWidget
+                          stores={barber.stores}
+                          onViewDetails={() => setViewMode('storeOpen')}
+                        />
+                      </div>
+                    )}
+
+                    {/* Manager View: Combined Queues */}
+                    {incomingForStore.length > 0 && barber.status !== BarberStatus.IDLE && !barber.activeSession && (
+                       <div className="mb-8 bg-slate-800 rounded-3xl overflow-hidden border border-slate-700 text-left">
+                          <div className="p-4 bg-indigo-600/20 border-b border-indigo-500/30 flex justify-between items-center">
+                             <h3 className="font-bold text-white flex items-center gap-2">
+                                 <Globe className="w-5 h-5 text-indigo-400" /> Total Online Check-ins
+                             </h3>
+                             <span className="bg-indigo-600 text-white text-xs font-bold px-2 py-1 rounded-full">{incomingForStore.length}</span>
                           </div>
-                        )}
-                        
-                        {/* Manager View: Combined Queues */}
-                        {incomingForStore.length > 0 && (
-                           <div className="mb-8 bg-slate-800 rounded-3xl overflow-hidden border border-slate-700 text-left">
-                              <div className="p-4 bg-indigo-600/20 border-b border-indigo-500/30 flex justify-between items-center">
-                                 <h3 className="font-bold text-white flex items-center gap-2">
-                                     <Globe className="w-5 h-5 text-indigo-400" /> Total Online Check-ins
-                                 </h3>
-                                 <span className="bg-indigo-600 text-white text-xs font-bold px-2 py-1 rounded-full">{incomingForStore.length}</span>
-                              </div>
-                              <div className="divide-y divide-slate-700/50">
-                                 {incomingForStore.map(session => (
-                                     <div key={session.id} className="p-4 flex justify-between items-center">
-                                        <div>
-                                            <p className="font-bold text-white text-lg">{session.client?.name}</p>
-                                            <p className="text-slate-400 text-sm">{session.client?.phone}</p>
-                                            {session.employeeName ? (
-                                                <div className="mt-1 flex items-center gap-1.5 text-xs font-bold text-indigo-300">
-                                                    <Star className="w-3 h-3 text-indigo-400" />
-                                                    Requested: {session.employeeName}
-                                                </div>
-                                            ) : (
-                                                <div className="mt-1 text-xs text-slate-500">Any Professional</div>
-                                            )}
-                                            <div className="flex gap-2 mt-1">
-                                                {session.services.map(s => (
-                                                    <span key={s.id} className="text-xs bg-slate-700 text-slate-300 px-2 py-0.5 rounded">{s.name}</span>
-                                                ))}
+                          <div className="divide-y divide-slate-700/50">
+                             {incomingForStore.map(session => (
+                                 <div key={session.id} className="p-4 flex justify-between items-center">
+                                    <div>
+                                        <p className="font-bold text-white text-lg">{session.client?.name}</p>
+                                        <p className="text-slate-400 text-sm">{session.client?.phone}</p>
+                                        {session.employeeName ? (
+                                            <div className="mt-1 flex items-center gap-1.5 text-xs font-bold text-indigo-300">
+                                                <Star className="w-3 h-3 text-indigo-400" />
+                                                Requested: {session.employeeName}
                                             </div>
+                                        ) : (
+                                            <div className="mt-1 text-xs text-slate-500">Any Professional</div>
+                                        )}
+                                        <div className="flex gap-2 mt-1">
+                                            {session.services.map(s => (
+                                                <span key={s.id} className="text-xs bg-slate-700 text-slate-300 px-2 py-0.5 rounded">{s.name}</span>
+                                            ))}
                                         </div>
-                                        <button 
-                                          onClick={() => handleAcceptOnlineSession(session)}
-                                          className="bg-green-600 hover:bg-green-500 text-white px-4 py-2 rounded-xl font-bold text-sm shadow-lg"
-                                        >
-                                           Accept & Start
-                                        </button>
-                                     </div>
-                                 ))}
-                              </div>
-                           </div>
-                        )}
+                                    </div>
+                                    <button
+                                      onClick={() => handleAcceptOnlineSession(session)}
+                                      className="bg-green-600 hover:bg-green-500 text-white px-4 py-2 rounded-xl font-bold text-sm shadow-lg"
+                                    >
+                                       Accept & Start
+                                    </button>
+                                 </div>
+                             ))}
+                          </div>
+                       </div>
+                    )}
 
-                        <HistoryView history={barber.history} employeeId={isOwner ? undefined : barber.currentUser?.id} />
-                    </div>
+                    {/* Show history when idle */}
+                    {barber.status === BarberStatus.IDLE && (
+                      <HistoryView history={barber.history} employeeId={isOwner ? undefined : barber.currentUser?.id} />
+                    )}
                 </div>
+           ) : (
+                /* Other manager views like profile, etc. */
+                <HistoryView history={barber.history} employeeId={isOwner ? undefined : barber.currentUser?.id} />
            )
         ) : (
           <>
