@@ -9,11 +9,12 @@ interface ActiveSessionViewProps {
   client: Client;
   onUpdateSession: (session: ActiveSession) => void;
   onCompleteSession: (method: PaymentMethod, sendReview: boolean) => void; // Keeps original signature but we pass primary method
+  onCancelSession?: () => void; // Optional callback to cancel/abort the session
   storeId?: string; // Optional store ID to filter services
   businessId?: string; // Business ID for multi-tenancy
 }
 
-export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, client, onUpdateSession, onCompleteSession, storeId, businessId }) => {
+export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, client, onUpdateSession, onCompleteSession, onCancelSession, storeId, businessId }) => {
   const [totalElapsed, setTotalElapsed] = useState(0);
   const [showAddService, setShowAddService] = useState(false);
   const [tipAmount, setTipAmount] = useState<number>(session.tipAmount || 0);
@@ -39,6 +40,9 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
   const [guestPhone, setGuestPhone] = useState('');
   const [guestEmail, setGuestEmail] = useState('');
   const [guestInfoErrors, setGuestInfoErrors] = useState<{name?: string; phone?: string; email?: string}>({});
+
+  // Cancel Session State
+  const [showCancelConfirm, setShowCancelConfirm] = useState(false);
 
   // Confirmation modal state
   const [confirmModal, setConfirmModal] = useState<{
@@ -502,14 +506,24 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
                 <p className="text-indigo-100 text-[10px] sm:text-xs font-bold uppercase mb-1">Duration</p>
                 <p className="text-xl sm:text-2xl font-mono text-white font-bold">{formatDuration(totalElapsed)}</p>
              </div>
-             {isBooking && (
-                 <button 
-                    onClick={handleMarkNoShow}
-                    className="flex items-center gap-2 px-3 py-2 bg-red-500/20 hover:bg-red-500 text-red-100 rounded-xl text-[10px] sm:text-xs font-bold transition-colors border border-red-500/20 whitespace-nowrap"
-                 >
-                    <UserX className="w-3 h-3 sm:w-4 sm:h-4" /> Client No-Show
-                 </button>
-             )}
+             <div className="flex gap-2">
+               {isBooking && (
+                   <button
+                      onClick={handleMarkNoShow}
+                      className="flex items-center gap-2 px-3 py-2 bg-red-500/20 hover:bg-red-500 text-red-100 rounded-xl text-[10px] sm:text-xs font-bold transition-colors border border-red-500/20 whitespace-nowrap"
+                   >
+                      <UserX className="w-3 h-3 sm:w-4 sm:h-4" /> No-Show
+                   </button>
+               )}
+               {onCancelSession && (
+                   <button
+                      onClick={() => setShowCancelConfirm(true)}
+                      className="flex items-center gap-2 px-3 py-2 bg-slate-500/20 hover:bg-slate-500 text-slate-100 rounded-xl text-[10px] sm:text-xs font-bold transition-colors border border-slate-500/20 whitespace-nowrap"
+                   >
+                      <X className="w-3 h-3 sm:w-4 sm:h-4" /> Cancel
+                   </button>
+               )}
+             </div>
           </div>
         </div>
       </div>
@@ -1013,6 +1027,43 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
                 className="flex-1 px-4 py-3 bg-red-600 text-white rounded-xl hover:bg-red-500 transition-colors font-medium"
               >
                 Confirm
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Cancel Session Confirmation Modal */}
+      {showCancelConfirm && (
+        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-[80] p-4">
+          <div className="bg-slate-900 border border-red-500/30 rounded-2xl p-6 max-w-sm w-full shadow-2xl">
+            <div className="flex items-center gap-3 mb-4">
+              <div className="w-12 h-12 bg-red-500/20 rounded-full flex items-center justify-center">
+                <XCircle className="w-6 h-6 text-red-500" />
+              </div>
+              <div>
+                <h3 className="text-lg font-bold text-white">Cancel Session?</h3>
+                <p className="text-slate-400 text-sm">This action cannot be undone</p>
+              </div>
+            </div>
+            <p className="text-slate-300 mb-6">
+              Are you sure you want to cancel this session? All services and progress will be discarded.
+            </p>
+            <div className="flex gap-3">
+              <button
+                onClick={() => setShowCancelConfirm(false)}
+                className="flex-1 px-4 py-3 bg-slate-800 text-slate-300 rounded-xl hover:bg-slate-700 transition-colors font-medium"
+              >
+                Keep Session
+              </button>
+              <button
+                onClick={() => {
+                  setShowCancelConfirm(false);
+                  onCancelSession?.();
+                }}
+                className="flex-1 px-4 py-3 bg-red-600 text-white rounded-xl hover:bg-red-500 transition-colors font-bold flex items-center justify-center gap-2"
+              >
+                <XCircle className="w-4 h-4" /> Cancel Session
               </button>
             </div>
           </div>
