@@ -347,9 +347,11 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
     let finalClient = client;
     if (client.isGuest) {
       const cleanPhone = guestPhone.replace(/\D/g, '');
+      // Generate unique guest name if not provided (e.g., "Guest_12345")
+      const uniqueGuestName = guestName.trim() || `Guest_${Date.now().toString().slice(-5)}`;
       finalClient = {
         ...client,
-        name: guestName.trim() || 'Guest',
+        name: uniqueGuestName,
         phone: cleanPhone || '',
         email: guestEmail.trim() || '',
         isGuest: !guestName.trim() && !cleanPhone  // Still guest if no info provided
@@ -451,7 +453,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
           <div className="flex items-center gap-2 mb-4">
             <User className="w-5 h-5 text-orange-400" />
             <h3 className="font-bold text-orange-300">Customer Information</h3>
-            <span className="text-xs text-orange-400/70">(Fill before completing)</span>
+            <span className="text-xs text-orange-400/70">(Optional - leave blank for kids/guests)</span>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
