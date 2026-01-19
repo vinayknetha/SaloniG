@@ -263,9 +263,9 @@ export const LiveTrackingMap: React.FC<LiveTrackingMapProps> = ({
               <Users className="w-4 h-4 text-indigo-400" />
               <span className="text-slate-400 text-xs uppercase font-bold">Active</span>
             </div>
-            <p className="text-2xl font-black text-white">{summary.activeEmployees}</p>
+            <p className="text-2xl font-black text-white">{summary.activeEmployees ?? 0}</p>
           </div>
-          
+
           <div className={`rounded-xl p-3 ${
             hasViolations ? 'bg-orange-900/20' : 'bg-slate-800/50'
           }`}>
@@ -275,7 +275,7 @@ export const LiveTrackingMap: React.FC<LiveTrackingMapProps> = ({
             </div>
             <p className={`text-2xl font-black ${
               hasViolations ? 'text-orange-400' : 'text-white'
-            }`}>{summary.employeesOutsideGeofence}</p>
+            }`}>{summary.employeesOutsideGeofence ?? 0}</p>
           </div>
         </div>
 
