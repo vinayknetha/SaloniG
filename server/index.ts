@@ -3586,7 +3586,21 @@ app.post('/api/appointments', async (req, res) => {
     
     // Only set assigned_staff_id if explicitly provided or if auto-confirming with a staff selection
     const finalAssignedStaffId = assignedStaffId || (autoConfirm ? preferredStaffId : null);
-    
+
+    // Debug logging
+    console.log('Creating appointment with:', {
+      businessId,
+      storeId,
+      customerName,
+      customerPhone,
+      appointmentDate,
+      appointmentStartTime,
+      calcEndTime,
+      duration,
+      preferredStaffId,
+      finalAssignedStaffId
+    });
+
     const result = await pool.query(
       `INSERT INTO appointments (
         business_id, store_id, customer_name, customer_phone, customer_email, customer_gender,
@@ -3628,9 +3642,19 @@ app.post('/api/appointments', async (req, res) => {
       appointmentNumber: result.rows[0].appointmentNumber,
       success: true 
     });
-  } catch (error) {
+  } catch (error: any) {
     console.error('Error creating appointment:', error);
-    res.status(500).json({ error: 'Failed to create appointment' });
+    console.error('Error details:', {
+      message: error?.message,
+      code: error?.code,
+      detail: error?.detail,
+      constraint: error?.constraint
+    });
+    res.status(500).json({
+      error: 'Failed to create appointment',
+      details: error?.message || 'Unknown error',
+      code: error?.code
+    });
   }
 });
 
