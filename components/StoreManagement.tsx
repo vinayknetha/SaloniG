@@ -30,7 +30,19 @@ interface StoreManagementProps {
   onViewEmployee?: (employee: Employee) => void;
 }
 
-type EditTab = 'profile' | 'timings' | 'config' | 'services';
+type EditTab = 'profile' | 'timings' | 'config' | 'services' | 'manager';
+
+interface AvailableManager {
+  userId: string;
+  firstName: string;
+  lastName: string;
+  email: string;
+  userType: string;
+  staffId: string;
+  employeeCode: string;
+  designation: string;
+  isCurrentManager: boolean;
+}
 
 export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff, businessId, onAddStore, onUpdateStore, onUpdateStaffStore, onViewEmployee }) => {
   const toast = useToast();
@@ -95,6 +107,11 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff,
   const [clockedInStaff, setClockedInStaff] = useState<{ staffId: string; clockInTime: string }[]>([]);
   const [teamTab, setTeamTab] = useState<'store' | 'all'>('store');
 
+  // Manager Assignment State
+  const [availableManagers, setAvailableManagers] = useState<AvailableManager[]>([]);
+  const [loadingManagers, setLoadingManagers] = useState(false);
+  const [savingManager, setSavingManager] = useState(false);
+
   // Fetch all services - requires businessId for tenant isolation
   const fetchAllServices = async () => {
     if (!businessId) {
@@ -136,6 +153,77 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff,
       setStoreServices([]);
     } finally {
       setLoadingServices(false);
+    }
+  };
+
+  // Fetch available managers for a store
+  const fetchAvailableManagers = async (storeId: string) => {
+    setLoadingManagers(true);
+    try {
+      const response = await fetch(`/api/stores/${storeId}/available-managers`);
+      if (response.ok) {
+        const data = await response.json();
+        setAvailableManagers(data.data || []);
+      }
+    } catch (error) {
+      console.error('Failed to fetch available managers:', error);
+    } finally {
+      setLoadingManagers(false);
+    }
+  };
+
+  // Assign manager to store
+  const assignManager = async (storeId: string, userId: string) => {
+    setSavingManager(true);
+    try {
+      const response = await fetch(`/api/stores/${storeId}/manager`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId })
+      });
+      if (response.ok) {
+        const data = await response.json();
+        toast.success('Manager Assigned', `${data.data.managerName} is now the manager of this store`);
+        // Refresh the managers list
+        await fetchAvailableManagers(storeId);
+        // Update the store in parent (will trigger re-render)
+        if (editingStore) {
+          onUpdateStore({ ...editingStore, managerName: data.data.managerName, managerId: data.data.managerId });
+        }
+      } else {
+        toast.error('Error', 'Failed to assign manager');
+      }
+    } catch (error) {
+      console.error('Failed to assign manager:', error);
+      toast.error('Error', 'Failed to assign manager');
+    } finally {
+      setSavingManager(false);
+    }
+  };
+
+  // Remove manager from store
+  const removeManager = async (storeId: string, demoteToEmployee: boolean = false) => {
+    setSavingManager(true);
+    try {
+      const response = await fetch(`/api/stores/${storeId}/manager?demoteToEmployee=${demoteToEmployee}`, {
+        method: 'DELETE'
+      });
+      if (response.ok) {
+        toast.success('Manager Removed', 'Manager has been removed from this store');
+        // Refresh the managers list
+        await fetchAvailableManagers(storeId);
+        // Update the store in parent
+        if (editingStore) {
+          onUpdateStore({ ...editingStore, managerName: '', managerId: undefined });
+        }
+      } else {
+        toast.error('Error', 'Failed to remove manager');
+      }
+    } catch (error) {
+      console.error('Failed to remove manager:', error);
+      toast.error('Error', 'Failed to remove manager');
+    } finally {
+      setSavingManager(false);
     }
   };
 
@@ -591,6 +679,19 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff,
                 >
                   <Scissors className="w-4 h-4" /> Services
                 </button>
+                <button
+                  onClick={() => {
+                    setActiveEditTab('manager');
+                    if (editingStore) {
+                      fetchAvailableManagers(editingStore.storeId || editingStore.id);
+                    }
+                  }}
+                  className={`flex-1 px-4 py-3 text-sm font-bold flex items-center justify-center gap-2 transition-colors ${
+                    activeEditTab === 'manager' ? 'text-indigo-400 border-b-2 border-indigo-400 bg-slate-800/50' : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  <User className="w-4 h-4" /> Manager
+                </button>
               </div>
             )}
 
@@ -996,6 +1097,126 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff,
                     {savingServices ? <Loader2 className="w-5 h-5 animate-spin" /> : <Save className="w-5 h-5" />}
                     Save Services ({storeServices.filter(s => s.isAvailable).length} selected)
                   </button>
+                </div>
+              )}
+
+              {/* Manager Tab */}
+              {activeEditTab === 'manager' && editingStore && (
+                <div className="p-6 space-y-4">
+                  <p className="text-sm text-slate-400 mb-4">
+                    Assign a manager to this store. Managers have elevated permissions for store operations.
+                  </p>
+
+                  {/* Current Manager Display */}
+                  {editingStore.managerName && (
+                    <div className="bg-indigo-600/10 border border-indigo-500/30 rounded-xl p-4 mb-4">
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-3">
+                          <div className="w-12 h-12 bg-indigo-600 rounded-full flex items-center justify-center">
+                            <User className="w-6 h-6 text-white" />
+                          </div>
+                          <div>
+                            <p className="text-white font-bold">{editingStore.managerName}</p>
+                            <p className="text-indigo-300 text-xs">Current Store Manager</p>
+                          </div>
+                        </div>
+                        <button
+                          onClick={() => {
+                            if (window.confirm(`Remove ${editingStore.managerName} as manager of this store?`)) {
+                              removeManager(editingStore.storeId || editingStore.id, true);
+                            }
+                          }}
+                          disabled={savingManager}
+                          className="bg-red-500/20 hover:bg-red-500/30 text-red-400 px-4 py-2 rounded-xl text-sm font-bold flex items-center gap-2 transition-colors disabled:opacity-50"
+                        >
+                          {savingManager ? <Loader2 className="w-4 h-4 animate-spin" /> : <X className="w-4 h-4" />}
+                          Remove
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Available Managers List */}
+                  <div className="space-y-2">
+                    <h4 className="text-xs font-bold text-slate-500 uppercase tracking-wider">
+                      {editingStore.managerName ? 'Change Manager' : 'Select a Manager'}
+                    </h4>
+
+                    {loadingManagers ? (
+                      <div className="flex items-center justify-center py-12">
+                        <Loader2 className="w-6 h-6 text-indigo-400 animate-spin" />
+                      </div>
+                    ) : availableManagers.length === 0 ? (
+                      <div className="text-center py-8 text-slate-500">
+                        <Users className="w-8 h-8 mx-auto mb-2 opacity-50" />
+                        <p>No staff assigned to this store yet.</p>
+                        <p className="text-xs mt-1">Assign staff to this store first, then you can promote one to manager.</p>
+                      </div>
+                    ) : (
+                      <div className="space-y-2 max-h-[350px] overflow-y-auto">
+                        {availableManagers.map(manager => {
+                          const isCurrentManager = manager.isCurrentManager;
+                          const fullName = `${manager.firstName || ''} ${manager.lastName || ''}`.trim() || manager.email;
+
+                          return (
+                            <div
+                              key={manager.userId}
+                              onClick={() => {
+                                if (!isCurrentManager && !savingManager) {
+                                  assignManager(editingStore.storeId || editingStore.id, manager.userId);
+                                }
+                              }}
+                              className={`p-4 rounded-xl border cursor-pointer transition-all ${
+                                isCurrentManager
+                                  ? 'bg-indigo-600/20 border-indigo-500/50 cursor-default'
+                                  : 'bg-slate-800/50 border-slate-700 hover:bg-slate-800 hover:border-indigo-500/30'
+                              }`}
+                            >
+                              <div className="flex items-center justify-between">
+                                <div className="flex items-center gap-3">
+                                  <div className={`w-10 h-10 rounded-full flex items-center justify-center text-sm font-bold ${
+                                    isCurrentManager ? 'bg-indigo-600 text-white' : 'bg-slate-700 text-slate-300'
+                                  }`}>
+                                    {fullName.charAt(0).toUpperCase()}
+                                  </div>
+                                  <div>
+                                    <p className={`font-bold ${isCurrentManager ? 'text-indigo-200' : 'text-slate-300'}`}>
+                                      {fullName}
+                                    </p>
+                                    <p className="text-xs text-slate-500">
+                                      {manager.designation || 'Staff'} • {manager.employeeCode}
+                                    </p>
+                                  </div>
+                                </div>
+                                <div className="flex items-center gap-2">
+                                  {manager.userType === 'manager' && (
+                                    <span className="text-xs bg-amber-500/20 text-amber-400 px-2 py-1 rounded">
+                                      Manager
+                                    </span>
+                                  )}
+                                  {isCurrentManager ? (
+                                    <div className="w-6 h-6 bg-indigo-500 rounded-full flex items-center justify-center">
+                                      <Check className="w-4 h-4 text-white" />
+                                    </div>
+                                  ) : (
+                                    <div className="w-6 h-6 border-2 border-slate-600 rounded-full" />
+                                  )}
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Info Note */}
+                  <div className="bg-slate-800/50 rounded-xl p-4 border border-slate-700 mt-4">
+                    <p className="text-xs text-slate-400">
+                      <strong className="text-slate-300">Note:</strong> When you assign someone as a manager, their user type will be updated to "manager" automatically.
+                      If you remove them and they don't manage any other store, they'll be demoted back to "employee".
+                    </p>
+                  </div>
                 </div>
               )}
             </div>

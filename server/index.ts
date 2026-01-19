@@ -2028,8 +2028,8 @@ app.get('/api/stores', async (req, res) => {
     // Data query with pagination - JOIN with business_entities to filter suspended
     const dataQuery = `
       SELECT s.legacy_id as id, s.store_name as name, s.address_line1 as address, s.store_phone as phone,
-             s.is_active as "isActive", s.manager_name as "managerName", s.store_id as "storeId",
-             s.latitude, s.longitude, s.city, s.state, s.pincode,
+             s.is_active as "isActive", s.manager_name as "managerName", s.manager_id as "managerId",
+             s.store_id as "storeId", s.latitude, s.longitude, s.city, s.state, s.pincode,
              (s.operating_hours->>'openTime')::text as "openingTime",
              (s.operating_hours->>'closeTime')::text as "closingTime",
              s.operating_hours as "operatingHours"
@@ -2260,6 +2260,183 @@ app.delete('/api/stores/:id', writeLimiter, async (req, res) => {
   } catch (error) {
     console.error('Error deleting store:', error);
     sendInternalError(res, 'Failed to delete store');
+  }
+});
+
+// ==========================================
+// STORE MANAGER ENDPOINTS
+// ==========================================
+
+// Get available employees who can be assigned as manager for a store
+app.get('/api/stores/:storeId/available-managers', async (req, res) => {
+  try {
+    const { storeId } = req.params;
+
+    if (!isValidUUID(storeId)) {
+      return sendBadRequest(res, 'Invalid store ID');
+    }
+
+    // Get employees assigned to this store who are not already managers of another store
+    const result = await pool.query(`
+      SELECT
+        u.user_id as "userId",
+        u.first_name as "firstName",
+        u.last_name as "lastName",
+        u.email,
+        u.user_type as "userType",
+        st.staff_id as "staffId",
+        st.employee_code as "employeeCode",
+        st.designation,
+        CASE WHEN s.manager_id = u.user_id THEN true ELSE false END as "isCurrentManager"
+      FROM users u
+      JOIN staff st ON st.user_id = u.user_id
+      JOIN staff_store_assignments ssa ON ssa.staff_id = st.staff_id
+      LEFT JOIN stores s ON s.store_id = ssa.store_id
+      WHERE ssa.store_id = $1
+        AND u.status = 'active'
+        AND st.status = 'active'
+      ORDER BY u.first_name, u.last_name
+    `, [storeId]);
+
+    sendSuccess(res, result.rows);
+  } catch (error) {
+    console.error('Error getting available managers:', error);
+    sendInternalError(res, 'Failed to get available managers');
+  }
+});
+
+// Assign a manager to a store (Owner only)
+app.put('/api/stores/:storeId/manager', writeLimiter, async (req, res) => {
+  try {
+    const { storeId } = req.params;
+    const { userId } = req.body;
+
+    if (!isValidUUID(storeId)) {
+      return sendBadRequest(res, 'Invalid store ID');
+    }
+
+    if (!userId || !isValidUUID(userId)) {
+      return sendBadRequest(res, 'Valid userId is required');
+    }
+
+    // Verify the user exists and get their name
+    const userResult = await pool.query(`
+      SELECT u.user_id, u.first_name, u.last_name, u.user_type
+      FROM users u
+      WHERE u.user_id = $1 AND u.status = 'active'
+    `, [userId]);
+
+    if (userResult.rows.length === 0) {
+      return sendNotFound(res, 'User');
+    }
+
+    const user = userResult.rows[0];
+    const managerName = `${user.first_name || ''} ${user.last_name || ''}`.trim() || 'Manager';
+
+    // Update the user's type to manager if they're currently an employee
+    if (user.user_type === 'employee') {
+      await pool.query(`
+        UPDATE users SET user_type = 'manager', updated_at = CURRENT_TIMESTAMP
+        WHERE user_id = $1
+      `, [userId]);
+    }
+
+    // Assign as manager to the store
+    const result = await pool.query(`
+      UPDATE stores
+      SET manager_id = $1, manager_name = $2, updated_at = CURRENT_TIMESTAMP
+      WHERE store_id = $3
+      RETURNING store_id as "storeId", store_name as "storeName", manager_id as "managerId", manager_name as "managerName"
+    `, [userId, managerName, storeId]);
+
+    if (result.rows.length === 0) {
+      return sendNotFound(res, 'Store');
+    }
+
+    sendSuccess(res, result.rows[0], 'Manager assigned successfully');
+  } catch (error) {
+    console.error('Error assigning manager:', error);
+    sendInternalError(res, 'Failed to assign manager');
+  }
+});
+
+// Remove manager from a store (Owner only)
+app.delete('/api/stores/:storeId/manager', writeLimiter, async (req, res) => {
+  try {
+    const { storeId } = req.params;
+    const { demoteToEmployee } = req.query; // Optional: demote user back to employee
+
+    if (!isValidUUID(storeId)) {
+      return sendBadRequest(res, 'Invalid store ID');
+    }
+
+    // Get current manager before removing
+    const storeResult = await pool.query(`
+      SELECT manager_id FROM stores WHERE store_id = $1
+    `, [storeId]);
+
+    if (storeResult.rows.length === 0) {
+      return sendNotFound(res, 'Store');
+    }
+
+    const currentManagerId = storeResult.rows[0].manager_id;
+
+    // Remove manager from store
+    const result = await pool.query(`
+      UPDATE stores
+      SET manager_id = NULL, manager_name = NULL, updated_at = CURRENT_TIMESTAMP
+      WHERE store_id = $1
+      RETURNING store_id as "storeId", store_name as "storeName"
+    `, [storeId]);
+
+    // Optionally demote the user back to employee if they're not managing any other store
+    if (demoteToEmployee === 'true' && currentManagerId) {
+      const otherStoresCount = await pool.query(`
+        SELECT COUNT(*) as count FROM stores WHERE manager_id = $1 AND store_id != $2
+      `, [currentManagerId, storeId]);
+
+      if (parseInt(otherStoresCount.rows[0].count) === 0) {
+        await pool.query(`
+          UPDATE users SET user_type = 'employee', updated_at = CURRENT_TIMESTAMP
+          WHERE user_id = $1 AND user_type = 'manager'
+        `, [currentManagerId]);
+      }
+    }
+
+    sendSuccess(res, result.rows[0], 'Manager removed successfully');
+  } catch (error) {
+    console.error('Error removing manager:', error);
+    sendInternalError(res, 'Failed to remove manager');
+  }
+});
+
+// Get all managers across stores
+app.get('/api/managers', async (req, res) => {
+  try {
+    const result = await pool.query(`
+      SELECT
+        u.user_id as "userId",
+        u.first_name as "firstName",
+        u.last_name as "lastName",
+        u.email,
+        u.user_type as "userType",
+        st.staff_id as "staffId",
+        st.employee_code as "employeeCode",
+        st.designation,
+        s.store_id as "storeId",
+        s.store_name as "storeName"
+      FROM users u
+      JOIN staff st ON st.user_id = u.user_id
+      LEFT JOIN stores s ON s.manager_id = u.user_id
+      WHERE u.user_type = 'manager'
+        AND u.status = 'active'
+      ORDER BY u.first_name, u.last_name
+    `);
+
+    sendSuccess(res, result.rows);
+  } catch (error) {
+    console.error('Error getting managers:', error);
+    sendInternalError(res, 'Failed to get managers');
   }
 });
 
