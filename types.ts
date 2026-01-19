@@ -205,6 +205,7 @@ export interface Store {
   city?: string;
   state?: string;
   pincode?: string;
+  businessId?: string;
 }
 
 export interface CashRequest {
