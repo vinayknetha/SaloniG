@@ -181,6 +181,7 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({ staff, stores,
   const [isAddMode, setIsAddMode] = useState(false);
   const [editingEmployee, setEditingEmployee] = useState<Employee | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
+  const [filterByManager, setFilterByManager] = useState(false);
   const [activeTab, setActiveTab] = useState<FormTab>('basic');
   const [formData, setFormData] = useState<StaffFormData>(initialFormData);
   const [selectedEmployee, setSelectedEmployee] = useState<Employee | null>(null);
@@ -725,12 +726,16 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({ staff, stores,
     }
   };
 
-  const filteredStaff = staff.filter(s => 
-    (s.displayName || s.name || '').toLowerCase().includes(searchTerm.toLowerCase()) || 
-    (s.employeeCode || s.id || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
-    (s.email || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
-    (s.phone || '').includes(searchTerm)
-  );
+  const filteredStaff = staff.filter(s => {
+    const matchesSearch = (s.displayName || s.name || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+      (s.employeeCode || s.id || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+      (s.email || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+      (s.phone || '').includes(searchTerm);
+
+    const matchesManagerFilter = !filterByManager || (s as any).isManager;
+
+    return matchesSearch && matchesManagerFilter;
+  });
 
   const tabs: { id: FormTab; label: string; icon: React.ReactNode }[] = [
     { id: 'basic', label: 'Basic Info', icon: <User className="w-4 h-4" /> },
@@ -1749,15 +1754,28 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({ staff, stores,
         </div>
       )}
 
-      <div className="relative">
-        <Search className="absolute left-4 top-3.5 w-5 h-5 text-slate-500" />
-        <input
-          type="text"
-          placeholder="Search by name, ID, email, or phone..."
-          value={searchTerm}
-          onChange={(e) => setSearchTerm(e.target.value)}
-          className="w-full bg-slate-800 border border-slate-700 rounded-2xl py-3 pl-12 pr-4 text-white focus:border-indigo-500 outline-none"
-        />
+      <div className="flex flex-col sm:flex-row gap-3">
+        <div className="relative flex-1">
+          <Search className="absolute left-4 top-3.5 w-5 h-5 text-slate-500" />
+          <input
+            type="text"
+            placeholder="Search by name, ID, email, or phone..."
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            className="w-full bg-slate-800 border border-slate-700 rounded-2xl py-3 pl-12 pr-4 text-white focus:border-indigo-500 outline-none"
+          />
+        </div>
+        <button
+          onClick={() => setFilterByManager(!filterByManager)}
+          className={`flex items-center gap-2 px-4 py-3 rounded-2xl border transition-all font-medium whitespace-nowrap ${
+            filterByManager
+              ? 'bg-amber-500/20 border-amber-500/50 text-amber-400'
+              : 'bg-slate-800 border-slate-700 text-slate-400 hover:border-slate-600'
+          }`}
+        >
+          <Shield className="w-4 h-4" />
+          Managers Only
+        </button>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -1781,11 +1799,16 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({ staff, stores,
               <div className="flex-1 min-w-0 pr-10">
                 <h3 className="font-bold text-white text-lg truncate">{employee.displayName || employee.name}</h3>
                 <p className="text-indigo-400 text-sm font-medium">{employee.designation || 'Staff'}</p>
-                <div className="flex items-center gap-2 mt-1">
+                <div className="flex items-center gap-2 mt-1 flex-wrap">
                   <span className="text-xs font-mono text-slate-500">{employee.employeeCode || employee.id}</span>
                   <span className={`px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-wider border ${getStatusColor(employee.status)}`}>
                     {employee.status || 'active'}
                   </span>
+                  {(employee as any).isManager && (
+                    <span className="px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-wider border bg-amber-500/10 text-amber-400 border-amber-500/20">
+                      Manager
+                    </span>
+                  )}
                 </div>
               </div>
             </div>
