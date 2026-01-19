@@ -59,13 +59,12 @@ describe('AVAILABLE_SERVICES', () => {
 });
 
 describe('MOCK_CLIENTS', () => {
-  it('should have clients defined', () => {
+  it('should be a defined array (can be empty as clients are fetched from API)', () => {
     expect(MOCK_CLIENTS).toBeDefined();
     expect(Array.isArray(MOCK_CLIENTS)).toBe(true);
-    expect(MOCK_CLIENTS.length).toBeGreaterThan(0);
   });
 
-  it('each client should have required properties', () => {
+  it('each client should have required properties if present', () => {
     MOCK_CLIENTS.forEach((client) => {
       expect(client).toHaveProperty('id');
       expect(client).toHaveProperty('name');
@@ -74,21 +73,21 @@ describe('MOCK_CLIENTS', () => {
     });
   });
 
-  it('each client should have valid id', () => {
+  it('each client should have valid id if present', () => {
     MOCK_CLIENTS.forEach((client) => {
       expect(typeof client.id).toBe('string');
       expect(client.id.length).toBeGreaterThan(0);
     });
   });
 
-  it('each client should have valid name', () => {
+  it('each client should have valid name if present', () => {
     MOCK_CLIENTS.forEach((client) => {
       expect(typeof client.name).toBe('string');
       expect(client.name.trim().length).toBeGreaterThan(0);
     });
   });
 
-  it('each client should have valid phone number format', () => {
+  it('each client should have valid phone number format if present', () => {
     const phoneRegex = /^[6-9]\d{9}$/;
     MOCK_CLIENTS.forEach((client) => {
       expect(typeof client.phone).toBe('string');
@@ -96,7 +95,7 @@ describe('MOCK_CLIENTS', () => {
     });
   });
 
-  it('each client should have valid email format', () => {
+  it('each client should have valid email format if present', () => {
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     MOCK_CLIENTS.forEach((client) => {
       expect(typeof client.email).toBe('string');
@@ -104,13 +103,13 @@ describe('MOCK_CLIENTS', () => {
     });
   });
 
-  it('client ids should be unique', () => {
+  it('client ids should be unique if present', () => {
     const ids = MOCK_CLIENTS.map((c) => c.id);
     const uniqueIds = new Set(ids);
     expect(uniqueIds.size).toBe(ids.length);
   });
 
-  it('client phones should be unique', () => {
+  it('client phones should be unique if present', () => {
     const phones = MOCK_CLIENTS.map((c) => c.phone);
     const uniquePhones = new Set(phones);
     expect(uniquePhones.size).toBe(phones.length);

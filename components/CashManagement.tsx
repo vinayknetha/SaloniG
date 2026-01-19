@@ -39,13 +39,15 @@ export const CashManagement: React.FC<CashManagementProps> = ({
     const fetchSessions = async () => {
       try {
         const response = await fetch('/api/service-history');
-        if (response.ok) {
-          const result = await response.json();
-          setHistory(Array.isArray(result) ? result : (result.data || []));
+        if (!response.ok) {
+          throw new Error('Failed to load session data');
         }
+        const result = await response.json();
+        setHistory(Array.isArray(result) ? result : (result.data || []));
       } catch (error) {
         console.error('Error fetching sessions:', error);
         setHistory([]);
+        toast.error('Unable to load sales data', 'Please refresh the page to try again.');
       }
     };
     fetchSessions();

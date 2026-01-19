@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { formatCurrency } from '../constants';
 import { Employee, Store } from '../types';
+import { useToast } from '../src/contexts/ToastContext';
 
 interface EarningsSummary {
   staffId: string;
@@ -64,11 +65,13 @@ type PeriodType = 'daily' | 'weekly' | 'monthly';
 type ViewTab = 'overview' | 'entries' | 'payouts';
 
 export const EarningsDashboard: React.FC<Props> = ({ currentUser, stores, staff }) => {
+  const toast = useToast();
   const [activeTab, setActiveTab] = useState<ViewTab>('overview');
   const [period, setPeriod] = useState<PeriodType>('monthly');
   const [selectedDate, setSelectedDate] = useState(new Date());
   const [selectedStaffId, setSelectedStaffId] = useState<string>(currentUser.id);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   const [summary, setSummary] = useState<EarningsSummary | null>(null);
   const [entries, setEntries] = useState<CommissionEntry[]>([]);
@@ -118,8 +121,10 @@ export const EarningsDashboard: React.FC<Props> = ({ currentUser, stores, staff 
 
   const fetchEarnings = async () => {
     setLoading(true);
+    setError(null);
     try {
       const { startDate, endDate } = getDateRange();
+      let hasError = false;
 
       // Fetch summary
       const summaryRes = await fetch(
@@ -128,6 +133,8 @@ export const EarningsDashboard: React.FC<Props> = ({ currentUser, stores, staff 
       if (summaryRes.ok) {
         const data = await summaryRes.json();
         setSummary(data.data || data);
+      } else {
+        hasError = true;
       }
 
       // Fetch entries
@@ -137,6 +144,8 @@ export const EarningsDashboard: React.FC<Props> = ({ currentUser, stores, staff 
       if (entriesRes.ok) {
         const data = await entriesRes.json();
         setEntries(data.data || data);
+      } else {
+        hasError = true;
       }
 
       // Fetch payouts
@@ -146,9 +155,18 @@ export const EarningsDashboard: React.FC<Props> = ({ currentUser, stores, staff 
       if (payoutsRes.ok) {
         const data = await payoutsRes.json();
         setPayouts(data.data || data);
+      } else {
+        hasError = true;
+      }
+
+      if (hasError) {
+        setError('Some earnings data could not be loaded.');
+        toast.warning('Partial data loaded', 'Some earnings information may be incomplete.');
       }
     } catch (error) {
       console.error('Error fetching earnings:', error);
+      setError('Unable to load earnings data. Please try again.');
+      toast.error('Unable to load earnings', 'Please check your connection and try again.');
     } finally {
       setLoading(false);
     }
@@ -599,6 +617,21 @@ export const EarningsDashboard: React.FC<Props> = ({ currentUser, stores, staff 
               </table>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* Error state */}
+      {error && !loading && !summary && (
+        <div className="bg-red-500/10 border border-red-500/30 rounded-xl p-8 text-center">
+          <AlertCircle className="w-12 h-12 text-red-400 mx-auto mb-4" />
+          <h3 className="text-lg font-medium text-white mb-2">Unable to load earnings</h3>
+          <p className="text-slate-400 mb-4">{error}</p>
+          <button
+            onClick={fetchEarnings}
+            className="px-4 py-2 bg-red-500/20 text-red-400 rounded-lg hover:bg-red-500/30 transition-colors text-sm font-medium"
+          >
+            Try Again
+          </button>
         </div>
       )}
 

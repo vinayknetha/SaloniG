@@ -2,7 +2,8 @@
 import React, { useState, useEffect } from 'react';
 import { Store, Client, SessionType, ActiveSession, SessionService, ServiceStatus, ClientCategory, ClientGender, Employee } from '../types';
 import { AVAILABLE_SERVICES } from '../constants';
-import { MapPin, Phone, Clock, Navigation, CheckCircle, Search, Calendar, ChevronRight, User, Scissors, ArrowLeft, Star, Users, UserCheck, Loader2 } from 'lucide-react';
+import { MapPin, Phone, Clock, Navigation, CheckCircle, Search, Calendar, ChevronRight, User, Scissors, ArrowLeft, Star, Users, UserCheck, Loader2, AlertCircle } from 'lucide-react';
+import { useToast } from '../src/contexts/ToastContext';
 
 interface ClientPortalProps {
   stores: Store[];
@@ -25,6 +26,7 @@ interface DisplayStore extends Store {
 }
 
 export const ClientPortal: React.FC<ClientPortalProps> = ({ stores, allStaff, onCheckIn, onExit, currentUser }) => {
+  const toast = useToast();
   const [step, setStep] = useState<'stores' | 'details' | 'success'>('stores');
   const [selectedStore, setSelectedStore] = useState<Store | null>(null);
   const [userLocation, setUserLocation] = useState<{lat: number, lng: number} | null>(null);
@@ -166,9 +168,13 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({ stores, allStaff, on
           isBusy: false
         }));
         setStaffAvailability(transformedStaff);
+      } else {
+        throw new Error('Failed to load staff');
       }
     } catch (error) {
       console.error('Failed to fetch staff availability:', error);
+      setStaffAvailability([]);
+      toast.error('Unable to load stylists', 'You can still book with any available professional.');
     } finally {
       setLoadingAvailability(false);
     }
@@ -214,9 +220,11 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({ stores, allStaff, on
 
       // Final fallback to AVAILABLE_SERVICES constant
       setStoreServices(AVAILABLE_SERVICES);
+      toast.info('Using default services', 'Custom services could not be loaded.');
     } catch (error) {
       console.error('Failed to fetch store services:', error);
       setStoreServices(AVAILABLE_SERVICES);
+      toast.warning('Services not loaded', 'Showing default services list.');
     } finally {
       setLoadingServices(false);
     }
@@ -232,7 +240,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({ stores, allStaff, on
   // Customer lookup by phone
   const handlePhoneLookup = async (phone: string) => {
     if (phone.length < 10) return;
-    
+
     setCustomerLookupLoading(true);
     try {
       const res = await fetch(`/api/customers/lookup?phone=${encodeURIComponent(phone)}`);
@@ -249,9 +257,16 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({ stores, allStaff, on
           setIsReturningCustomer(false);
           setPreferredProId(null);
         }
+      } else {
+        // Non-OK response but not a network error - customer not found or API issue
+        setIsReturningCustomer(false);
+        setPreferredProId(null);
       }
     } catch (error) {
       console.error('Failed to lookup customer:', error);
+      // Silent fail for customer lookup - not critical for booking flow
+      setIsReturningCustomer(false);
+      setPreferredProId(null);
     } finally {
       setCustomerLookupLoading(false);
     }
@@ -323,6 +338,8 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({ stores, allStaff, on
       console.log('Appointment created:', result.appointmentNumber, 'Status:', result.status);
     } catch (error) {
       console.error('Error saving appointment:', error);
+      toast.error('Unable to complete booking', 'Please try again or contact the store directly.');
+      return; // Don't proceed to success screen if booking failed
     }
 
     // Create Client for local state
