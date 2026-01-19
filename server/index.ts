@@ -8901,6 +8901,27 @@ app.post('/api/clock/in', writeLimiter, async (req, res) => {
     }
 
     const row = result.rows[0];
+
+    // Create/update tracking session for Live Map
+    try {
+      // End any existing active tracking sessions for this staff member
+      await pool.query(`
+        UPDATE employee_tracking_sessions
+        SET status = 'ended', ended_at = NOW(), end_reason = 'new_clock_in', updated_at = NOW()
+        WHERE staff_id = $1 AND status = 'active'
+      `, [staffId]);
+
+      // Create new active tracking session
+      await pool.query(`
+        INSERT INTO employee_tracking_sessions
+          (staff_id, store_id, clock_record_id, status, tracking_reason, started_at)
+        VALUES ($1, $2, $3, 'active', 'clock_in', NOW())
+      `, [staffId, storeId, row.clockId]);
+    } catch (trackingError) {
+      console.error('Error creating tracking session (non-fatal):', trackingError);
+      // Don't fail the clock-in if tracking session creation fails
+    }
+
     sendCreated(res, {
       clockId: row.clockId,
       staffId: row.staffId,
@@ -8994,6 +9015,19 @@ app.post('/api/clock/out', writeLimiter, async (req, res) => {
     ]);
 
     const row = result.rows[0];
+
+    // End tracking session for Live Map
+    try {
+      await pool.query(`
+        UPDATE employee_tracking_sessions
+        SET status = 'ended', ended_at = NOW(), end_reason = 'clock_out', updated_at = NOW()
+        WHERE staff_id = $1 AND status = 'active'
+      `, [staffId]);
+    } catch (trackingError) {
+      console.error('Error ending tracking session (non-fatal):', trackingError);
+      // Don't fail the clock-out if tracking session update fails
+    }
+
     sendSuccess(res, {
       clockId: row.clockId,
       staffId: row.staffId,
