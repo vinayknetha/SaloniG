@@ -1603,7 +1603,10 @@ const App: React.FC = () => {
           addressProofUrl: updatedEmployee.addressProofUrl,
           photoUrl: updatedEmployee.photoUrl,
           status: updatedEmployee.status,
-          primaryStoreId: updatedEmployee.storeId
+          primaryStoreId: updatedEmployee.storeId,
+          canOpenStore: updatedEmployee.canOpenStore,
+          canCloseStore: updatedEmployee.canCloseStore,
+          businessId: barber.currentUser?.businessId
         })
       });
       
