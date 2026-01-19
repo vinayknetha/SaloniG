@@ -424,9 +424,9 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
     setGuestInfoErrors({});
 
     // Continue with completion using updated client
-    // We need to use the updatedClient directly since state won't update immediately
+    // Give React time to propagate state updates before completing
     setTimeout(() => {
-      // If Send Receipt is enabled, we validate contact info first
+      // If Send Receipt is enabled, send to the updated contact info
       if (sendReceipt) {
         const hasEmail = updatedClient.email && updatedClient.email !== 'None' && updatedClient.email.trim() !== '';
         const hasPhone = updatedClient.phone && updatedClient.phone.trim() !== '';
@@ -438,7 +438,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
         }
       }
       onCompleteSession(PaymentMethod.CASH, sendReview);
-    }, 100);
+    }, 200);
   };
 
   const handleSkipGuestInfo = () => {
