@@ -5111,7 +5111,8 @@ app.get('/api/active-session/:staffId', async (req, res) => {
           name: row.clientName || 'Walk-in',
           phone: row.clientPhone,
           email: row.clientEmail,
-          gender: row.clientGender
+          gender: row.clientGender,
+          isGuest: true
         },
         services: row.services || [],
         startTime: new Date(row.startTime).getTime(),
