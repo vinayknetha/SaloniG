@@ -943,7 +943,7 @@ app.get('/api/staff/invitations', async (req, res) => {
         si.status,
         si.invited_by as "invitedBy",
         si.invited_by_name as "invitedByName",
-        si.token,
+        si.invitation_token as token,
         si.created_at as "createdAt",
         si.expires_at as "expiresAt",
         s.store_id as "storeId",
