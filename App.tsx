@@ -2266,12 +2266,54 @@ const App: React.FC = () => {
                         onCancelSession={handleCancelSession}
                       />
                     ) : barber.status !== BarberStatus.IDLE && !barber.activeSession ? (
-                      /* Client Search for Managers when clocked in */
-                      <ClientSearch
-                        onSelectClient={handleStartSession}
-                        currentUser={barber.currentUser}
-                        history={barber.history}
-                      />
+                      <>
+                        {/* Confirmed Appointments for Manager */}
+                        {myAppointments.length > 0 && (
+                          <div className="mb-6 bg-gradient-to-br from-blue-900 to-slate-900 rounded-3xl overflow-hidden border border-blue-400/50 shadow-2xl animate-in slide-in-from-top-4 relative">
+                            <div className="absolute top-0 right-0 w-32 h-32 bg-blue-400/10 rounded-full blur-2xl -mr-10 -mt-10" />
+                            <div className="p-4 border-b border-blue-500/30 flex justify-between items-center bg-blue-900/40 backdrop-blur-sm">
+                              <h3 className="font-bold text-white flex items-center gap-2">
+                                <Calendar className="w-5 h-5 text-blue-300" /> My Confirmed Appointments
+                              </h3>
+                              <span className="bg-white text-blue-900 text-xs font-black px-2 py-1 rounded-full border border-blue-300">{myAppointments.length}</span>
+                            </div>
+                            <div className="divide-y divide-blue-500/20">
+                              {myAppointments.map(apt => (
+                                <div key={apt.appointmentId} className="p-4 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-blue-900/10">
+                                  <div className="relative z-10">
+                                    <div className="flex items-center gap-2">
+                                      <p className="font-black text-white text-lg">{apt.customerName}</p>
+                                      <span className={`text-[10px] px-2 py-0.5 rounded-full uppercase font-bold flex items-center gap-1 border ${
+                                        apt.status === 'checked_in'
+                                          ? 'bg-indigo-500 text-white border-indigo-400/50'
+                                          : 'bg-blue-500 text-white border-blue-400/50'
+                                      }`}>
+                                        {apt.status === 'checked_in' ? 'Checked In' : 'Confirmed'}
+                                      </span>
+                                    </div>
+                                    <p className="text-blue-300/80 text-sm mt-1">
+                                      {apt.appointmentStartTime?.slice(0, 5)} • {apt.services?.map((s: any) => s.name).join(', ') || 'Services pending'}
+                                    </p>
+                                  </div>
+                                  <button
+                                    onClick={() => handleStartAppointment(apt)}
+                                    className="w-full sm:w-auto bg-white text-blue-900 hover:bg-blue-50 border-2 border-transparent hover:border-blue-200 px-6 py-3 rounded-xl font-black text-sm shadow-xl flex items-center justify-center gap-2 relative z-10"
+                                  >
+                                    Start Service <ArrowRightIcon className="w-4 h-4" />
+                                  </button>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Client Search for Managers when clocked in */}
+                        <ClientSearch
+                          onSelectClient={handleStartSession}
+                          currentUser={barber.currentUser}
+                          history={barber.history}
+                        />
+                      </>
                     ) : null}
 
                     {/* Store Status Widget - Owner Only */}
