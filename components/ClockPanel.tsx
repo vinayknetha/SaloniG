@@ -131,6 +131,25 @@ export const ClockPanel: React.FC<ClockPanelProps> = ({ state, onClockIn, onCloc
     onClockOut();
   };
 
+  // Start location tracking when clocked in
+  useEffect(() => {
+    if (state.status !== BarberStatus.IDLE && staffId && storeId && isGeolocationAvailable && !isTracking) {
+      // Auto-start tracking when clocked in
+      startTracking('clock_in', storeId).then(success => {
+        if (success) {
+          console.log('Location tracking started');
+        }
+      });
+    }
+  }, [state.status, staffId, storeId, isGeolocationAvailable, isTracking, startTracking]);
+
+  // Stop location tracking when clocking out
+  useEffect(() => {
+    if (state.status === BarberStatus.IDLE && isTracking) {
+      stopTracking('clock_out');
+    }
+  }, [state.status, isTracking, stopTracking]);
+
   if (state.status === BarberStatus.IDLE) {
     if (hasFinishedToday) {
       const todayHistory = state.history.filter(s => s.endTime && isSameDay(s.endTime, Date.now()));
@@ -211,6 +230,23 @@ export const ClockPanel: React.FC<ClockPanelProps> = ({ state, onClockIn, onCloc
             {state.status.replace('_', ' ')}
           </span>
         </div>
+        {/* Location tracking indicator */}
+        {isTracking && geofenceStatus && (
+          <div className="flex flex-col items-end md:items-start">
+            <span className="text-[10px] text-slate-500 uppercase font-black tracking-widest">Location</span>
+            <span className={`text-[9px] sm:text-[10px] font-black px-2 sm:px-3 py-1 rounded-full uppercase tracking-tighter mt-1 flex items-center gap-1 ${
+              geofenceStatus.isWithinGeofence
+                ? 'bg-green-900/50 text-green-400'
+                : 'bg-orange-900/50 text-orange-400'
+            }`}>
+              {geofenceStatus.isWithinGeofence ? (
+                <><MapPin className="w-3 h-3" /> Inside</>
+              ) : (
+                <><AlertTriangle className="w-3 h-3" /> {Math.round(geofenceStatus.distanceFromStoreMeters)}m away</>
+              )}
+            </span>
+          </div>
+        )}
       </div>
       
       <div className="flex gap-3 w-full md:w-auto mt-0 md:mt-0">
