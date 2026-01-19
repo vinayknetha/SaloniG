@@ -318,7 +318,7 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({ staff, stores,
 
   const getStoreName = (storeId?: string) => {
     if (!storeId) return 'Unassigned';
-    return stores.find(s => s.id === storeId)?.name || 'Unknown Store';
+    return stores.find(s => s.id === storeId || s.storeId === storeId)?.name || 'Unknown Store';
   };
 
   // Generate a strong random password
