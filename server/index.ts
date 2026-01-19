@@ -3601,42 +3601,36 @@ app.post('/api/appointments', async (req, res) => {
       finalAssignedStaffId
     });
 
+    // Prepare services JSONB
+    const servicesJson = services && services.length > 0
+      ? JSON.stringify(services.map((svc: any, idx: number) => ({
+          name: svc.name,
+          duration: svc.duration || 15,
+          price: svc.price,
+          sequence: idx + 1,
+          status: 'booked'
+        })))
+      : '[]';
+
     const result = await pool.query(
       `INSERT INTO appointments (
         business_id, store_id, customer_name, customer_phone, customer_email, customer_gender,
         preferred_staff_id, assigned_staff_id, booking_source, appointment_number,
         appointment_date, appointment_start_time, appointment_end_time,
-        total_duration_minutes, estimated_amount,
-        customer_notes, special_requests, status, confirmation_status,
-        confirmed_at
+        total_duration_minutes, estimated_amount, services,
+        customer_notes, status, confirmation_status, confirmed_at
       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)
       RETURNING appointment_id as "appointmentId", appointment_number as "appointmentNumber", status`,
       [
         businessId, storeId, customerName, customerPhone, customerEmail || null, customerGender || 'male',
         preferredStaffId || null, finalAssignedStaffId, bookingSource || 'online_website', appointmentNumber,
         appointmentDate, appointmentStartTime, calcEndTime,
-        duration, estimatedAmount || 0,
-        customerNotes || null, specialRequests || null, status, confirmationStatus,
+        duration, estimatedAmount || 0, servicesJson,
+        customerNotes || null, status, confirmationStatus,
         autoConfirm ? new Date() : null
       ]
     );
-    
-    const appointmentId = result.rows[0].appointmentId;
-    
-    // Insert appointment services if provided
-    if (services && services.length > 0) {
-      for (let i = 0; i < services.length; i++) {
-        const svc = services[i];
-        await pool.query(
-          `INSERT INTO appointment_services (
-            appointment_id, service_name, service_duration_minutes, service_price, 
-            final_price, sequence_order, status
-          ) VALUES ($1, $2, $3, $4, $5, $6, 'booked')`,
-          [appointmentId, svc.name, svc.duration || 15, svc.price, svc.price, i + 1]
-        );
-      }
-    }
-    
+
     res.json({ 
       appointmentId: result.rows[0].appointmentId,
       appointmentNumber: result.rows[0].appointmentNumber,
