@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Employee, Store, EmploymentType, PayType, SkillLevel, StaffStatus, Department, CommissionType } from '../types';
 import { UserPlus, Search, User, Briefcase, MapPin, BadgeCheck, Shield, Users, Edit2, X, Save, HandCoins, Phone, Mail, Calendar, Clock, IndianRupee, Star, Building2, CreditCard, FileText, Award, ChevronRight, Eye, EyeOff, Send, Copy, RefreshCw, Trash2, KeyRound } from 'lucide-react';
+import { useToast } from '../src/contexts/ToastContext';
 
 interface Invitation {
   id: string;
@@ -176,6 +177,7 @@ const initialFormData: StaffFormData = {
 };
 
 export const StaffManagement: React.FC<StaffManagementProps> = ({ staff, stores, onAddStaff, onUpdateStaff, initialSelectedEmployee, onClearInitialSelection, currentUser }) => {
+  const toast = useToast();
   const [isAddMode, setIsAddMode] = useState(false);
   const [editingEmployee, setEditingEmployee] = useState<Employee | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
@@ -238,12 +240,14 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({ staff, stores,
     if (!currentUser?.businessId) return;
     try {
       const response = await fetch(`/api/staff/invitations?businessId=${currentUser.businessId}`);
-      if (response.ok) {
-        const data = await response.json();
-        setPendingInvitations(data.data || []);
+      if (!response.ok) {
+        throw new Error('Failed to load invitations');
       }
+      const data = await response.json();
+      setPendingInvitations(data.data || []);
     } catch (error) {
       console.error('Failed to fetch invitations:', error);
+      toast.error('Unable to load invitations', 'Please check your connection and try again.');
     }
   };
 
@@ -257,17 +261,22 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({ staff, stores,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ businessId: currentUser.businessId })
       });
-      if (response.ok) {
-        const data = await response.json();
-        await fetchInvitations();
-        if (data.data?.inviteUrl) {
-          await navigator.clipboard.writeText(data.data.inviteUrl);
-          setCopiedUrl(inviteId);
-          setTimeout(() => setCopiedUrl(null), 2000);
-        }
+      if (!response.ok) {
+        throw new Error('Failed to resend invitation');
+      }
+      const data = await response.json();
+      await fetchInvitations();
+      if (data.data?.inviteUrl) {
+        await navigator.clipboard.writeText(data.data.inviteUrl);
+        setCopiedUrl(inviteId);
+        setTimeout(() => setCopiedUrl(null), 2000);
+        toast.success('Invitation resent', 'The invite link has been copied to your clipboard.');
+      } else {
+        toast.success('Invitation resent', 'A new invitation has been sent.');
       }
     } catch (error) {
       console.error('Failed to resend invitation:', error);
+      toast.error('Unable to resend invitation', 'Please try again in a few moments.');
     } finally {
       setInviteLoading(false);
     }
@@ -281,11 +290,14 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({ staff, stores,
       const response = await fetch(`/api/staff/invitations/${inviteId}?businessId=${currentUser.businessId}`, {
         method: 'DELETE'
       });
-      if (response.ok) {
-        await fetchInvitations();
+      if (!response.ok) {
+        throw new Error('Failed to cancel invitation');
       }
+      await fetchInvitations();
+      toast.success('Invitation cancelled', 'The pending invitation has been removed.');
     } catch (error) {
       console.error('Failed to cancel invitation:', error);
+      toast.error('Unable to cancel invitation', 'Please try again in a few moments.');
     } finally {
       setInviteLoading(false);
     }
@@ -300,6 +312,7 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({ staff, stores,
       setTimeout(() => setCopiedUrl(null), 2000);
     } catch (error) {
       console.error('Failed to copy URL:', error);
+      toast.error('Unable to copy link', 'Please try copying the link manually.');
     }
   };
 

@@ -19,14 +19,13 @@ describe('LoginPage', () => {
     expect(screen.getByText('SalonMate')).toBeInTheDocument();
   });
 
-  it('should render role selection buttons', () => {
+  it('should render email and password fields', () => {
     render(
       <LoginPage onLogin={mockOnLogin} onEnterClientPortal={mockOnEnterClientPortal} />
     );
 
-    expect(screen.getByText('Owner')).toBeInTheDocument();
-    expect(screen.getByText('Manager')).toBeInTheDocument();
-    expect(screen.getByText('Barber')).toBeInTheDocument();
+    expect(screen.getByPlaceholderText(/enter your email/i)).toBeInTheDocument();
+    expect(screen.getByPlaceholderText(/enter your password/i)).toBeInTheDocument();
   });
 
   it('should render client portal option', () => {
@@ -43,35 +42,25 @@ describe('LoginPage', () => {
     expect(document.querySelector('.bg-slate-900\\/50')).toBeInTheDocument();
   });
 
-  it('should allow role selection', async () => {
+  it('should allow entering email', async () => {
     const { user } = render(
       <LoginPage onLogin={mockOnLogin} onEnterClientPortal={mockOnEnterClientPortal} />
     );
 
-    const ownerButton = screen.getByText('Owner');
-    await user.click(ownerButton);
+    const emailInput = screen.getByPlaceholderText(/enter your email/i);
+    await user.type(emailInput, 'test@example.com');
 
-    // After selecting role, username field should be visible
-    await waitFor(() => {
-      const usernameInput = screen.queryByPlaceholderText(/username/i);
-      // Component should show login form after role selection
-      expect(usernameInput || screen.queryByRole('textbox')).toBeTruthy();
-    });
+    expect(emailInput).toHaveValue('test@example.com');
   });
 
-  it('should have password input field', async () => {
-    const { user } = render(
+  it('should have password input field', () => {
+    render(
       <LoginPage onLogin={mockOnLogin} onEnterClientPortal={mockOnEnterClientPortal} />
     );
 
-    // Select a role first
-    const barberButton = screen.getByText('Barber');
-    await user.click(barberButton);
-
-    await waitFor(() => {
-      const passwordInputs = document.querySelectorAll('input[type="password"]');
-      expect(passwordInputs.length).toBeGreaterThan(0);
-    });
+    const passwordInput = screen.getByPlaceholderText(/enter your password/i);
+    expect(passwordInput).toBeInTheDocument();
+    expect(passwordInput).toHaveAttribute('type', 'password');
   });
 
   it('should toggle between login and signup views', async () => {

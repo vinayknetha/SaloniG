@@ -36,6 +36,7 @@ export const AppointmentsDashboard: React.FC<Props> = ({ stores, staff, currentU
   const toast = useToast();
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [selectedDate, setSelectedDate] = useState<string>(new Date().toISOString().split('T')[0]);
   
   // Get manager's store UUID - prefer currentUser.storeId if it's a valid UUID
@@ -58,6 +59,7 @@ export const AppointmentsDashboard: React.FC<Props> = ({ stores, staff, currentU
 
   const fetchAppointments = async () => {
     setLoading(true);
+    setError(null);
     try {
       let url = `/api/appointments?date=${selectedDate}`;
 
@@ -74,12 +76,15 @@ export const AppointmentsDashboard: React.FC<Props> = ({ stores, staff, currentU
       }
 
       const res = await fetch(url);
-      if (res.ok) {
-        const data = await res.json();
-        setAppointments(data);
+      if (!res.ok) {
+        throw new Error('Failed to load appointments');
       }
+      const data = await res.json();
+      setAppointments(data);
     } catch (error) {
       console.error('Failed to fetch appointments:', error);
+      setError('Unable to load appointments. Please try again.');
+      toast.error('Unable to load appointments', 'Please check your connection and try again.');
     } finally {
       setLoading(false);
     }
@@ -143,11 +148,14 @@ export const AppointmentsDashboard: React.FC<Props> = ({ stores, staff, currentU
         if (fallbackRes.ok) {
           const fallbackData = await fallbackRes.json();
           setStoreStaffList(fallbackData.data || []);
+        } else {
+          throw new Error('Failed to load staff');
         }
       }
     } catch (error) {
       console.error('Failed to fetch store staff:', error);
       setStoreStaffList([]);
+      toast.error('Unable to load staff list', 'Please try again or select from available options.');
     } finally {
       setLoadingStoreStaff(false);
     }
@@ -307,6 +315,18 @@ export const AppointmentsDashboard: React.FC<Props> = ({ stores, staff, currentU
       {loading ? (
         <div className="flex items-center justify-center py-12">
           <RefreshCw className="w-8 h-8 text-indigo-400 animate-spin" />
+        </div>
+      ) : error ? (
+        <div className="bg-red-500/10 border border-red-500/30 rounded-xl p-8 text-center">
+          <AlertCircle className="w-12 h-12 text-red-400 mx-auto mb-4" />
+          <h3 className="text-lg font-medium text-white mb-2">Something went wrong</h3>
+          <p className="text-slate-400 mb-4">{error}</p>
+          <button
+            onClick={fetchAppointments}
+            className="px-4 py-2 bg-red-500/20 text-red-400 rounded-lg hover:bg-red-500/30 transition-colors text-sm font-medium"
+          >
+            Try Again
+          </button>
         </div>
       ) : appointments.length === 0 ? (
         <div className="bg-slate-800/50 border border-slate-700 rounded-xl p-8 text-center">
