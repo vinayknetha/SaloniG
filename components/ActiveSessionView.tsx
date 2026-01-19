@@ -558,15 +558,6 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
                   </button>
 
                   <button 
-                      onClick={() => markServiceNoShow(service.id)}
-                      disabled={service.status === ServiceStatus.COMPLETED || service.status === ServiceStatus.NO_SHOW}
-                      className={`p-2 rounded-full transition-colors shrink-0 ${service.status === ServiceStatus.NO_SHOW ? 'text-red-500 bg-red-500/10' : 'hover:bg-red-500/10 text-slate-500 hover:text-red-500'}`}
-                      title="Mark Service No-Show"
-                  >
-                      <UserX className="w-4 h-4 sm:w-5 sm:h-5" />
-                  </button>
-
-                  <button 
                       onClick={() => removeService(service.id)}
                       className="p-2 rounded-full hover:bg-red-500/10 text-slate-500 hover:text-red-500 transition-colors shrink-0"
                       title="Remove Service"
