@@ -2289,6 +2289,8 @@ const App: React.FC = () => {
                         onUpdateSession={handleUpdateSession}
                         onCompleteSession={handleCompleteSession}
                         onCancelSession={handleCancelSession}
+                        storeId={barber.currentUser?.storeId}
+                        businessId={barber.currentUser?.businessId}
                       />
                     ) : barber.status !== BarberStatus.IDLE && !barber.activeSession ? (
                       <>
