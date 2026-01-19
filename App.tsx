@@ -1396,6 +1396,17 @@ const App: React.FC = () => {
     });
   };
 
+  const handleCancelSession = () => {
+    // Clear the active session without saving to history
+    setBarber(prev => ({ ...prev, activeSession: undefined }));
+    setSelectedClient(null);
+
+    // Clear from localStorage as well
+    SessionPersistence.clearLocalStorage();
+
+    console.log('Session cancelled');
+  };
+
   const handleCompleteSession = async (method: PaymentMethod, sendReview: boolean) => {
     if (!barber.activeSession) return;
     const endTime = Date.now();
@@ -2449,6 +2460,7 @@ const App: React.FC = () => {
                     client={selectedClient || barber.activeSession.client!}
                     onUpdateSession={handleUpdateSession}
                     onCompleteSession={handleCompleteSession}
+                    onCancelSession={handleCancelSession}
                     storeId={barber.currentUser?.storeId}
                     businessId={barber.currentUser?.businessId}
                   />
