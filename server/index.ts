@@ -286,6 +286,7 @@ app.post('/api/auth/login', writeLimiter, validate(loginSchema), async (req, res
           u.user_type as "userType",
           u.business_id as "businessId",
           s.designation,
+          s.photo_url as "photoUrl",
           COALESCE(s.can_open_store, FALSE) as "canOpenStore",
           COALESCE(s.can_close_store, FALSE) as "canCloseStore",
           COALESCE(ssa.store_id, (SELECT store_id FROM stores WHERE business_id = u.business_id LIMIT 1)) as "storeId",
@@ -562,6 +563,7 @@ app.post('/api/auth/passcode/verify', writeLimiter, validate(verifyPasscodeSchem
         u.display_name as "displayName",
         u.email,
         s.designation,
+        s.photo_url as "photoUrl",
         s.primary_store_id as "storeId",
         st.store_name as "storeName",
         u.business_id as "businessId",
@@ -594,6 +596,7 @@ app.post('/api/auth/passcode/verify', writeLimiter, validate(verifyPasscodeSchem
       email: user.email,
       role: role,
       designation: user.designation,
+      photoUrl: user.photoUrl,
       storeId: user.storeId,
       storeName: user.storeName,
       businessId: user.businessId,
@@ -759,6 +762,7 @@ app.get('/api/profile', async (req, res) => {
         u.business_id as "businessId",
         s.employee_code as "employeeCode",
         s.designation as "role",
+        COALESCE(s.photo_url, u.profile_photo_url) as "photoUrl",
         st.store_name as "storeName"
       FROM users u
       LEFT JOIN staff s ON u.user_id = s.user_id
@@ -782,7 +786,7 @@ app.get('/api/profile', async (req, res) => {
 // Update user profile
 app.put('/api/profile', writeLimiter, async (req, res) => {
   try {
-    const { userId, firstName, lastName, phone } = req.body;
+    const { userId, firstName, lastName, phone, photoUrl } = req.body;
 
     if (!userId) {
       return sendBadRequest(res, 'userId is required');
@@ -799,7 +803,7 @@ app.put('/api/profile', writeLimiter, async (req, res) => {
     // Build display name
     const displayName = `${firstName || ''} ${lastName || ''}`.trim();
 
-    // Update user table
+    // Update user table (including profile_photo_url for users without staff records)
     await pool.query(`
       UPDATE users
       SET
@@ -807,24 +811,24 @@ app.put('/api/profile', writeLimiter, async (req, res) => {
         last_name = COALESCE($2, last_name),
         display_name = COALESCE(NULLIF($3, ''), display_name),
         phone = COALESCE($4, phone),
+        profile_photo_url = COALESCE($6, profile_photo_url),
         updated_at = NOW()
       WHERE user_id = $5
         AND status = 'active'
         AND is_deleted = false
-    `, [firstName, lastName, displayName, phone, userId]);
+    `, [firstName, lastName, displayName, phone, userId, photoUrl]);
 
-    // Also update staff table if exists
+    // Also update staff table if exists (including photo_url)
+    // Staff table uses full_name instead of first_name/last_name
     await pool.query(`
       UPDATE staff
       SET
-        first_name = COALESCE($1, first_name),
-        last_name = COALESCE($2, last_name),
-        display_name = COALESCE(NULLIF($3, ''), display_name),
-        phone = COALESCE($4, phone),
+        full_name = COALESCE(NULLIF($1, ''), full_name),
+        photo_url = COALESCE($2, photo_url),
         updated_at = NOW()
-      WHERE user_id = $5
+      WHERE user_id = $3
         AND status = 'active'
-    `, [firstName, lastName, displayName, phone, userId]);
+    `, [displayName, photoUrl, userId]);
 
     sendSuccess(res, null, 'Profile updated successfully');
   } catch (error) {

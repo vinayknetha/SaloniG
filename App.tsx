@@ -2078,7 +2078,8 @@ const App: React.FC = () => {
                       )}
                     </div>
                     
-                    {barber.currentUser?.roles && barber.currentUser.roles.length > 1 && (
+                    {/* Switch Role feature hidden - TODO: implement properly with multi-store clock-in */}
+                    {/* {barber.currentUser?.roles && barber.currentUser.roles.length > 1 && (
                       <div className="py-2 border-b border-slate-700/50 mb-1">
                         <p className="px-4 text-[10px] font-black uppercase text-slate-500 mb-2">Switch Role</p>
                         {barber.currentUser.roles.map(role => (
@@ -2088,13 +2089,13 @@ const App: React.FC = () => {
                               onClick={() => switchRole(role)}
                               className="w-full flex items-center gap-3 px-4 py-2 text-slate-300 hover:bg-slate-700 font-bold text-sm transition-colors group"
                             >
-                              <Repeat className="w-4 h-4 text-slate-500 group-hover:text-indigo-400" /> 
+                              <Repeat className="w-4 h-4 text-slate-500 group-hover:text-indigo-400" />
                               {role}
                             </button>
                           )
                         ))}
                       </div>
-                    )}
+                    )} */}
 
                     <div className="py-1">
                       <button
