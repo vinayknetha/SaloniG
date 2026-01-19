@@ -1374,6 +1374,11 @@ const App: React.FC = () => {
   const handleUpdateSession = async (session: ActiveSession) => {
     setBarber(prev => ({ ...prev, activeSession: session }));
 
+    // Update selectedClient if session's client was updated (e.g., guest info collected)
+    if (session.client) {
+      setSelectedClient(session.client);
+    }
+
     const staffId = barber.currentUser?.staffId || barber.currentUser?.id;
     const storeId = session.storeId || barber.currentUser?.storeId;
 
