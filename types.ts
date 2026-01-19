@@ -195,6 +195,7 @@ export interface Store {
   address: string;
   phone: string;
   isActive: boolean;
+  managerId?: string;
   managerName?: string;
   openingTime?: string; // e.g., "09:00"
   closingTime?: string; // e.g., "21:00"
