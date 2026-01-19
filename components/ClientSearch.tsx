@@ -462,15 +462,21 @@ export const ClientSearch: React.FC<ClientSearchProps> = ({ onSelectClient, hist
                    <Play className="w-5 h-5" /> Start New Session
                  </button>
 
-                 <button
-                   onClick={() => {
-                     setViewingClient(null);
-                     navigate(`/client/${encodeURIComponent(viewingClient.phone)}`);
-                   }}
-                   className="w-full bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white font-bold py-3 rounded-xl flex items-center justify-center gap-2 border border-slate-700 transition-all"
-                 >
-                   <ExternalLink className="w-4 h-4" /> View Full Profile
-                 </button>
+                 {viewingClient.phone ? (
+                   <button
+                     onClick={() => {
+                       setViewingClient(null);
+                       navigate(`/client/${encodeURIComponent(viewingClient.phone)}`);
+                     }}
+                     className="w-full bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white font-bold py-3 rounded-xl flex items-center justify-center gap-2 border border-slate-700 transition-all"
+                   >
+                     <ExternalLink className="w-4 h-4" /> View Full Profile
+                   </button>
+                 ) : (
+                   <div className="w-full bg-slate-800/50 text-slate-500 font-bold py-3 rounded-xl flex items-center justify-center gap-2 border border-slate-700/50 cursor-not-allowed">
+                     <ExternalLink className="w-4 h-4" /> No profile (Guest)
+                   </div>
+                 )}
                </div>
 
                {/* Stats */}

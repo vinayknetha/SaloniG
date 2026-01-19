@@ -276,8 +276,8 @@ const ClientHeader: React.FC<ClientHeaderProps> = ({
 
       {/* Status and Preferences Bar */}
       <div className="border-t border-gray-100 px-6 py-3 bg-gray-50 flex flex-wrap items-center gap-4 text-sm">
-        <span className={`px-2.5 py-1 rounded-full text-xs font-medium ${getStatusColor(profile.status)}`}>
-          {profile.status.charAt(0).toUpperCase() + profile.status.slice(1)}
+        <span className={`px-2.5 py-1 rounded-full text-xs font-medium ${getStatusColor(profile.status || 'active')}`}>
+          {(profile.status || 'active').charAt(0).toUpperCase() + (profile.status || 'active').slice(1)}
         </span>
 
         {profile.preferredStaffName && (
