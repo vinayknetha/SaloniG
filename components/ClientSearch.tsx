@@ -28,6 +28,18 @@ export const ClientSearch: React.FC<ClientSearchProps> = ({ onSelectClient, hist
   const [query, setQuery] = useState('');
   const [viewingClient, setViewingClient] = useState<Client | null>(null);
   const [sessionType, setSessionType] = useState<SessionType>(SessionType.WALK_IN);
+
+  // Guest Check-in Handler
+  const handleGuestCheckIn = () => {
+    const guestClient: Client = {
+      id: `guest_${Date.now()}`,
+      name: 'Guest',
+      phone: '',
+      email: '',
+      isGuest: true
+    };
+    onSelectClient(guestClient, SessionType.WALK_IN);
+  };
   
   // Add Client Modal State
   const [showAddModal, setShowAddModal] = useState(false);
@@ -185,6 +197,25 @@ export const ClientSearch: React.FC<ClientSearchProps> = ({ onSelectClient, hist
           onChange={(e) => setQuery(e.target.value)}
         />
       </div>
+
+      {/* Guest Check-in Button - Visible when no search query */}
+      {query.length === 0 && (
+        <button
+          onClick={handleGuestCheckIn}
+          className="w-full mb-6 p-4 border-2 border-dashed border-orange-500/50 hover:border-orange-400 rounded-2xl flex items-center justify-between gap-4 bg-orange-500/5 hover:bg-orange-500/10 transition-all group"
+        >
+          <div className="flex items-center gap-4">
+            <div className="bg-orange-500/20 group-hover:bg-orange-500 p-3 rounded-xl transition-colors">
+              <UserPlus className="w-6 h-6 text-orange-400 group-hover:text-white" />
+            </div>
+            <div className="text-left">
+              <span className="font-bold text-lg text-orange-300 group-hover:text-orange-200 block">Quick Guest Check-in</span>
+              <span className="text-sm text-slate-500">Start service now, collect details later</span>
+            </div>
+          </div>
+          <ChevronRight className="w-5 h-5 text-orange-400 group-hover:text-orange-200" />
+        </button>
+      )}
 
       <div className="space-y-3">
         {results.map(client => (

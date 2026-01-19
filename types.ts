@@ -66,6 +66,7 @@ export interface Client {
   gender?: ClientGender;
   category?: ClientCategory;
   notes?: string;
+  isGuest?: boolean;  // Flag for guest check-ins
 }
 
 export interface SessionService extends Service {
