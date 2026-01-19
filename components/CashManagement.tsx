@@ -462,8 +462,10 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                    viewRequests.map(req => {
                       const isHighValue = req.amount > 5000;
                       const isManagerRequest = req.requesterRole?.toUpperCase() === 'MANAGER';
-                      // Check if this is the current user's own request
-                      const isSelfRequest = req.requesterId === currentUser.id || req.requesterId === currentUser.staffId;
+                      // Check if this is the current user's own request (compare by ID, staffId, or name)
+                      const isSelfRequest = req.requesterId === currentUser.id ||
+                                           req.requesterId === currentUser.staffId ||
+                                           (req.requesterName && currentUser.name && req.requesterName.toLowerCase() === currentUser.name.toLowerCase());
                       // Managers can only be approved by Owner; high value requests also need Owner
                       // Self-approval is blocked UNLESS user is the only approver in the system
                       const canApproveRole = isOwner || (isManager && !isHighValue && !isManagerRequest);
