@@ -1407,10 +1407,11 @@ const App: React.FC = () => {
     console.log('Session cancelled');
   };
 
-  const handleCompleteSession = async (method: PaymentMethod, sendReview: boolean) => {
+  const handleCompleteSession = async (method: PaymentMethod, sendReview: boolean, updatedClient?: Client) => {
     if (!barber.activeSession) return;
     const endTime = Date.now();
-    const client = selectedClient || barber.activeSession.client;
+    // Use passed client (for guest info updates), then session client, then selectedClient
+    const client = updatedClient || barber.activeSession.client || selectedClient;
     const completedSession: ActiveSession = {
       ...barber.activeSession,
       endTime,
