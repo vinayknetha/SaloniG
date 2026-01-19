@@ -3966,7 +3966,12 @@ app.get('/api/staff', async (req, res) => {
                'assignmentType', ssa.assignment_type
              )) FROM staff_store_assignments ssa
              JOIN stores st ON ssa.store_id = st.store_id
-             WHERE ssa.staff_id = s.staff_id AND ssa.status = 'active') as stores
+             WHERE ssa.staff_id = s.staff_id AND ssa.status = 'active') as stores,
+             EXISTS(SELECT 1 FROM stores ms WHERE ms.manager_id = u.user_id) as "isManager",
+             (SELECT json_agg(json_build_object(
+               'storeId', ms.store_id,
+               'storeName', ms.store_name
+             )) FROM stores ms WHERE ms.manager_id = u.user_id) as "managedStores"
       FROM staff s
       JOIN users u ON s.user_id = u.user_id
       LEFT JOIN employee_balances eb ON s.staff_id = eb.staff_id
@@ -4008,7 +4013,9 @@ app.get('/api/staff', async (req, res) => {
         advanceBalance: row.advanceBalance ? parseFloat(row.advanceBalance) : 0,
         commissionPending: row.commissionPending ? parseFloat(row.commissionPending) : 0,
         tipsPending: row.tipsPending ? parseFloat(row.tipsPending) : 0,
-        netBalance: row.netBalance ? parseFloat(row.netBalance) : 0
+        netBalance: row.netBalance ? parseFloat(row.netBalance) : 0,
+        isManager: row.isManager === true,
+        managedStores: row.managedStores || null
       };
     }));
   } catch (error) {
