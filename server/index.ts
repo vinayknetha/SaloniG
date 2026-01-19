@@ -4954,7 +4954,9 @@ app.get('/api/galla/daily', async (req, res) => {
 app.get('/api/store-operations/status', async (req, res) => {
   try {
     const { businessId } = req.query;
-    const today = new Date().toISOString().split('T')[0];
+    // Use database's current date (respects timezone settings) instead of JS UTC date
+    const todayResult = await pool.query("SELECT CURRENT_DATE::text as today");
+    const today = todayResult.rows[0].today;
 
     // Build parameterized business filter
     const businessFilterClause = businessId ? `AND s.business_id = $2` : '';
@@ -4962,7 +4964,7 @@ app.get('/api/store-operations/status', async (req, res) => {
 
     // Get today's records OR any unclosed records from previous days
     // This handles overnight/multi-day operations that weren't closed
-    const todayResult = await pool.query(`
+    const storeStatusResult = await pool.query(`
       SELECT sdo.store_id as "storeId",
              CASE WHEN sdo.opened_at IS NOT NULL AND sdo.closed_at IS NULL THEN true ELSE false END as "isOpen",
              sdo.opened_at as "openedAt",
@@ -5015,7 +5017,7 @@ app.get('/api/store-operations/status', async (req, res) => {
 
     // Group records by store, prioritizing unclosed (open) records
     const storeRecordsMap = new Map<string, any>();
-    for (const row of todayResult.rows) {
+    for (const row of storeStatusResult.rows) {
       const existing = storeRecordsMap.get(row.storeId);
       // Prioritize unclosed records (isOpen = true)
       if (!existing || (row.isOpen && !existing.isOpen)) {
@@ -5074,7 +5076,9 @@ app.get('/api/store-operations/status', async (req, res) => {
 app.post('/api/store-operations/open', async (req, res) => {
   try {
     const { storeId, openedBy, openedByName, openingCash, notes } = req.body;
-    const today = new Date().toISOString().split('T')[0];
+    // Use database's current date for timezone consistency
+    const dateResult = await pool.query("SELECT CURRENT_DATE::text as today");
+    const today = dateResult.rows[0].today;
     const now = new Date();
     
     const businessResult = await pool.query('SELECT business_id FROM business_entities LIMIT 1');
