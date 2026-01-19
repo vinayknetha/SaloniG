@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { ActiveSession, Client, ServiceStatus, Service, SessionService, PaymentMethod, SessionType } from '../types';
 import { AVAILABLE_SERVICES, formatCurrency } from '../constants';
 import { formatDuration } from '../utils/time';
-import { CheckCircle2, Circle, Clock, Plus, IndianRupee, CreditCard, Banknote, Send, Check, Heart, Coins, AlertCircle, Trash2, UserX, XCircle, StickyNote, FileText, Mail, MessageSquare, Smartphone, X, Save, Receipt, Loader2 } from 'lucide-react';
+import { CheckCircle2, Circle, Clock, Plus, IndianRupee, CreditCard, Banknote, Send, Check, Heart, Coins, AlertCircle, Trash2, UserX, XCircle, StickyNote, FileText, Mail, MessageSquare, Smartphone, X, Save, Receipt, Loader2, User, Phone } from 'lucide-react';
 
 interface ActiveSessionViewProps {
   session: ActiveSession;
@@ -32,6 +32,13 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
   const [missingContactType, setMissingContactType] = useState<'email' | 'phone' | null>(null);
   const [contactUpdateValue, setContactUpdateValue] = useState('');
   const [pendingCompletion, setPendingCompletion] = useState(false);
+
+  // Guest Info Modal State
+  const [showGuestInfoModal, setShowGuestInfoModal] = useState(false);
+  const [guestName, setGuestName] = useState('');
+  const [guestPhone, setGuestPhone] = useState('');
+  const [guestEmail, setGuestEmail] = useState('');
+  const [guestInfoErrors, setGuestInfoErrors] = useState<{name?: string; phone?: string; email?: string}>({});
 
   // Confirmation modal state
   const [confirmModal, setConfirmModal] = useState<{
@@ -334,26 +341,114 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
   };
 
   const handleCompleteClick = () => {
+    // Check if guest needs info collection
+    if (client.isGuest && (!client.name || client.name === 'Guest' || !client.phone)) {
+      setShowGuestInfoModal(true);
+      return;
+    }
+
+    // Continue with normal completion flow
+    proceedWithCompletion();
+  };
+
+  const proceedWithCompletion = () => {
     // If Send Receipt is enabled, we validate contact info first
     if (sendReceipt) {
         const hasEmail = client.email && client.email !== 'None' && client.email.trim() !== '';
         const hasPhone = client.phone && client.phone.trim() !== '';
 
-        // Prioritize Email, then Phone. If neither, Prompt.
+        // Prioritize Email, then Phone. If neither, skip receipt (no contact info)
         if (hasEmail) {
             sendReceiptToClient('email');
         } else if (hasPhone) {
             sendReceiptToClient('sms');
-        } else {
-            // Prompt for Email (preferred for receipts)
-            setMissingContactType('email');
-            setPendingCompletion(true);
-            return; // STOP completion until contact is saved
         }
+        // If no contact info available (e.g., guest skipped), just proceed without receipt
     }
 
-    // Proceed if validation passed or receipt disabled
+    // Proceed with completion
     onCompleteSession(PaymentMethod.CASH, sendReview);
+  };
+
+  const handleSaveGuestInfo = () => {
+    const newErrors: {name?: string; phone?: string; email?: string} = {};
+    let hasErrors = false;
+
+    // Validate name if provided
+    if (guestName.trim()) {
+      const nameRegex = /^[a-zA-Z\s]+$/;
+      if (!nameRegex.test(guestName.trim())) {
+        newErrors.name = "Name must contain letters and spaces only.";
+        hasErrors = true;
+      }
+    }
+
+    // Validate phone if provided
+    if (guestPhone) {
+      const cleanPhone = guestPhone.replace(/\D/g, '');
+      if (cleanPhone && !/^\d{10}$/.test(cleanPhone)) {
+        newErrors.phone = "Phone number must be exactly 10 digits.";
+        hasErrors = true;
+      }
+    }
+
+    // Validate email if provided
+    if (guestEmail.trim()) {
+      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+      if (!emailRegex.test(guestEmail.trim())) {
+        newErrors.email = "Invalid email format.";
+        hasErrors = true;
+      }
+    }
+
+    setGuestInfoErrors(newErrors);
+    if (hasErrors) return;
+
+    // Update client in session with provided info
+    const cleanPhone = guestPhone.replace(/\D/g, '');
+    const updatedClient: Client = {
+      ...client,
+      name: guestName.trim() || 'Guest',
+      phone: cleanPhone || '',
+      email: guestEmail.trim() || '',
+      isGuest: !guestName.trim() && !cleanPhone  // Still guest if no info provided
+    };
+
+    onUpdateSession({ ...session, client: updatedClient });
+    setShowGuestInfoModal(false);
+
+    // Reset form
+    setGuestName('');
+    setGuestPhone('');
+    setGuestEmail('');
+    setGuestInfoErrors({});
+
+    // Continue with completion using updated client
+    // We need to use the updatedClient directly since state won't update immediately
+    setTimeout(() => {
+      // If Send Receipt is enabled, we validate contact info first
+      if (sendReceipt) {
+        const hasEmail = updatedClient.email && updatedClient.email !== 'None' && updatedClient.email.trim() !== '';
+        const hasPhone = updatedClient.phone && updatedClient.phone.trim() !== '';
+
+        if (hasEmail) {
+          sendReceiptToClient('email', updatedClient.email);
+        } else if (hasPhone) {
+          sendReceiptToClient('sms', updatedClient.phone);
+        }
+      }
+      onCompleteSession(PaymentMethod.CASH, sendReview);
+    }, 100);
+  };
+
+  const handleSkipGuestInfo = () => {
+    // Keep as Guest, proceed with completion
+    setShowGuestInfoModal(false);
+    setGuestName('');
+    setGuestPhone('');
+    setGuestEmail('');
+    setGuestInfoErrors({});
+    proceedWithCompletion();
   };
 
   // ---------------------
@@ -388,11 +483,18 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
                   {session.type ? session.type.replace('_', ' ') : 'WALK IN'}
                 </span>
             </div>
-            <h2 className="text-2xl sm:text-3xl font-bold text-white mb-2">{client.name}</h2>
+            <div className="flex items-center gap-3 mb-2">
+              <h2 className="text-2xl sm:text-3xl font-bold text-white">{client.name}</h2>
+              {client.isGuest && (
+                <span className="px-2 py-1 bg-orange-500/20 text-orange-300 text-[10px] rounded-full font-bold uppercase tracking-wider border border-orange-500/30">
+                  Guest - Info at checkout
+                </span>
+              )}
+            </div>
             <div className="flex flex-wrap gap-2 sm:gap-3 text-indigo-200 text-xs sm:text-sm">
-              <span>{client.phone}</span>
+              {client.phone ? <span>{client.phone}</span> : <span className="italic opacity-60">No phone</span>}
               <span className="hidden sm:inline">•</span>
-              <span className="break-all">{client.email}</span>
+              {client.email ? <span className="break-all">{client.email}</span> : <span className="italic opacity-60">No email</span>}
             </div>
           </div>
           <div className="w-full sm:w-auto flex flex-row sm:flex-col items-center sm:items-end justify-between sm:justify-start gap-3 mt-2 sm:mt-0">
@@ -724,6 +826,129 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
                       <Save className="w-4 h-4" /> Save & Send
                     </button>
                  </div>
+              </div>
+           </div>
+        </div>
+      )}
+
+      {/* Guest Info Modal */}
+      {showGuestInfoModal && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-slate-950/90 backdrop-blur-md animate-in zoom-in-95 duration-200">
+           <div className="bg-slate-800 w-full max-w-md rounded-3xl shadow-2xl border border-orange-500/30 overflow-hidden">
+              {/* Header */}
+              <div className="p-6 border-b border-slate-700 bg-slate-900/50">
+                 <div className="flex items-center gap-3 mb-2">
+                    <div className="w-12 h-12 bg-orange-500/20 rounded-full flex items-center justify-center">
+                       <User className="w-6 h-6 text-orange-400" />
+                    </div>
+                    <div>
+                       <h3 className="text-xl font-bold text-white">Customer Information</h3>
+                       <p className="text-slate-400 text-sm">Enter details for records and receipt</p>
+                    </div>
+                 </div>
+              </div>
+
+              {/* Form */}
+              <div className="p-6 space-y-4">
+                 {/* Name */}
+                 <div>
+                    <label className="text-xs font-bold text-slate-500 uppercase tracking-widest ml-1 mb-1 block">
+                      Name <span className="text-slate-600 font-normal">(optional)</span>
+                    </label>
+                    <div className="relative">
+                       <User className="absolute left-4 top-3.5 w-5 h-5 text-slate-500" />
+                       <input
+                          type="text"
+                          value={guestName}
+                          onChange={(e) => {
+                            setGuestName(e.target.value);
+                            if (guestInfoErrors.name) setGuestInfoErrors(prev => ({...prev, name: undefined}));
+                          }}
+                          placeholder="Customer Name"
+                          className={`w-full bg-slate-900 border rounded-xl py-3 pl-12 pr-4 text-white placeholder-slate-500 focus:outline-none transition-colors ${guestInfoErrors.name ? 'border-red-500 focus:border-red-500' : 'border-slate-700 focus:border-indigo-500'}`}
+                          autoFocus
+                       />
+                    </div>
+                    {guestInfoErrors.name && (
+                       <div className="flex items-center gap-1.5 mt-1.5 text-red-400 animate-in slide-in-from-left-1">
+                          <AlertCircle className="w-3.5 h-3.5" />
+                          <span className="text-xs font-bold">{guestInfoErrors.name}</span>
+                       </div>
+                    )}
+                 </div>
+
+                 {/* Phone */}
+                 <div>
+                    <label className="text-xs font-bold text-slate-500 uppercase tracking-widest ml-1 mb-1 block">
+                      Phone <span className="text-slate-600 font-normal">(optional)</span>
+                    </label>
+                    <div className="relative">
+                       <Phone className="absolute left-4 top-3.5 w-5 h-5 text-slate-500" />
+                       <input
+                          type="tel"
+                          value={guestPhone}
+                          onChange={(e) => {
+                            setGuestPhone(e.target.value);
+                            if (guestInfoErrors.phone) setGuestInfoErrors(prev => ({...prev, phone: undefined}));
+                          }}
+                          placeholder="10-digit number"
+                          className={`w-full bg-slate-900 border rounded-xl py-3 pl-12 pr-4 text-white placeholder-slate-500 focus:outline-none transition-colors ${guestInfoErrors.phone ? 'border-red-500 focus:border-red-500' : 'border-slate-700 focus:border-indigo-500'}`}
+                          maxLength={10}
+                       />
+                    </div>
+                    {guestInfoErrors.phone && (
+                       <div className="flex items-center gap-1.5 mt-1.5 text-red-400 animate-in slide-in-from-left-1">
+                          <AlertCircle className="w-3.5 h-3.5" />
+                          <span className="text-xs font-bold">{guestInfoErrors.phone}</span>
+                       </div>
+                    )}
+                 </div>
+
+                 {/* Email */}
+                 <div>
+                    <label className="text-xs font-bold text-slate-500 uppercase tracking-widest ml-1 mb-1 block">
+                      Email <span className="text-slate-600 font-normal">(optional)</span>
+                    </label>
+                    <div className="relative">
+                       <Mail className="absolute left-4 top-3.5 w-5 h-5 text-slate-500" />
+                       <input
+                          type="email"
+                          value={guestEmail}
+                          onChange={(e) => {
+                            setGuestEmail(e.target.value);
+                            if (guestInfoErrors.email) setGuestInfoErrors(prev => ({...prev, email: undefined}));
+                          }}
+                          placeholder="email@example.com"
+                          className={`w-full bg-slate-900 border rounded-xl py-3 pl-12 pr-4 text-white placeholder-slate-500 focus:outline-none transition-colors ${guestInfoErrors.email ? 'border-red-500 focus:border-red-500' : 'border-slate-700 focus:border-indigo-500'}`}
+                       />
+                    </div>
+                    {guestInfoErrors.email && (
+                       <div className="flex items-center gap-1.5 mt-1.5 text-red-400 animate-in slide-in-from-left-1">
+                          <AlertCircle className="w-3.5 h-3.5" />
+                          <span className="text-xs font-bold">{guestInfoErrors.email}</span>
+                       </div>
+                    )}
+                 </div>
+
+                 <p className="text-xs text-slate-500 text-center pt-2">
+                    All fields are optional. Skip to complete as Guest.
+                 </p>
+              </div>
+
+              {/* Actions */}
+              <div className="p-6 pt-0 flex gap-3">
+                 <button
+                   onClick={handleSkipGuestInfo}
+                   className="flex-1 py-3 rounded-xl font-bold text-slate-400 bg-slate-700 hover:bg-slate-600 transition-colors"
+                 >
+                   Skip & Complete
+                 </button>
+                 <button
+                   onClick={handleSaveGuestInfo}
+                   className="flex-1 py-3 bg-orange-500 hover:bg-orange-400 text-white rounded-xl font-bold flex items-center justify-center gap-2 shadow-lg transition-colors"
+                 >
+                   <Save className="w-4 h-4" /> Save & Complete
+                 </button>
               </div>
            </div>
         </div>
