@@ -2101,7 +2101,7 @@ app.get('/api/stores', async (req, res) => {
     const dataQuery = `
       SELECT s.legacy_id as id, s.store_name as name, s.address_line1 as address, s.store_phone as phone,
              s.is_active as "isActive", s.manager_name as "managerName", s.manager_id as "managerId",
-             s.store_id as "storeId", s.latitude, s.longitude, s.city, s.state, s.pincode,
+             s.store_id as "storeId", s.business_id as "businessId", s.latitude, s.longitude, s.city, s.state, s.pincode,
              (s.operating_hours->>'openTime')::text as "openingTime",
              (s.operating_hours->>'closeTime')::text as "closingTime",
              s.operating_hours as "operatingHours"

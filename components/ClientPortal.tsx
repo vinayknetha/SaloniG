@@ -326,7 +326,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({ stores, allStaff, on
           staffPreference: selectedBarberId ? 'preferred' : 'any',
           autoConfirm: isManager,
           confirmedBy: isManager ? currentUser?.id : null,
-          businessId: currentUser?.businessId
+          businessId: currentUser?.businessId || selectedStore.businessId
         })
       });
 
