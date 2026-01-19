@@ -3,9 +3,11 @@ import express from 'express';
 import helmet from 'helmet';
 import { Pool } from 'pg';
 import path from 'path';
+import fs from 'fs';
 import { fileURLToPath } from 'url';
 import cron from 'node-cron';
 import * as bcrypt from 'bcrypt';
+import multer from 'multer';
 
 // Middleware imports
 import { corsConfig } from './middleware/corsConfig.js';
@@ -154,6 +156,72 @@ app.use('/api/', apiLimiter);
 if (isProduction) {
   app.use(express.static(path.join(__dirname, '../client')));
 }
+
+// Serve uploaded files
+const uploadsDir = path.join(__dirname, '../uploads');
+if (!fs.existsSync(uploadsDir)) {
+  fs.mkdirSync(uploadsDir, { recursive: true });
+}
+if (!fs.existsSync(path.join(uploadsDir, 'photos'))) {
+  fs.mkdirSync(path.join(uploadsDir, 'photos'), { recursive: true });
+}
+if (!fs.existsSync(path.join(uploadsDir, 'documents'))) {
+  fs.mkdirSync(path.join(uploadsDir, 'documents'), { recursive: true });
+}
+app.use('/uploads', express.static(uploadsDir));
+
+// Multer configuration for file uploads
+const photoStorage = multer.diskStorage({
+  destination: (_req, _file, cb) => {
+    cb(null, path.join(uploadsDir, 'photos'));
+  },
+  filename: (_req, file, cb) => {
+    const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
+    const ext = path.extname(file.originalname);
+    cb(null, `photo-${uniqueSuffix}${ext}`);
+  }
+});
+
+const documentStorage = multer.diskStorage({
+  destination: (_req, _file, cb) => {
+    cb(null, path.join(uploadsDir, 'documents'));
+  },
+  filename: (_req, file, cb) => {
+    const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
+    const ext = path.extname(file.originalname);
+    cb(null, `doc-${uniqueSuffix}${ext}`);
+  }
+});
+
+const photoFileFilter = (_req: express.Request, file: Express.Multer.File, cb: multer.FileFilterCallback) => {
+  const allowedMimes = ['image/jpeg', 'image/jpg', 'image/png', 'image/gif', 'image/webp'];
+  if (allowedMimes.includes(file.mimetype)) {
+    cb(null, true);
+  } else {
+    cb(new Error('Invalid file type. Only JPEG, PNG, GIF, and WebP images are allowed.'));
+  }
+};
+
+const documentFileFilter = (_req: express.Request, file: Express.Multer.File, cb: multer.FileFilterCallback) => {
+  const allowedMimes = ['image/jpeg', 'image/jpg', 'image/png', 'image/gif', 'image/webp', 'application/pdf'];
+  if (allowedMimes.includes(file.mimetype)) {
+    cb(null, true);
+  } else {
+    cb(new Error('Invalid file type. Only images (JPEG, PNG, GIF, WebP) and PDF files are allowed.'));
+  }
+};
+
+const uploadPhoto = multer({
+  storage: photoStorage,
+  fileFilter: photoFileFilter,
+  limits: { fileSize: 5 * 1024 * 1024 } // 5MB limit
+});
+
+const uploadDocument = multer({
+  storage: documentStorage,
+  fileFilter: documentFileFilter,
+  limits: { fileSize: 10 * 1024 * 1024 } // 10MB limit
+});
 
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
@@ -4023,6 +4091,80 @@ app.get('/api/staff/:id', async (req, res) => {
     console.error('Error fetching staff member:', error);
     res.status(500).json({ error: 'Failed to fetch staff member' });
   }
+});
+
+// ==========================================
+// FILE UPLOAD ENDPOINTS
+// ==========================================
+
+// Upload profile photo (images only: JPEG, PNG, GIF, WebP)
+app.post('/api/upload/photo', uploadPhoto.single('photo'), (req, res) => {
+
+  try {
+    if (!req.file) {
+      return res.status(400).json({ error: 'No file uploaded' });
+    }
+    const fileUrl = `/uploads/photos/${req.file.filename}`;
+    sendSuccess(res, { url: fileUrl, filename: req.file.filename }, 'Photo uploaded successfully');
+  } catch (error) {
+    console.error('Error uploading photo:', error);
+    sendInternalError(res, 'Failed to upload photo');
+  }
+});
+
+// Upload document (images + PDF: JPEG, PNG, GIF, WebP, PDF)
+app.post('/api/upload/document', uploadDocument.single('document'), (req, res) => {
+  try {
+    if (!req.file) {
+      return res.status(400).json({ error: 'No file uploaded' });
+    }
+    const fileUrl = `/uploads/documents/${req.file.filename}`;
+    sendSuccess(res, { url: fileUrl, filename: req.file.filename }, 'Document uploaded successfully');
+  } catch (error) {
+    console.error('Error uploading document:', error);
+    sendInternalError(res, 'Failed to upload document');
+  }
+});
+
+// Delete uploaded file
+app.delete('/api/upload/file', async (req, res) => {
+  try {
+    const { url } = req.body;
+    if (!url || typeof url !== 'string') {
+      return sendBadRequest(res, 'File URL is required');
+    }
+
+    // Only allow deletion of files in our uploads directory
+    if (!url.startsWith('/uploads/')) {
+      return sendBadRequest(res, 'Invalid file URL');
+    }
+
+    const filePath = path.join(__dirname, '..', url);
+
+    // Check if file exists
+    if (fs.existsSync(filePath)) {
+      fs.unlinkSync(filePath);
+      sendSuccess(res, null, 'File deleted successfully');
+    } else {
+      sendNotFound(res, 'File');
+    }
+  } catch (error) {
+    console.error('Error deleting file:', error);
+    sendInternalError(res, 'Failed to delete file');
+  }
+});
+
+// Error handling middleware for multer
+app.use((err: Error, req: express.Request, res: express.Response, next: express.NextFunction) => {
+  if (err instanceof multer.MulterError) {
+    if (err.code === 'LIMIT_FILE_SIZE') {
+      return res.status(400).json({ error: 'File too large. Maximum size is 5MB for photos and 10MB for documents.' });
+    }
+    return res.status(400).json({ error: err.message });
+  } else if (err.message && err.message.includes('Invalid file type')) {
+    return res.status(400).json({ error: err.message });
+  }
+  next(err);
 });
 
 app.post('/api/staff', async (req, res) => {

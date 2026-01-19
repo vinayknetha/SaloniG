@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Employee, Store, EmploymentType, PayType, SkillLevel, StaffStatus, Department, CommissionType } from '../types';
-import { UserPlus, Search, User, Briefcase, MapPin, BadgeCheck, Shield, Users, Edit2, X, Save, HandCoins, Phone, Mail, Calendar, Clock, IndianRupee, Star, Building2, CreditCard, FileText, Award, ChevronRight, Eye, EyeOff, Send, Copy, RefreshCw, Trash2, KeyRound } from 'lucide-react';
+import { UserPlus, Search, User, Briefcase, MapPin, BadgeCheck, Shield, Users, Edit2, X, Save, HandCoins, Phone, Mail, Calendar, Clock, IndianRupee, Star, Building2, CreditCard, FileText, Award, ChevronRight, Eye, EyeOff, Send, Copy, RefreshCw, Trash2, KeyRound, Upload, Loader2, Image, File } from 'lucide-react';
 import { useToast } from '../src/contexts/ToastContext';
 
 interface Invitation {
@@ -192,6 +192,126 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({ staff, stores,
   const [pendingInvitations, setPendingInvitations] = useState<Invitation[]>([]);
   const [inviteLoading, setInviteLoading] = useState(false);
   const [copiedUrl, setCopiedUrl] = useState<string | null>(null);
+
+  // File upload state
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [uploadingResume, setUploadingResume] = useState(false);
+  const [uploadingIdProof, setUploadingIdProof] = useState(false);
+  const [uploadingAddressProof, setUploadingAddressProof] = useState(false);
+  const photoInputRef = useRef<HTMLInputElement>(null);
+  const resumeInputRef = useRef<HTMLInputElement>(null);
+  const idProofInputRef = useRef<HTMLInputElement>(null);
+  const addressProofInputRef = useRef<HTMLInputElement>(null);
+
+  // File upload handlers
+  const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    // Validate file type
+    const allowedTypes = ['image/jpeg', 'image/jpg', 'image/png', 'image/gif', 'image/webp'];
+    if (!allowedTypes.includes(file.type)) {
+      toast.error('Invalid File', 'Please upload an image file (JPEG, PNG, GIF, or WebP)');
+      return;
+    }
+
+    // Validate file size (5MB)
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error('File Too Large', 'Maximum file size is 5MB');
+      return;
+    }
+
+    setUploadingPhoto(true);
+    try {
+      const formDataUpload = new FormData();
+      formDataUpload.append('photo', file);
+
+      const response = await fetch('/api/upload/photo', {
+        method: 'POST',
+        body: formDataUpload,
+      });
+
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.error || 'Upload failed');
+      }
+
+      const data = await response.json();
+      setFormData(prev => ({ ...prev, photoUrl: data.data.url }));
+      toast.success('Photo Uploaded', 'Profile photo uploaded successfully');
+    } catch (error) {
+      console.error('Photo upload error:', error);
+      toast.error('Upload Failed', error instanceof Error ? error.message : 'Failed to upload photo');
+    } finally {
+      setUploadingPhoto(false);
+      if (photoInputRef.current) photoInputRef.current.value = '';
+    }
+  };
+
+  const handleDocumentUpload = async (
+    e: React.ChangeEvent<HTMLInputElement>,
+    field: 'resumeUrl' | 'idProofUrl' | 'addressProofUrl',
+    setLoading: (loading: boolean) => void,
+    inputRef: React.RefObject<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    // Validate file type (images + PDF)
+    const allowedTypes = ['image/jpeg', 'image/jpg', 'image/png', 'image/gif', 'image/webp', 'application/pdf'];
+    if (!allowedTypes.includes(file.type)) {
+      toast.error('Invalid File', 'Please upload an image (JPEG, PNG, GIF, WebP) or PDF file');
+      return;
+    }
+
+    // Validate file size (10MB)
+    if (file.size > 10 * 1024 * 1024) {
+      toast.error('File Too Large', 'Maximum file size is 10MB');
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const formDataUpload = new FormData();
+      formDataUpload.append('document', file);
+
+      const response = await fetch('/api/upload/document', {
+        method: 'POST',
+        body: formDataUpload,
+      });
+
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.error || 'Upload failed');
+      }
+
+      const data = await response.json();
+      setFormData(prev => ({ ...prev, [field]: data.data.url }));
+      toast.success('Document Uploaded', 'Document uploaded successfully');
+    } catch (error) {
+      console.error('Document upload error:', error);
+      toast.error('Upload Failed', error instanceof Error ? error.message : 'Failed to upload document');
+    } finally {
+      setLoading(false);
+      if (inputRef.current) inputRef.current.value = '';
+    }
+  };
+
+  const removeFile = async (field: 'photoUrl' | 'resumeUrl' | 'idProofUrl' | 'addressProofUrl') => {
+    const url = formData[field];
+    if (url && url.startsWith('/uploads/')) {
+      try {
+        await fetch('/api/upload/file', {
+          method: 'DELETE',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ url }),
+        });
+      } catch (error) {
+        console.error('Failed to delete file:', error);
+      }
+    }
+    setFormData(prev => ({ ...prev, [field]: '' }));
+  };
 
   // Reference to track if we've processed the initial selection
   const hasProcessedInitialSelection = useRef(false);
@@ -729,14 +849,52 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({ staff, stores,
               </div>
             </div>
             <div>
-              <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Photo URL</label>
+              <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Profile Photo</label>
               <input
-                type="url"
-                value={formData.photoUrl}
-                onChange={e => setFormData({...formData, photoUrl: e.target.value})}
-                className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none"
-                placeholder="https://..."
+                ref={photoInputRef}
+                type="file"
+                accept="image/jpeg,image/jpg,image/png,image/gif,image/webp"
+                onChange={handlePhotoUpload}
+                className="hidden"
               />
+              {formData.photoUrl ? (
+                <div className="flex items-center gap-3 p-3 bg-slate-800 border border-slate-700 rounded-xl">
+                  <div className="w-16 h-16 rounded-xl overflow-hidden bg-slate-700 flex-shrink-0">
+                    <img src={formData.photoUrl} alt="Profile" className="w-full h-full object-cover" />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm text-white truncate">{formData.photoUrl.split('/').pop()}</p>
+                    <p className="text-xs text-slate-500">Photo uploaded</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => removeFile('photoUrl')}
+                    className="p-2 text-red-400 hover:text-red-300 hover:bg-red-500/10 rounded-lg transition-colors"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => photoInputRef.current?.click()}
+                  disabled={uploadingPhoto}
+                  className="w-full p-4 border-2 border-dashed border-slate-700 rounded-xl hover:border-indigo-500/50 hover:bg-slate-800/50 transition-all flex flex-col items-center gap-2 text-slate-400 hover:text-indigo-400 disabled:opacity-50"
+                >
+                  {uploadingPhoto ? (
+                    <>
+                      <Loader2 className="w-8 h-8 animate-spin" />
+                      <span className="text-sm">Uploading...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Image className="w-8 h-8" />
+                      <span className="text-sm font-medium">Click to upload photo</span>
+                      <span className="text-xs text-slate-500">JPEG, PNG, GIF, WebP (max 5MB)</span>
+                    </>
+                  )}
+                </button>
+              )}
             </div>
 
             {/* Quick Add Mode - Password Section */}
@@ -1198,36 +1356,169 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({ staff, stores,
         );
       case 'documents':
         return (
-          <div className="space-y-4">
+          <div className="space-y-6">
+            {/* Hidden file inputs */}
+            <input
+              ref={resumeInputRef}
+              type="file"
+              accept="image/jpeg,image/jpg,image/png,image/gif,image/webp,application/pdf"
+              onChange={(e) => handleDocumentUpload(e, 'resumeUrl', setUploadingResume, resumeInputRef)}
+              className="hidden"
+            />
+            <input
+              ref={idProofInputRef}
+              type="file"
+              accept="image/jpeg,image/jpg,image/png,image/gif,image/webp,application/pdf"
+              onChange={(e) => handleDocumentUpload(e, 'idProofUrl', setUploadingIdProof, idProofInputRef)}
+              className="hidden"
+            />
+            <input
+              ref={addressProofInputRef}
+              type="file"
+              accept="image/jpeg,image/jpg,image/png,image/gif,image/webp,application/pdf"
+              onChange={(e) => handleDocumentUpload(e, 'addressProofUrl', setUploadingAddressProof, addressProofInputRef)}
+              className="hidden"
+            />
+
+            {/* Resume Upload */}
             <div>
-              <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Resume URL</label>
-              <input
-                type="url"
-                value={formData.resumeUrl}
-                onChange={e => setFormData({...formData, resumeUrl: e.target.value})}
-                className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none"
-                placeholder="https://drive.google.com/..."
-              />
+              <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-2 block">Resume / CV</label>
+              {formData.resumeUrl ? (
+                <div className="flex items-center gap-3 p-3 bg-slate-800 border border-slate-700 rounded-xl">
+                  <div className="w-12 h-12 rounded-lg bg-indigo-500/20 flex items-center justify-center flex-shrink-0">
+                    {formData.resumeUrl.endsWith('.pdf') ? (
+                      <File className="w-6 h-6 text-indigo-400" />
+                    ) : (
+                      <Image className="w-6 h-6 text-indigo-400" />
+                    )}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm text-white truncate">{formData.resumeUrl.split('/').pop()}</p>
+                    <a href={formData.resumeUrl} target="_blank" rel="noopener noreferrer" className="text-xs text-indigo-400 hover:underline">View document</a>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => removeFile('resumeUrl')}
+                    className="p-2 text-red-400 hover:text-red-300 hover:bg-red-500/10 rounded-lg transition-colors"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => resumeInputRef.current?.click()}
+                  disabled={uploadingResume}
+                  className="w-full p-4 border-2 border-dashed border-slate-700 rounded-xl hover:border-indigo-500/50 hover:bg-slate-800/50 transition-all flex flex-col items-center gap-2 text-slate-400 hover:text-indigo-400 disabled:opacity-50"
+                >
+                  {uploadingResume ? (
+                    <>
+                      <Loader2 className="w-6 h-6 animate-spin" />
+                      <span className="text-sm">Uploading...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Upload className="w-6 h-6" />
+                      <span className="text-sm font-medium">Upload Resume</span>
+                      <span className="text-xs text-slate-500">Image or PDF (max 10MB)</span>
+                    </>
+                  )}
+                </button>
+              )}
             </div>
+
+            {/* ID Proof Upload */}
             <div>
-              <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">ID Proof URL (Aadhar/PAN)</label>
-              <input
-                type="url"
-                value={formData.idProofUrl}
-                onChange={e => setFormData({...formData, idProofUrl: e.target.value})}
-                className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none"
-                placeholder="https://drive.google.com/..."
-              />
+              <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-2 block">ID Proof (Aadhar/PAN)</label>
+              {formData.idProofUrl ? (
+                <div className="flex items-center gap-3 p-3 bg-slate-800 border border-slate-700 rounded-xl">
+                  <div className="w-12 h-12 rounded-lg bg-green-500/20 flex items-center justify-center flex-shrink-0">
+                    {formData.idProofUrl.endsWith('.pdf') ? (
+                      <File className="w-6 h-6 text-green-400" />
+                    ) : (
+                      <Image className="w-6 h-6 text-green-400" />
+                    )}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm text-white truncate">{formData.idProofUrl.split('/').pop()}</p>
+                    <a href={formData.idProofUrl} target="_blank" rel="noopener noreferrer" className="text-xs text-green-400 hover:underline">View document</a>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => removeFile('idProofUrl')}
+                    className="p-2 text-red-400 hover:text-red-300 hover:bg-red-500/10 rounded-lg transition-colors"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => idProofInputRef.current?.click()}
+                  disabled={uploadingIdProof}
+                  className="w-full p-4 border-2 border-dashed border-slate-700 rounded-xl hover:border-green-500/50 hover:bg-slate-800/50 transition-all flex flex-col items-center gap-2 text-slate-400 hover:text-green-400 disabled:opacity-50"
+                >
+                  {uploadingIdProof ? (
+                    <>
+                      <Loader2 className="w-6 h-6 animate-spin" />
+                      <span className="text-sm">Uploading...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Upload className="w-6 h-6" />
+                      <span className="text-sm font-medium">Upload ID Proof</span>
+                      <span className="text-xs text-slate-500">Image or PDF (max 10MB)</span>
+                    </>
+                  )}
+                </button>
+              )}
             </div>
+
+            {/* Address Proof Upload */}
             <div>
-              <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Address Proof URL</label>
-              <input
-                type="url"
-                value={formData.addressProofUrl}
-                onChange={e => setFormData({...formData, addressProofUrl: e.target.value})}
-                className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none"
-                placeholder="https://drive.google.com/..."
-              />
+              <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-2 block">Address Proof</label>
+              {formData.addressProofUrl ? (
+                <div className="flex items-center gap-3 p-3 bg-slate-800 border border-slate-700 rounded-xl">
+                  <div className="w-12 h-12 rounded-lg bg-amber-500/20 flex items-center justify-center flex-shrink-0">
+                    {formData.addressProofUrl.endsWith('.pdf') ? (
+                      <File className="w-6 h-6 text-amber-400" />
+                    ) : (
+                      <Image className="w-6 h-6 text-amber-400" />
+                    )}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm text-white truncate">{formData.addressProofUrl.split('/').pop()}</p>
+                    <a href={formData.addressProofUrl} target="_blank" rel="noopener noreferrer" className="text-xs text-amber-400 hover:underline">View document</a>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => removeFile('addressProofUrl')}
+                    className="p-2 text-red-400 hover:text-red-300 hover:bg-red-500/10 rounded-lg transition-colors"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => addressProofInputRef.current?.click()}
+                  disabled={uploadingAddressProof}
+                  className="w-full p-4 border-2 border-dashed border-slate-700 rounded-xl hover:border-amber-500/50 hover:bg-slate-800/50 transition-all flex flex-col items-center gap-2 text-slate-400 hover:text-amber-400 disabled:opacity-50"
+                >
+                  {uploadingAddressProof ? (
+                    <>
+                      <Loader2 className="w-6 h-6 animate-spin" />
+                      <span className="text-sm">Uploading...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Upload className="w-6 h-6" />
+                      <span className="text-sm font-medium">Upload Address Proof</span>
+                      <span className="text-xs text-slate-500">Image or PDF (max 10MB)</span>
+                    </>
+                  )}
+                </button>
+              )}
             </div>
           </div>
         );
