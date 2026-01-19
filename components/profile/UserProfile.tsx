@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { ArrowLeft, User, Lock, KeyRound, Loader2, Check, X, Eye, EyeOff, AlertTriangle, Save } from 'lucide-react';
+import React, { useState, useEffect, useRef } from 'react';
+import { ArrowLeft, User, Lock, KeyRound, Loader2, Check, X, Eye, EyeOff, AlertTriangle, Save, Camera } from 'lucide-react';
 import { useToast } from '../../src/contexts';
 import { Employee } from '../../types';
 
@@ -17,6 +17,7 @@ interface ProfileData {
   employeeCode: string;
   role: string;
   storeName: string;
+  photoUrl: string;
 }
 
 export const UserProfile: React.FC<UserProfileProps> = ({ currentUser, onBack, onUpdateUser }) => {
@@ -33,9 +34,15 @@ export const UserProfile: React.FC<UserProfileProps> = ({ currentUser, onBack, o
     email: '',
     employeeCode: '',
     role: '',
-    storeName: ''
+    storeName: '',
+    photoUrl: ''
   });
   const [originalProfile, setOriginalProfile] = useState<ProfileData | null>(null);
+
+  // Photo upload
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
+  const hasLoadedRef = useRef(false);
 
   // Password change
   const [showPasswordForm, setShowPasswordForm] = useState(false);
@@ -61,8 +68,11 @@ export const UserProfile: React.FC<UserProfileProps> = ({ currentUser, onBack, o
   const [isChangingPasscode, setIsChangingPasscode] = useState(false);
   const [showRemovePasscodeConfirm, setShowRemovePasscodeConfirm] = useState(false);
 
-  // Load profile data
+  // Load profile data (only once on mount)
   useEffect(() => {
+    // Prevent re-loading if already loaded (avoids overwriting unsaved changes)
+    if (hasLoadedRef.current) return;
+
     const loadProfile = async () => {
       setIsLoading(true);
       try {
@@ -82,7 +92,8 @@ export const UserProfile: React.FC<UserProfileProps> = ({ currentUser, onBack, o
             email: data.data?.email || currentUser.email || '',
             employeeCode: data.data?.employeeCode || currentUser.employeeCode || '',
             role: currentUser.role || '',
-            storeName: currentUser.storeName || ''
+            storeName: currentUser.storeName || '',
+            photoUrl: data.data?.photoUrl || currentUser.photoUrl || currentUser.avatar || ''
           };
           setProfile(profileData);
           setOriginalProfile(profileData);
@@ -95,7 +106,8 @@ export const UserProfile: React.FC<UserProfileProps> = ({ currentUser, onBack, o
             email: currentUser.email || '',
             employeeCode: currentUser.employeeCode || '',
             role: currentUser.role || '',
-            storeName: currentUser.storeName || ''
+            storeName: currentUser.storeName || '',
+            photoUrl: currentUser.photoUrl || currentUser.avatar || ''
           };
           setProfile(profileData);
           setOriginalProfile(profileData);
@@ -116,12 +128,14 @@ export const UserProfile: React.FC<UserProfileProps> = ({ currentUser, onBack, o
           email: currentUser.email || '',
           employeeCode: currentUser.employeeCode || '',
           role: currentUser.role || '',
-          storeName: currentUser.storeName || ''
+          storeName: currentUser.storeName || '',
+          photoUrl: currentUser.photoUrl || currentUser.avatar || ''
         };
         setProfile(profileData);
         setOriginalProfile(profileData);
       } finally {
         setIsLoading(false);
+        hasLoadedRef.current = true;
       }
     };
 
@@ -134,13 +148,69 @@ export const UserProfile: React.FC<UserProfileProps> = ({ currentUser, onBack, o
       const changed =
         profile.firstName !== originalProfile.firstName ||
         profile.lastName !== originalProfile.lastName ||
-        profile.phone !== originalProfile.phone;
+        profile.phone !== originalProfile.phone ||
+        profile.photoUrl !== originalProfile.photoUrl;
+      console.log('Change detection:', {
+        profilePhotoUrl: profile.photoUrl,
+        originalPhotoUrl: originalProfile.photoUrl,
+        changed
+      });
       setHasChanges(changed);
     }
   }, [profile, originalProfile]);
 
   const handleProfileChange = (field: keyof ProfileData, value: string) => {
     setProfile(prev => ({ ...prev, [field]: value }));
+  };
+
+  const handlePhotoUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    // Validate file type
+    const allowedTypes = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'image/gif'];
+    if (!allowedTypes.includes(file.type)) {
+      toast.error('Invalid File', 'Please upload an image file (JPEG, PNG, WebP, or GIF)');
+      return;
+    }
+
+    // Validate file size (5MB max)
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error('File Too Large', 'Photo must be less than 5MB');
+      return;
+    }
+
+    setIsUploadingPhoto(true);
+    try {
+      const formData = new FormData();
+      formData.append('photo', file);
+
+      const response = await fetch('/api/upload/photo', {
+        method: 'POST',
+        body: formData
+      });
+
+      if (response.ok) {
+        const data = await response.json();
+        const uploadedUrl = data.data?.url || data.url;
+        console.log('Photo uploaded, URL:', uploadedUrl);
+        setProfile(prev => ({ ...prev, photoUrl: uploadedUrl }));
+        setHasChanges(true); // Force enable save button after photo upload
+        toast.success('Photo Uploaded', 'Your photo has been uploaded. Click Save to apply changes.');
+      } else {
+        const data = await response.json();
+        toast.error('Upload Failed', data.message || 'Failed to upload photo');
+      }
+    } catch (error) {
+      console.error('Photo upload failed:', error);
+      toast.error('Upload Failed', 'Failed to upload photo');
+    } finally {
+      setIsUploadingPhoto(false);
+      // Reset file input
+      if (fileInputRef.current) {
+        fileInputRef.current.value = '';
+      }
+    }
   };
 
   const handleSaveProfile = async () => {
@@ -156,7 +226,8 @@ export const UserProfile: React.FC<UserProfileProps> = ({ currentUser, onBack, o
           userId: userIdForApi,
           firstName: profile.firstName,
           lastName: profile.lastName,
-          phone: profile.phone
+          phone: profile.phone,
+          photoUrl: profile.photoUrl
         })
       });
 
@@ -169,7 +240,9 @@ export const UserProfile: React.FC<UserProfileProps> = ({ currentUser, onBack, o
           firstName: profile.firstName,
           lastName: profile.lastName,
           phone: profile.phone,
-          name: `${profile.firstName} ${profile.lastName}`.trim()
+          name: `${profile.firstName} ${profile.lastName}`.trim(),
+          photoUrl: profile.photoUrl,
+          avatar: profile.photoUrl
         });
       } else {
         const data = await response.json();
@@ -345,8 +418,40 @@ export const UserProfile: React.FC<UserProfileProps> = ({ currentUser, onBack, o
         {/* Profile Header */}
         <div className="p-6 border-b border-slate-700/50">
           <div className="flex items-center gap-4">
-            <div className="w-16 h-16 bg-indigo-500/20 rounded-2xl flex items-center justify-center">
-              <span className="text-2xl font-black text-indigo-400">{getInitials()}</span>
+            {/* Profile Photo with Upload */}
+            <div className="relative group">
+              <input
+                type="file"
+                ref={fileInputRef}
+                accept="image/jpeg,image/jpg,image/png,image/webp,image/gif"
+                onChange={handlePhotoUpload}
+                className="hidden"
+              />
+              <button
+                onClick={() => fileInputRef.current?.click()}
+                disabled={isUploadingPhoto}
+                className="relative w-16 h-16 rounded-2xl overflow-hidden focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 focus:ring-offset-slate-800"
+              >
+                {profile.photoUrl ? (
+                  <img
+                    src={profile.photoUrl}
+                    alt={`${profile.firstName} ${profile.lastName}`}
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  <div className="w-full h-full bg-indigo-500/20 flex items-center justify-center">
+                    <span className="text-2xl font-black text-indigo-400">{getInitials()}</span>
+                  </div>
+                )}
+                {/* Camera overlay on hover */}
+                <div className="absolute inset-0 bg-black/50 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
+                  {isUploadingPhoto ? (
+                    <Loader2 className="w-6 h-6 text-white animate-spin" />
+                  ) : (
+                    <Camera className="w-6 h-6 text-white" />
+                  )}
+                </div>
+              </button>
             </div>
             <div>
               <h2 className="text-xl font-black text-white">
