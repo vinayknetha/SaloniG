@@ -181,6 +181,7 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({ staff, stores,
   const [isAddMode, setIsAddMode] = useState(false);
   const [editingEmployee, setEditingEmployee] = useState<Employee | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
+  const [filterByStore, setFilterByStore] = useState<string>('');
   const [filterByManager, setFilterByManager] = useState(false);
   const [activeTab, setActiveTab] = useState<FormTab>('basic');
   const [formData, setFormData] = useState<StaffFormData>(initialFormData);
@@ -732,9 +733,13 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({ staff, stores,
       (s.email || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
       (s.phone || '').includes(searchTerm);
 
+    const matchesStoreFilter = !filterByStore ||
+      (s as any).stores?.some((store: any) => store.storeId === filterByStore) ||
+      (s as any).storeId === filterByStore;
+
     const matchesManagerFilter = !filterByManager || (s as any).isManager;
 
-    return matchesSearch && matchesManagerFilter;
+    return matchesSearch && matchesStoreFilter && matchesManagerFilter;
   });
 
   const tabs: { id: FormTab; label: string; icon: React.ReactNode }[] = [
@@ -1764,6 +1769,24 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({ staff, stores,
             onChange={(e) => setSearchTerm(e.target.value)}
             className="w-full bg-slate-800 border border-slate-700 rounded-2xl py-3 pl-12 pr-4 text-white focus:border-indigo-500 outline-none"
           />
+        </div>
+        <div className="relative">
+          <Building2 className="absolute left-3 top-3.5 w-4 h-4 text-slate-500 pointer-events-none" />
+          <select
+            value={filterByStore}
+            onChange={(e) => setFilterByStore(e.target.value)}
+            className={`appearance-none bg-slate-800 border rounded-2xl py-3 pl-9 pr-8 font-medium transition-all cursor-pointer ${
+              filterByStore
+                ? 'border-indigo-500/50 text-indigo-400'
+                : 'border-slate-700 text-slate-400 hover:border-slate-600'
+            }`}
+          >
+            <option value="">All Stores</option>
+            {stores.map(store => (
+              <option key={store.storeId || store.id} value={store.storeId || store.id}>{store.name}</option>
+            ))}
+          </select>
+          <ChevronRight className="absolute right-3 top-3.5 w-4 h-4 text-slate-500 pointer-events-none rotate-90" />
         </div>
         <button
           onClick={() => setFilterByManager(!filterByManager)}
