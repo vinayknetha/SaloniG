@@ -1970,7 +1970,7 @@ app.get('/api/superadmin/global-stores', async (req, res) => {
         be.business_name as "businessName"
       FROM stores s
       LEFT JOIN business_entities be ON s.business_id = be.business_id
-      WHERE be.status != 'suspended'
+      WHERE (be.status IS NULL OR be.status != 'suspended')
       ORDER BY be.business_name, s.store_name
     `);
 
