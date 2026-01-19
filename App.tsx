@@ -2268,8 +2268,9 @@ const App: React.FC = () => {
                     ) : barber.status !== BarberStatus.IDLE && !barber.activeSession ? (
                       /* Client Search for Managers when clocked in */
                       <ClientSearch
-                        onSelectClient={handleSelectClient}
+                        onSelectClient={handleStartSession}
                         currentUser={barber.currentUser}
+                        history={barber.history}
                       />
                     ) : null}
 
