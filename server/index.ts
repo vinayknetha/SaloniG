@@ -331,7 +331,7 @@ app.post('/api/auth/login', writeLimiter, validate(loginSchema), async (req, res
           roles = ['Owner', 'Manager', 'Barber'];
           canOpenStore = true;
           canCloseStore = true;
-        } else if (designation.includes('manager')) {
+        } else if (designation.includes('manager') || designation.includes('incharge')) {
           role = 'Manager';
           roles = ['Manager', 'Barber'];
           canOpenStore = true;
@@ -1772,7 +1772,7 @@ app.post('/api/superadmin/impersonate', writeLimiter, async (req, res) => {
       if (designation.includes('owner')) {
         role = 'Owner';
         roles = ['Owner', 'Manager', 'Barber'];
-      } else if (designation.includes('manager')) {
+      } else if (designation.includes('manager') || designation.includes('incharge')) {
         role = 'Manager';
         roles = ['Manager', 'Barber'];
       } else if (designation.includes('barber') || designation.includes('stylist')) {
