@@ -5100,7 +5100,7 @@ app.get('/api/active-session/:staffId', async (req, res) => {
       session: {
         id: row.id,
         clientId: row.clientId,
-        client: row.clientId ? {
+        client: (row.clientId && !row.clientId.startsWith('guest_') && !row.clientId.startsWith('walk_')) ? {
           id: row.clientId,
           name: row.clientName,
           phone: row.clientPhone,
