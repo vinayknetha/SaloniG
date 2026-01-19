@@ -1371,6 +1371,31 @@ const App: React.FC = () => {
       setSelectedClient(client);
   };
 
+  // Mark appointment as no-show
+  const handleNoShowAppointment = async (appointment: any) => {
+    try {
+      const res = await fetch(`/api/appointments/${appointment.appointmentId}/status`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          status: 'no_show',
+          businessId: barber.currentUser?.businessId
+        })
+      });
+
+      if (!res.ok) {
+        throw new Error('Failed to mark as no-show');
+      }
+
+      // Remove from myAppointments
+      setMyAppointments(prev => prev.filter(a => a.appointmentId !== appointment.appointmentId));
+      toast.success('Marked as No-Show', `${appointment.customerName} marked as no-show`);
+    } catch (error) {
+      console.error('Error marking no-show:', error);
+      toast.error('Failed', 'Could not mark appointment as no-show');
+    }
+  };
+
   const handleUpdateSession = async (session: ActiveSession) => {
     setBarber(prev => ({ ...prev, activeSession: session }));
 
@@ -2295,12 +2320,20 @@ const App: React.FC = () => {
                                       {apt.appointmentStartTime?.slice(0, 5)} • {apt.services?.map((s: any) => s.name).join(', ') || 'Services pending'}
                                     </p>
                                   </div>
-                                  <button
-                                    onClick={() => handleStartAppointment(apt)}
-                                    className="w-full sm:w-auto bg-white text-blue-900 hover:bg-blue-50 border-2 border-transparent hover:border-blue-200 px-6 py-3 rounded-xl font-black text-sm shadow-xl flex items-center justify-center gap-2 relative z-10"
-                                  >
-                                    Start Service <ArrowRightIcon className="w-4 h-4" />
-                                  </button>
+                                  <div className="flex gap-2 relative z-10">
+                                    <button
+                                      onClick={() => handleNoShowAppointment(apt)}
+                                      className="px-4 py-3 bg-red-500/20 text-red-400 hover:bg-red-500/30 border border-red-500/30 rounded-xl font-bold text-sm flex items-center justify-center gap-2"
+                                    >
+                                      No-Show
+                                    </button>
+                                    <button
+                                      onClick={() => handleStartAppointment(apt)}
+                                      className="bg-white text-blue-900 hover:bg-blue-50 border-2 border-transparent hover:border-blue-200 px-6 py-3 rounded-xl font-black text-sm shadow-xl flex items-center justify-center gap-2"
+                                    >
+                                      Start Service <ArrowRightIcon className="w-4 h-4" />
+                                    </button>
+                                  </div>
                                 </div>
                               ))}
                             </div>
@@ -2465,12 +2498,20 @@ const App: React.FC = () => {
                                             ₹{apt.estimatedAmount?.toLocaleString('en-IN') || 0}
                                         </p>
                                     </div>
-                                    <button 
+                                    <div className="flex gap-2 relative z-10">
+                                      <button
+                                        onClick={() => handleNoShowAppointment(apt)}
+                                        className="px-4 py-3 bg-red-500/20 text-red-400 hover:bg-red-500/30 border border-red-500/30 rounded-xl font-bold text-sm flex items-center justify-center gap-2"
+                                      >
+                                        No-Show
+                                      </button>
+                                      <button
                                         onClick={() => handleStartAppointment(apt)}
-                                        className="w-full sm:w-auto bg-white text-blue-900 hover:bg-blue-50 border-2 border-transparent hover:border-blue-200 px-6 py-3 rounded-xl font-black text-sm shadow-xl flex items-center justify-center gap-2 relative z-10"
-                                    >
+                                        className="bg-white text-blue-900 hover:bg-blue-50 border-2 border-transparent hover:border-blue-200 px-6 py-3 rounded-xl font-black text-sm shadow-xl flex items-center justify-center gap-2"
+                                      >
                                         Start Service <ArrowRightIcon className="w-4 h-4" />
-                                    </button>
+                                      </button>
+                                    </div>
                                 </div>
                             ))}
                         </div>
