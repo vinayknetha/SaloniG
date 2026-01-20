@@ -1,7 +1,7 @@
 import 'dotenv/config';
 import express from 'express';
 import helmet from 'helmet';
-import { Pool } from 'pg';
+import { Pool, types } from 'pg';
 import path from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
@@ -222,6 +222,13 @@ const uploadDocument = multer({
   fileFilter: documentFileFilter,
   limits: { fileSize: 10 * 1024 * 1024 } // 10MB limit
 });
+
+// Fix timezone handling: parse TIMESTAMP WITHOUT TIME ZONE as UTC
+// This prevents node-postgres from adding local timezone offset
+const TIMESTAMP_OID = 1114; // TIMESTAMP WITHOUT TIME ZONE
+const TIMESTAMPTZ_OID = 1184; // TIMESTAMP WITH TIME ZONE
+types.setTypeParser(TIMESTAMP_OID, (val: string) => val ? new Date(val + 'Z') : null);
+types.setTypeParser(TIMESTAMPTZ_OID, (val: string) => val ? new Date(val) : null);
 
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
@@ -5175,7 +5182,7 @@ app.post('/api/active-session', async (req, res) => {
     `, [
       staffId, storeId, clientId || null, clientName, clientPhone, clientEmail, clientGender,
       sessionType || 'WALK_IN', JSON.stringify(services || []),
-      startTime ? new Date(startTime) : new Date(),
+      startTime ? new Date(startTime).toISOString() : new Date().toISOString(),
       totalAmount || 0, tipAmount || 0, splitPayments ? JSON.stringify(splitPayments) : null, notes
     ]);
 
@@ -9164,7 +9171,7 @@ app.post('/api/clock/in', writeLimiter, async (req, res) => {
     }
 
     const today = new Date().toISOString().split('T')[0];
-    const now = new Date();
+    const now = new Date().toISOString();
 
     // Get business ID
     const businessResult = await pool.query(
