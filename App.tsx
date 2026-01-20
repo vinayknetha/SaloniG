@@ -149,6 +149,40 @@ const App: React.FC = () => {
         if (response.ok) {
           const staffData = await response.json();
 
+          // Restore any active session from before refresh/logout
+          let restoredSession: ActiveSession | undefined;
+          try {
+            console.log('Restoring active session for staffId:', storedAuth.staffId);
+            const { session, source, needsSync } = await SessionPersistence.restoreSession(storedAuth.staffId);
+            if (session) {
+              // Check if session is from today (prevent restoring stale sessions)
+              const sessionDate = new Date(session.startTime).toDateString();
+              const today = new Date().toDateString();
+
+              if (sessionDate !== today) {
+                // Stale session from previous day - clear it
+                console.log('Clearing stale session from:', sessionDate);
+                await SessionPersistence.deleteFromServer(storedAuth.staffId);
+                SessionPersistence.clearLocalStorage();
+              } else {
+                restoredSession = session;
+                setSelectedClient(session.client || null);
+                console.log(`Active session restored from ${source}`, session.client?.name);
+                if (source === 'local' && needsSync) {
+                  // Try to sync the pending session
+                  SessionPersistence.syncPendingSession().catch(err =>
+                    console.error('Failed to sync pending session:', err)
+                  );
+                }
+              }
+            }
+          } catch (error) {
+            console.error('Failed to restore active session:', error);
+          }
+
+          // Attach network listener for auto-sync
+          SessionPersistence.attachNetworkListener();
+
           // Restore the barber state
           setBarber(prev => ({
             ...prev,
@@ -163,7 +197,8 @@ const App: React.FC = () => {
               role: storedAuth.role,
               roles: staffData.designation ? [staffData.designation] : [storedAuth.role]
             },
-            status: BarberStatus.IDLE
+            status: BarberStatus.IDLE,
+            activeSession: restoredSession
           }));
 
           setAppMode('staff');
@@ -175,6 +210,33 @@ const App: React.FC = () => {
       } catch (error) {
         console.error('Failed to restore session:', error);
         // Network error - still try to restore from local data for offline use
+
+        // Also restore active session from localStorage (offline mode)
+        let restoredSession: ActiveSession | undefined;
+        try {
+          const localData = SessionPersistence.loadFromLocalStorage();
+          if (localData && localData.staffId === storedAuth.staffId) {
+            // Check if session is from today (prevent restoring stale sessions)
+            const sessionDate = new Date(localData.session.startTime).toDateString();
+            const today = new Date().toDateString();
+
+            if (sessionDate !== today) {
+              // Stale session from previous day - clear it
+              console.log('Clearing stale session from localStorage:', sessionDate);
+              SessionPersistence.clearLocalStorage();
+            } else {
+              restoredSession = localData.session;
+              setSelectedClient(localData.session.client || null);
+              console.log('Active session restored from localStorage (offline)', localData.session.client?.name);
+            }
+          }
+        } catch (sessionError) {
+          console.error('Failed to restore active session from localStorage:', sessionError);
+        }
+
+        // Attach network listener for auto-sync when back online
+        SessionPersistence.attachNetworkListener();
+
         setBarber(prev => ({
           ...prev,
           isLoggedIn: true,
@@ -188,7 +250,8 @@ const App: React.FC = () => {
             role: storedAuth.role,
             roles: [storedAuth.role]
           },
-          status: BarberStatus.IDLE
+          status: BarberStatus.IDLE,
+          activeSession: restoredSession
         }));
         setAppMode('staff');
       } finally {
@@ -633,18 +696,30 @@ const App: React.FC = () => {
       const { session, source, needsSync } = await SessionPersistence.restoreSession(staffId);
 
       if (session) {
-        restoredSession = session;
-        setSelectedClient(session.client || null);
+        // Check if session is from today (prevent restoring stale sessions from previous days)
+        const sessionDate = new Date(session.startTime).toDateString();
+        const today = new Date().toDateString();
 
-        if (source === 'local' && needsSync) {
-          toast.info('Session Restored (Offline)', `Your session with ${session.client?.name || 'walk-in'} was restored from local backup. Syncing...`);
-          // Try to sync the pending session
-          const syncResult = await SessionPersistence.syncPendingSession();
-          if (syncResult.success) {
-            toast.success('Session Synced', 'Your session has been synced to the server.');
-          }
+        if (sessionDate !== today) {
+          // Stale session from previous day - clear it
+          console.log('Clearing stale session from:', sessionDate);
+          await SessionPersistence.deleteFromServer(staffId);
+          SessionPersistence.clearLocalStorage();
+          toast.warning('Old Session Cleared', 'An incomplete session from a previous day was automatically cleared.');
         } else {
-          toast.info('Session Restored', `Welcome back! Your session with ${session.client?.name || 'walk-in'} is still active.`);
+          restoredSession = session;
+          setSelectedClient(session.client || null);
+
+          if (source === 'local' && needsSync) {
+            toast.info('Session Restored (Offline)', `Your session with ${session.client?.name || 'walk-in'} was restored from local backup. Syncing...`);
+            // Try to sync the pending session
+            const syncResult = await SessionPersistence.syncPendingSession();
+            if (syncResult.success) {
+              toast.success('Session Synced', 'Your session has been synced to the server.');
+            }
+          } else {
+            toast.info('Session Restored', `Welcome back! Your session with ${session.client?.name || 'walk-in'} is still active.`);
+          }
         }
       }
     } catch (error) {
@@ -1156,6 +1231,12 @@ const App: React.FC = () => {
         return;
       }
 
+      // Also clear any active session (safety measure)
+      if (barber.activeSession) {
+        await SessionPersistence.deleteFromServer(staffId);
+        SessionPersistence.clearLocalStorage();
+      }
+
       setBarber(prev => ({
         ...prev,
         status: BarberStatus.IDLE,
@@ -1164,8 +1245,10 @@ const App: React.FC = () => {
         totalBreakTime: 0,
         breakStartTime: undefined,
         lastClockIn: undefined,
-        activeClockId: undefined
+        activeClockId: undefined,
+        activeSession: undefined // Clear session on clock-out
       }));
+      setSelectedClient(null);
       setViewMode('dashboard');
 
       toast.success('Clocked Out', 'Your shift has ended. Great work today!');
@@ -1421,15 +1504,25 @@ const App: React.FC = () => {
     });
   };
 
-  const handleCancelSession = () => {
+  const handleCancelSession = async () => {
+    const staffId = barber.currentUser?.staffId || barber.currentUser?.id;
+
     // Clear the active session without saving to history
     setBarber(prev => ({ ...prev, activeSession: undefined }));
     setSelectedClient(null);
 
-    // Clear from localStorage as well
+    // Clear from localStorage
     SessionPersistence.clearLocalStorage();
 
-    console.log('Session cancelled');
+    // Also delete from server/database
+    if (staffId) {
+      try {
+        await SessionPersistence.deleteFromServer(staffId);
+        console.log('Session cancelled and deleted from server');
+      } catch (error) {
+        console.error('Failed to delete session from server:', error);
+      }
+    }
   };
 
   const handleCompleteSession = async (method: PaymentMethod, sendReview: boolean, updatedClient?: Client) => {
