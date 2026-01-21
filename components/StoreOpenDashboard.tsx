@@ -82,6 +82,24 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
   const canOpenStore = currentUser?.canOpenStore !== false;
   const canCloseStore = currentUser?.canCloseStore !== false;
 
+  // Check if user can view cash amounts (Store Manager, Owner, Admin only)
+  const canViewCashAmounts = (() => {
+    if (!currentUser) return false;
+    const role = currentUser.role?.toLowerCase() || '';
+    const roles = (currentUser.roles || []).map(r => r.toLowerCase());
+    const designation = currentUser.designation?.toLowerCase() || '';
+    
+    // Owner or Admin roles
+    if (role === 'owner' || role === 'admin' || roles.includes('owner') || roles.includes('admin')) {
+      return true;
+    }
+    // Store Manager or Store Incharge designation
+    if (designation.includes('manager') || designation.includes('incharge') || designation.includes('head')) {
+      return true;
+    }
+    return false;
+  })();
+
   // Verify location before store operations
   const verifyLocation = async (storeId: string): Promise<boolean> => {
     setLocationVerifying(true);
@@ -839,12 +857,14 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
                           <div className="text-slate-500 text-[10px] uppercase">By</div>
                           <div className="text-white font-medium text-sm">{selectedDayView.day.openedBy || '-'}</div>
                         </div>
-                        <div>
-                          <div className="text-slate-500 text-[10px] uppercase">Cash</div>
-                          <div className="text-emerald-400 font-bold">
-                            {selectedDayView.day.openingCash !== null ? `₹${Number(selectedDayView.day.openingCash).toLocaleString('en-IN')}` : '-'}
+                        {canViewCashAmounts && (
+                          <div>
+                            <div className="text-slate-500 text-[10px] uppercase">Cash</div>
+                            <div className="text-emerald-400 font-bold">
+                              {selectedDayView.day.openingCash !== null ? `₹${Number(selectedDayView.day.openingCash).toLocaleString('en-IN')}` : '-'}
+                            </div>
                           </div>
-                        </div>
+                        )}
                       </div>
                     </div>
 
@@ -867,12 +887,14 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
                             {selectedDayView.day.status === 'closed' ? (selectedDayView.day.closedBy || '-') : '-'}
                           </div>
                         </div>
-                        <div>
-                          <div className="text-slate-500 text-[10px] uppercase">Cash</div>
-                          <div className="text-orange-400 font-bold">
-                            {selectedDayView.day.closingCash !== null ? `₹${Number(selectedDayView.day.closingCash).toLocaleString('en-IN')}` : '-'}
+                        {canViewCashAmounts && (
+                          <div>
+                            <div className="text-slate-500 text-[10px] uppercase">Cash</div>
+                            <div className="text-orange-400 font-bold">
+                              {selectedDayView.day.closingCash !== null ? `₹${Number(selectedDayView.day.closingCash).toLocaleString('en-IN')}` : '-'}
+                            </div>
                           </div>
-                        </div>
+                        )}
                       </div>
                     </div>
 
@@ -988,10 +1010,12 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
                           <div className="text-xs text-slate-500">Closed By</div>
                           <div className="text-sm text-white font-medium truncate">{storeStatuses[storeId].lastClosedBy || '-'}</div>
                         </div>
-                        <div>
-                          <div className="text-xs text-slate-500">Closing Cash</div>
-                          <div className="text-sm text-white font-medium">₹{(storeStatuses[storeId].lastClosingCash || 0).toLocaleString('en-IN')}</div>
-                        </div>
+                        {canViewCashAmounts && (
+                          <div>
+                            <div className="text-xs text-slate-500">Closing Cash</div>
+                            <div className="text-sm text-white font-medium">₹{(storeStatuses[storeId].lastClosingCash || 0).toLocaleString('en-IN')}</div>
+                          </div>
+                        )}
                         <div>
                           <div className="text-xs text-slate-500">Close Type</div>
                           <div className={`text-sm font-medium ${storeStatuses[storeId].lastAutoClosed ? 'text-amber-400' : 'text-emerald-400'}`}>
