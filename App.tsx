@@ -37,12 +37,13 @@ import { DeviceManager } from './components/auth/DeviceManager';
 import { TenantOnboarding } from './components/onboarding/TenantOnboarding';
 import { UserProfile } from './components/profile/UserProfile';
 import { ImpersonationBanner } from './components/ImpersonationBanner';
+import { CustomerKiosk } from './components/CustomerKiosk';
 import { getDeviceFingerprint } from './src/utils/deviceFingerprint';
 import { hasSkippedPasscodeSetup, saveRecognizedUser, getRecognizedUser, clearRecognizedUser } from './src/utils/passcodePersistence';
 import type { ImpersonationState } from './src/utils/authPersistence';
 
 type ViewMode = 'dashboard' | 'history' | 'stores' | 'staff' | 'cash' | 'appointments' | 'storeOpen' | 'superadmin' | 'settings' | 'liveTracking' | 'services' | 'servicesCatalog' | 'profile';
-type AppMode = 'landing' | 'staff' | 'client';
+type AppMode = 'landing' | 'staff' | 'client' | 'kiosk';
 type AuthView = 'login' | 'forgot-password' | 'reset-password' | 'accept-invite' | 'signup';
 
 
@@ -187,6 +188,12 @@ const App: React.FC = () => {
           SessionPersistence.attachNetworkListener();
 
           // Restore the barber state
+          // Build roles array - include the stored role and designation if different
+          const restoredRoles: string[] = [storedAuth.role];
+          if (staffData.designation && !restoredRoles.includes(staffData.designation)) {
+            restoredRoles.push(staffData.designation);
+          }
+
           setBarber(prev => ({
             ...prev,
             isLoggedIn: true,
@@ -198,7 +205,7 @@ const App: React.FC = () => {
               storeName: storedAuth.storeName,
               name: staffData.displayName || staffData.name || storedAuth.userName,
               role: storedAuth.role,
-              roles: staffData.designation ? [staffData.designation] : [storedAuth.role]
+              roles: restoredRoles
             },
             status: BarberStatus.IDLE,
             activeSession: restoredSession
@@ -1890,6 +1897,26 @@ const App: React.FC = () => {
     );
   }
 
+  // RENDER: Customer Self-Registration Kiosk
+  if (appMode === 'kiosk' && selectedLandingStore) {
+    return (
+      <CustomerKiosk
+        storeId={selectedLandingStore.storeId}
+        businessId={selectedLandingStore.businessId}
+        storeName={selectedLandingStore.name}
+        onCheckIn={(appointmentId, customerName) => {
+          console.log(`Kiosk check-in: ${customerName} (${appointmentId})`);
+          // Refresh appointments to show the new check-in
+          fetchMyAppointments();
+        }}
+        onExit={() => {
+          setSelectedLandingStore(null);
+          setAppMode('staff'); // Go to login page, not landing page
+        }}
+      />
+    );
+  }
+
   // RENDER: Client Portal (booking flow)
   if (appMode === 'client') {
     // If coming from landing page with a selected store, filter to just that store
@@ -1991,6 +2018,10 @@ const App: React.FC = () => {
           onSignup={() => setAuthView('signup')}
           recognizedUser={recognizedUser}
           onPasscodeLogin={() => setShowPasscodeLogin(true)}
+          onOpenKiosk={(store) => {
+            setSelectedLandingStore(store);
+            setAppMode('kiosk');
+          }}
         />
       );
     }
@@ -2001,6 +2032,10 @@ const App: React.FC = () => {
         onEnterClientPortal={() => setAppMode('landing')}
         onForgotPassword={() => setAuthView('forgot-password')}
         onSignup={() => setAuthView('signup')}
+        onOpenKiosk={(store) => {
+          setSelectedLandingStore(store);
+          setAppMode('kiosk');
+        }}
       />
     );
   }

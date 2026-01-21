@@ -1,7 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Scissors, Lock, User, ArrowRight, Globe, Loader2, KeyRound } from 'lucide-react';
-import { Employee } from '../types';
+import { Scissors, Lock, User, ArrowRight, Globe, Loader2, KeyRound, UserPlus, Store as StoreIcon, ChevronRight, Star } from 'lucide-react';
+import { Employee, Store } from '../types';
 import { useToast } from '../src/contexts';
 import { LanguageSwitcher } from './LanguageSwitcher';
 
@@ -18,14 +18,61 @@ interface LoginPageProps {
   onSignup?: () => void;
   recognizedUser?: RecognizedUser | null;
   onPasscodeLogin?: () => void;
+  onOpenKiosk?: (store: Store) => void;
 }
 
-export const LoginPage: React.FC<LoginPageProps> = ({ onLogin, onEnterClientPortal, onForgotPassword, onSignup, recognizedUser, onPasscodeLogin }) => {
+const KIOSK_STORE_KEY = 'salonmate_kiosk_store';
+
+export const LoginPage: React.FC<LoginPageProps> = ({ onLogin, onEnterClientPortal, onForgotPassword, onSignup, recognizedUser, onPasscodeLogin, onOpenKiosk }) => {
   const { t } = useTranslation(['auth', 'toasts']);
   const toast = useToast();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+
+  // Kiosk Mode states
+  const [stores, setStores] = useState<Store[]>([]);
+  const [loadingStores, setLoadingStores] = useState(false);
+  const [savedKioskStore, setSavedKioskStore] = useState<Store | null>(null);
+
+  // Load saved kiosk store from localStorage and fetch stores
+  useEffect(() => {
+    if (onOpenKiosk) {
+      // Load saved store
+      const savedStore = localStorage.getItem(KIOSK_STORE_KEY);
+      if (savedStore) {
+        try {
+          setSavedKioskStore(JSON.parse(savedStore));
+        } catch (e) {
+          localStorage.removeItem(KIOSK_STORE_KEY);
+        }
+      }
+
+      // Fetch stores
+      const fetchStores = async () => {
+        setLoadingStores(true);
+        try {
+          const response = await fetch('/api/stores?isActive=true&limit=100');
+          const result = await response.json();
+          setStores(result.data || []);
+        } catch (error) {
+          console.error('Failed to fetch stores:', error);
+        } finally {
+          setLoadingStores(false);
+        }
+      };
+      fetchStores();
+    }
+  }, [onOpenKiosk]);
+
+  const handleOpenKiosk = (store: Store) => {
+    // Save to localStorage for frequent use
+    localStorage.setItem(KIOSK_STORE_KEY, JSON.stringify(store));
+    setSavedKioskStore(store);
+    if (onOpenKiosk) {
+      onOpenKiosk(store);
+    }
+  };
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -215,6 +262,67 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin, onEnterClientPort
               {t('login.customerPortalButton')}
             </button>
           </div>
+
+          {/* Kiosk Mode Section */}
+          {onOpenKiosk && (
+            <div className="mt-6 pt-6 border-t border-slate-800">
+              <div className="flex items-center gap-2 mb-4">
+                <UserPlus className="w-5 h-5 text-emerald-500" />
+                <h3 className="font-bold text-white">Customer Registration Kiosk</h3>
+              </div>
+
+              {/* Quick Access - Saved Store */}
+              {savedKioskStore && (
+                <button
+                  onClick={() => handleOpenKiosk(savedKioskStore)}
+                  className="w-full mb-3 p-4 bg-gradient-to-r from-emerald-600/20 to-teal-600/20 border-2 border-emerald-500/50 hover:border-emerald-400 rounded-2xl text-left transition-all group"
+                >
+                  <div className="flex items-center gap-3">
+                    <div className="bg-emerald-500 p-2 rounded-xl">
+                      <Star className="w-5 h-5 text-white" />
+                    </div>
+                    <div className="flex-1">
+                      <div className="text-xs text-emerald-400 font-medium">Quick Access</div>
+                      <div className="text-white font-bold">{savedKioskStore.name}</div>
+                    </div>
+                    <ChevronRight className="w-5 h-5 text-emerald-400 group-hover:translate-x-1 transition-transform" />
+                  </div>
+                </button>
+              )}
+
+              {/* Store Selection */}
+              <div className="space-y-2">
+                <p className="text-slate-500 text-xs font-medium ml-1">
+                  {savedKioskStore ? 'Or select a different store:' : 'Select a store to open kiosk:'}
+                </p>
+                {loadingStores ? (
+                  <div className="flex items-center justify-center py-4">
+                    <Loader2 className="w-5 h-5 text-slate-500 animate-spin" />
+                  </div>
+                ) : (
+                  <div className="max-h-40 overflow-y-auto space-y-2 pr-1">
+                    {stores.map((store) => (
+                      <button
+                        key={store.storeId}
+                        onClick={() => handleOpenKiosk(store)}
+                        className={`w-full p-3 rounded-xl text-left transition-all flex items-center gap-3 ${
+                          savedKioskStore?.storeId === store.storeId
+                            ? 'bg-slate-700/50 border border-slate-600'
+                            : 'bg-slate-800/50 border border-slate-700 hover:border-emerald-500/50 hover:bg-slate-800'
+                        }`}
+                      >
+                        <StoreIcon className="w-4 h-4 text-slate-400" />
+                        <span className="text-white font-medium text-sm">{store.name}</span>
+                        {savedKioskStore?.storeId === store.storeId && (
+                          <span className="ml-auto text-xs bg-emerald-500/20 text-emerald-400 px-2 py-0.5 rounded-full">Saved</span>
+                        )}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </div>

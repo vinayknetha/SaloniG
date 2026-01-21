@@ -44,6 +44,9 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
   // Cancel Session State
   const [showCancelConfirm, setShowCancelConfirm] = useState(false);
 
+  // Bill Posting Confirmation State
+  const [showBillPostConfirm, setShowBillPostConfirm] = useState(false);
+
   // Confirmation modal state
   const [confirmModal, setConfirmModal] = useState<{
     open: boolean;
@@ -344,7 +347,15 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
     }
   };
 
+  // Show confirmation dialog before posting bill
   const handleCompleteClick = () => {
+    setShowBillPostConfirm(true);
+  };
+
+  // Actually complete the session after confirmation
+  const handleConfirmBillPost = () => {
+    setShowBillPostConfirm(false);
+
     // For guest clients, build updated client from inline fields
     let finalClient = client;
     if (client.isGuest) {
@@ -896,6 +907,64 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
                 className="flex-1 px-4 py-3 bg-red-600 text-white rounded-xl hover:bg-red-500 transition-colors font-bold flex items-center justify-center gap-2"
               >
                 <XCircle className="w-4 h-4" /> {t('cancelSession.cancelButton')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Bill Posting Confirmation Modal */}
+      {showBillPostConfirm && (
+        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-[80] p-4">
+          <div className="bg-slate-900 border border-indigo-500/30 rounded-2xl p-6 max-w-sm w-full shadow-2xl">
+            <div className="flex items-center gap-3 mb-4">
+              <div className="w-12 h-12 bg-indigo-500/20 rounded-full flex items-center justify-center">
+                <Receipt className="w-6 h-6 text-indigo-400" />
+              </div>
+              <div>
+                <h3 className="text-lg font-bold text-white">{t('billConfirm.title', 'Confirm Bill')}</h3>
+                <p className="text-slate-400 text-sm">{t('billConfirm.subtitle', 'Review before posting')}</p>
+              </div>
+            </div>
+
+            {/* Bill Summary */}
+            <div className="bg-slate-800/50 rounded-xl p-4 mb-4">
+              <div className="flex justify-between items-center mb-2">
+                <span className="text-slate-400 text-sm">{t('common:labels.client', 'Client')}</span>
+                <span className="text-white font-bold">{client.name}</span>
+              </div>
+              <div className="flex justify-between items-center mb-2">
+                <span className="text-slate-400 text-sm">{t('common:labels.services', 'Services')}</span>
+                <span className="text-white">{session.services.length}</span>
+              </div>
+              <div className="flex justify-between items-center pt-2 border-t border-slate-700">
+                <span className="text-slate-400 text-sm font-bold">{t('common:labels.total', 'Total')}</span>
+                <span className="text-xl text-indigo-400 font-black">{formatCurrency(finalTotal)}</span>
+              </div>
+            </div>
+
+            {/* Warning Message */}
+            <div className="bg-amber-500/10 border border-amber-500/30 rounded-xl p-3 mb-6">
+              <div className="flex gap-2 items-start">
+                <AlertCircle className="w-5 h-5 text-amber-400 flex-shrink-0 mt-0.5" />
+                <p className="text-amber-200 text-sm">
+                  {t('billConfirm.lockWarning', 'Once posted, this bill will be locked and cannot be edited. Only discounts can be applied by managers.')}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex gap-3">
+              <button
+                onClick={() => setShowBillPostConfirm(false)}
+                className="flex-1 px-4 py-3 bg-slate-800 text-slate-300 rounded-xl hover:bg-slate-700 transition-colors font-medium"
+              >
+                {t('common:buttons.cancel', 'Cancel')}
+              </button>
+              <button
+                onClick={handleConfirmBillPost}
+                className="flex-1 px-4 py-3 bg-green-600 text-white rounded-xl hover:bg-green-500 transition-colors font-bold flex items-center justify-center gap-2"
+              >
+                <CheckCircle2 className="w-4 h-4" /> {t('billConfirm.postBill', 'Post Bill')}
               </button>
             </div>
           </div>
