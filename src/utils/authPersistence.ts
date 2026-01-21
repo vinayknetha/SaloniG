@@ -11,6 +11,7 @@ interface StoredAuth {
   storeName: string;
   userName: string;
   role: string;
+  roles?: string[];
   loginTime: number;
   expiresAt: number;
   hasPasscode?: boolean;
