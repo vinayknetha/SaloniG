@@ -1,7 +1,7 @@
 
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Store, Employee } from '../types';
-import { Store as StoreIcon, MapPin, Phone, Plus, Edit2, Power, X, Save, Building2, User, Users, Check, Search, Clock, Settings, Scissors, Loader2, IndianRupee, Navigation, RefreshCw, ExternalLink } from 'lucide-react';
+import { Store as StoreIcon, MapPin, Phone, Plus, Edit2, Power, X, Save, Building2, User, Users, Check, Search, Clock, Settings, Scissors, Loader2, IndianRupee, Navigation, RefreshCw, ExternalLink, Package, AlertTriangle, Minus } from 'lucide-react';
 import { useToast } from '../src/contexts';
 import { geocodeAddress, getStaticMapUrl, isValidCoordinate, GEOCODE_DEBOUNCE_MS } from '../src/utils/geocoding';
 
@@ -20,6 +20,25 @@ interface StoreService {
   customPrice?: number;
 }
 
+interface Product {
+  id: string;
+  name: string;
+  category: string;
+  brand: string;
+  sku: string;
+  unit: string;
+  mrp: number;
+  sellingPrice: number;
+  isActive: boolean;
+}
+
+interface StoreProductInventory {
+  productId: string;
+  currentStock: number;
+  reorderLevel: number;
+  maxStockLevel: number;
+}
+
 interface StoreManagementProps {
   stores: Store[];
   staff: Employee[];
@@ -30,7 +49,7 @@ interface StoreManagementProps {
   onViewEmployee?: (employee: Employee) => void;
 }
 
-type EditTab = 'profile' | 'timings' | 'config' | 'services' | 'manager';
+type EditTab = 'profile' | 'timings' | 'config' | 'services' | 'products' | 'manager';
 
 interface AvailableManager {
   userId: string;
@@ -101,6 +120,15 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff,
   const [serviceSearch, setServiceSearch] = useState('');
   const [savingServices, setSavingServices] = useState(false);
 
+  // Products State
+  const [allProducts, setAllProducts] = useState<Product[]>([]);
+  const [storeProductInventory, setStoreProductInventory] = useState<Record<string, StoreProductInventory>>({});
+  const [loadingProducts, setLoadingProducts] = useState(false);
+  const [productSearch, setProductSearch] = useState('');
+  const [savingProducts, setSavingProducts] = useState(false);
+  const [editingProductStock, setEditingProductStock] = useState<string | null>(null);
+  const [stockInputValue, setStockInputValue] = useState('');
+
   // Staff Assignment Modal State
   const [assigningStore, setAssigningStore] = useState<Store | null>(null);
   const [staffSearch, setStaffSearch] = useState('');
@@ -154,6 +182,67 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff,
     } finally {
       setLoadingServices(false);
     }
+  };
+
+  // Fetch store products with inventory
+  const fetchStoreProducts = async (storeId: string) => {
+    if (!businessId) {
+      setAllProducts([]);
+      setStoreProductInventory({});
+      return;
+    }
+    setLoadingProducts(true);
+    try {
+      const response = await fetch(`/api/stores/${storeId}/products?businessId=${businessId}`);
+      if (response.ok) {
+        const data = await response.json();
+        setAllProducts(data.products || []);
+        const inventoryMap: Record<string, StoreProductInventory> = {};
+        (data.inventory || []).forEach((inv: any) => {
+          inventoryMap[inv.productId] = {
+            productId: inv.productId,
+            currentStock: inv.currentStock || 0,
+            reorderLevel: inv.reorderLevel || 5,
+            maxStockLevel: inv.maxStockLevel || 100
+          };
+        });
+        setStoreProductInventory(inventoryMap);
+      }
+    } catch (error) {
+      console.error('Failed to fetch store products:', error);
+    } finally {
+      setLoadingProducts(false);
+    }
+  };
+
+  // Update store product stock
+  const updateProductStock = async (storeId: string, productId: string, quantity: number) => {
+    try {
+      const response = await fetch(`/api/stores/${storeId}/products/${productId}/stock`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ quantity, businessId })
+      });
+      if (response.ok) {
+        setStoreProductInventory(prev => ({
+          ...prev,
+          [productId]: {
+            ...prev[productId],
+            productId,
+            currentStock: quantity,
+            reorderLevel: prev[productId]?.reorderLevel || 5,
+            maxStockLevel: prev[productId]?.maxStockLevel || 100
+          }
+        }));
+        toast.success('Stock Updated', `Stock updated to ${quantity}`);
+      } else {
+        toast.error('Update Failed', 'Failed to update stock');
+      }
+    } catch (error) {
+      toast.error('Error', 'Failed to update stock');
+    }
+    setEditingProductStock(null);
+    setStockInputValue('');
   };
 
   // Fetch available managers for a store
@@ -681,6 +770,19 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff,
                 </button>
                 <button
                   onClick={() => {
+                    setActiveEditTab('products');
+                    if (editingStore) {
+                      fetchStoreProducts(editingStore.storeId || editingStore.id);
+                    }
+                  }}
+                  className={`flex-1 px-4 py-3 text-sm font-bold flex items-center justify-center gap-2 transition-colors ${
+                    activeEditTab === 'products' ? 'text-violet-400 border-b-2 border-violet-400 bg-slate-800/50' : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  <Package className="w-4 h-4" /> Products
+                </button>
+                <button
+                  onClick={() => {
                     setActiveEditTab('manager');
                     if (editingStore) {
                       fetchAvailableManagers(editingStore.storeId || editingStore.id);
@@ -1097,6 +1199,132 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff,
                     {savingServices ? <Loader2 className="w-5 h-5 animate-spin" /> : <Save className="w-5 h-5" />}
                     Save Services ({storeServices.filter(s => s.isAvailable).length} selected)
                   </button>
+                </div>
+              )}
+
+              {/* Products Tab */}
+              {activeEditTab === 'products' && editingStore && (
+                <div className="p-6">
+                  {/* Search */}
+                  <div className="relative mb-4">
+                    <Search className="absolute left-4 top-3 w-4 h-4 text-slate-500" />
+                    <input
+                      type="text"
+                      placeholder="Search products..."
+                      value={productSearch}
+                      onChange={(e) => setProductSearch(e.target.value)}
+                      className="w-full bg-slate-800 border border-slate-700 rounded-xl py-2.5 pl-10 pr-4 text-sm text-white focus:border-violet-500 outline-none"
+                    />
+                  </div>
+
+                  <p className="text-sm text-slate-400 mb-4">
+                    Manage product inventory for this store. Set stock levels for each product.
+                  </p>
+
+                  {/* Products List */}
+                  {loadingProducts ? (
+                    <div className="flex items-center justify-center py-12">
+                      <Loader2 className="w-6 h-6 text-violet-400 animate-spin" />
+                    </div>
+                  ) : (
+                    <div className="space-y-2 max-h-[400px] overflow-y-auto">
+                      {allProducts
+                        .filter(p => p.name.toLowerCase().includes(productSearch.toLowerCase()) ||
+                          p.sku?.toLowerCase().includes(productSearch.toLowerCase()))
+                        .map(product => {
+                          const inventory = storeProductInventory[product.id];
+                          const currentStock = inventory?.currentStock || 0;
+                          const reorderLevel = inventory?.reorderLevel || 5;
+                          const isLowStock = currentStock <= reorderLevel;
+                          const isEditing = editingProductStock === product.id;
+
+                          return (
+                            <div
+                              key={product.id}
+                              className={`p-4 rounded-xl border transition-all ${
+                                isLowStock
+                                  ? 'bg-amber-900/20 border-amber-500/50'
+                                  : 'bg-slate-800/50 border-slate-700'
+                              }`}
+                            >
+                              <div className="flex items-center justify-between">
+                                <div className="flex-1">
+                                  <p className="font-bold text-white">{product.name}</p>
+                                  <div className="flex items-center gap-2 text-xs text-slate-500">
+                                    {product.brand && <span>{product.brand}</span>}
+                                    {product.sku && <span>SKU: {product.sku}</span>}
+                                  </div>
+                                </div>
+                                <div className="flex items-center gap-3">
+                                  <span className="text-emerald-400 font-bold flex items-center gap-1">
+                                    <IndianRupee className="w-3 h-3" />
+                                    {product.sellingPrice}
+                                  </span>
+                                  {isEditing ? (
+                                    <div className="flex items-center gap-2">
+                                      <input
+                                        type="number"
+                                        value={stockInputValue}
+                                        onChange={(e) => setStockInputValue(e.target.value)}
+                                        className="w-20 px-2 py-1 bg-slate-900 border border-violet-500 rounded-lg text-white text-center text-sm"
+                                        placeholder="0"
+                                        autoFocus
+                                      />
+                                      <button
+                                        onClick={() => updateProductStock(
+                                          editingStore.storeId || editingStore.id,
+                                          product.id,
+                                          parseInt(stockInputValue) || 0
+                                        )}
+                                        className="p-1.5 bg-violet-600 hover:bg-violet-500 rounded-lg text-white"
+                                      >
+                                        <Check className="w-4 h-4" />
+                                      </button>
+                                      <button
+                                        onClick={() => {
+                                          setEditingProductStock(null);
+                                          setStockInputValue('');
+                                        }}
+                                        className="p-1.5 bg-slate-700 hover:bg-slate-600 rounded-lg text-white"
+                                      >
+                                        <X className="w-4 h-4" />
+                                      </button>
+                                    </div>
+                                  ) : (
+                                    <div
+                                      onClick={() => {
+                                        setEditingProductStock(product.id);
+                                        setStockInputValue(currentStock.toString());
+                                      }}
+                                      className={`flex items-center gap-2 px-3 py-1.5 rounded-lg cursor-pointer transition-all ${
+                                        isLowStock
+                                          ? 'bg-amber-600/30 hover:bg-amber-600/50'
+                                          : 'bg-slate-700 hover:bg-slate-600'
+                                      }`}
+                                    >
+                                      {isLowStock && <AlertTriangle className="w-3.5 h-3.5 text-amber-400" />}
+                                      <span className={`font-bold ${isLowStock ? 'text-amber-400' : 'text-white'}`}>
+                                        {currentStock}
+                                      </span>
+                                      <span className="text-slate-500 text-xs">{product.unit || 'pcs'}</span>
+                                      <Edit2 className="w-3.5 h-3.5 text-slate-400" />
+                                    </div>
+                                  )}
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })}
+
+                      {allProducts.length === 0 && (
+                        <div className="text-center py-8">
+                          <Package className="w-12 h-12 mx-auto mb-4 text-slate-600" />
+                          <p className="text-slate-500">No products available.</p>
+                          <p className="text-slate-600 text-sm">Add products in the global Product Inventory first.</p>
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
               )}
 

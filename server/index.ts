@@ -4926,6 +4926,171 @@ app.get('/api/stores/:storeId/services', async (req, res) => {
   }
 });
 
+// Get store products with inventory
+app.get('/api/stores/:storeId/products', async (req, res) => {
+  try {
+    const { storeId } = req.params;
+    const { businessId } = req.query;
+
+    // Validate storeId is UUID format
+    const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    if (!storeId || !uuidRegex.test(storeId)) {
+      return res.status(400).json({ error: 'Invalid store ID format' });
+    }
+
+    // Business ID is required for tenant isolation
+    if (!businessId || typeof businessId !== 'string') {
+      return res.status(400).json({ error: 'Business ID is required' });
+    }
+
+    // Verify store belongs to the business
+    const storeCheck = await pool.query(`
+      SELECT store_id FROM stores WHERE store_id = $1 AND business_id = $2
+    `, [storeId, businessId]);
+
+    if (storeCheck.rows.length === 0) {
+      return res.status(403).json({ error: 'Store not found or access denied' });
+    }
+
+    const tableCheck = await pool.query(`
+      SELECT EXISTS (
+        SELECT FROM information_schema.tables
+        WHERE table_schema = 'public' AND table_name = 'products'
+      )
+    `);
+
+    if (!tableCheck.rows[0].exists) {
+      return res.json({ products: [], inventory: [] });
+    }
+
+    // Always filter by businessId for tenant isolation
+    const productsQuery = `
+      SELECT product_id as id, sku, product_name as name, brand,
+             selling_price as "sellingPrice", cost_price as "costPrice",
+             unit, status
+      FROM products
+      WHERE status = 'active' AND business_id = $1
+      ORDER BY product_name
+    `;
+
+    const productsResult = await pool.query(productsQuery, [businessId]);
+
+    const inventoryCheck = await pool.query(`
+      SELECT EXISTS (
+        SELECT FROM information_schema.tables
+        WHERE table_schema = 'public' AND table_name = 'product_inventory'
+      )
+    `);
+
+    let inventoryResult = { rows: [] };
+    if (inventoryCheck.rows[0].exists) {
+      inventoryResult = await pool.query(`
+        SELECT product_id as "productId", current_stock as "currentStock",
+               reorder_level as "reorderLevel", max_stock_level as "maxStockLevel"
+        FROM product_inventory
+        WHERE store_id = $1
+      `, [storeId]);
+    }
+
+    res.json({
+      products: productsResult.rows.map(row => ({
+        ...row,
+        sellingPrice: parseFloat(row.sellingPrice || 0),
+        costPrice: parseFloat(row.costPrice || 0)
+      })),
+      inventory: inventoryResult.rows.map(row => ({
+        ...row,
+        currentStock: parseInt(row.currentStock || 0),
+        reorderLevel: parseInt(row.reorderLevel || 5),
+        maxStockLevel: parseInt(row.maxStockLevel || 100)
+      }))
+    });
+  } catch (error) {
+    console.error('Error fetching store products:', error);
+    res.status(500).json({ error: 'Failed to fetch store products' });
+  }
+});
+
+// Update store product stock
+app.put('/api/stores/:storeId/products/:productId/stock', async (req, res) => {
+  try {
+    const { storeId, productId } = req.params;
+    const { quantity, businessId } = req.body;
+
+    // Validate UUID formats
+    const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    if (!storeId || !uuidRegex.test(storeId)) {
+      return res.status(400).json({ error: 'Invalid store ID format' });
+    }
+    if (!productId || !uuidRegex.test(productId)) {
+      return res.status(400).json({ error: 'Invalid product ID format' });
+    }
+
+    // Business ID is required for tenant isolation
+    if (!businessId || typeof businessId !== 'string') {
+      return res.status(400).json({ error: 'Business ID is required' });
+    }
+
+    // Validate quantity is a non-negative integer
+    const parsedQuantity = parseInt(quantity);
+    if (isNaN(parsedQuantity) || parsedQuantity < 0) {
+      return res.status(400).json({ error: 'Quantity must be a non-negative integer' });
+    }
+
+    // Verify store belongs to the business
+    const storeCheck = await pool.query(`
+      SELECT store_id FROM stores WHERE store_id = $1 AND business_id = $2
+    `, [storeId, businessId]);
+
+    if (storeCheck.rows.length === 0) {
+      return res.status(403).json({ error: 'Store not found or access denied' });
+    }
+
+    // Verify product belongs to the business
+    const productCheck = await pool.query(`
+      SELECT product_id FROM products WHERE product_id = $1 AND business_id = $2
+    `, [productId, businessId]);
+
+    if (productCheck.rows.length === 0) {
+      return res.status(403).json({ error: 'Product not found or access denied' });
+    }
+
+    const tableCheck = await pool.query(`
+      SELECT EXISTS (
+        SELECT FROM information_schema.tables
+        WHERE table_schema = 'public' AND table_name = 'product_inventory'
+      )
+    `);
+
+    if (!tableCheck.rows[0].exists) {
+      return res.status(400).json({ error: 'Product inventory table does not exist' });
+    }
+
+    const existingResult = await pool.query(`
+      SELECT inventory_id FROM product_inventory
+      WHERE product_id = $1 AND store_id = $2
+    `, [productId, storeId]);
+
+    if (existingResult.rows.length > 0) {
+      await pool.query(`
+        UPDATE product_inventory
+        SET current_stock = $1, updated_at = NOW()
+        WHERE product_id = $2 AND store_id = $3
+      `, [parsedQuantity, productId, storeId]);
+    } else {
+      await pool.query(`
+        INSERT INTO product_inventory (product_id, store_id, current_stock, reorder_level, max_stock_level)
+        VALUES ($1, $2, $3, 5, 100)
+      `, [productId, storeId, parsedQuantity]);
+    }
+
+    res.json({ success: true, message: 'Stock updated successfully' });
+  } catch (error) {
+    console.error('Error updating product stock:', error);
+    res.status(500).json({ error: 'Failed to update product stock' });
+  }
+});
+
 // ============================================================================
 // SERVICE CATALOG MANAGEMENT (Owner Only)
 // ============================================================================
