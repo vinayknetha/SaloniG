@@ -4965,12 +4965,12 @@ app.get('/api/stores/:storeId/products', async (req, res) => {
 
     // Always filter by businessId for tenant isolation
     const productsQuery = `
-      SELECT product_id as id, sku, product_name as name, brand,
+      SELECT product_id as id, sku, name, brand,
              selling_price as "sellingPrice", cost_price as "costPrice",
-             unit, status
+             unit, is_active as status
       FROM products
-      WHERE status = 'active' AND business_id = $1
-      ORDER BY product_name
+      WHERE is_active = TRUE AND business_id = $1
+      ORDER BY name
     `;
 
     const productsResult = await pool.query(productsQuery, [businessId]);
