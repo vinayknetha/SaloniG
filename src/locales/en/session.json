@@ -1,0 +1,104 @@
+{
+  "activeSession": {
+    "title": "Active Session",
+    "walkIn": "Walk In",
+    "onlineBooking": "Online Booking",
+    "phoneBooking": "Phone Booking",
+    "guest": "Guest",
+    "guestInfoAtCheckout": "Guest - Info at checkout",
+    "noPhone": "No phone",
+    "noEmail": "No email"
+  },
+  "clientSearch": {
+    "searchPlaceholder": "Search by Phone, Email, or Name...",
+    "quickGuestCheckIn": "Quick Guest Check-in",
+    "startServiceNow": "Start service now, collect details later",
+    "addNewClient": "Add New Client",
+    "notFoundInDatabase": "\"{{query}}\" not found in database",
+    "noPreviousHistory": "No previous history found.",
+    "serviceHistory": "Service History",
+    "stylist": "Stylist"
+  },
+  "newClient": {
+    "title": "New Client",
+    "fullName": "Full Name",
+    "namePlaceholder": "Client Name (Letters only)",
+    "phonePlaceholder": "10-digit number",
+    "profileNotes": "Profile Notes",
+    "notesPlaceholder": "Style preferences, hair type, allergies, etc.",
+    "saveAndStartSession": "Save & Start Session",
+    "nameRequired": "Name is required.",
+    "phoneRequired": "Phone number is required.",
+    "phoneAlreadyExists": "Number already exists ({{name}})",
+    "emailAlreadyExists": "Email already exists ({{name}})"
+  },
+  "clientProfile": {
+    "startNewSession": "Start New Session",
+    "viewFullProfile": "View Full Profile",
+    "noProfileGuest": "No profile (Guest)"
+  },
+  "sessionType": {
+    "walkIn": "Walk-In",
+    "online": "Online",
+    "phone": "Phone"
+  },
+  "services": {
+    "title": "Services",
+    "addService": "Add Service",
+    "availableServices": "Available Services",
+    "noServicesSelected": "No services selected. Click \"Add Service\" to begin.",
+    "startService": "Start Service",
+    "endService": "End Service",
+    "completed": "Completed",
+    "noShow": "No Show",
+    "addNote": "Add Note",
+    "removeService": "Remove Service",
+    "loadingServices": "Loading services...",
+    "noServicesAvailable": "No services available for this store",
+    "alreadyAdded": "Already Added",
+    "notePlaceholder": "Add notes (e.g., razor fade, sensitive skin...)"
+  },
+  "customerInfo": {
+    "title": "Customer Information",
+    "optional": "(Optional - leave blank for kids/guests)",
+    "customerName": "Customer name"
+  },
+  "tip": {
+    "title": "Add Tip",
+    "noTip": "No Tip",
+    "customTip": "Custom Tip"
+  },
+  "complete": {
+    "completeAndRecord": "Complete & Record",
+    "requestReview": "Request review",
+    "sendReceipt": "Send Receipt"
+  },
+  "noShowModal": {
+    "title": "Client hasn't arrived?",
+    "message": "Click OK to mark as No-Show and close immediately.\nClick Cancel to wait 5 more minutes."
+  },
+  "cancelSession": {
+    "title": "Cancel Session?",
+    "subtitle": "This action cannot be undone",
+    "message": "Are you sure you want to cancel this session? All services and progress will be discarded.",
+    "keepSession": "Keep Session",
+    "cancelButton": "Cancel Session"
+  },
+  "removeServiceModal": {
+    "title": "Remove Service",
+    "message": "Are you sure you want to remove this service?"
+  },
+  "noShowServiceModal": {
+    "title": "Mark as No-Show",
+    "message": "Mark this individual service as NO-SHOW? It will be excluded from the total."
+  },
+  "missingContact": {
+    "title": "Missing {{type}}",
+    "emailTitle": "Missing Email",
+    "phoneTitle": "Missing Phone",
+    "description": "Please enter the client's {{type}} to send the receipt. This will be saved to their profile.",
+    "emailLabel": "Email Address",
+    "phoneLabel": "Phone Number",
+    "saveAndSend": "Save & Send"
+  }
+}

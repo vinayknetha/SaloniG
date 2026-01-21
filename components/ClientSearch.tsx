@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { Client, ActiveSession, SessionService, SessionType, ClientGender, ClientCategory } from '../types';
 import { MOCK_CLIENTS, formatCurrency } from '../constants';
@@ -24,6 +25,7 @@ const maskEmail = (email: string): string => {
 };
 
 export const ClientSearch: React.FC<ClientSearchProps> = ({ onSelectClient, history }) => {
+  const { t } = useTranslation(['session', 'common']);
   const navigate = useNavigate();
   const [query, setQuery] = useState('');
   const [viewingClient, setViewingClient] = useState<Client | null>(null);
@@ -108,10 +110,10 @@ export const ClientSearch: React.FC<ClientSearchProps> = ({ onSelectClient, hist
     // 1. Name Validation (Letters and spaces only)
     const nameRegex = /^[a-zA-Z\s]+$/;
     if (!newClientData.name || !newClientData.name.trim()) {
-      newErrors.name = "Name is required.";
+      newErrors.name = t('newClient.nameRequired');
       isValid = false;
     } else if (!nameRegex.test(newClientData.name.trim())) {
-      newErrors.name = "Name must contain letters and spaces only.";
+      newErrors.name = t('common:validation.nameLettersOnly');
       isValid = false;
     }
 
@@ -120,16 +122,16 @@ export const ClientSearch: React.FC<ClientSearchProps> = ({ onSelectClient, hist
     const phoneRegex = /^\d{10}$/;
     
     if (!cleanInputPhone) {
-        newErrors.phone = "Phone number is required.";
+        newErrors.phone = t('newClient.phoneRequired');
         isValid = false;
     } else if (!phoneRegex.test(cleanInputPhone)) {
-        newErrors.phone = "Phone number must be exactly 10 digits.";
+        newErrors.phone = t('common:validation.invalidPhone');
         isValid = false;
     } else {
         // Duplication Check (Phone)
         const duplicatePhone = allClients.find(c => c.phone.replace(/\D/g, '') === cleanInputPhone);
         if (duplicatePhone) {
-            newErrors.phone = `Number already exists (${duplicatePhone.name})`;
+            newErrors.phone = t('newClient.phoneAlreadyExists', { name: duplicatePhone.name });
             isValid = false;
         }
     }
@@ -140,13 +142,13 @@ export const ClientSearch: React.FC<ClientSearchProps> = ({ onSelectClient, hist
        const cleanEmail = newClientData.email.trim().toLowerCase();
        
        if (!emailRegex.test(cleanEmail)) {
-         newErrors.email = "Invalid email format.";
+         newErrors.email = t('common:validation.invalidEmail');
          isValid = false;
        } else {
          // Duplication Check (Email)
          const duplicateEmail = allClients.find(c => c.email && c.email.toLowerCase() === cleanEmail && c.email !== 'None');
          if (duplicateEmail) {
-             newErrors.email = `Email already exists (${duplicateEmail.name})`;
+             newErrors.email = t('newClient.emailAlreadyExists', { name: duplicateEmail.name });
              isValid = false;
          }
        }
@@ -191,7 +193,7 @@ export const ClientSearch: React.FC<ClientSearchProps> = ({ onSelectClient, hist
         </div>
         <input
           type="text"
-          placeholder="Search by Phone, Email, or Name..."
+          placeholder={t('clientSearch.searchPlaceholder')}
           className="block w-full pl-12 pr-4 py-4 bg-slate-800 border-2 border-slate-700 focus:border-indigo-500 rounded-2xl text-lg transition-colors outline-none text-white placeholder-slate-500"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
@@ -209,8 +211,8 @@ export const ClientSearch: React.FC<ClientSearchProps> = ({ onSelectClient, hist
               <UserPlus className="w-6 h-6 text-orange-400 group-hover:text-white" />
             </div>
             <div className="text-left">
-              <span className="font-bold text-lg text-orange-300 group-hover:text-orange-200 block">Quick Guest Check-in</span>
-              <span className="text-sm text-slate-500">Start service now, collect details later</span>
+              <span className="font-bold text-lg text-orange-300 group-hover:text-orange-200 block">{t('clientSearch.quickGuestCheckIn')}</span>
+              <span className="text-sm text-slate-500">{t('clientSearch.startServiceNow')}</span>
             </div>
           </div>
           <ChevronRight className="w-5 h-5 text-orange-400 group-hover:text-orange-200" />
@@ -233,7 +235,7 @@ export const ClientSearch: React.FC<ClientSearchProps> = ({ onSelectClient, hist
             </div>
             <div className="flex items-center gap-3">
                {client.category === ClientCategory.CHILD && (
-                  <span className="bg-blue-500/20 text-blue-300 text-[10px] font-bold px-2 py-1 rounded-full uppercase tracking-wider">Child</span>
+                  <span className="bg-blue-500/20 text-blue-300 text-[10px] font-bold px-2 py-1 rounded-full uppercase tracking-wider">{t('common:clientCategory.child')}</span>
                )}
                <div className="h-8 w-8 rounded-full bg-slate-700 flex items-center justify-center text-slate-400 group-hover:bg-indigo-500 group-hover:text-white transition-colors">
                   <ChevronRight className="w-5 h-5" />
@@ -250,8 +252,8 @@ export const ClientSearch: React.FC<ClientSearchProps> = ({ onSelectClient, hist
             <div className="bg-slate-800 group-hover:bg-indigo-600 p-3 rounded-full transition-colors">
                 <UserPlus className="w-8 h-8 group-hover:text-white" />
             </div>
-            <span className="font-medium text-lg">Add New Client</span>
-            <span className="text-sm opacity-60">"{query}" not found in database</span>
+            <span className="font-medium text-lg">{t('clientSearch.addNewClient')}</span>
+            <span className="text-sm opacity-60">{t('clientSearch.notFoundInDatabase', { query })}</span>
           </button>
         )}
       </div>
@@ -262,7 +264,7 @@ export const ClientSearch: React.FC<ClientSearchProps> = ({ onSelectClient, hist
           <div className="bg-slate-900 w-full max-w-lg rounded-3xl shadow-2xl border border-slate-700 overflow-hidden flex flex-col max-h-[90vh]">
             <div className="p-6 border-b border-slate-800 bg-slate-800/50 flex justify-between items-center">
               <h3 className="text-xl font-bold text-white flex items-center gap-2">
-                <UserPlus className="w-6 h-6 text-indigo-500" /> New Client
+                <UserPlus className="w-6 h-6 text-indigo-500" /> {t('newClient.title')}
               </h3>
               <button 
                 onClick={() => setShowAddModal(false)} 
@@ -277,14 +279,14 @@ export const ClientSearch: React.FC<ClientSearchProps> = ({ onSelectClient, hist
                   {/* Basic Info */}
                   <div className="space-y-3">
                     <div>
-                        <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Full Name <span className="text-red-500">*</span></label>
+                        <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">{t('newClient.fullName')} <span className="text-red-500">*</span></label>
                         <div className="relative">
                             <User className="absolute left-4 top-3.5 w-5 h-5 text-slate-500" />
-                            <input 
-                                type="text" 
-                                value={newClientData.name} 
+                            <input
+                                type="text"
+                                value={newClientData.name}
                                 onChange={(e) => handleInputChange('name', e.target.value)}
-                                placeholder="Client Name (Letters only)"
+                                placeholder={t('newClient.namePlaceholder')}
                                 className={`w-full bg-slate-800 border rounded-xl py-3 pl-12 pr-4 text-white placeholder-slate-500 focus:outline-none transition-colors ${errors.name ? 'border-red-500 focus:border-red-500' : 'border-slate-700 focus:border-indigo-500'}`}
                                 autoFocus
                             />
@@ -299,14 +301,14 @@ export const ClientSearch: React.FC<ClientSearchProps> = ({ onSelectClient, hist
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div>
-                            <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Phone <span className="text-red-500">*</span></label>
+                            <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">{t('common:labels.phone')} <span className="text-red-500">*</span></label>
                             <div className="relative">
                                 <Phone className="absolute left-4 top-3.5 w-5 h-5 text-slate-500" />
-                                <input 
-                                    type="tel" 
-                                    value={newClientData.phone} 
+                                <input
+                                    type="tel"
+                                    value={newClientData.phone}
                                     onChange={(e) => handleInputChange('phone', e.target.value)}
-                                    placeholder="10-digit number"
+                                    placeholder={t('newClient.phonePlaceholder')}
                                     className={`w-full bg-slate-800 border rounded-xl py-3 pl-12 pr-4 text-white placeholder-slate-500 focus:outline-none transition-colors ${errors.phone ? 'border-red-500 focus:border-red-500' : 'border-slate-700 focus:border-indigo-500'}`}
                                     maxLength={10}
                                 />
@@ -319,14 +321,14 @@ export const ClientSearch: React.FC<ClientSearchProps> = ({ onSelectClient, hist
                             )}
                         </div>
                         <div>
-                            <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Email</label>
+                            <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">{t('common:labels.email')}</label>
                             <div className="relative">
                                 <Mail className="absolute left-4 top-3.5 w-5 h-5 text-slate-500" />
-                                <input 
-                                    type="email" 
-                                    value={newClientData.email} 
+                                <input
+                                    type="email"
+                                    value={newClientData.email}
                                     onChange={(e) => handleInputChange('email', e.target.value)}
-                                    placeholder="Optional"
+                                    placeholder={t('common:labels.optional')}
                                     className={`w-full bg-slate-800 border rounded-xl py-3 pl-12 pr-4 text-white placeholder-slate-500 focus:outline-none transition-colors ${errors.email ? 'border-red-500 focus:border-red-500' : 'border-slate-700 focus:border-indigo-500'}`}
                                 />
                             </div>
@@ -343,33 +345,33 @@ export const ClientSearch: React.FC<ClientSearchProps> = ({ onSelectClient, hist
                   {/* Category & Gender */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
                      <div>
-                        <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-2 block">Category</label>
+                        <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-2 block">{t('common:labels.category')}</label>
                         <div className="flex bg-slate-800 rounded-xl p-1 border border-slate-700">
-                           <button 
+                           <button
                              onClick={() => handleInputChange('category', ClientCategory.ADULT)}
                              className={`flex-1 py-2 rounded-lg text-sm font-bold flex items-center justify-center gap-2 transition-all ${newClientData.category === ClientCategory.ADULT ? 'bg-indigo-600 text-white shadow-lg' : 'text-slate-400 hover:text-white'}`}
                            >
-                             <Users className="w-4 h-4" /> Adult
+                             <Users className="w-4 h-4" /> {t('common:clientCategory.adult')}
                            </button>
-                           <button 
+                           <button
                              onClick={() => handleInputChange('category', ClientCategory.CHILD)}
                              className={`flex-1 py-2 rounded-lg text-sm font-bold flex items-center justify-center gap-2 transition-all ${newClientData.category === ClientCategory.CHILD ? 'bg-blue-500 text-white shadow-lg' : 'text-slate-400 hover:text-white'}`}
                            >
-                             <Baby className="w-4 h-4" /> Child
+                             <Baby className="w-4 h-4" /> {t('common:clientCategory.child')}
                            </button>
                         </div>
                      </div>
 
                      <div>
-                        <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-2 block">Gender</label>
+                        <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-2 block">{t('common:labels.type')}</label>
                         <div className="flex bg-slate-800 rounded-xl p-1 border border-slate-700">
                            {[ClientGender.MALE, ClientGender.FEMALE, ClientGender.OTHER].map((g) => (
-                             <button 
+                             <button
                                key={g}
                                onClick={() => handleInputChange('gender', g)}
                                className={`flex-1 py-2 rounded-lg text-xs font-bold transition-all ${newClientData.gender === g ? 'bg-slate-600 text-white shadow-lg' : 'text-slate-400 hover:text-white'}`}
                              >
-                               {g.charAt(0) + g.slice(1).toLowerCase()}
+                               {g === ClientGender.MALE ? t('common:gender.male') : g === ClientGender.FEMALE ? t('common:gender.female') : t('common:gender.other')}
                              </button>
                            ))}
                         </div>
@@ -378,11 +380,11 @@ export const ClientSearch: React.FC<ClientSearchProps> = ({ onSelectClient, hist
 
                   {/* Profile Notes */}
                   <div>
-                      <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Profile Notes</label>
-                      <textarea 
+                      <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">{t('newClient.profileNotes')}</label>
+                      <textarea
                           value={newClientData.notes || ''}
                           onChange={(e) => handleInputChange('notes', e.target.value)}
-                          placeholder="Style preferences, hair type, allergies, etc."
+                          placeholder={t('newClient.notesPlaceholder')}
                           className="w-full bg-slate-800 border border-slate-700 rounded-xl p-3 text-white placeholder-slate-500 focus:border-indigo-500 outline-none transition-colors min-h-[80px] text-sm"
                       />
                   </div>
@@ -392,7 +394,7 @@ export const ClientSearch: React.FC<ClientSearchProps> = ({ onSelectClient, hist
                  onClick={handleSaveClient}
                  className="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-black py-4 rounded-2xl flex items-center justify-center gap-2 shadow-xl shadow-indigo-600/20 active:scale-95 transition-all mt-4"
                >
-                 <Save className="w-5 h-5" /> Save & Start Session
+                 <Save className="w-5 h-5" /> {t('newClient.saveAndStartSession')}
                </button>
             </div>
           </div>
@@ -408,8 +410,8 @@ export const ClientSearch: React.FC<ClientSearchProps> = ({ onSelectClient, hist
               <div>
                 <div className="flex items-center gap-2 mb-1">
                    <h3 className="text-2xl font-bold text-white">{viewingClient.name}</h3>
-                   {viewingClient.category === ClientCategory.CHILD && <span className="bg-blue-500/20 text-blue-300 text-[10px] font-bold px-2 py-0.5 rounded-full uppercase border border-blue-500/20">Child</span>}
-                   {viewingClient.gender && <span className="bg-slate-700 text-slate-300 text-[10px] font-bold px-2 py-0.5 rounded-full uppercase">{viewingClient.gender}</span>}
+                   {viewingClient.category === ClientCategory.CHILD && <span className="bg-blue-500/20 text-blue-300 text-[10px] font-bold px-2 py-0.5 rounded-full uppercase border border-blue-500/20">{t('common:clientCategory.child')}</span>}
+                   {viewingClient.gender && <span className="bg-slate-700 text-slate-300 text-[10px] font-bold px-2 py-0.5 rounded-full uppercase">{viewingClient.gender === ClientGender.MALE ? t('common:gender.male') : viewingClient.gender === ClientGender.FEMALE ? t('common:gender.female') : t('common:gender.other')}</span>}
                 </div>
                 <div className="flex flex-col gap-1 text-sm text-slate-400">
                   <span className="flex items-center gap-2"><Phone className="w-3 h-3" /> {maskPhone(viewingClient.phone)}</span>
@@ -429,7 +431,7 @@ export const ClientSearch: React.FC<ClientSearchProps> = ({ onSelectClient, hist
                
                {viewingClient.notes && (
                   <div className="bg-indigo-500/10 border border-indigo-500/20 p-3 rounded-xl">
-                      <p className="text-[10px] uppercase font-bold text-indigo-400 mb-1 flex items-center gap-1"><StickyNote className="w-3 h-3" /> Profile Notes</p>
+                      <p className="text-[10px] uppercase font-bold text-indigo-400 mb-1 flex items-center gap-1"><StickyNote className="w-3 h-3" /> {t('newClient.profileNotes')}</p>
                       <p className="text-sm text-indigo-100">{viewingClient.notes}</p>
                   </div>
                )}
@@ -438,9 +440,9 @@ export const ClientSearch: React.FC<ClientSearchProps> = ({ onSelectClient, hist
                <div className="space-y-4">
                  <div className="bg-slate-800 p-2 rounded-xl flex gap-1">
                     {[
-                      { type: SessionType.WALK_IN, label: 'Walk-In', icon: Footprints },
-                      { type: SessionType.ONLINE_BOOKING, label: 'Online', icon: Globe },
-                      { type: SessionType.PHONE_BOOKING, label: 'Phone', icon: Smartphone },
+                      { type: SessionType.WALK_IN, label: t('sessionType.walkIn'), icon: Footprints },
+                      { type: SessionType.ONLINE_BOOKING, label: t('sessionType.online'), icon: Globe },
+                      { type: SessionType.PHONE_BOOKING, label: t('sessionType.phone'), icon: Smartphone },
                     ].map(opt => (
                       <button
                         key={opt.type}
@@ -459,7 +461,7 @@ export const ClientSearch: React.FC<ClientSearchProps> = ({ onSelectClient, hist
                    }}
                    className="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-black py-4 rounded-2xl flex items-center justify-center gap-2 shadow-lg shadow-indigo-600/20 active:scale-95 transition-all"
                  >
-                   <Play className="w-5 h-5" /> Start New Session
+                   <Play className="w-5 h-5" /> {t('clientProfile.startNewSession')}
                  </button>
 
                  {viewingClient.phone ? (
@@ -470,11 +472,11 @@ export const ClientSearch: React.FC<ClientSearchProps> = ({ onSelectClient, hist
                      }}
                      className="w-full bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white font-bold py-3 rounded-xl flex items-center justify-center gap-2 border border-slate-700 transition-all"
                    >
-                     <ExternalLink className="w-4 h-4" /> View Full Profile
+                     <ExternalLink className="w-4 h-4" /> {t('clientProfile.viewFullProfile')}
                    </button>
                  ) : (
                    <div className="w-full bg-slate-800/50 text-slate-500 font-bold py-3 rounded-xl flex items-center justify-center gap-2 border border-slate-700/50 cursor-not-allowed">
-                     <ExternalLink className="w-4 h-4" /> No profile (Guest)
+                     <ExternalLink className="w-4 h-4" /> {t('clientProfile.noProfileGuest')}
                    </div>
                  )}
                </div>
@@ -483,19 +485,19 @@ export const ClientSearch: React.FC<ClientSearchProps> = ({ onSelectClient, hist
                {(() => {
                  const clientHistory = getClientHistory(viewingClient.id);
                  const stats = getClientStats(clientHistory);
-                 
+
                  return (
                    <div className="grid grid-cols-3 gap-3">
                      <div className="bg-slate-800 p-3 rounded-xl text-center border border-slate-700">
-                        <p className="text-[10px] uppercase font-bold text-slate-500 mb-1">Visits</p>
+                        <p className="text-[10px] uppercase font-bold text-slate-500 mb-1">{t('common:labels.visits')}</p>
                         <p className="text-xl font-black text-white">{stats.totalVisits}</p>
                      </div>
                      <div className="bg-slate-800 p-3 rounded-xl text-center border border-slate-700">
-                        <p className="text-[10px] uppercase font-bold text-slate-500 mb-1">Spent</p>
+                        <p className="text-[10px] uppercase font-bold text-slate-500 mb-1">{t('common:labels.spent')}</p>
                         <p className="text-xl font-black text-indigo-400">{formatCurrency(stats.totalSpend)}</p>
                      </div>
                      <div className="bg-slate-800 p-3 rounded-xl text-center border border-slate-700">
-                        <p className="text-[10px] uppercase font-bold text-slate-500 mb-1">Last</p>
+                        <p className="text-[10px] uppercase font-bold text-slate-500 mb-1">{t('common:labels.last')}</p>
                         <p className="text-sm font-bold text-white mt-1">{stats.lastVisit}</p>
                      </div>
                    </div>
@@ -505,12 +507,12 @@ export const ClientSearch: React.FC<ClientSearchProps> = ({ onSelectClient, hist
                {/* History List */}
                <div>
                   <h4 className="flex items-center gap-2 font-bold text-slate-300 mb-4 uppercase text-xs tracking-wider">
-                    <HistoryIcon className="w-4 h-4" /> Service History
+                    <HistoryIcon className="w-4 h-4" /> {t('clientSearch.serviceHistory')}
                   </h4>
-                  
+
                   <div className="space-y-4">
                     {getClientHistory(viewingClient.id).length === 0 ? (
-                      <p className="text-center text-slate-500 py-8 italic">No previous history found.</p>
+                      <p className="text-center text-slate-500 py-8 italic">{t('clientSearch.noPreviousHistory')}</p>
                     ) : (
                       getClientHistory(viewingClient.id).map(session => (
                         <div key={session.id} className="bg-slate-800/50 border border-slate-800 rounded-2xl p-4">
@@ -525,7 +527,7 @@ export const ClientSearch: React.FC<ClientSearchProps> = ({ onSelectClient, hist
                            </div>
                            {session.employeeName && (
                              <p className="text-xs text-slate-500 mb-3 flex items-center gap-1">
-                               <Scissors className="w-3 h-3" /> Stylist: <span className="text-indigo-400 font-medium">{session.employeeName}</span>
+                               <Scissors className="w-3 h-3" /> {t('clientSearch.stylist')}: <span className="text-indigo-400 font-medium">{session.employeeName}</span>
                              </p>
                            )}
                            

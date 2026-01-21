@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { useTranslation } from 'react-i18next';
 import { BarberState, BarberStatus, Client, ActiveSession, PaymentMethod, Employee, SessionType, Store, CashRequest, CashOp, ClientCategory, ClientGender, Tenant } from './types';
 import { ClockPanel } from './components/ClockPanel';
 import { ClientSearch } from './components/ClientSearch';
@@ -19,6 +20,7 @@ import { LiveTrackingMap } from './components/LiveTrackingMap';
 import { FirstArrivalStoreOpen } from './components/FirstArrivalStoreOpen';
 import { ServicesList } from './components/ServicesList';
 import { ServicesCatalog } from './components/ServicesCatalog';
+import { LanguageSwitcher } from './components/LanguageSwitcher';
 import { GeofenceExitPrompt, useGeofenceExitMonitor } from './components/GeofenceExitPrompt';
 import { useLocationTracking } from './src/hooks/useLocationTracking';
 import { useToast } from './src/contexts';
@@ -45,6 +47,7 @@ type AuthView = 'login' | 'forgot-password' | 'reset-password' | 'accept-invite'
 
 
 const App: React.FC = () => {
+  const { t } = useTranslation(['dashboard', 'common']);
   const toast = useToast();
   const [appMode, setAppMode] = useState<AppMode>('landing');
   const [authView, setAuthView] = useState<AuthView>('login');
@@ -2093,7 +2096,7 @@ const App: React.FC = () => {
                       className={`p-2 rounded-lg transition-all flex items-center gap-2 text-[10px] font-black uppercase tracking-widest ${viewMode === 'dashboard' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}`}
                     >
                       <LayoutDashboard className="w-3.5 h-3.5" />
-                      <span className="hidden md:inline">Active</span>
+                      <span className="hidden md:inline">{t('navigation.dashboard')}</span>
                     </button>
                     
                     {isOwner && (
@@ -2103,64 +2106,64 @@ const App: React.FC = () => {
                                 className={`p-2 rounded-lg transition-all flex items-center gap-2 text-[10px] font-black uppercase tracking-widest ${viewMode === 'stores' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}`}
                             >
                                 <StoreIcon className="w-3.5 h-3.5" />
-                                <span className="hidden md:inline">Stores</span>
+                                <span className="hidden md:inline">{t('navigation.stores')}</span>
                             </button>
                             <button
                                 onClick={() => setViewMode('staff')}
                                 className={`p-2 rounded-lg transition-all flex items-center gap-2 text-[10px] font-black uppercase tracking-widest ${viewMode === 'staff' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}`}
                             >
                                 <Users className="w-3.5 h-3.5" />
-                                <span className="hidden md:inline">Staff</span>
+                                <span className="hidden md:inline">{t('navigation.staff')}</span>
                             </button>
                             <button
                                 onClick={() => setViewMode('servicesCatalog')}
                                 className={`p-2 rounded-lg transition-all flex items-center gap-2 text-[10px] font-black uppercase tracking-widest ${viewMode === 'servicesCatalog' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}`}
                             >
                                 <Scissors className="w-3.5 h-3.5" />
-                                <span className="hidden md:inline">Services</span>
+                                <span className="hidden md:inline">{t('navigation.services')}</span>
                             </button>
                             <button
                                 onClick={() => setViewMode('liveTracking')}
                                 className={`p-2 rounded-lg transition-all flex items-center gap-2 text-[10px] font-black uppercase tracking-widest ${viewMode === 'liveTracking' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}`}
                             >
                                 <MapPin className="w-3.5 h-3.5" />
-                                <span className="hidden md:inline">Live Track</span>
+                                <span className="hidden md:inline">{t('navigation.liveTracking')}</span>
                             </button>
                             <button
                                 onClick={() => setViewMode('settings')}
                                 className={`p-2 rounded-lg transition-all flex items-center gap-2 text-[10px] font-black uppercase tracking-widest ${viewMode === 'settings' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}`}
                             >
                                 <Settings className="w-3.5 h-3.5" />
-                                <span className="hidden md:inline">Settings</span>
+                                <span className="hidden md:inline">{t('navigation.settings')}</span>
                             </button>
                         </>
                     )}
                     
-                    <button 
+                    <button
                       onClick={() => setViewMode('cash')}
                       className={`p-2 rounded-lg transition-all flex items-center gap-2 text-[10px] font-black uppercase tracking-widest ${viewMode === 'cash' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}`}
                     >
                       <Wallet className="w-3.5 h-3.5" />
-                      <span className="hidden md:inline">Galla</span>
+                      <span className="hidden md:inline">{t('navigation.cash')}</span>
                     </button>
 
                     {!isOwner && (
-                      <button 
+                      <button
                         onClick={() => setViewMode('storeOpen')}
                         className={`p-2 rounded-lg transition-all flex items-center gap-2 text-[10px] font-black uppercase tracking-widest ${viewMode === 'storeOpen' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}`}
                       >
                         <DoorOpen className="w-3.5 h-3.5" />
-                        <span className="hidden md:inline">Store Open</span>
+                        <span className="hidden md:inline">{t('navigation.storeOpen')}</span>
                       </button>
                     )}
 
                     {isManagementRole && (
-                      <button 
+                      <button
                         onClick={() => setViewMode('appointments')}
                         className={`p-2 rounded-lg transition-all flex items-center gap-2 text-[10px] font-black uppercase tracking-widest ${viewMode === 'appointments' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}`}
                       >
                         <Calendar className="w-3.5 h-3.5" />
-                        <span className="hidden md:inline">Bookings</span>
+                        <span className="hidden md:inline">{t('navigation.appointments')}</span>
                       </button>
                     )}
 
@@ -2170,7 +2173,7 @@ const App: React.FC = () => {
                         className={`p-2 rounded-lg transition-all flex items-center gap-2 text-[10px] font-black uppercase tracking-widest ${viewMode === 'history' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}`}
                       >
                         <HistoryIcon className="w-3.5 h-3.5" />
-                        <span className="hidden md:inline">History</span>
+                        <span className="hidden md:inline">{t('navigation.history')}</span>
                       </button>
                     )}
 
@@ -2180,13 +2183,16 @@ const App: React.FC = () => {
                         className={`p-2 rounded-lg transition-all flex items-center gap-2 text-[10px] font-black uppercase tracking-widest ${viewMode === 'services' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}`}
                       >
                         <Scissors className="w-3.5 h-3.5" />
-                        <span className="hidden md:inline">Services</span>
+                        <span className="hidden md:inline">{t('navigation.services')}</span>
                       </button>
                     )}
                   </>
                 )}
             </div>
-            
+
+            {/* Language Switcher */}
+            <LanguageSwitcher variant="compact" />
+
             <div className="h-8 w-px bg-slate-800 mx-1 sm:mx-2" />
 
             <div className="flex items-center gap-2 sm:gap-3 pl-1 sm:pl-2" ref={profileMenuRef}>

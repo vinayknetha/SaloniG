@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { useTranslation } from 'react-i18next';
 import { BarberStatus, BarberState, GeofenceStatus } from '../types';
 import { formatDuration } from '../utils/time';
 import { isSameDay } from '../utils/date';
@@ -15,6 +16,7 @@ interface ClockPanelProps {
 }
 
 export const ClockPanel: React.FC<ClockPanelProps> = ({ state, onClockIn, onClockOut, onToggleBreak }) => {
+  const { t } = useTranslation(['dashboard', 'common', 'toasts']);
   const toast = useToast();
   const [elapsed, setElapsed] = useState(0);
   const [breakElapsed, setBreakElapsed] = useState(0);
@@ -26,32 +28,32 @@ export const ClockPanel: React.FC<ClockPanelProps> = ({ state, onClockIn, onCloc
   // Handle geofence exit
   const handleGeofenceExit = useCallback((status: GeofenceStatus) => {
     toast.warning(
-      'Outside Work Area',
-      `You are ${Math.round(status.distanceFromStoreMeters)}m away from the store. Please return within ${status.geofenceRadiusMeters}m.`
+      t('location.outsideWorkArea'),
+      t('location.awayFromStore', { distance: Math.round(status.distanceFromStoreMeters), radius: status.geofenceRadiusMeters })
     );
-  }, [toast]);
+  }, [toast, t]);
 
   // Handle geofence enter
   const handleGeofenceEnter = useCallback((_status: GeofenceStatus) => {
-    toast.success('Back in Work Area', 'You are now within the store geofence.');
-  }, [toast]);
+    toast.success(t('location.backInWorkArea'), t('location.withinGeofence'));
+  }, [toast, t]);
 
   // Handle location tracking errors
   const handleLocationError = useCallback((error: GeolocationPositionError | Error) => {
     if (error instanceof GeolocationPositionError) {
       switch (error.code) {
         case error.PERMISSION_DENIED:
-          toast.error('Location Access Denied', 'Please enable location access to track your shift.');
+          toast.error(t('location.locationAccessDenied'), t('location.enableLocationAccess'));
           break;
         case error.POSITION_UNAVAILABLE:
-          toast.warning('Location Unavailable', 'Unable to determine your location.');
+          toast.warning(t('location.locationUnavailable'), t('location.unableToDetermineLocation'));
           break;
         case error.TIMEOUT:
-          toast.warning('Location Timeout', 'Location request timed out. Retrying...');
+          toast.warning(t('location.locationTimeout'), t('location.locationRequestTimeout'));
           break;
       }
     }
-  }, [toast]);
+  }, [toast, t]);
 
   // Location tracking hook
   const {
@@ -115,7 +117,7 @@ export const ClockPanel: React.FC<ClockPanelProps> = ({ state, onClockIn, onCloc
     e.preventDefault();
     e.stopPropagation();
     if (state.activeSession) {
-      toast.warning('Session Active', 'Cannot take a break while a session is active. Please complete all in-progress services first.');
+      toast.warning(t('warnings.sessionActive'), t('warnings.cannotBreakWithSession'));
       return;
     }
     onToggleBreak();
@@ -125,7 +127,7 @@ export const ClockPanel: React.FC<ClockPanelProps> = ({ state, onClockIn, onCloc
     e.preventDefault();
     e.stopPropagation();
     if (state.activeSession) {
-      toast.warning('Session Active', 'Cannot clock out while a session is active. Please complete all in-progress services first.');
+      toast.warning(t('warnings.sessionActive'), t('warnings.cannotClockOutWithSession'));
       return;
     }
     onClockOut();
@@ -162,22 +164,22 @@ export const ClockPanel: React.FC<ClockPanelProps> = ({ state, onClockIn, onCloc
               <CheckCircle className="w-6 h-6 text-green-500" />
             </div>
             <div>
-              <p className="text-xs font-black text-slate-500 uppercase tracking-widest">Shift Completed</p>
-              <h3 className="text-lg sm:text-xl font-bold text-white">Done for today</h3>
+              <p className="text-xs font-black text-slate-500 uppercase tracking-widest">{t('clock.shiftCompleted')}</p>
+              <h3 className="text-lg sm:text-xl font-bold text-white">{t('clock.doneForToday')}</h3>
             </div>
           </div>
           <div className="flex gap-8">
             <div className="text-center">
-              <p className="text-[10px] font-black text-slate-500 uppercase mb-1">Total Revenue</p>
+              <p className="text-[10px] font-black text-slate-500 uppercase mb-1">{t('clock.totalRevenue')}</p>
               <p className="text-lg font-mono font-bold text-indigo-400">{formatCurrency(todayTotal)}</p>
             </div>
             <div className="text-center">
-              <p className="text-[10px] font-black text-slate-500 uppercase mb-1">Sessions</p>
+              <p className="text-[10px] font-black text-slate-500 uppercase mb-1">{t('clock.sessions')}</p>
               <p className="text-lg font-mono font-bold text-white">{todayHistory.length}</p>
             </div>
           </div>
           <div className="bg-slate-800/50 px-4 py-2 rounded-xl text-xs font-bold text-slate-400 w-full md:w-auto text-center">
-            Next shift: Tomorrow at 12:00 AM
+            {t('clock.nextShift')}
           </div>
         </div>
       );
@@ -188,14 +190,14 @@ export const ClockPanel: React.FC<ClockPanelProps> = ({ state, onClockIn, onCloc
         <div className="w-16 h-16 sm:w-20 sm:h-20 bg-indigo-600 rounded-3xl flex items-center justify-center mx-auto mb-6 shadow-2xl shadow-indigo-600/20 transform rotate-3">
           <Clock className="w-8 h-8 sm:w-10 sm:h-10 text-white" />
         </div>
-        <h1 className="text-2xl sm:text-3xl font-black text-white mb-2">Welcome Back</h1>
-        <p className="text-slate-400 font-medium mb-8 text-sm sm:text-base">Ready to start your shift at SalonMate?</p>
+        <h1 className="text-2xl sm:text-3xl font-black text-white mb-2">{t('clock.welcomeBack')}</h1>
+        <p className="text-slate-400 font-medium mb-8 text-sm sm:text-base">{t('clock.readyToStart')}</p>
         <button
           onClick={onClockIn}
           type="button"
           className="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-black py-4 sm:py-5 px-6 rounded-2xl transition-all active:scale-95 flex items-center justify-center gap-3 shadow-xl shadow-indigo-600/30 text-base sm:text-lg"
         >
-          <Play className="w-5 h-5 sm:w-6 sm:h-6" /> Start Shift
+          <Play className="w-5 h-5 sm:w-6 sm:h-6" /> {t('clock.startShift')}
         </button>
       </div>
     );
@@ -205,50 +207,50 @@ export const ClockPanel: React.FC<ClockPanelProps> = ({ state, onClockIn, onCloc
     <div className="bg-slate-800 p-3 sm:p-4 rounded-3xl shadow-2xl border border-slate-700 flex flex-col md:flex-row gap-4 items-center justify-between sticky top-2 sm:top-4 z-40 mb-6 mx-2 sm:mx-4">
       <div className="flex gap-4 sm:gap-6 items-center w-full md:w-auto p-1 justify-between md:justify-start">
         <div className="flex flex-col">
-          <span className="text-[10px] text-slate-500 uppercase font-black tracking-widest">Shift Active</span>
+          <span className="text-[10px] text-slate-500 uppercase font-black tracking-widest">{t('clock.shiftActive')}</span>
           <span className="text-xl sm:text-2xl font-mono text-indigo-400 font-bold">{formatDuration(elapsed)}</span>
           {state.shiftStartTime && (
             <span className="text-[10px] text-slate-400 font-medium">
-              Clocked in at {new Date(state.shiftStartTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+              {t('clock.clockedInAt')} {new Date(state.shiftStartTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
             </span>
           )}
         </div>
         <div className="h-10 w-px bg-slate-700 hidden sm:block" />
         <div className="flex flex-col">
-          <span className="text-[10px] text-slate-500 uppercase font-black tracking-widest">Break Time</span>
+          <span className="text-[10px] text-slate-500 uppercase font-black tracking-widest">{t('clock.breakTime')}</span>
           <span className="text-xl sm:text-2xl font-mono text-orange-400 font-bold">{formatDuration(breakElapsed)}</span>
           {state.status === BarberStatus.ON_BREAK && state.breakStartTime && (
             <span className="text-[10px] text-slate-400 font-medium">
-              Started at {new Date(state.breakStartTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+              {t('clock.startedAt')} {new Date(state.breakStartTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
             </span>
           )}
         </div>
         <div className="h-10 w-px bg-slate-700 hidden md:block" />
         <div className="flex flex-col items-end md:items-start">
-          <span className="text-[10px] text-slate-500 uppercase font-black tracking-widest">Status</span>
+          <span className="text-[10px] text-slate-500 uppercase font-black tracking-widest">{t('common:labels.status')}</span>
           <span className={`text-[9px] sm:text-[10px] font-black px-2 sm:px-3 py-1 rounded-full uppercase tracking-tighter mt-1 ${state.status === BarberStatus.ON_BREAK ? 'bg-orange-900/50 text-orange-400' : 'bg-green-900/50 text-green-400'}`}>
-            {state.status.replace('_', ' ')}
+            {state.status === BarberStatus.ON_BREAK ? t('common:status.onBreak') : t('common:status.clockedIn')}
           </span>
         </div>
         {/* Location tracking indicator */}
         {isTracking && geofenceStatus && (
           <div className="flex flex-col items-end md:items-start">
-            <span className="text-[10px] text-slate-500 uppercase font-black tracking-widest">Location</span>
+            <span className="text-[10px] text-slate-500 uppercase font-black tracking-widest">{t('common:labels.location')}</span>
             <span className={`text-[9px] sm:text-[10px] font-black px-2 sm:px-3 py-1 rounded-full uppercase tracking-tighter mt-1 flex items-center gap-1 ${
               geofenceStatus.isWithinGeofence
                 ? 'bg-green-900/50 text-green-400'
                 : 'bg-orange-900/50 text-orange-400'
             }`}>
               {geofenceStatus.isWithinGeofence ? (
-                <><MapPin className="w-3 h-3" /> Inside</>
+                <><MapPin className="w-3 h-3" /> {t('common:labels.inside')}</>
               ) : (
-                <><AlertTriangle className="w-3 h-3" /> {Math.round(geofenceStatus.distanceFromStoreMeters)}m away</>
+                <><AlertTriangle className="w-3 h-3" /> {Math.round(geofenceStatus.distanceFromStoreMeters)}m {t('common:labels.away')}</>
               )}
             </span>
           </div>
         )}
       </div>
-      
+
       <div className="flex gap-3 w-full md:w-auto mt-0 md:mt-0">
         <button
           onClick={handleBreakClick}
@@ -256,13 +258,13 @@ export const ClockPanel: React.FC<ClockPanelProps> = ({ state, onClockIn, onCloc
           className={`flex-1 md:flex-none flex items-center justify-center gap-2 px-4 sm:px-6 py-3 sm:py-4 rounded-2xl font-black transition-all text-xs sm:text-sm shadow-lg whitespace-nowrap ${
             state.activeSession ? 'opacity-50 cursor-not-allowed' : ''
           } ${
-            state.status === BarberStatus.ON_BREAK 
-            ? 'bg-green-600 hover:bg-green-500 text-white shadow-green-600/20' 
+            state.status === BarberStatus.ON_BREAK
+            ? 'bg-green-600 hover:bg-green-500 text-white shadow-green-600/20'
             : 'bg-orange-600 hover:bg-orange-500 text-white shadow-orange-600/20'
           }`}
         >
           {state.status === BarberStatus.ON_BREAK ? <Play className="w-4 h-4" /> : <Coffee className="w-4 h-4" />}
-          {state.status === BarberStatus.ON_BREAK ? 'Resume' : 'Take Break'}
+          {state.status === BarberStatus.ON_BREAK ? t('clock.resume') : t('clock.takeBreak')}
         </button>
         <button
           onClick={handleClockOutClick}
@@ -271,7 +273,7 @@ export const ClockPanel: React.FC<ClockPanelProps> = ({ state, onClockIn, onCloc
              state.activeSession ? 'opacity-50 cursor-not-allowed' : ''
           }`}
         >
-          <LogOut className="w-4 h-4" /> Clock Out
+          <LogOut className="w-4 h-4" /> {t('clock.clockOut')}
         </button>
       </div>
     </div>

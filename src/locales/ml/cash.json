@@ -1,0 +1,84 @@
+{
+  "title": {
+    "networkGalla": "നെറ്റ്‌വർക്ക് ക്യാഷ് ഗല്ല",
+    "storeGalla": "സ്റ്റോർ ക്യാഷ് ഗല്ല",
+    "myCollection": "എൻ്റെ ശേഖരം"
+  },
+  "subtitle": {
+    "aggregated": "എല്ലാ ലൊക്കേഷനുകളിലെയും സമാഹൃത ധനകാര്യം.",
+    "storeOverview": "{{store}} ന്റെ സാമ്പത്തിക അവലോകനം",
+    "personalTracking": "നിങ്ങളുടെ ദൈനംദിന വിൽപ്പന ട്രാക്കിംഗ്."
+  },
+  "tabs": {
+    "dailyOverview": "ദൈനിക അവലോകനം",
+    "cashAdvances": "ക്യാഷ് അഡ്വാൻസുകൾ",
+    "storeExpenses": "സ്റ്റോർ ചെലവുകൾ"
+  },
+  "labels": {
+    "today": "ഇന്ന്",
+    "active": "സജീവം",
+    "inactive": "നിഷ്ക്രിയം",
+    "noManager": "മാനേജർ ഇല്ല",
+    "manager": "മാനേജർ",
+    "totalSales": "ആകെ വിൽപ്പന",
+    "netCashInDrawer": "ഡ്രോയറിലെ നെറ്റ് ക്യാഷ്",
+    "salesCashInOut": "വിൽപ്പന + ഇൻ ({{cashIn}}) - ഔട്ട് ({{cashOut}}) - അഡ്വാൻസുകൾ ({{advances}})",
+    "totalSalesRevenue": "ആകെ വിൽപ്പന വരുമാനം",
+    "includesTips": "ടിപ്പുകൾ ഉൾപ്പെടെ",
+    "salesCash": "വിൽപ്പന ക്യാഷ്",
+    "fromClients": "ഉപഭോക്താക്കളിൽ നിന്ന്",
+    "digitalPayments": "ഡിജിറ്റൽ പേയ്മെന്റുകൾ",
+    "upiAndCard": "UPI & കാർഡ്",
+    "salesHistory": "വിൽപ്പന ചരിത്രം",
+    "transactions": "{{count}} ഇടപാടുകൾ",
+    "time": "സമയം",
+    "client": "ഉപഭോക്താവ്",
+    "barber": "ബാർബർ",
+    "method": "രീതി",
+    "amount": "തുക",
+    "noTransactions": "ഈ തീയതിയിൽ ഇടപാടുകൾ ഇല്ല.",
+    "backToAllStores": "എല്ലാ സ്റ്റോറുകളിലേക്കും മടങ്ങുക"
+  },
+  "advances": {
+    "title": "ക്യാഷ് അഡ്വാൻസ് അഭ്യർത്ഥനകൾ",
+    "subtitle": "ദൈനംദിന ക്യാഷിൽ നിന്ന് ഫണ്ട് അഭ്യർത്ഥിക്കുക.",
+    "requestAdvance": "അഡ്വാൻസ് അഭ്യർത്ഥിക്കുക",
+    "noRequests": "അഭ്യർത്ഥനകൾ കണ്ടെത്തിയില്ല.",
+    "reject": "നിരസിക്കുക",
+    "approve": "അംഗീകരിക്കുക",
+    "cannotSelfApprove": "സ്വയം അംഗീകരിക്കാൻ കഴിയില്ല",
+    "ownerOnly": "ഉടമ മാത്രം",
+    "pendingWith": "{{role}}-ൽ തീർപ്പുകൽപ്പിക്കാത്തത്",
+    "processedBy": "{{name}} പ്രോസസ് ചെയ്തു",
+    "yourLimit": "നിങ്ങളുടെ പരിധി",
+    "remaining": "ശേഷിക്കുന്നത്",
+    "submitRequest": "അഭ്യർത്ഥന സമർപ്പിക്കുക",
+    "amountLabel": "തുക (₹)",
+    "reasonLabel": "കാരണം",
+    "reasonPlaceholder": "ഉദാ: വ്യക്തിപരമായ അടിയന്തരാവസ്ഥ"
+  },
+  "expenses": {
+    "title": "ദൈനിക പ്രവർത്തനങ്ങൾ",
+    "subtitle": "ക്യാഷ് ഇൻ/ഔട്ട് രേഖപ്പെടുത്തുക (യൂട്ടിലിറ്റികൾ, ബില്ലുകൾ, മുതലായവ).",
+    "addTransaction": "ഇടപാട് ചേർക്കുക",
+    "category": "വിഭാഗം",
+    "description": "വിവരണം",
+    "by": "ആൽ",
+    "noOperations": "ഇന്ന് പ്രവർത്തനങ്ങൾ രേഖപ്പെടുത്തിയിട്ടില്ല.",
+    "cashIn": "ക്യാഷ് ഇൻ",
+    "cashOut": "ക്യാഷ് ഔട്ട്",
+    "categoryPlaceholderIn": "ഉദാ: നിക്ഷേപം, പെറ്റി ക്യാഷ് റീഫിൽ",
+    "categoryPlaceholderOut": "ഉദാ: വൈദ്യുതി, ലഘുഭക്ഷണം, അറ്റകുറ്റപ്പണി",
+    "descriptionPlaceholder": "ഓപ്ഷണൽ വിശദാംശങ്ങൾ...",
+    "saveRecord": "റെക്കോർഡ് സേവ് ചെയ്യുക",
+    "addCashTransaction": "ക്യാഷ് ഇടപാട് ചേർക്കുക"
+  },
+  "errors": {
+    "unableToLoad": "വിൽപ്പന ഡാറ്റ ലോഡ് ചെയ്യാൻ കഴിയുന്നില്ല",
+    "refreshPage": "വീണ്ടും ശ്രമിക്കാൻ പേജ് പുതുക്കുക.",
+    "invalidAmount": "അസാധുവായ തുക",
+    "enterValidAmount": "സാധുവായ പോസിറ്റീവ് തുക നൽകുക.",
+    "limitExceeded": "പരിധി കവിഞ്ഞു",
+    "exceedsLimit": "ഈ തുക നിങ്ങളുടെ ക്യാഷ് അഡ്വാൻസ് പരിധി കവിയുന്നു. പരിധി: {{limit}}, നിലവിലെ: {{current}}, ശേഷിക്കുന്നത്: {{remaining}}"
+  }
+}

@@ -1,0 +1,60 @@
+{
+  "clock": {
+    "welcomeBack": "Welcome Back",
+    "readyToStart": "Ready to start your shift at SalonMate?",
+    "startShift": "Start Shift",
+    "shiftActive": "Shift Active",
+    "breakTime": "Break Time",
+    "clockedInAt": "Clocked in at",
+    "startedAt": "Started at",
+    "clockIn": "Clock In",
+    "clockOut": "Clock Out",
+    "takeBreak": "Take Break",
+    "resume": "Resume",
+    "endBreak": "End Break",
+    "shiftCompleted": "Shift Completed",
+    "doneForToday": "Done for today",
+    "totalRevenue": "Total Revenue",
+    "sessions": "Sessions",
+    "nextShift": "Next shift: Tomorrow at 12:00 AM"
+  },
+  "navigation": {
+    "dashboard": "Dashboard",
+    "history": "History",
+    "appointments": "Appointments",
+    "stores": "Stores",
+    "staff": "Staff",
+    "cash": "Cash",
+    "services": "Services",
+    "settings": "Settings",
+    "liveTracking": "Live Tracking",
+    "storeOpen": "Store Open",
+    "superAdmin": "Super Admin",
+    "profile": "Profile"
+  },
+  "header": {
+    "myAccount": "My Account",
+    "viewProfile": "View Profile",
+    "manageDevices": "Manage Devices",
+    "confirmLogout": "Confirm Logout",
+    "logoutMessage": "Are you sure you want to log out?",
+    "keepWorking": "Keep Working"
+  },
+  "warnings": {
+    "sessionActive": "Session Active",
+    "cannotBreakWithSession": "Cannot take a break while a session is active. Please complete all in-progress services first.",
+    "cannotClockOutWithSession": "Cannot clock out while a session is active. Please complete all in-progress services first."
+  },
+  "location": {
+    "outsideWorkArea": "Outside Work Area",
+    "awayFromStore": "You are {{distance}}m away from the store. Please return within {{radius}}m.",
+    "backInWorkArea": "Back in Work Area",
+    "withinGeofence": "You are now within the store geofence.",
+    "locationAccessDenied": "Location Access Denied",
+    "enableLocationAccess": "Please enable location access to track your shift.",
+    "locationUnavailable": "Location Unavailable",
+    "unableToDetermineLocation": "Unable to determine your location.",
+    "locationTimeout": "Location Timeout",
+    "locationRequestTimeout": "Location request timed out. Retrying..."
+  }
+}

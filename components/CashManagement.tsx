@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import { ActiveSession, Employee, Store, PaymentMethod, CashRequest, CashOp } from '../types';
 import { formatCurrency } from '../constants';
 import { isSameDay } from '../utils/date';
@@ -20,6 +21,7 @@ export const CashManagement: React.FC<CashManagementProps> = ({
   currentUser, stores, staff, requests, ops,
   onRequestAdvance, onProcessRequest, onAddOp
 }) => {
+  const { t } = useTranslation(['cash', 'common']);
   const toast = useToast();
   const [activeTab, setActiveTab] = useState<'overview' | 'advances' | 'expenses'>('overview');
   const [selectedDate, setSelectedDate] = useState(new Date());
@@ -47,7 +49,7 @@ export const CashManagement: React.FC<CashManagementProps> = ({
       } catch (error) {
         console.error('Error fetching sessions:', error);
         setHistory([]);
-        toast.error('Unable to load sales data', 'Please refresh the page to try again.');
+        toast.error(t('errors.unableToLoad'), t('errors.refreshPage'));
       }
     };
     fetchSessions();
@@ -173,7 +175,7 @@ export const CashManagement: React.FC<CashManagementProps> = ({
     const amount = parseFloat(requestForm.amount);
 
     if (amount <= 0) {
-        toast.warning('Invalid Amount', 'Please enter a valid positive amount.');
+        toast.warning(t('errors.invalidAmount'), t('errors.enterValidAmount'));
         return;
     }
 
@@ -186,7 +188,7 @@ export const CashManagement: React.FC<CashManagementProps> = ({
             .reduce((sum, r) => sum + r.amount, 0);
 
         if (currentExposure + amount > currentUser.cashAdvanceLimit) {
-            toast.error('Limit Exceeded', `This amount exceeds your Cash Advance Limit. Limit: ${formatCurrency(currentUser.cashAdvanceLimit)}, Current: ${formatCurrency(currentExposure)}, Remaining: ${formatCurrency(Math.max(0, currentUser.cashAdvanceLimit - currentExposure))}`);
+            toast.error(t('errors.limitExceeded'), t('errors.exceedsLimit', { limit: formatCurrency(currentUser.cashAdvanceLimit), current: formatCurrency(currentExposure), remaining: formatCurrency(Math.max(0, currentUser.cashAdvanceLimit - currentExposure)) }));
             return;
         }
     }
@@ -212,7 +214,7 @@ export const CashManagement: React.FC<CashManagementProps> = ({
 
     const amount = parseFloat(opForm.amount);
     if (amount <= 0) {
-         toast.warning('Invalid Amount', 'Please enter a valid positive amount.');
+         toast.warning(t('errors.invalidAmount'), t('errors.enterValidAmount'));
          return;
     }
 
@@ -244,13 +246,13 @@ export const CashManagement: React.FC<CashManagementProps> = ({
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>
           <h2 className="text-2xl font-black text-white flex items-center gap-3">
-            <Wallet className="w-6 h-6 text-indigo-400" /> 
-            {showAggregate ? 'Network Cash Galla' : isOwner ? 'Store Cash Galla' : isManager ? 'Store Cash Galla' : 'My Collection'}
+            <Wallet className="w-6 h-6 text-indigo-400" />
+            {showAggregate ? t('title.networkGalla') : isOwner ? t('title.storeGalla') : isManager ? t('title.storeGalla') : t('title.myCollection')}
           </h2>
           <p className="text-slate-400 text-sm mt-1">
-             {showAggregate ? 'Aggregated finances across all locations.' : 
-              (isOwner || isManager) ? `Financial overview for ${stores.find(s=> (s.storeId || s.id) === effectiveStoreId)?.name || 'Store'}` : 
-              'Your daily sales tracking.'}
+             {showAggregate ? t('subtitle.aggregated') :
+              (isOwner || isManager) ? t('subtitle.storeOverview', { store: stores.find(s=> (s.storeId || s.id) === effectiveStoreId)?.name || 'Store' }) :
+              t('subtitle.personalTracking')}
           </p>
         </div>
 
@@ -260,7 +262,7 @@ export const CashManagement: React.FC<CashManagementProps> = ({
           </button>
           <div className="flex items-center gap-2 px-2 min-w-[140px] justify-center text-sm font-bold text-slate-200">
              <Calendar className="w-4 h-4 text-indigo-400" />
-             {isToday ? 'Today' : selectedDate.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}
+             {isToday ? t('labels.today') : selectedDate.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}
           </div>
           <button onClick={handleNextDay} disabled={isToday} className={`p-2 rounded-lg transition-colors ${isToday ? 'text-slate-600' : 'hover:bg-slate-700 text-slate-400 hover:text-white'}`}>
             <ChevronRight className="w-5 h-5" />
@@ -271,9 +273,9 @@ export const CashManagement: React.FC<CashManagementProps> = ({
       {/* Tabs */}
       <div className="flex bg-slate-800 p-1 rounded-xl w-full sm:w-fit overflow-x-auto no-scrollbar">
          {[
-           { id: 'overview', label: 'Daily Overview', icon: TrendingUp },
-           { id: 'advances', label: 'Cash Advances', icon: HandCoins },
-           { id: 'expenses', label: 'Store Expenses', icon: Banknote, hidden: !isManager && !isOwner }
+           { id: 'overview', label: t('tabs.dailyOverview'), icon: TrendingUp },
+           { id: 'advances', label: t('tabs.cashAdvances'), icon: HandCoins },
+           { id: 'expenses', label: t('tabs.storeExpenses'), icon: Banknote, hidden: !isManager && !isOwner }
          ].map(tab => !tab.hidden && (
            <button
              key={tab.id}
@@ -305,17 +307,17 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                            <Building2 className="w-6 h-6" />
                         </div>
                         {store.isActive ? (
-                            <span className="bg-green-500/10 text-green-400 text-[10px] font-bold px-2 py-1 rounded-full uppercase">Active</span>
+                            <span className="bg-green-500/10 text-green-400 text-[10px] font-bold px-2 py-1 rounded-full uppercase">{t('labels.active')}</span>
                         ) : (
-                            <span className="bg-slate-700 text-slate-400 text-[10px] font-bold px-2 py-1 rounded-full uppercase">Inactive</span>
+                            <span className="bg-slate-700 text-slate-400 text-[10px] font-bold px-2 py-1 rounded-full uppercase">{t('labels.inactive')}</span>
                         )}
                      </div>
                      <h3 className="font-bold text-white text-lg mb-1">{store.name}</h3>
-                     <p className="text-slate-400 text-xs mb-4">{store.managerName ? `Mgr: ${store.managerName}` : 'No Manager'}</p>
-                     
+                     <p className="text-slate-400 text-xs mb-4">{store.managerName ? `${t('labels.manager')}: ${store.managerName}` : t('labels.noManager')}</p>
+
                      <div className="pt-4 border-t border-slate-700/50 flex justify-between items-end">
                         <div>
-                           <p className="text-[10px] font-bold text-slate-500 uppercase">Total Sales</p>
+                           <p className="text-[10px] font-bold text-slate-500 uppercase">{t('labels.totalSales')}</p>
                            <p className="text-xl font-black text-white group-hover:text-indigo-300 transition-colors">{formatCurrency(stTotal)}</p>
                         </div>
                         <ArrowRight className="w-5 h-5 text-slate-600 group-hover:text-indigo-400 -translate-x-2 group-hover:translate-x-0 transition-all opacity-0 group-hover:opacity-100" />
@@ -328,11 +330,11 @@ export const CashManagement: React.FC<CashManagementProps> = ({
 
       {/* Back Button for Owner Drilldown */}
       {isOwner && selectedStoreId && (
-          <button 
+          <button
             onClick={() => setSelectedStoreId(null)}
             className="flex items-center gap-2 text-slate-400 hover:text-white font-bold text-sm mb-4 transition-colors"
           >
-             <ChevronLeft className="w-4 h-4" /> Back to All Stores
+             <ChevronLeft className="w-4 h-4" /> {t('labels.backToAllStores')}
           </button>
       )}
 
@@ -348,10 +350,10 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                     <div className="absolute top-0 right-0 w-32 h-32 bg-indigo-500/10 rounded-full blur-2xl -mr-10 -mt-10" />
                     <div className="relative z-10 flex justify-between items-end">
                        <div>
-                           <p className="text-indigo-300 text-xs font-bold uppercase tracking-wider mb-2">Net Cash in Drawer</p>
+                           <p className="text-indigo-300 text-xs font-bold uppercase tracking-wider mb-2">{t('labels.netCashInDrawer')}</p>
                            <h3 className="text-4xl font-black text-white mb-1">{formatCurrency(totals.drawerBalance)}</h3>
                            <p className="text-slate-400 text-xs mt-1">
-                              Sales + In ({totals.cashIn}) - Out ({totals.cashOut}) - Advances ({totals.advancesPaid})
+                              {t('labels.salesCashInOut', { cashIn: totals.cashIn, cashOut: totals.cashOut, advances: totals.advancesPaid })}
                            </p>
                        </div>
                        <div className="bg-indigo-500/20 p-3 rounded-2xl">
@@ -363,50 +365,50 @@ export const CashManagement: React.FC<CashManagementProps> = ({
 
             {/* Total Revenue */}
             <div className={`bg-slate-800 border border-slate-700 rounded-3xl p-5 shadow-lg relative overflow-hidden ${!isManager && !isOwner ? 'sm:col-span-2' : ''}`}>
-               <p className="text-slate-500 text-xs font-bold uppercase tracking-wider mb-2">Total Sales Revenue</p>
+               <p className="text-slate-500 text-xs font-bold uppercase tracking-wider mb-2">{t('labels.totalSalesRevenue')}</p>
                <h3 className="text-2xl font-black text-white mb-1">{formatCurrency(totals.totalSales)}</h3>
                <div className="flex items-center gap-2 text-slate-400 text-xs font-bold">
-                  <TrendingUp className="w-3 h-3" /> Includes Tips: {formatCurrency(totals.tips)}
+                  <TrendingUp className="w-3 h-3" /> {t('labels.includesTips')}: {formatCurrency(totals.tips)}
                </div>
             </div>
 
             {/* Physical Cash (Sales Only) */}
             <div className="bg-slate-800 border border-slate-700 rounded-3xl p-5 shadow-lg relative overflow-hidden">
-               <p className="text-slate-500 text-xs font-bold uppercase tracking-wider mb-2">Sales Cash</p>
+               <p className="text-slate-500 text-xs font-bold uppercase tracking-wider mb-2">{t('labels.salesCash')}</p>
                <h3 className="text-2xl font-black text-green-400 mb-1">{formatCurrency(totals.cashCollected)}</h3>
-               <p className="text-slate-400 text-xs">From Clients</p>
+               <p className="text-slate-400 text-xs">{t('labels.fromClients')}</p>
             </div>
 
             {/* UPI & Online */}
             <div className="bg-slate-800 border border-slate-700 rounded-3xl p-5 shadow-lg relative overflow-hidden">
-               <p className="text-slate-500 text-xs font-bold uppercase tracking-wider mb-2">Digital Payments</p>
+               <p className="text-slate-500 text-xs font-bold uppercase tracking-wider mb-2">{t('labels.digitalPayments')}</p>
                <h3 className="text-2xl font-black text-blue-400 mb-1">{formatCurrency(totals.upiCollected + totals.onlineCollected)}</h3>
-               <p className="text-slate-400 text-xs">UPI & Card</p>
+               <p className="text-slate-400 text-xs">{t('labels.upiAndCard')}</p>
             </div>
           </div>
 
           {/* Transactions Table */}
           <div className="bg-slate-800/50 border border-slate-700 rounded-3xl overflow-hidden mt-2">
              <div className="p-4 sm:p-6 border-b border-slate-700/50 flex justify-between items-center">
-                <h3 className="font-bold text-white text-lg">Sales History</h3>
+                <h3 className="font-bold text-white text-lg">{t('labels.salesHistory')}</h3>
                 <span className="text-xs font-bold text-slate-500 uppercase bg-slate-800 px-3 py-1 rounded-lg border border-slate-700">
-                   {viewSessions.length} Transactions
+                   {t('labels.transactions', { count: viewSessions.length })}
                 </span>
              </div>
              <div className="overflow-x-auto">
                <table className="w-full text-left text-sm">
                  <thead className="bg-slate-800 text-slate-400 uppercase font-bold text-xs">
                    <tr>
-                     <th className="px-6 py-4">Time</th>
-                     <th className="px-6 py-4">Client</th>
-                     {(isOwner || isManager) && <th className="px-6 py-4">Barber</th>}
-                     <th className="px-6 py-4">Method</th>
-                     <th className="px-6 py-4 text-right">Amount</th>
+                     <th className="px-6 py-4">{t('labels.time')}</th>
+                     <th className="px-6 py-4">{t('labels.client')}</th>
+                     {(isOwner || isManager) && <th className="px-6 py-4">{t('labels.barber')}</th>}
+                     <th className="px-6 py-4">{t('labels.method')}</th>
+                     <th className="px-6 py-4 text-right">{t('labels.amount')}</th>
                    </tr>
                  </thead>
                  <tbody className="divide-y divide-slate-700/50">
                    {viewSessions.length === 0 ? (
-                      <tr><td colSpan={5} className="px-6 py-12 text-center text-slate-500 italic">No transactions found for this date.</td></tr>
+                      <tr><td colSpan={5} className="px-6 py-12 text-center text-slate-500 italic">{t('labels.noTransactions')}</td></tr>
                    ) : (
                       [...viewSessions].reverse().map(session => {
                         const time = new Date(session.endTime || 0).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
@@ -447,17 +449,17 @@ export const CashManagement: React.FC<CashManagementProps> = ({
          <div className="space-y-6">
             <div className="flex justify-between items-center bg-slate-800/50 p-4 rounded-2xl border border-slate-700">
                <div>
-                  <h3 className="text-xl font-bold text-white">Cash Advance Requests</h3>
-                  <p className="text-slate-400 text-sm">Request funds from daily cash.</p>
+                  <h3 className="text-xl font-bold text-white">{t('advances.title')}</h3>
+                  <p className="text-slate-400 text-sm">{t('advances.subtitle')}</p>
                </div>
                <button onClick={() => setIsRequestModalOpen(true)} className="bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2.5 rounded-xl font-bold flex items-center gap-2 shadow-lg">
-                  <HandCoins className="w-5 h-5" /> Request Advance
+                  <HandCoins className="w-5 h-5" /> {t('advances.requestAdvance')}
                </button>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                {viewRequests.length === 0 ? (
-                   <div className="col-span-full py-12 text-center text-slate-500 italic bg-slate-800/30 rounded-2xl border-2 border-dashed border-slate-700">No requests found.</div>
+                   <div className="col-span-full py-12 text-center text-slate-500 italic bg-slate-800/30 rounded-2xl border-2 border-dashed border-slate-700">{t('advances.noRequests')}</div>
                ) : (
                    viewRequests.map(req => {
                       const isHighValue = req.amount > 5000;
@@ -502,7 +504,7 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                                          onClick={() => onProcessRequest(req.id, 'REJECTED')}
                                          className="flex-1 py-2 bg-slate-700 hover:bg-red-500/20 hover:text-red-400 text-slate-300 rounded-xl font-bold text-xs"
                                       >
-                                         Reject
+                                         {t('advances.reject')}
                                       </button>
                                    )}
                                    {canApprove ? (
@@ -510,25 +512,25 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                                          onClick={() => onProcessRequest(req.id, 'APPROVED')}
                                          className="flex-1 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl font-bold text-xs shadow-lg"
                                       >
-                                         Approve
+                                         {t('advances.approve')}
                                       </button>
                                    ) : isSelfRequest && !isOnlyApprover ? (
                                       <div className="flex-1 py-2 bg-yellow-500/10 border border-yellow-500/20 text-yellow-500 rounded-xl font-bold text-[10px] flex items-center justify-center gap-1 cursor-not-allowed">
-                                         <AlertCircle className="w-3 h-3" /> Cannot Self-Approve
+                                         <AlertCircle className="w-3 h-3" /> {t('advances.cannotSelfApprove')}
                                       </div>
                                    ) : (
                                       <div className="flex-1 py-2 bg-slate-700/30 border border-slate-700 text-slate-500 rounded-xl font-bold text-[10px] flex items-center justify-center gap-1 cursor-not-allowed">
-                                         <AlertCircle className="w-3 h-3" /> Owner Only
+                                         <AlertCircle className="w-3 h-3" /> {t('advances.ownerOnly')}
                                       </div>
                                    )}
                                 </div>
                              ) : req.status === 'PENDING' ? (
                                 <div className="mt-auto pt-2 text-xs text-slate-500 text-right">
-                                   Pending with {isHighValue || isManagerRequest ? 'Owner' : 'Manager'}
+                                   {t('advances.pendingWith', { role: isHighValue || isManagerRequest ? 'Owner' : 'Manager' })}
                                 </div>
                              ) : (
                                 <div className="mt-auto pt-2 text-xs text-slate-500 text-right">
-                                   Processed by {(req as any).processedByName || req.processedBy}
+                                   {t('advances.processedBy', { name: (req as any).processedByName || req.processedBy })}
                                 </div>
                              )}
                          </div>
@@ -544,11 +546,11 @@ export const CashManagement: React.FC<CashManagementProps> = ({
          <div className="space-y-6">
             <div className="flex justify-between items-center bg-slate-800/50 p-4 rounded-2xl border border-slate-700">
                <div>
-                  <h3 className="text-xl font-bold text-white">Daily Operations</h3>
-                  <p className="text-slate-400 text-sm">Record cash In/Out (Utilities, Bills, etc).</p>
+                  <h3 className="text-xl font-bold text-white">{t('expenses.title')}</h3>
+                  <p className="text-slate-400 text-sm">{t('expenses.subtitle')}</p>
                </div>
                <button onClick={() => setIsOpModalOpen(true)} className="bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2.5 rounded-xl font-bold flex items-center gap-2 shadow-lg">
-                  <Plus className="w-5 h-5" /> Add Transaction
+                  <Plus className="w-5 h-5" /> {t('expenses.addTransaction')}
                </button>
             </div>
 
@@ -556,16 +558,16 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                 <table className="w-full text-left text-sm">
                    <thead className="bg-slate-800 text-slate-400 uppercase font-bold text-xs">
                       <tr>
-                         <th className="px-6 py-4">Time</th>
-                         <th className="px-6 py-4">Category</th>
-                         <th className="px-6 py-4">Description</th>
-                         <th className="px-6 py-4">By</th>
-                         <th className="px-6 py-4 text-right">Amount</th>
+                         <th className="px-6 py-4">{t('labels.time')}</th>
+                         <th className="px-6 py-4">{t('expenses.category')}</th>
+                         <th className="px-6 py-4">{t('expenses.description')}</th>
+                         <th className="px-6 py-4">{t('expenses.by')}</th>
+                         <th className="px-6 py-4 text-right">{t('labels.amount')}</th>
                       </tr>
                    </thead>
                    <tbody className="divide-y divide-slate-700/50">
                       {viewOps.length === 0 ? (
-                         <tr><td colSpan={5} className="px-6 py-12 text-center text-slate-500 italic">No operations recorded today.</td></tr>
+                         <tr><td colSpan={5} className="px-6 py-12 text-center text-slate-500 italic">{t('expenses.noOperations')}</td></tr>
                       ) : (
                          [...viewOps].reverse().map(op => (
                             <tr key={op.id} className="hover:bg-slate-800/50">
@@ -592,22 +594,22 @@ export const CashManagement: React.FC<CashManagementProps> = ({
         <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-in fade-in duration-200">
           <div className="bg-slate-900 w-full max-w-sm rounded-3xl shadow-2xl border border-slate-700 p-6">
              <div className="flex justify-between items-center mb-6">
-                <h3 className="text-xl font-bold text-white">Request Advance</h3>
+                <h3 className="text-xl font-bold text-white">{t('advances.requestAdvance')}</h3>
                 <button onClick={() => setIsRequestModalOpen(false)} className="text-slate-500 hover:text-white"><X className="w-5 h-5" /></button>
              </div>
-             
+
              {currentUser.cashAdvanceLimit && (
                  <div className="bg-indigo-500/10 border border-indigo-500/30 rounded-xl p-3 mb-4">
-                     <p className="text-xs font-bold text-indigo-400 uppercase tracking-wider mb-1">Your Limit</p>
+                     <p className="text-xs font-bold text-indigo-400 uppercase tracking-wider mb-1">{t('advances.yourLimit')}</p>
                      <div className="flex justify-between items-end">
-                        <span className="text-sm text-slate-300">Remaining</span>
+                        <span className="text-sm text-slate-300">{t('advances.remaining')}</span>
                         <span className="text-lg font-black text-white">
                            {formatCurrency(Math.max(0, currentUser.cashAdvanceLimit - getCurrentExposure()))}
                         </span>
                      </div>
                      <div className="w-full bg-slate-800 h-1.5 rounded-full mt-2 overflow-hidden">
-                        <div 
-                           className="bg-indigo-500 h-full rounded-full" 
+                        <div
+                           className="bg-indigo-500 h-full rounded-full"
                            style={{width: `${Math.min(100, (getCurrentExposure() / currentUser.cashAdvanceLimit) * 100)}%`}}
                         />
                      </div>
@@ -616,14 +618,14 @@ export const CashManagement: React.FC<CashManagementProps> = ({
 
              <form onSubmit={submitRequest} className="space-y-4">
                 <div>
-                   <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Amount (₹)</label>
+                   <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">{t('advances.amountLabel')}</label>
                    <input type="number" required min="1" onKeyDown={(e) => ['-', 'e'].includes(e.key) && e.preventDefault()} value={requestForm.amount} onChange={e=>setRequestForm({...requestForm, amount: e.target.value})} className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none text-lg font-mono" placeholder="0.00" />
                 </div>
                 <div>
-                   <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Reason</label>
-                   <textarea required value={requestForm.reason} onChange={e=>setRequestForm({...requestForm, reason: e.target.value})} className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none" placeholder="e.g. Personal emergency" rows={3} />
+                   <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">{t('advances.reasonLabel')}</label>
+                   <textarea required value={requestForm.reason} onChange={e=>setRequestForm({...requestForm, reason: e.target.value})} className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none" placeholder={t('advances.reasonPlaceholder')} rows={3} />
                 </div>
-                <button type="submit" className="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-black py-3 rounded-xl mt-2 shadow-lg">Submit Request</button>
+                <button type="submit" className="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-black py-3 rounded-xl mt-2 shadow-lg">{t('advances.submitRequest')}</button>
              </form>
           </div>
         </div>
@@ -634,32 +636,32 @@ export const CashManagement: React.FC<CashManagementProps> = ({
         <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-in fade-in duration-200">
           <div className="bg-slate-900 w-full max-w-md rounded-3xl shadow-2xl border border-slate-700 p-6">
              <div className="flex justify-between items-center mb-6">
-                <h3 className="text-xl font-bold text-white">Add Cash Transaction</h3>
+                <h3 className="text-xl font-bold text-white">{t('expenses.addCashTransaction')}</h3>
                 <button onClick={() => setIsOpModalOpen(false)} className="text-slate-500 hover:text-white"><X className="w-5 h-5" /></button>
              </div>
              <form onSubmit={submitOp} className="space-y-4">
                 <div className="flex gap-2 bg-slate-800 p-1 rounded-xl">
                    <button type="button" onClick={() => setOpForm({...opForm, type: 'IN'})} className={`flex-1 py-2 rounded-lg font-bold flex items-center justify-center gap-2 transition-all ${opForm.type === 'IN' ? 'bg-green-600 text-white shadow-lg' : 'text-slate-400 hover:text-white'}`}>
-                      <ArrowUpCircle className="w-4 h-4" /> Cash IN
+                      <ArrowUpCircle className="w-4 h-4" /> {t('expenses.cashIn')}
                    </button>
                    <button type="button" onClick={() => setOpForm({...opForm, type: 'OUT'})} className={`flex-1 py-2 rounded-lg font-bold flex items-center justify-center gap-2 transition-all ${opForm.type === 'OUT' ? 'bg-red-600 text-white shadow-lg' : 'text-slate-400 hover:text-white'}`}>
-                      <ArrowDownCircle className="w-4 h-4" /> Cash OUT
+                      <ArrowDownCircle className="w-4 h-4" /> {t('expenses.cashOut')}
                    </button>
                 </div>
 
                 <div>
-                   <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Amount (₹)</label>
+                   <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">{t('advances.amountLabel')}</label>
                    <input type="number" required min="0.01" step="0.01" onKeyDown={(e) => ['-', 'e'].includes(e.key) && e.preventDefault()} value={opForm.amount} onChange={e=>setOpForm({...opForm, amount: e.target.value})} className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none font-mono" placeholder="0.00" />
                 </div>
                 <div>
-                   <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Category</label>
-                   <input type="text" required value={opForm.category} onChange={e=>setOpForm({...opForm, category: e.target.value})} className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none" placeholder={opForm.type === 'IN' ? 'e.g. Deposit, Petty Cash Refill' : 'e.g. Electricity, Snacks, Repairs'} />
+                   <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">{t('expenses.category')}</label>
+                   <input type="text" required value={opForm.category} onChange={e=>setOpForm({...opForm, category: e.target.value})} className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none" placeholder={opForm.type === 'IN' ? t('expenses.categoryPlaceholderIn') : t('expenses.categoryPlaceholderOut')} />
                 </div>
                 <div>
-                   <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Description</label>
-                   <input type="text" value={opForm.description} onChange={e=>setOpForm({...opForm, description: e.target.value})} className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none" placeholder="Optional details..." />
+                   <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">{t('expenses.description')}</label>
+                   <input type="text" value={opForm.description} onChange={e=>setOpForm({...opForm, description: e.target.value})} className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none" placeholder={t('expenses.descriptionPlaceholder')} />
                 </div>
-                <button type="submit" className="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-black py-3 rounded-xl mt-2 shadow-lg">Save Record</button>
+                <button type="submit" className="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-black py-3 rounded-xl mt-2 shadow-lg">{t('expenses.saveRecord')}</button>
              </form>
           </div>
         </div>

@@ -1,0 +1,60 @@
+{
+  "clock": {
+    "welcomeBack": "തിരിച്ചു സ്വാഗതം",
+    "readyToStart": "SalonMate-ൽ ഷിഫ്റ്റ് തുടങ്ങാൻ തയ്യാറാണോ?",
+    "startShift": "ഷിഫ്റ്റ് തുടങ്ങുക",
+    "shiftActive": "ഷിഫ്റ്റ് സജീവം",
+    "breakTime": "ബ്രേക്ക് സമയം",
+    "clockedInAt": "ക്ലോക്ക് ഇൻ ചെയ്ത സമയം",
+    "startedAt": "തുടങ്ങിയ സമയം",
+    "clockIn": "ക്ലോക്ക് ഇൻ",
+    "clockOut": "ക്ലോക്ക് ഔട്ട്",
+    "takeBreak": "ബ്രേക്ക് എടുക്കുക",
+    "resume": "തുടരുക",
+    "endBreak": "ബ്രേക്ക് അവസാനിപ്പിക്കുക",
+    "shiftCompleted": "ഷിഫ്റ്റ് പൂർത്തിയായി",
+    "doneForToday": "ഇന്നത്തേക്ക് പൂർത്തിയായി",
+    "totalRevenue": "ആകെ വരുമാനം",
+    "sessions": "സെഷനുകൾ",
+    "nextShift": "അടുത്ത ഷിഫ്റ്റ്: നാളെ 12:00 AM-ന്"
+  },
+  "navigation": {
+    "dashboard": "ഡാഷ്ബോർഡ്",
+    "history": "ഹിസ്റ്ററി",
+    "appointments": "അപ്പോയിന്റ്മെന്റുകൾ",
+    "stores": "സ്റ്റോറുകൾ",
+    "staff": "സ്റ്റാഫ്",
+    "cash": "ക്യാഷ്",
+    "services": "സേവനങ്ങൾ",
+    "settings": "ക്രമീകരണങ്ങൾ",
+    "liveTracking": "ലൈവ് ട്രാക്കിംഗ്",
+    "storeOpen": "സ്റ്റോർ തുറന്നിരിക്കുന്നു",
+    "superAdmin": "സൂപ്പർ അഡ്മിൻ",
+    "profile": "പ്രൊഫൈൽ"
+  },
+  "header": {
+    "myAccount": "എന്റെ അക്കൗണ്ട്",
+    "viewProfile": "പ്രൊഫൈൽ കാണുക",
+    "manageDevices": "ഉപകരണങ്ങൾ മാനേജ് ചെയ്യുക",
+    "confirmLogout": "ലോഗൗട്ട് സ്ഥിരീകരിക്കുക",
+    "logoutMessage": "ലോഗൗട്ട് ചെയ്യണമെന്ന് ഉറപ്പാണോ?",
+    "keepWorking": "പ്രവർത്തനം തുടരുക"
+  },
+  "warnings": {
+    "sessionActive": "സെഷൻ സജീവം",
+    "cannotBreakWithSession": "സെഷൻ സജീവമായിരിക്കുമ്പോൾ ബ്രേക്ക് എടുക്കാൻ കഴിയില്ല. ആദ്യം എല്ലാ സേവനങ്ങളും പൂർത്തിയാക്കുക.",
+    "cannotClockOutWithSession": "സെഷൻ സജീവമായിരിക്കുമ്പോൾ ക്ലോക്ക് ഔട്ട് ചെയ്യാൻ കഴിയില്ല. ആദ്യം എല്ലാ സേവനങ്ങളും പൂർത്തിയാക്കുക."
+  },
+  "location": {
+    "outsideWorkArea": "വർക്ക് ഏരിയയ്ക്ക് പുറത്ത്",
+    "awayFromStore": "നിങ്ങൾ സ്റ്റോറിൽ നിന്ന് {{distance}}m അകലെയാണ്. {{radius}}m ഉള്ളിൽ മടങ്ങുക.",
+    "backInWorkArea": "വർക്ക് ഏരിയയിൽ തിരിച്ചെത്തി",
+    "withinGeofence": "നിങ്ങൾ ഇപ്പോൾ സ്റ്റോർ ജിയോഫെൻസിനുള്ളിലാണ്.",
+    "locationAccessDenied": "ലൊക്കേഷൻ ആക്സസ് നിഷേധിച്ചു",
+    "enableLocationAccess": "ഷിഫ്റ്റ് ട്രാക്ക് ചെയ്യാൻ ലൊക്കേഷൻ ആക്സസ് പ്രവർത്തനക്ഷമമാക്കുക.",
+    "locationUnavailable": "ലൊക്കേഷൻ ലഭ്യമല്ല",
+    "unableToDetermineLocation": "നിങ്ങളുടെ ലൊക്കേഷൻ നിർണ്ണയിക്കാൻ കഴിയുന്നില്ല.",
+    "locationTimeout": "ലൊക്കേഷൻ ടൈംഔട്ട്",
+    "locationRequestTimeout": "ലൊക്കേഷൻ അഭ്യർത്ഥന ടൈംഔട്ട് ആയി. വീണ്ടും ശ്രമിക്കുന്നു..."
+  }
+}

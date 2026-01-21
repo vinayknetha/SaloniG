@@ -1,0 +1,60 @@
+{
+  "clock": {
+    "welcomeBack": "वापसी पर स्वागत है",
+    "readyToStart": "SalonMate में अपनी शिफ्ट शुरू करने के लिए तैयार हैं?",
+    "startShift": "शिफ्ट शुरू करें",
+    "shiftActive": "शिफ्ट सक्रिय",
+    "breakTime": "ब्रेक समय",
+    "clockedInAt": "क्लॉक इन समय",
+    "startedAt": "शुरू किया",
+    "clockIn": "क्लॉक इन",
+    "clockOut": "क्लॉक आउट",
+    "takeBreak": "ब्रेक लें",
+    "resume": "फिर से शुरू करें",
+    "endBreak": "ब्रेक समाप्त करें",
+    "shiftCompleted": "शिफ्ट पूर्ण",
+    "doneForToday": "आज के लिए हो गया",
+    "totalRevenue": "कुल राजस्व",
+    "sessions": "सत्र",
+    "nextShift": "अगली शिफ्ट: कल 12:00 AM"
+  },
+  "navigation": {
+    "dashboard": "डैशबोर्ड",
+    "history": "इतिहास",
+    "appointments": "अपॉइंटमेंट",
+    "stores": "स्टोर",
+    "staff": "स्टाफ",
+    "cash": "कैश",
+    "services": "सेवाएं",
+    "settings": "सेटिंग्स",
+    "liveTracking": "लाइव ट्रैकिंग",
+    "storeOpen": "स्टोर ओपन",
+    "superAdmin": "सुपर एडमिन",
+    "profile": "प्रोफाइल"
+  },
+  "header": {
+    "myAccount": "मेरा खाता",
+    "viewProfile": "प्रोफाइल देखें",
+    "manageDevices": "डिवाइस प्रबंधित करें",
+    "confirmLogout": "लॉग आउट की पुष्टि करें",
+    "logoutMessage": "क्या आप लॉग आउट करना चाहते हैं?",
+    "keepWorking": "काम जारी रखें"
+  },
+  "warnings": {
+    "sessionActive": "सत्र सक्रिय",
+    "cannotBreakWithSession": "जब सत्र सक्रिय हो तो ब्रेक नहीं ले सकते। कृपया पहले सभी चल रही सेवाएं पूरी करें।",
+    "cannotClockOutWithSession": "जब सत्र सक्रिय हो तो क्लॉक आउट नहीं कर सकते। कृपया पहले सभी चल रही सेवाएं पूरी करें।"
+  },
+  "location": {
+    "outsideWorkArea": "कार्य क्षेत्र से बाहर",
+    "awayFromStore": "आप स्टोर से {{distance}}मी. दूर हैं। कृपया {{radius}}मी. के भीतर वापस आएं।",
+    "backInWorkArea": "कार्य क्षेत्र में वापस",
+    "withinGeofence": "आप अब स्टोर जियोफेंस के भीतर हैं।",
+    "locationAccessDenied": "स्थान पहुंच अस्वीकृत",
+    "enableLocationAccess": "अपनी शिफ्ट ट्रैक करने के लिए स्थान पहुंच सक्षम करें।",
+    "locationUnavailable": "स्थान अनुपलब्ध",
+    "unableToDetermineLocation": "आपका स्थान निर्धारित करने में असमर्थ।",
+    "locationTimeout": "स्थान टाइमआउट",
+    "locationRequestTimeout": "स्थान अनुरोध का समय समाप्त। पुनः प्रयास किया जा रहा है..."
+  }
+}

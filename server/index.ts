@@ -232,6 +232,14 @@ types.setTypeParser(TIMESTAMPTZ_OID, (val: string) => val ? new Date(val) : null
 
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
+  ssl: process.env.DATABASE_URL?.includes('neon.tech') ? { rejectUnauthorized: false } : undefined,
+});
+
+// Test database connection
+pool.query('SELECT 1').then(() => {
+  console.log('✓ Database connected successfully');
+}).catch((err) => {
+  console.error('✗ Database connection failed:', err.message);
 });
 
 // Initialize services
@@ -265,6 +273,22 @@ const validateBusinessId = async (businessId: string, res: express.Response): Pr
   }
   return true;
 };
+
+// ============================================================================
+// DEBUG TEST ENDPOINT
+// ============================================================================
+app.get('/api/test-db', async (req, res) => {
+  console.error('[DEBUG] /api/test-db called');
+  try {
+    const result = await pool.query('SELECT COUNT(*) FROM stores');
+    console.error('[DEBUG] DB query result:', result.rows);
+    res.json({ success: true, count: result.rows[0].count });
+  } catch (error: any) {
+    console.error('[DEBUG] DB test error:', error.message);
+    console.error('[DEBUG] Full error:', error);
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
 
 // ============================================================================
 // AUTHENTICATION
@@ -841,6 +865,37 @@ app.put('/api/profile', writeLimiter, async (req, res) => {
   } catch (error) {
     console.error('Update profile error:', error);
     sendInternalError(res, 'Failed to update profile');
+  }
+});
+
+// Update language preference
+app.put('/api/profile/language', writeLimiter, async (req, res) => {
+  try {
+    const { userId, language } = req.body;
+
+    // Support both logged-in users (with userId) and guests (just store in response)
+    // Supported languages: en (English), hi (Hindi), ml (Malayalam)
+    if (!language || !['en', 'hi', 'ml'].includes(language)) {
+      return sendBadRequest(res, 'Valid language (en, hi, or ml) is required');
+    }
+
+    // If userId provided, update in database
+    if (userId) {
+      await pool.query(`
+        UPDATE users
+        SET
+          preferred_language = $1,
+          updated_at = NOW()
+        WHERE user_id = $2
+          AND status = 'active'
+          AND is_deleted = false
+      `, [language, userId]);
+    }
+
+    sendSuccess(res, { language }, 'Language preference updated');
+  } catch (error) {
+    console.error('Update language preference error:', error);
+    sendInternalError(res, 'Failed to update language preference');
   }
 });
 
@@ -2078,6 +2133,7 @@ app.get('/api/superadmin/global-stores', async (req, res) => {
 });
 
 app.get('/api/stores', async (req, res) => {
+  console.error('[DEBUG] GET /api/stores called');
   try {
     const pagination = parsePaginationParams(req.query);
     const { isActive, businessId, includeAll } = req.query;
@@ -2135,8 +2191,9 @@ app.get('/api/stores', async (req, res) => {
     );
 
     sendSuccess(res, rows, undefined, { limit: pagination.limit, offset: pagination.offset, total });
-  } catch (error) {
-    console.error('Error fetching stores:', error);
+  } catch (error: any) {
+    console.error('[DEBUG] STORES ERROR:', error?.message || error);
+    console.error('[DEBUG] Full error:', error);
     sendInternalError(res, 'Failed to fetch stores');
   }
 });

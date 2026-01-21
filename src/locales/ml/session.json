@@ -1,0 +1,104 @@
+{
+  "activeSession": {
+    "title": "സജീവ സെഷൻ",
+    "walkIn": "വാക്ക് ഇൻ",
+    "onlineBooking": "ഓൺലൈൻ ബുക്കിംഗ്",
+    "phoneBooking": "ഫോൺ ബുക്കിംഗ്",
+    "guest": "അതിഥി",
+    "guestInfoAtCheckout": "അതിഥി - ചെക്കൗട്ടിൽ വിവരങ്ങൾ",
+    "noPhone": "ഫോൺ ഇല്ല",
+    "noEmail": "ഇമെയിൽ ഇല്ല"
+  },
+  "clientSearch": {
+    "searchPlaceholder": "ഫോൺ, ഇമെയിൽ, അല്ലെങ്കിൽ പേര് ഉപയോഗിച്ച് തിരയുക...",
+    "quickGuestCheckIn": "ദ്രുത അതിഥി ചെക്ക്-ഇൻ",
+    "startServiceNow": "ഇപ്പോൾ സേവനം ആരംഭിക്കുക, വിശദാംശങ്ങൾ പിന്നീട് ശേഖരിക്കുക",
+    "addNewClient": "പുതിയ ക്ലയന്റ് ചേർക്കുക",
+    "notFoundInDatabase": "\"{{query}}\" ഡാറ്റാബേസിൽ കണ്ടെത്തിയില്ല",
+    "noPreviousHistory": "മുമ്പത്തെ ഹിസ്റ്ററി കണ്ടെത്തിയില്ല.",
+    "serviceHistory": "സേവന ഹിസ്റ്ററി",
+    "stylist": "സ്റ്റൈലിസ്റ്റ്"
+  },
+  "newClient": {
+    "title": "പുതിയ ക്ലയന്റ്",
+    "fullName": "മുഴുവൻ പേര്",
+    "namePlaceholder": "ക്ലയന്റിന്റെ പേര് (അക്ഷരങ്ങൾ മാത്രം)",
+    "phonePlaceholder": "10 അക്ക നമ്പർ",
+    "profileNotes": "പ്രൊഫൈൽ കുറിപ്പുകൾ",
+    "notesPlaceholder": "സ്റ്റൈൽ മുൻഗണനകൾ, മുടി തരം, അലർജികൾ, മുതലായവ.",
+    "saveAndStartSession": "സേവ് ചെയ്ത് സെഷൻ ആരംഭിക്കുക",
+    "nameRequired": "പേര് ആവശ്യമാണ്.",
+    "phoneRequired": "ഫോൺ നമ്പർ ആവശ്യമാണ്.",
+    "phoneAlreadyExists": "നമ്പർ ഇതിനകം നിലവിലുണ്ട് ({{name}})",
+    "emailAlreadyExists": "ഇമെയിൽ ഇതിനകം നിലവിലുണ്ട് ({{name}})"
+  },
+  "clientProfile": {
+    "startNewSession": "പുതിയ സെഷൻ ആരംഭിക്കുക",
+    "viewFullProfile": "മുഴുവൻ പ്രൊഫൈൽ കാണുക",
+    "noProfileGuest": "പ്രൊഫൈൽ ഇല്ല (അതിഥി)"
+  },
+  "sessionType": {
+    "walkIn": "വാക്ക്-ഇൻ",
+    "online": "ഓൺലൈൻ",
+    "phone": "ഫോൺ"
+  },
+  "services": {
+    "title": "സേവനങ്ങൾ",
+    "addService": "സേവനം ചേർക്കുക",
+    "availableServices": "ലഭ്യമായ സേവനങ്ങൾ",
+    "noServicesSelected": "സേവനങ്ങൾ തിരഞ്ഞെടുത്തിട്ടില്ല. ആരംഭിക്കാൻ \"സേവനം ചേർക്കുക\" ക്ലിക്ക് ചെയ്യുക.",
+    "startService": "സേവനം ആരംഭിക്കുക",
+    "endService": "സേവനം അവസാനിപ്പിക്കുക",
+    "completed": "പൂർത്തിയായി",
+    "noShow": "വന്നില്ല",
+    "addNote": "കുറിപ്പ് ചേർക്കുക",
+    "removeService": "സേവനം നീക്കം ചെയ്യുക",
+    "loadingServices": "സേവനങ്ങൾ ലോഡ് ചെയ്യുന്നു...",
+    "noServicesAvailable": "ഈ സ്റ്റോറിന് സേവനങ്ങൾ ലഭ്യമല്ല",
+    "alreadyAdded": "ഇതിനകം ചേർത്തു",
+    "notePlaceholder": "കുറിപ്പുകൾ ചേർക്കുക (ഉദാ: റേസർ ഫേഡ്, സെൻസിറ്റീവ് സ്കിൻ...)"
+  },
+  "customerInfo": {
+    "title": "ഉപഭോക്തൃ വിവരങ്ങൾ",
+    "optional": "(ഓപ്ഷണൽ - കുട്ടികൾ/അതിഥികൾക്ക് ശൂന്യമാക്കുക)",
+    "customerName": "ഉപഭോക്താവിന്റെ പേര്"
+  },
+  "tip": {
+    "title": "ടിപ്പ് ചേർക്കുക",
+    "noTip": "ടിപ്പ് വേണ്ട",
+    "customTip": "കസ്റ്റം ടിപ്പ്"
+  },
+  "complete": {
+    "completeAndRecord": "പൂർത്തിയാക്കി രേഖപ്പെടുത്തുക",
+    "requestReview": "റിവ്യൂ അഭ്യർത്ഥിക്കുക",
+    "sendReceipt": "രസീത് അയയ്ക്കുക"
+  },
+  "noShowModal": {
+    "title": "ക്ലയന്റ് എത്തിയില്ലേ?",
+    "message": "No-Show ആയി മാർക്ക് ചെയ്ത് ഉടൻ അടയ്ക്കാൻ OK ക്ലിക്ക് ചെയ്യുക.\nഇനിയും 5 മിനിറ്റ് കാത്തിരിക്കാൻ Cancel ക്ലിക്ക് ചെയ്യുക."
+  },
+  "cancelSession": {
+    "title": "സെഷൻ റദ്ദാക്കണോ?",
+    "subtitle": "ഈ പ്രവർത്തനം പഴയപടിയാക്കാൻ കഴിയില്ല",
+    "message": "ഈ സെഷൻ റദ്ദാക്കണമെന്ന് ഉറപ്പാണോ? എല്ലാ സേവനങ്ങളും പുരോഗതിയും നഷ്ടപ്പെടും.",
+    "keepSession": "സെഷൻ നിലനിർത്തുക",
+    "cancelButton": "സെഷൻ റദ്ദാക്കുക"
+  },
+  "removeServiceModal": {
+    "title": "സേവനം നീക്കം ചെയ്യുക",
+    "message": "ഈ സേവനം നീക്കം ചെയ്യണമെന്ന് ഉറപ്പാണോ?"
+  },
+  "noShowServiceModal": {
+    "title": "No-Show ആയി മാർക്ക് ചെയ്യുക",
+    "message": "ഈ സേവനം NO-SHOW ആയി മാർക്ക് ചെയ്യണോ? ഇത് ആകെ തുകയിൽ നിന്ന് ഒഴിവാക്കും."
+  },
+  "missingContact": {
+    "title": "{{type}} ഇല്ല",
+    "emailTitle": "ഇമെയിൽ ഇല്ല",
+    "phoneTitle": "ഫോൺ ഇല്ല",
+    "description": "രസീത് അയയ്ക്കാൻ ക്ലയന്റിന്റെ {{type}} നൽകുക. ഇത് അവരുടെ പ്രൊഫൈലിൽ സേവ് ചെയ്യും.",
+    "emailLabel": "ഇമെയിൽ വിലാസം",
+    "phoneLabel": "ഫോൺ നമ്പർ",
+    "saveAndSend": "സേവ് ചെയ്ത് അയയ്ക്കുക"
+  }
+}
