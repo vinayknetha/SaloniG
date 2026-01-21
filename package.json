@@ -33,7 +33,7 @@
     "express": "^5.2.1",
     "express-rate-limit": "^8.2.1",
     "helmet": "^8.1.0",
-    "i18next": "^25.7.4",
+    "i18next": "^25.8.0",
     "leaflet": "^1.9.4",
     "lucide-react": "^0.562.0",
     "multer": "^2.0.2",
