@@ -4982,27 +4982,28 @@ app.get('/api/stores/:storeId/products', async (req, res) => {
       )
     `);
 
-    let inventoryResult = { rows: [] };
+    let inventoryRows: Array<{ productId: string; currentStock: string; reorderLevel: string; maxStockLevel: string }> = [];
     if (inventoryCheck.rows[0].exists) {
-      inventoryResult = await pool.query(`
+      const inventoryResult = await pool.query(`
         SELECT product_id as "productId", current_stock as "currentStock",
                reorder_level as "reorderLevel", max_stock_level as "maxStockLevel"
         FROM product_inventory
         WHERE store_id = $1
       `, [storeId]);
+      inventoryRows = inventoryResult.rows;
     }
 
     res.json({
-      products: productsResult.rows.map(row => ({
+      products: productsResult.rows.map((row: any) => ({
         ...row,
         sellingPrice: parseFloat(row.sellingPrice || 0),
         costPrice: parseFloat(row.costPrice || 0)
       })),
-      inventory: inventoryResult.rows.map(row => ({
-        ...row,
-        currentStock: parseInt(row.currentStock || 0),
-        reorderLevel: parseInt(row.reorderLevel || 5),
-        maxStockLevel: parseInt(row.maxStockLevel || 100)
+      inventory: inventoryRows.map(row => ({
+        productId: row.productId,
+        currentStock: parseInt(row.currentStock || '0'),
+        reorderLevel: parseInt(row.reorderLevel || '5'),
+        maxStockLevel: parseInt(row.maxStockLevel || '100')
       }))
     });
   } catch (error) {
