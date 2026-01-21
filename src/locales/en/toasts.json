@@ -1,0 +1,47 @@
+{
+  "success": {
+    "sessionCompleted": "Session Completed",
+    "sessionCompletedMessage": "Payment recorded successfully",
+    "clientAdded": "Client Added",
+    "clientAddedMessage": "New client has been added successfully",
+    "clockedIn": "Clocked In",
+    "clockedInMessage": "Your shift has started",
+    "clockedOut": "Clocked Out",
+    "clockedOutMessage": "Your shift has ended",
+    "breakStarted": "Break Started",
+    "breakEnded": "Break Ended",
+    "saved": "Saved",
+    "savedSuccessfully": "Changes saved successfully",
+    "deleted": "Deleted",
+    "deletedSuccessfully": "Item deleted successfully",
+    "sentSuccessfully": "Sent successfully"
+  },
+  "error": {
+    "loginFailed": "Login Failed",
+    "invalidCredentials": "Invalid credentials",
+    "unableToConnect": "Unable to connect to server",
+    "sessionError": "Session Error",
+    "failedToComplete": "Failed to complete session",
+    "failedToSave": "Failed to save changes",
+    "failedToDelete": "Failed to delete",
+    "failedToLoad": "Failed to load data",
+    "networkError": "Network Error",
+    "pleaseTryAgain": "Please try again later"
+  },
+  "warning": {
+    "missingFields": "Missing Fields",
+    "pleaseEnterEmailPassword": "Please enter email and password",
+    "sessionActive": "Session Active",
+    "cannotBreakWithSession": "Cannot take a break while a session is active. Please complete all in-progress services first.",
+    "cannotClockOutWithSession": "Cannot clock out while a session is active. Please complete all in-progress services first.",
+    "outsideWorkArea": "Outside Work Area",
+    "locationTimeout": "Location Timeout",
+    "locationUnavailable": "Location Unavailable"
+  },
+  "info": {
+    "backInWorkArea": "Back in Work Area",
+    "withinGeofence": "You are now within the store geofence.",
+    "checkingStatus": "Checking status...",
+    "pleaseWait": "Please wait..."
+  }
+}

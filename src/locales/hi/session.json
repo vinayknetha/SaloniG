@@ -1,0 +1,104 @@
+{
+  "activeSession": {
+    "title": "सक्रिय सत्र",
+    "walkIn": "वॉक इन",
+    "onlineBooking": "ऑनलाइन बुकिंग",
+    "phoneBooking": "फोन बुकिंग",
+    "guest": "अतिथि",
+    "guestInfoAtCheckout": "अतिथि - चेकआउट पर जानकारी",
+    "noPhone": "फोन नहीं",
+    "noEmail": "ईमेल नहीं"
+  },
+  "clientSearch": {
+    "searchPlaceholder": "फोन, ईमेल या नाम से खोजें...",
+    "quickGuestCheckIn": "त्वरित अतिथि चेक-इन",
+    "startServiceNow": "अभी सेवा शुरू करें, बाद में विवरण एकत्र करें",
+    "addNewClient": "नया ग्राहक जोड़ें",
+    "notFoundInDatabase": "\"{{query}}\" डेटाबेस में नहीं मिला",
+    "noPreviousHistory": "कोई पिछला इतिहास नहीं मिला।",
+    "serviceHistory": "सेवा इतिहास",
+    "stylist": "स्टाइलिस्ट"
+  },
+  "newClient": {
+    "title": "नया ग्राहक",
+    "fullName": "पूरा नाम",
+    "namePlaceholder": "ग्राहक का नाम (केवल अक्षर)",
+    "phonePlaceholder": "10 अंकों का नंबर",
+    "profileNotes": "प्रोफाइल नोट्स",
+    "notesPlaceholder": "स्टाइल प्राथमिकताएं, बालों का प्रकार, एलर्जी, आदि।",
+    "saveAndStartSession": "सहेजें और सत्र शुरू करें",
+    "nameRequired": "नाम आवश्यक है।",
+    "phoneRequired": "फोन नंबर आवश्यक है।",
+    "phoneAlreadyExists": "नंबर पहले से मौजूद है ({{name}})",
+    "emailAlreadyExists": "ईमेल पहले से मौजूद है ({{name}})"
+  },
+  "clientProfile": {
+    "startNewSession": "नया सत्र शुरू करें",
+    "viewFullProfile": "पूरी प्रोफाइल देखें",
+    "noProfileGuest": "कोई प्रोफाइल नहीं (अतिथि)"
+  },
+  "sessionType": {
+    "walkIn": "वॉक-इन",
+    "online": "ऑनलाइन",
+    "phone": "फोन"
+  },
+  "services": {
+    "title": "सेवाएं",
+    "addService": "सेवा जोड़ें",
+    "availableServices": "उपलब्ध सेवाएं",
+    "noServicesSelected": "कोई सेवा चयनित नहीं है। शुरू करने के लिए \"सेवा जोड़ें\" पर क्लिक करें।",
+    "startService": "सेवा शुरू करें",
+    "endService": "सेवा समाप्त करें",
+    "completed": "पूर्ण",
+    "noShow": "अनुपस्थित",
+    "addNote": "नोट जोड़ें",
+    "removeService": "सेवा हटाएं",
+    "loadingServices": "सेवाएं लोड हो रही हैं...",
+    "noServicesAvailable": "इस स्टोर के लिए कोई सेवा उपलब्ध नहीं है",
+    "alreadyAdded": "पहले से जोड़ा गया",
+    "notePlaceholder": "नोट्स जोड़ें (जैसे, रेज़र फेड, संवेदनशील त्वचा...)"
+  },
+  "customerInfo": {
+    "title": "ग्राहक जानकारी",
+    "optional": "(वैकल्पिक - बच्चों/अतिथियों के लिए खाली छोड़ें)",
+    "customerName": "ग्राहक का नाम"
+  },
+  "tip": {
+    "title": "टिप जोड़ें",
+    "noTip": "कोई टिप नहीं",
+    "customTip": "कस्टम टिप"
+  },
+  "complete": {
+    "completeAndRecord": "पूर्ण करें और रिकॉर्ड करें",
+    "requestReview": "समीक्षा का अनुरोध करें",
+    "sendReceipt": "रसीद भेजें"
+  },
+  "noShowModal": {
+    "title": "ग्राहक नहीं आया?",
+    "message": "नो-शो के रूप में चिह्नित करने और तुरंत बंद करने के लिए ठीक है पर क्लिक करें।\n5 और मिनट प्रतीक्षा करने के लिए रद्द करें पर क्लिक करें।"
+  },
+  "cancelSession": {
+    "title": "सत्र रद्द करें?",
+    "subtitle": "यह क्रिया पूर्ववत नहीं की जा सकती",
+    "message": "क्या आप इस सत्र को रद्द करना चाहते हैं? सभी सेवाएं और प्रगति खारिज कर दी जाएंगी।",
+    "keepSession": "सत्र रखें",
+    "cancelButton": "सत्र रद्द करें"
+  },
+  "removeServiceModal": {
+    "title": "सेवा हटाएं",
+    "message": "क्या आप इस सेवा को हटाना चाहते हैं?"
+  },
+  "noShowServiceModal": {
+    "title": "नो-शो के रूप में चिह्नित करें",
+    "message": "इस व्यक्तिगत सेवा को नो-शो के रूप में चिह्नित करें? इसे कुल से बाहर रखा जाएगा।"
+  },
+  "missingContact": {
+    "title": "{{type}} गायब है",
+    "emailTitle": "ईमेल गायब है",
+    "phoneTitle": "फोन गायब है",
+    "description": "रसीद भेजने के लिए ग्राहक का {{type}} दर्ज करें। यह उनकी प्रोफाइल में सहेजा जाएगा।",
+    "emailLabel": "ईमेल पता",
+    "phoneLabel": "फोन नंबर",
+    "saveAndSend": "सहेजें और भेजें"
+  }
+}

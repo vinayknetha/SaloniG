@@ -1,0 +1,47 @@
+{
+  "success": {
+    "sessionCompleted": "സെഷൻ പൂർത്തിയായി",
+    "sessionCompletedMessage": "പേയ്മെന്റ് വിജയകരമായി രേഖപ്പെടുത്തി",
+    "clientAdded": "ക്ലയന്റ് ചേർത്തു",
+    "clientAddedMessage": "പുതിയ ക്ലയന്റ് വിജയകരമായി ചേർത്തു",
+    "clockedIn": "ക്ലോക്ക് ഇൻ ചെയ്തു",
+    "clockedInMessage": "നിങ്ങളുടെ ഷിഫ്റ്റ് ആരംഭിച്ചു",
+    "clockedOut": "ക്ലോക്ക് ഔട്ട് ചെയ്തു",
+    "clockedOutMessage": "നിങ്ങളുടെ ഷിഫ്റ്റ് അവസാനിച്ചു",
+    "breakStarted": "ബ്രേക്ക് ആരംഭിച്ചു",
+    "breakEnded": "ബ്രേക്ക് അവസാനിച്ചു",
+    "saved": "സേവ് ചെയ്തു",
+    "savedSuccessfully": "മാറ്റങ്ങൾ വിജയകരമായി സേവ് ചെയ്തു",
+    "deleted": "ഇല്ലാതാക്കി",
+    "deletedSuccessfully": "ഇനം വിജയകരമായി ഇല്ലാതാക്കി",
+    "sentSuccessfully": "വിജയകരമായി അയച്ചു"
+  },
+  "error": {
+    "loginFailed": "ലോഗിൻ പരാജയപ്പെട്ടു",
+    "invalidCredentials": "തെറ്റായ ക്രെഡൻഷ്യലുകൾ",
+    "unableToConnect": "സെർവറുമായി ബന്ധപ്പെടാൻ കഴിയുന്നില്ല",
+    "sessionError": "സെഷൻ പിശക്",
+    "failedToComplete": "സെഷൻ പൂർത്തിയാക്കാൻ കഴിഞ്ഞില്ല",
+    "failedToSave": "മാറ്റങ്ങൾ സേവ് ചെയ്യാൻ കഴിഞ്ഞില്ല",
+    "failedToDelete": "ഇല്ലാതാക്കാൻ കഴിഞ്ഞില്ല",
+    "failedToLoad": "ഡാറ്റ ലോഡ് ചെയ്യാൻ കഴിഞ്ഞില്ല",
+    "networkError": "നെറ്റ്വർക്ക് പിശക്",
+    "pleaseTryAgain": "പിന്നീട് വീണ്ടും ശ്രമിക്കുക"
+  },
+  "warning": {
+    "missingFields": "ഫീൽഡുകൾ ഇല്ല",
+    "pleaseEnterEmailPassword": "ഇമെയിലും പാസ്വേഡും നൽകുക",
+    "sessionActive": "സെഷൻ സജീവം",
+    "cannotBreakWithSession": "സെഷൻ സജീവമായിരിക്കുമ്പോൾ ബ്രേക്ക് എടുക്കാൻ കഴിയില്ല. ആദ്യം എല്ലാ സേവനങ്ങളും പൂർത്തിയാക്കുക.",
+    "cannotClockOutWithSession": "സെഷൻ സജീവമായിരിക്കുമ്പോൾ ക്ലോക്ക് ഔട്ട് ചെയ്യാൻ കഴിയില്ല. ആദ്യം എല്ലാ സേവനങ്ങളും പൂർത്തിയാക്കുക.",
+    "outsideWorkArea": "വർക്ക് ഏരിയയ്ക്ക് പുറത്ത്",
+    "locationTimeout": "ലൊക്കേഷൻ ടൈംഔട്ട്",
+    "locationUnavailable": "ലൊക്കേഷൻ ലഭ്യമല്ല"
+  },
+  "info": {
+    "backInWorkArea": "വർക്ക് ഏരിയയിൽ തിരിച്ചെത്തി",
+    "withinGeofence": "നിങ്ങൾ ഇപ്പോൾ സ്റ്റോർ ജിയോഫെൻസിനുള്ളിലാണ്.",
+    "checkingStatus": "സ്റ്റാറ്റസ് പരിശോധിക്കുന്നു...",
+    "pleaseWait": "കാത്തിരിക്കുക..."
+  }
+}

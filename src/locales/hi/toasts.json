@@ -1,0 +1,47 @@
+{
+  "success": {
+    "sessionCompleted": "सत्र पूर्ण",
+    "sessionCompletedMessage": "भुगतान सफलतापूर्वक रिकॉर्ड किया गया",
+    "clientAdded": "ग्राहक जोड़ा गया",
+    "clientAddedMessage": "नया ग्राहक सफलतापूर्वक जोड़ा गया",
+    "clockedIn": "क्लॉक इन",
+    "clockedInMessage": "आपकी शिफ्ट शुरू हो गई है",
+    "clockedOut": "क्लॉक आउट",
+    "clockedOutMessage": "आपकी शिफ्ट समाप्त हो गई है",
+    "breakStarted": "ब्रेक शुरू",
+    "breakEnded": "ब्रेक समाप्त",
+    "saved": "सहेजा गया",
+    "savedSuccessfully": "परिवर्तन सफलतापूर्वक सहेजे गए",
+    "deleted": "हटाया गया",
+    "deletedSuccessfully": "आइटम सफलतापूर्वक हटाया गया",
+    "sentSuccessfully": "सफलतापूर्वक भेजा गया"
+  },
+  "error": {
+    "loginFailed": "लॉगिन विफल",
+    "invalidCredentials": "अमान्य प्रमाण पत्र",
+    "unableToConnect": "सर्वर से कनेक्ट करने में असमर्थ",
+    "sessionError": "सत्र त्रुटि",
+    "failedToComplete": "सत्र पूरा करने में विफल",
+    "failedToSave": "परिवर्तन सहेजने में विफल",
+    "failedToDelete": "हटाने में विफल",
+    "failedToLoad": "डेटा लोड करने में विफल",
+    "networkError": "नेटवर्क त्रुटि",
+    "pleaseTryAgain": "कृपया बाद में पुनः प्रयास करें"
+  },
+  "warning": {
+    "missingFields": "अनुपलब्ध फ़ील्ड",
+    "pleaseEnterEmailPassword": "कृपया ईमेल और पासवर्ड दर्ज करें",
+    "sessionActive": "सत्र सक्रिय",
+    "cannotBreakWithSession": "जब सत्र सक्रिय हो तो ब्रेक नहीं ले सकते। कृपया पहले सभी चल रही सेवाएं पूरी करें।",
+    "cannotClockOutWithSession": "जब सत्र सक्रिय हो तो क्लॉक आउट नहीं कर सकते। कृपया पहले सभी चल रही सेवाएं पूरी करें।",
+    "outsideWorkArea": "कार्य क्षेत्र से बाहर",
+    "locationTimeout": "स्थान टाइमआउट",
+    "locationUnavailable": "स्थान अनुपलब्ध"
+  },
+  "info": {
+    "backInWorkArea": "कार्य क्षेत्र में वापस",
+    "withinGeofence": "आप अब स्टोर जियोफेंस के भीतर हैं।",
+    "checkingStatus": "स्थिति जांच रहा है...",
+    "pleaseWait": "कृपया प्रतीक्षा करें..."
+  }
+}

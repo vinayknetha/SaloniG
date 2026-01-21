@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import { ActiveSession, Client, ServiceStatus, Service, SessionService, PaymentMethod, SessionType } from '../types';
 import { AVAILABLE_SERVICES, formatCurrency } from '../constants';
 import { formatDuration } from '../utils/time';
@@ -15,6 +16,7 @@ interface ActiveSessionViewProps {
 }
 
 export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, client, onUpdateSession, onCompleteSession, onCancelSession, storeId, businessId }) => {
+  const { t } = useTranslation(['session', 'common']);
   const [totalElapsed, setTotalElapsed] = useState(0);
   const [showAddService, setShowAddService] = useState(false);
   const [tipAmount, setTipAmount] = useState<number>(session.tipAmount || 0);
@@ -164,8 +166,8 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
   const removeService = (serviceId: string) => {
     setConfirmModal({
       open: true,
-      title: 'Remove Service',
-      message: 'Are you sure you want to remove this service?',
+      title: t('removeServiceModal.title'),
+      message: t('removeServiceModal.message'),
       onConfirm: () => {
         const updatedServices = session.services.filter(s => s.id !== serviceId);
         onUpdateSession({
@@ -181,8 +183,8 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
   const markServiceNoShow = (serviceId: string) => {
     setConfirmModal({
       open: true,
-      title: 'Mark as No-Show',
-      message: 'Mark this individual service as NO-SHOW? It will be excluded from the total.',
+      title: t('noShowServiceModal.title'),
+      message: t('noShowServiceModal.message'),
       onConfirm: () => {
         const updatedServices = session.services.map(s => {
           if (s.id === serviceId) {
@@ -401,28 +403,28 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
         <div className="relative z-10 flex flex-col sm:flex-row justify-between items-start gap-4 sm:gap-0">
           <div>
             <div className="flex items-center gap-2 mb-1">
-                <p className="text-indigo-100 text-xs font-bold uppercase tracking-widest">Active Session</p>
+                <p className="text-indigo-100 text-xs font-bold uppercase tracking-widest">{t('activeSession.title')}</p>
                 <span className="bg-indigo-500/50 text-white text-[10px] px-2 py-0.5 rounded-full font-bold uppercase tracking-wider border border-indigo-400/30">
-                  {session.type ? session.type.replace('_', ' ') : 'WALK IN'}
+                  {session.type ? (session.type === SessionType.WALK_IN ? t('activeSession.walkIn') : session.type === SessionType.ONLINE_BOOKING ? t('activeSession.onlineBooking') : t('activeSession.phoneBooking')) : t('activeSession.walkIn')}
                 </span>
             </div>
             <div className="flex items-center gap-3 mb-2">
               <h2 className="text-2xl sm:text-3xl font-bold text-white">{client.name}</h2>
               {client.isGuest && (
                 <span className="px-2 py-1 bg-orange-500/20 text-orange-300 text-[10px] rounded-full font-bold uppercase tracking-wider border border-orange-500/30">
-                  Guest - Info at checkout
+                  {t('activeSession.guestInfoAtCheckout')}
                 </span>
               )}
             </div>
             <div className="flex flex-wrap gap-2 sm:gap-3 text-indigo-200 text-xs sm:text-sm">
-              {client.phone ? <span>{client.phone}</span> : <span className="italic opacity-60">No phone</span>}
+              {client.phone ? <span>{client.phone}</span> : <span className="italic opacity-60">{t('activeSession.noPhone')}</span>}
               <span className="hidden sm:inline">•</span>
-              {client.email ? <span className="break-all">{client.email}</span> : <span className="italic opacity-60">No email</span>}
+              {client.email ? <span className="break-all">{client.email}</span> : <span className="italic opacity-60">{t('activeSession.noEmail')}</span>}
             </div>
           </div>
           <div className="w-full sm:w-auto flex flex-row sm:flex-col items-center sm:items-end justify-between sm:justify-start gap-3 mt-2 sm:mt-0">
              <div className="bg-white/20 backdrop-blur-md rounded-2xl p-3 sm:p-4 text-center min-w-[100px]">
-                <p className="text-indigo-100 text-[10px] sm:text-xs font-bold uppercase mb-1">Duration</p>
+                <p className="text-indigo-100 text-[10px] sm:text-xs font-bold uppercase mb-1">{t('common:labels.duration')}</p>
                 <p className="text-xl sm:text-2xl font-mono text-white font-bold">{formatDuration(totalElapsed)}</p>
              </div>
              <div className="flex gap-2">
@@ -431,7 +433,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
                       onClick={handleMarkNoShow}
                       className="flex items-center gap-2 px-3 py-2 bg-red-500/20 hover:bg-red-500 text-red-100 rounded-xl text-[10px] sm:text-xs font-bold transition-colors border border-red-500/20 whitespace-nowrap"
                    >
-                      <UserX className="w-3 h-3 sm:w-4 sm:h-4" /> No-Show
+                      <UserX className="w-3 h-3 sm:w-4 sm:h-4" /> {t('services.noShow')}
                    </button>
                )}
                {onCancelSession && (
@@ -439,7 +441,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
                       onClick={() => setShowCancelConfirm(true)}
                       className="flex items-center gap-2 px-3 py-2 bg-slate-500/20 hover:bg-slate-500 text-slate-100 rounded-xl text-[10px] sm:text-xs font-bold transition-colors border border-slate-500/20 whitespace-nowrap"
                    >
-                      <X className="w-3 h-3 sm:w-4 sm:h-4" /> Cancel
+                      <X className="w-3 h-3 sm:w-4 sm:h-4" /> {t('common:buttons.cancel')}
                    </button>
                )}
              </div>
@@ -452,33 +454,33 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
         <div className="bg-orange-500/10 border border-orange-500/30 rounded-2xl p-4 sm:p-5">
           <div className="flex items-center gap-2 mb-4">
             <User className="w-5 h-5 text-orange-400" />
-            <h3 className="font-bold text-orange-300">Customer Information</h3>
-            <span className="text-xs text-orange-400/70">(Optional - leave blank for kids/guests)</span>
+            <h3 className="font-bold text-orange-300">{t('customerInfo.title')}</h3>
+            <span className="text-xs text-orange-400/70">{t('customerInfo.optional')}</span>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
-              <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1 block">Name</label>
+              <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1 block">{t('common:labels.name')}</label>
               <input
                 type="text"
                 value={guestName}
                 onChange={(e) => setGuestName(e.target.value)}
-                placeholder="Customer name"
+                placeholder={t('customerInfo.customerName')}
                 className="w-full bg-slate-800 border border-slate-700 rounded-xl py-2.5 px-3 text-white placeholder-slate-500 focus:border-orange-500 outline-none text-sm"
               />
             </div>
             <div>
-              <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1 block">Phone</label>
+              <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1 block">{t('common:labels.phone')}</label>
               <input
                 type="tel"
                 value={guestPhone}
                 onChange={(e) => setGuestPhone(e.target.value)}
-                placeholder="10-digit number"
+                placeholder={t('newClient.phonePlaceholder')}
                 className="w-full bg-slate-800 border border-slate-700 rounded-xl py-2.5 px-3 text-white placeholder-slate-500 focus:border-orange-500 outline-none text-sm"
                 maxLength={10}
               />
             </div>
             <div>
-              <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1 block">Email <span className="text-slate-600 font-normal">(optional)</span></label>
+              <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1 block">{t('common:labels.email')} <span className="text-slate-600 font-normal">({t('common:labels.optional')})</span></label>
               <input
                 type="email"
                 value={guestEmail}
@@ -494,9 +496,9 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
       {/* Services List */}
       <div className="space-y-4">
         <div className="flex justify-between items-center mb-2 sm:mb-4 px-1">
-          <h3 className="text-lg sm:text-xl font-bold">Services</h3>
+          <h3 className="text-lg sm:text-xl font-bold">{t('services.title')}</h3>
           <button onClick={() => setShowAddService(true)} className="flex items-center gap-2 text-indigo-400 hover:text-indigo-300 font-bold transition-colors text-sm sm:text-base">
-            <Plus className="w-4 h-4 sm:w-5 sm:h-5" /> Add Service
+            <Plus className="w-4 h-4 sm:w-5 sm:h-5" /> {t('services.addService')}
           </button>
         </div>
 
@@ -509,12 +511,12 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
                 {service.status === ServiceStatus.COMPLETED ? (
                   <div className="flex items-center gap-2 px-3 py-1.5 bg-green-500/20 rounded-xl border border-green-500/30">
                     <CheckCircle2 className="w-5 h-5 text-green-500" />
-                    <span className="text-xs font-bold text-green-500">Completed</span>
+                    <span className="text-xs font-bold text-green-500">{t('services.completed')}</span>
                   </div>
                 ) : service.status === ServiceStatus.NO_SHOW ? (
                   <div className="flex items-center gap-2 px-3 py-1.5 bg-red-500/20 rounded-xl border border-red-500/30">
                     <XCircle className="w-5 h-5 text-red-500" />
-                    <span className="text-xs font-bold text-red-500">No Show</span>
+                    <span className="text-xs font-bold text-red-500">{t('services.noShow')}</span>
                   </div>
                 ) : service.status === ServiceStatus.IN_PROGRESS ? (
                   <button
@@ -522,7 +524,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
                     onClick={() => toggleServiceStatus(service.id)}
                   >
                     <div className="w-4 h-4 rounded-full border-2 border-white border-t-transparent animate-spin" />
-                    <span className="text-xs font-bold text-white">End Service</span>
+                    <span className="text-xs font-bold text-white">{t('services.endService')}</span>
                   </button>
                 ) : (
                   <button
@@ -530,15 +532,15 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
                     onClick={() => toggleServiceStatus(service.id)}
                   >
                     <Circle className="w-4 h-4 text-white" />
-                    <span className="text-xs font-bold text-white">Start Service</span>
+                    <span className="text-xs font-bold text-white">{t('services.startService')}</span>
                   </button>
                 )}
                 <div className="min-w-0 flex-1">
                   <p className={`font-bold text-base sm:text-lg truncate ${service.status === ServiceStatus.COMPLETED || service.status === ServiceStatus.NO_SHOW ? 'text-slate-400' : ''}`}>
                       {service.name}
                   </p>
-                  {service.status === ServiceStatus.NO_SHOW && <span className="text-[10px] text-red-400 uppercase font-black tracking-wider block leading-tight">No Show</span>}
-                  <p className="text-slate-400 text-xs sm:text-sm font-medium">{formatCurrency(service.price)} • {service.estimatedDuration} min est.</p>
+                  {service.status === ServiceStatus.NO_SHOW && <span className="text-[10px] text-red-400 uppercase font-black tracking-wider block leading-tight">{t('services.noShow')}</span>}
+                  <p className="text-slate-400 text-xs sm:text-sm font-medium">{formatCurrency(service.price)} • {service.estimatedDuration} {t('common:time.min')} {t('common:time.est')}</p>
                 </div>
               </div>
               
@@ -573,22 +575,22 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
               <div className={`mt-1 pt-3 border-t ${service.status === ServiceStatus.COMPLETED ? 'border-slate-700/50' : 'border-indigo-500/20'}`}>
                 {activeNoteId === service.id ? (
                   <div className="animate-in slide-in-from-top-2 fade-in duration-300">
-                    <textarea 
-                      value={service.notes || ''} 
+                    <textarea
+                      value={service.notes || ''}
                       onChange={(e) => updateServiceNote(service.id, e.target.value)}
-                      placeholder="Add notes (e.g., razor fade, sensitive skin...)"
+                      placeholder={t('services.notePlaceholder')}
                       className="w-full bg-slate-900/50 border border-slate-700 rounded-xl p-3 text-sm text-white placeholder-slate-500 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 outline-none resize-y min-h-[80px]"
                       autoFocus
                     />
                   </div>
                 ) : (
                   service.notes && (
-                    <div 
+                    <div
                       className="text-sm text-slate-300 bg-slate-900/30 p-3 rounded-xl cursor-pointer hover:bg-slate-900/50 transition-colors"
                       onClick={() => setActiveNoteId(service.id)}
                       title="Click to edit"
                     >
-                      <span className="text-indigo-400 font-bold text-xs uppercase tracking-wider block mb-1">Notes</span>
+                      <span className="text-indigo-400 font-bold text-xs uppercase tracking-wider block mb-1">{t('common:labels.notes')}</span>
                       {service.notes}
                     </div>
                   )
@@ -599,7 +601,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
         ))}
         {!hasServices && (
           <div className="bg-slate-800/30 border-2 border-dashed border-slate-800 rounded-3xl p-8 sm:p-12 text-center text-slate-500">
-            <p className="text-sm sm:text-base">No services selected. Click "Add Service" to begin.</p>
+            <p className="text-sm sm:text-base">{t('services.noServicesSelected')}</p>
           </div>
         )}
       </div>
@@ -607,7 +609,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
       {/* Tip Section */}
       {hasServices && (
         <div className="bg-slate-800 p-4 sm:p-6 rounded-2xl border border-slate-700">
-          <div className="flex items-center gap-2 mb-4 sm:mb-6"><Heart className="w-4 h-4 sm:w-5 sm:h-5 text-pink-500" /><h3 className="text-lg sm:text-xl font-bold">Add Tip</h3></div>
+          <div className="flex items-center gap-2 mb-4 sm:mb-6"><Heart className="w-4 h-4 sm:w-5 sm:h-5 text-pink-500" /><h3 className="text-lg sm:text-xl font-bold">{t('tip.title')}</h3></div>
           <div className="grid grid-cols-4 gap-2 mb-4">
             {[10, 15, 20].map((percent) => {
               const calculated = Math.round(serviceTotal * (percent / 100));
@@ -618,11 +620,11 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
                 </button>
               );
             })}
-            <button onClick={() => { setTipAmount(0); setCustomTip(''); onUpdateSession({ ...session, tipAmount: 0 }); }} className={`py-2 sm:py-3 px-1 rounded-xl border-2 transition-all flex items-center justify-center font-bold text-xs sm:text-sm ${tipAmount === 0 && customTip === '' ? 'bg-indigo-600 border-indigo-400 text-white' : 'bg-slate-700/50 border-slate-700 text-slate-400'}`}>No Tip</button>
+            <button onClick={() => { setTipAmount(0); setCustomTip(''); onUpdateSession({ ...session, tipAmount: 0 }); }} className={`py-2 sm:py-3 px-1 rounded-xl border-2 transition-all flex items-center justify-center font-bold text-xs sm:text-sm ${tipAmount === 0 && customTip === '' ? 'bg-indigo-600 border-indigo-400 text-white' : 'bg-slate-700/50 border-slate-700 text-slate-400'}`}>{t('tip.noTip')}</button>
           </div>
           <div className="relative">
             <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none"><Coins className="h-4 w-4 text-slate-500" /></div>
-            <input type="number" min="0" placeholder="Custom Tip" value={customTip} onChange={(e) => handleCustomTipChange(e.target.value)} className="w-full bg-slate-900 border border-slate-700 rounded-xl py-3 pl-11 pr-4 focus:border-indigo-500 outline-none text-white placeholder-slate-600 text-sm sm:text-base" />
+            <input type="number" min="0" placeholder={t('tip.customTip')} value={customTip} onChange={(e) => handleCustomTipChange(e.target.value)} className="w-full bg-slate-900 border border-slate-700 rounded-xl py-3 pl-11 pr-4 focus:border-indigo-500 outline-none text-white placeholder-slate-600 text-sm sm:text-base" />
           </div>
         </div>
       )}
@@ -631,14 +633,14 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
       {hasServices && (
         <div className="bg-slate-800 p-4 sm:p-6 rounded-2xl border border-slate-700">
           <div className="flex items-center justify-between mb-4 sm:mb-6">
-            <h3 className="text-lg sm:text-xl font-bold">Payment Breakdown</h3>
+            <h3 className="text-lg sm:text-xl font-bold">{t('common:payment.paymentBreakdown')}</h3>
           </div>
 
           <div className="space-y-3 sm:space-y-4 mb-6 sm:mb-8">
             {[
-              { id: PaymentMethod.CASH, icon: Banknote, label: 'Cash', color: 'indigo' },
-              { id: PaymentMethod.UPI, icon: IndianRupee, label: 'UPI', color: 'orange' },
-              { id: PaymentMethod.ONLINE, icon: CreditCard, label: 'Online', color: 'green' },
+              { id: PaymentMethod.CASH, icon: Banknote, label: t('common:payment.cash'), color: 'indigo' },
+              { id: PaymentMethod.UPI, icon: IndianRupee, label: t('common:payment.upi'), color: 'orange' },
+              { id: PaymentMethod.ONLINE, icon: CreditCard, label: t('common:payment.online'), color: 'green' },
             ].map(method => {
               const currentValue = payments[method.id] || 0;
               const showError = isOverpaid && currentValue > 0;
@@ -671,12 +673,12 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
                       onClick={() => autoFillPayment(method.id)}
                       className="px-3 sm:px-4 py-2 bg-slate-700 hover:bg-slate-600 text-slate-300 rounded-xl text-[10px] sm:text-xs font-bold transition-colors border border-slate-600 whitespace-nowrap"
                     >
-                      Fill
+                      {t('common:buttons.fill')}
                     </button>
                   </div>
                   {showError && (
                      <p className="text-[10px] text-red-400 font-bold animate-in slide-in-from-top-1 ml-1">
-                        Amount exceeds total bill
+                        {t('common:payment.amountExceedsTotal')}
                      </p>
                   )}
                 </div>
@@ -688,19 +690,19 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
           {/* Totals & Status */}
           <div className="space-y-3 pt-6 border-t border-slate-700">
             <div className="flex justify-between items-center text-slate-400 text-sm sm:text-base">
-              <span>Bill Amount</span>
+              <span>{t('common:payment.billAmount')}</span>
               <span className="font-mono text-lg">{formatCurrency(finalTotal)}</span>
             </div>
             <div className="flex justify-between items-center text-slate-400 text-sm sm:text-base">
-              <span>Total Entered</span>
+              <span>{t('common:payment.totalEntered')}</span>
               <span className={`font-mono text-lg ${isOverpaid ? 'text-red-500' : 'text-indigo-400'}`}>{formatCurrency(totalPaid)}</span>
             </div>
-            
+
             <div className={`flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 sm:gap-0 p-4 rounded-2xl border ${isFullyPaid ? 'bg-green-500/10 border-green-500/50' : balanceRemaining > 0 ? 'bg-orange-500/10 border-orange-500/50' : 'bg-red-500/10 border-red-500/50'}`}>
               <div className="flex items-center gap-2">
                 {isFullyPaid ? <CheckCircle2 className="w-5 h-5 text-green-500 shrink-0" /> : <AlertCircle className={`w-5 h-5 shrink-0 ${balanceRemaining > 0 ? 'text-orange-500' : 'text-red-500'}`} />}
                 <span className={`font-bold text-sm sm:text-base ${isFullyPaid ? 'text-green-500' : balanceRemaining > 0 ? 'text-orange-500' : 'text-red-500'}`}>
-                  {isFullyPaid ? 'Full Payment Covered' : balanceRemaining > 0 ? 'Remaining Balance' : 'Overpaid Amount'}
+                  {isFullyPaid ? t('common:payment.fullPaymentCovered') : balanceRemaining > 0 ? t('common:payment.remainingBalance') : t('common:payment.overpaidAmount')}
                 </span>
               </div>
               <span className="text-2xl font-black font-mono self-end sm:self-auto">
@@ -719,7 +721,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
                     <div className={`w-10 h-5 rounded-full p-0.5 transition-colors relative ${sendReview ? 'bg-indigo-600' : 'bg-slate-600'}`}>
                       <div className={`bg-white w-4 h-4 rounded-full transition-transform absolute top-0.5 left-0.5 ${sendReview ? 'translate-x-5' : 'translate-x-0'}`} />
                     </div>
-                    <span className="font-bold text-slate-300 text-xs sm:text-sm">Request review</span>
+                    <span className="font-bold text-slate-300 text-xs sm:text-sm">{t('complete.requestReview')}</span>
                   </div>
                   <Send className={`w-4 h-4 ${sendReview ? 'text-indigo-400' : 'text-slate-600'}`} />
                 </div>
@@ -730,7 +732,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
                     <div className={`w-10 h-5 rounded-full p-0.5 transition-colors relative ${sendReceipt ? 'bg-green-600' : 'bg-slate-600'}`}>
                       <div className={`bg-white w-4 h-4 rounded-full transition-transform absolute top-0.5 left-0.5 ${sendReceipt ? 'translate-x-5' : 'translate-x-0'}`} />
                     </div>
-                    <span className="font-bold text-slate-300 text-xs sm:text-sm">Send Receipt</span>
+                    <span className="font-bold text-slate-300 text-xs sm:text-sm">{t('complete.sendReceipt')}</span>
                   </div>
                   <Receipt className={`w-4 h-4 ${sendReceipt ? 'text-green-400' : 'text-slate-600'}`} />
                 </div>
@@ -743,7 +745,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
                 allCompleted && isFullyPaid ? 'bg-green-600 hover:bg-green-500 text-white shadow-green-600/20' : 'bg-slate-700 text-slate-500 cursor-not-allowed'
               }`}
             >
-              <span className="truncate">Complete & Record</span> <CheckCircle2 className="w-6 h-6 shrink-0" />
+              <span className="truncate">{t('complete.completeAndRecord')}</span> <CheckCircle2 className="w-6 h-6 shrink-0" />
             </button>
           </div>
         </div>
@@ -757,19 +759,19 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
                  <div className="w-16 h-16 bg-red-500/20 rounded-full flex items-center justify-center mx-auto mb-4">
                     <AlertCircle className="w-8 h-8 text-red-500" />
                  </div>
-                 <h3 className="text-xl font-bold text-white">Missing {missingContactType === 'email' ? 'Email' : 'Phone'}</h3>
+                 <h3 className="text-xl font-bold text-white">{missingContactType === 'email' ? t('missingContact.emailTitle') : t('missingContact.phoneTitle')}</h3>
                  <p className="text-slate-400 text-sm mt-2">
-                    Please enter the client's {missingContactType} to send the receipt. This will be saved to their profile.
+                    {t('missingContact.description', { type: missingContactType })}
                  </p>
               </div>
 
               <div className="space-y-4">
                  <div>
                     <label className="text-xs font-bold text-slate-500 uppercase tracking-widest ml-1 mb-1 block">
-                      {missingContactType === 'email' ? 'Email Address' : 'Phone Number'}
+                      {missingContactType === 'email' ? t('missingContact.emailLabel') : t('missingContact.phoneLabel')}
                     </label>
-                    <input 
-                       type={missingContactType === 'email' ? 'email' : 'tel'} 
+                    <input
+                       type={missingContactType === 'email' ? 'email' : 'tel'}
                        value={contactUpdateValue}
                        onChange={(e) => setContactUpdateValue(e.target.value)}
                        placeholder={missingContactType === 'email' ? 'client@example.com' : '555-0123'}
@@ -777,20 +779,20 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
                        autoFocus
                     />
                  </div>
-                 
+
                  <div className="flex gap-3">
-                    <button 
+                    <button
                       onClick={() => { setMissingContactType(null); setPendingCompletion(false); }}
                       className="flex-1 py-3 rounded-xl font-bold text-slate-400 hover:bg-slate-700 transition-colors"
                     >
-                      Skip
+                      {t('common:buttons.skip')}
                     </button>
-                    <button 
+                    <button
                       onClick={handleSaveContactInfo}
                       disabled={!contactUpdateValue}
                       className="flex-1 py-3 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl font-bold flex items-center justify-center gap-2 shadow-lg disabled:opacity-50 disabled:cursor-not-allowed"
                     >
-                      <Save className="w-4 h-4" /> Save & Send
+                      <Save className="w-4 h-4" /> {t('missingContact.saveAndSend')}
                     </button>
                  </div>
               </div>
@@ -803,18 +805,18 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm">
           <div className="bg-slate-800 w-full max-w-lg rounded-3xl p-4 sm:p-6 shadow-2xl border border-slate-700 max-h-[80vh] overflow-y-auto">
             <div className="flex justify-between items-center mb-6">
-              <h4 className="text-lg sm:text-xl font-bold">Available Services</h4>
+              <h4 className="text-lg sm:text-xl font-bold">{t('services.availableServices')}</h4>
               <button onClick={() => setShowAddService(false)} className="text-slate-500 hover:text-white text-2xl">&times;</button>
             </div>
             <div className="space-y-3">
               {loadingServices ? (
                 <div className="flex items-center justify-center py-8">
                   <Loader2 className="w-6 h-6 text-indigo-400 animate-spin" />
-                  <span className="ml-2 text-slate-400">Loading services...</span>
+                  <span className="ml-2 text-slate-400">{t('services.loadingServices')}</span>
                 </div>
               ) : availableServices.length === 0 ? (
                 <div className="text-center py-8 text-slate-500">
-                  <p>No services available for this store</p>
+                  <p>{t('services.noServicesAvailable')}</p>
                 </div>
               ) : (
                 availableServices.map(s => {
@@ -826,7 +828,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
                         <div>
                           <span className="font-bold block text-sm sm:text-base">{s.name}</span>
                           {s.category && <span className="text-[10px] text-slate-400">{s.category}</span>}
-                          {isAlreadyAdded && <span className="text-[10px] uppercase tracking-wider text-green-500 font-bold ml-2">Already Added</span>}
+                          {isAlreadyAdded && <span className="text-[10px] uppercase tracking-wider text-green-500 font-bold ml-2">{t('services.alreadyAdded')}</span>}
                         </div>
                       </div>
                       <span className={`font-mono font-bold text-sm sm:text-base ${isAlreadyAdded ? 'text-slate-600' : 'group-hover:text-white text-indigo-400'}`}>{formatCurrency(s.price)}</span>
@@ -850,13 +852,13 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
                 onClick={() => setConfirmModal({ open: false, title: '', message: '', onConfirm: () => {} })}
                 className="flex-1 px-4 py-3 bg-slate-800 text-slate-300 rounded-xl hover:bg-slate-700 transition-colors font-medium"
               >
-                Cancel
+                {t('common:buttons.cancel')}
               </button>
               <button
                 onClick={confirmModal.onConfirm}
                 className="flex-1 px-4 py-3 bg-red-600 text-white rounded-xl hover:bg-red-500 transition-colors font-medium"
               >
-                Confirm
+                {t('common:buttons.confirm')}
               </button>
             </div>
           </div>
@@ -872,19 +874,19 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
                 <XCircle className="w-6 h-6 text-red-500" />
               </div>
               <div>
-                <h3 className="text-lg font-bold text-white">Cancel Session?</h3>
-                <p className="text-slate-400 text-sm">This action cannot be undone</p>
+                <h3 className="text-lg font-bold text-white">{t('cancelSession.title')}</h3>
+                <p className="text-slate-400 text-sm">{t('cancelSession.subtitle')}</p>
               </div>
             </div>
             <p className="text-slate-300 mb-6">
-              Are you sure you want to cancel this session? All services and progress will be discarded.
+              {t('cancelSession.message')}
             </p>
             <div className="flex gap-3">
               <button
                 onClick={() => setShowCancelConfirm(false)}
                 className="flex-1 px-4 py-3 bg-slate-800 text-slate-300 rounded-xl hover:bg-slate-700 transition-colors font-medium"
               >
-                Keep Session
+                {t('cancelSession.keepSession')}
               </button>
               <button
                 onClick={() => {
@@ -893,7 +895,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
                 }}
                 className="flex-1 px-4 py-3 bg-red-600 text-white rounded-xl hover:bg-red-500 transition-colors font-bold flex items-center justify-center gap-2"
               >
-                <XCircle className="w-4 h-4" /> Cancel Session
+                <XCircle className="w-4 h-4" /> {t('cancelSession.cancelButton')}
               </button>
             </div>
           </div>

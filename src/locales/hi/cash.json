@@ -1,0 +1,84 @@
+{
+  "title": {
+    "networkGalla": "नेटवर्क कैश गल्ला",
+    "storeGalla": "स्टोर कैश गल्ला",
+    "myCollection": "मेरा संग्रह"
+  },
+  "subtitle": {
+    "aggregated": "सभी स्थानों का संकलित वित्त।",
+    "storeOverview": "{{store}} के लिए वित्तीय अवलोकन",
+    "personalTracking": "आपकी दैनिक बिक्री ट्रैकिंग।"
+  },
+  "tabs": {
+    "dailyOverview": "दैनिक अवलोकन",
+    "cashAdvances": "कैश एडवांस",
+    "storeExpenses": "स्टोर खर्च"
+  },
+  "labels": {
+    "today": "आज",
+    "active": "सक्रिय",
+    "inactive": "निष्क्रिय",
+    "noManager": "कोई मैनेजर नहीं",
+    "manager": "मैनेजर",
+    "totalSales": "कुल बिक्री",
+    "netCashInDrawer": "दराज में शुद्ध कैश",
+    "salesCashInOut": "बिक्री + इन ({{cashIn}}) - आउट ({{cashOut}}) - एडवांस ({{advances}})",
+    "totalSalesRevenue": "कुल बिक्री राजस्व",
+    "includesTips": "टिप शामिल",
+    "salesCash": "बिक्री कैश",
+    "fromClients": "ग्राहकों से",
+    "digitalPayments": "डिजिटल भुगतान",
+    "upiAndCard": "यूपीआई और कार्ड",
+    "salesHistory": "बिक्री इतिहास",
+    "transactions": "{{count}} लेनदेन",
+    "time": "समय",
+    "client": "ग्राहक",
+    "barber": "बार्बर",
+    "method": "विधि",
+    "amount": "राशि",
+    "noTransactions": "इस तारीख के लिए कोई लेनदेन नहीं मिला।",
+    "backToAllStores": "सभी स्टोर पर वापस जाएं"
+  },
+  "advances": {
+    "title": "कैश एडवांस अनुरोध",
+    "subtitle": "दैनिक कैश से राशि का अनुरोध करें।",
+    "requestAdvance": "एडवांस का अनुरोध करें",
+    "noRequests": "कोई अनुरोध नहीं मिला।",
+    "reject": "अस्वीकार करें",
+    "approve": "स्वीकृत करें",
+    "cannotSelfApprove": "स्वयं स्वीकृत नहीं कर सकते",
+    "ownerOnly": "केवल मालिक",
+    "pendingWith": "{{role}} के साथ लंबित",
+    "processedBy": "{{name}} द्वारा संसाधित",
+    "yourLimit": "आपकी सीमा",
+    "remaining": "शेष",
+    "submitRequest": "अनुरोध जमा करें",
+    "amountLabel": "राशि (₹)",
+    "reasonLabel": "कारण",
+    "reasonPlaceholder": "जैसे: व्यक्तिगत आपातकाल"
+  },
+  "expenses": {
+    "title": "दैनिक संचालन",
+    "subtitle": "कैश इन/आउट रिकॉर्ड करें (बिजली, बिल, आदि)।",
+    "addTransaction": "लेनदेन जोड़ें",
+    "category": "श्रेणी",
+    "description": "विवरण",
+    "by": "द्वारा",
+    "noOperations": "आज कोई संचालन रिकॉर्ड नहीं किया गया।",
+    "cashIn": "कैश इन",
+    "cashOut": "कैश आउट",
+    "categoryPlaceholderIn": "जैसे: जमा, पेटी कैश रिफिल",
+    "categoryPlaceholderOut": "जैसे: बिजली, नाश्ता, मरम्मत",
+    "descriptionPlaceholder": "वैकल्पिक विवरण...",
+    "saveRecord": "रिकॉर्ड सहेजें",
+    "addCashTransaction": "कैश लेनदेन जोड़ें"
+  },
+  "errors": {
+    "unableToLoad": "बिक्री डेटा लोड करने में असमर्थ",
+    "refreshPage": "पुनः प्रयास के लिए पेज रीफ्रेश करें।",
+    "invalidAmount": "अमान्य राशि",
+    "enterValidAmount": "कृपया एक मान्य सकारात्मक राशि दर्ज करें।",
+    "limitExceeded": "सीमा पार",
+    "exceedsLimit": "यह राशि आपकी कैश एडवांस सीमा से अधिक है। सीमा: {{limit}}, वर्तमान: {{current}}, शेष: {{remaining}}"
+  }
+}

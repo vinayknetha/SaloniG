@@ -1,0 +1,84 @@
+{
+  "title": {
+    "networkGalla": "Network Cash Galla",
+    "storeGalla": "Store Cash Galla",
+    "myCollection": "My Collection"
+  },
+  "subtitle": {
+    "aggregated": "Aggregated finances across all locations.",
+    "storeOverview": "Financial overview for {{store}}",
+    "personalTracking": "Your daily sales tracking."
+  },
+  "tabs": {
+    "dailyOverview": "Daily Overview",
+    "cashAdvances": "Cash Advances",
+    "storeExpenses": "Store Expenses"
+  },
+  "labels": {
+    "today": "Today",
+    "active": "Active",
+    "inactive": "Inactive",
+    "noManager": "No Manager",
+    "manager": "Mgr",
+    "totalSales": "Total Sales",
+    "netCashInDrawer": "Net Cash in Drawer",
+    "salesCashInOut": "Sales + In ({{cashIn}}) - Out ({{cashOut}}) - Advances ({{advances}})",
+    "totalSalesRevenue": "Total Sales Revenue",
+    "includesTips": "Includes Tips",
+    "salesCash": "Sales Cash",
+    "fromClients": "From Clients",
+    "digitalPayments": "Digital Payments",
+    "upiAndCard": "UPI & Card",
+    "salesHistory": "Sales History",
+    "transactions": "{{count}} Transactions",
+    "time": "Time",
+    "client": "Client",
+    "barber": "Barber",
+    "method": "Method",
+    "amount": "Amount",
+    "noTransactions": "No transactions found for this date.",
+    "backToAllStores": "Back to All Stores"
+  },
+  "advances": {
+    "title": "Cash Advance Requests",
+    "subtitle": "Request funds from daily cash.",
+    "requestAdvance": "Request Advance",
+    "noRequests": "No requests found.",
+    "reject": "Reject",
+    "approve": "Approve",
+    "cannotSelfApprove": "Cannot Self-Approve",
+    "ownerOnly": "Owner Only",
+    "pendingWith": "Pending with {{role}}",
+    "processedBy": "Processed by {{name}}",
+    "yourLimit": "Your Limit",
+    "remaining": "Remaining",
+    "submitRequest": "Submit Request",
+    "amountLabel": "Amount (₹)",
+    "reasonLabel": "Reason",
+    "reasonPlaceholder": "e.g. Personal emergency"
+  },
+  "expenses": {
+    "title": "Daily Operations",
+    "subtitle": "Record cash In/Out (Utilities, Bills, etc).",
+    "addTransaction": "Add Transaction",
+    "category": "Category",
+    "description": "Description",
+    "by": "By",
+    "noOperations": "No operations recorded today.",
+    "cashIn": "Cash IN",
+    "cashOut": "Cash OUT",
+    "categoryPlaceholderIn": "e.g. Deposit, Petty Cash Refill",
+    "categoryPlaceholderOut": "e.g. Electricity, Snacks, Repairs",
+    "descriptionPlaceholder": "Optional details...",
+    "saveRecord": "Save Record",
+    "addCashTransaction": "Add Cash Transaction"
+  },
+  "errors": {
+    "unableToLoad": "Unable to load sales data",
+    "refreshPage": "Please refresh the page to try again.",
+    "invalidAmount": "Invalid Amount",
+    "enterValidAmount": "Please enter a valid positive amount.",
+    "limitExceeded": "Limit Exceeded",
+    "exceedsLimit": "This amount exceeds your Cash Advance Limit. Limit: {{limit}}, Current: {{current}}, Remaining: {{remaining}}"
+  }
+}

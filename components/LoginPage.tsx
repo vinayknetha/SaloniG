@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Scissors, Lock, User, ArrowRight, Globe, Loader2, KeyRound } from 'lucide-react';
 import { Employee } from '../types';
 import { useToast } from '../src/contexts';
+import { LanguageSwitcher } from './LanguageSwitcher';
 
 interface RecognizedUser {
   userId: string;
@@ -19,6 +21,7 @@ interface LoginPageProps {
 }
 
 export const LoginPage: React.FC<LoginPageProps> = ({ onLogin, onEnterClientPortal, onForgotPassword, onSignup, recognizedUser, onPasscodeLogin }) => {
+  const { t } = useTranslation(['auth', 'toasts']);
   const toast = useToast();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -28,7 +31,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin, onEnterClientPort
     e.preventDefault();
 
     if (!email || !password) {
-      toast.warning('Missing Fields', 'Please enter email and password');
+      toast.warning(t('toasts:warning.missingFields'), t('toasts:warning.pleaseEnterEmailPassword'));
       return;
     }
 
@@ -62,11 +65,11 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin, onEnterClientPort
         });
       } else {
         const error = await response.json();
-        toast.error('Login Failed', error.message || 'Invalid credentials');
+        toast.error(t('toasts:error.loginFailed'), error.message || t('toasts:error.invalidCredentials'));
       }
     } catch (error) {
       console.error('Login error:', error);
-      toast.error('Login Failed', 'Unable to connect to server');
+      toast.error(t('toasts:error.loginFailed'), t('toasts:error.unableToConnect'));
     } finally {
       setIsLoading(false);
     }
@@ -77,6 +80,11 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin, onEnterClientPort
       <div className="absolute top-[-10%] left-[-10%] w-[40%] h-[40%] bg-indigo-600/10 rounded-full blur-[120px]" />
       <div className="absolute bottom-[-10%] right-[-10%] w-[40%] h-[40%] bg-purple-600/10 rounded-full blur-[120px]" />
 
+      {/* Language Switcher in top right */}
+      <div className="absolute top-4 right-4 z-20">
+        <LanguageSwitcher variant="compact" />
+      </div>
+
       <div className="w-full max-w-md relative z-10">
         <div className="text-center mb-6 sm:mb-10">
           <div className="inline-flex items-center justify-center w-16 h-16 sm:w-20 sm:h-20 bg-indigo-600 rounded-3xl shadow-2xl shadow-indigo-600/20 mb-6 transform -rotate-6">
@@ -86,7 +94,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin, onEnterClientPort
             SalonMate
           </h1>
           <p className="text-slate-400 font-medium text-sm sm:text-base">
-            Professional Salon Management
+            {t('login.subtitle')}
           </p>
         </div>
 
@@ -104,14 +112,14 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin, onEnterClientPort
                   </span>
                 </div>
                 <div className="text-left">
-                  <div className="text-sm opacity-80">Welcome back</div>
+                  <div className="text-sm opacity-80">{t('login.welcomeBack')}</div>
                   <div className="font-black">{recognizedUser.displayName}</div>
                 </div>
                 <KeyRound className="w-5 h-5 ml-auto" />
               </button>
               <div className="flex items-center gap-4 my-4">
                 <div className="flex-1 h-px bg-slate-700" />
-                <span className="text-slate-500 text-xs font-medium">or sign in with email</span>
+                <span className="text-slate-500 text-xs font-medium">{t('login.orSignInWithEmail')}</span>
                 <div className="flex-1 h-px bg-slate-700" />
               </div>
             </div>
@@ -119,7 +127,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin, onEnterClientPort
 
           <form onSubmit={handleLogin} className="space-y-4 sm:space-y-5">
             <div className="space-y-2">
-              <label className="text-xs font-bold uppercase tracking-widest text-slate-500 ml-1">Email</label>
+              <label className="text-xs font-bold uppercase tracking-widest text-slate-500 ml-1">{t('login.emailLabel')}</label>
               <div className="relative">
                 <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
                   <User className="h-5 w-5 text-slate-500" />
@@ -129,14 +137,14 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin, onEnterClientPort
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="Enter your email"
+                  placeholder={t('login.emailPlaceholder')}
                   className="w-full bg-slate-800/50 border border-slate-700 focus:border-indigo-500 rounded-2xl py-3 sm:py-4 pl-12 pr-4 outline-none text-white transition-all placeholder:text-slate-600"
                 />
               </div>
             </div>
 
             <div className="space-y-2">
-              <label className="text-xs font-bold uppercase tracking-widest text-slate-500 ml-1">Password</label>
+              <label className="text-xs font-bold uppercase tracking-widest text-slate-500 ml-1">{t('login.passwordLabel')}</label>
               <div className="relative">
                 <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
                   <Lock className="h-5 w-5 text-slate-500" />
@@ -146,7 +154,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin, onEnterClientPort
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Enter your password"
+                  placeholder={t('login.passwordPlaceholder')}
                   className="w-full bg-slate-800/50 border border-slate-700 focus:border-indigo-500 rounded-2xl py-3 sm:py-4 pl-12 pr-4 outline-none text-white transition-all placeholder:text-slate-600"
                 />
               </div>
@@ -159,7 +167,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin, onEnterClientPort
                   onClick={onForgotPassword}
                   className="text-sm text-indigo-400 hover:text-indigo-300 font-medium transition-colors"
                 >
-                  Forgot password?
+                  {t('login.forgotPassword')}
                 </button>
               </div>
             )}
@@ -172,11 +180,11 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin, onEnterClientPort
               {isLoading ? (
                 <>
                   <Loader2 className="w-5 h-5 animate-spin" />
-                  Signing In...
+                  {t('login.signingIn')}
                 </>
               ) : (
                 <>
-                  Sign In <ArrowRight className="w-5 h-5" />
+                  {t('login.signInButton')} <ArrowRight className="w-5 h-5" />
                 </>
               )}
             </button>
@@ -185,12 +193,12 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin, onEnterClientPort
           {onSignup && (
             <div className="mt-4 pt-4 border-t border-slate-800">
               <p className="text-center text-slate-500 text-sm">
-                New business?{' '}
+                {t('login.newBusiness')}{' '}
                 <button
                   onClick={onSignup}
                   className="text-indigo-400 font-bold hover:text-indigo-300 transition-colors"
                 >
-                  Create an account
+                  {t('login.createAccount')}
                 </button>
               </p>
             </div>
@@ -204,7 +212,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin, onEnterClientPort
               <div className="bg-indigo-500/20 p-2 rounded-full group-hover:bg-indigo-500 group-hover:text-white transition-colors">
                 <Globe className="w-4 h-4 text-indigo-400 group-hover:text-white" />
               </div>
-              Are you a Customer? Book Online
+              {t('login.customerPortalButton')}
             </button>
           </div>
         </div>
