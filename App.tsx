@@ -20,6 +20,7 @@ import { LiveTrackingMap } from './components/LiveTrackingMap';
 import { FirstArrivalStoreOpen } from './components/FirstArrivalStoreOpen';
 import { ServicesList } from './components/ServicesList';
 import { ServicesCatalog } from './components/ServicesCatalog';
+import { ProductInventory } from './components/ProductInventory';
 import { LanguageSwitcher } from './components/LanguageSwitcher';
 import { GeofenceExitPrompt, useGeofenceExitMonitor } from './components/GeofenceExitPrompt';
 import { useLocationTracking } from './src/hooks/useLocationTracking';
@@ -42,7 +43,8 @@ import { getDeviceFingerprint } from './src/utils/deviceFingerprint';
 import { hasSkippedPasscodeSetup, saveRecognizedUser, getRecognizedUser, clearRecognizedUser } from './src/utils/passcodePersistence';
 import type { ImpersonationState } from './src/utils/authPersistence';
 
-type ViewMode = 'dashboard' | 'history' | 'stores' | 'staff' | 'cash' | 'appointments' | 'storeOpen' | 'superadmin' | 'settings' | 'liveTracking' | 'services' | 'servicesCatalog' | 'profile';
+type ViewMode = 'dashboard' | 'history' | 'stores' | 'staff' | 'cash' | 'appointments' | 'storeOpen' | 'superadmin' | 'settings' | 'liveTracking' | 'services' | 'servicesCatalog' | 'productInventory' | 'profile';
+type ServiceTabMode = 'catalog' | 'inventory';
 type AppMode = 'landing' | 'staff' | 'client' | 'kiosk';
 type AuthView = 'login' | 'forgot-password' | 'reset-password' | 'accept-invite' | 'signup';
 
@@ -287,6 +289,7 @@ const App: React.FC = () => {
   const [selectedClient, setSelectedClient] = useState<Client | null>(null);
   const [showCompletionMessage, setShowCompletionMessage] = useState(false);
   const [viewMode, setViewMode] = useState<ViewMode>('dashboard');
+  const [serviceTabMode, setServiceTabMode] = useState<ServiceTabMode>('catalog');
   const [selectedEmployeeForView, setSelectedEmployeeForView] = useState<Employee | null>(null);
   const [selectedStoreIdForMap, setSelectedStoreIdForMap] = useState<string | undefined>(undefined);
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
@@ -1906,8 +1909,6 @@ const App: React.FC = () => {
         storeName={selectedLandingStore.name}
         onCheckIn={(appointmentId, customerName) => {
           console.log(`Kiosk check-in: ${customerName} (${appointmentId})`);
-          // Refresh appointments to show the new check-in
-          fetchMyAppointments();
         }}
         onExit={() => {
           setSelectedLandingStore(null);
@@ -2355,7 +2356,37 @@ const App: React.FC = () => {
                 businessId={barber.currentUser?.businessId}
              />
         ) : viewMode === 'servicesCatalog' && isOwner ? (
-             <ServicesCatalog businessId={barber.currentUser?.businessId} />
+             <div className="space-y-4">
+               <div className="flex gap-2 px-4 pt-4">
+                 <button
+                   onClick={() => setServiceTabMode('catalog')}
+                   className={`px-4 py-2 rounded-xl font-medium transition-all ${
+                     serviceTabMode === 'catalog'
+                       ? 'bg-emerald-600 text-white'
+                       : 'bg-slate-800 text-slate-400 hover:bg-slate-700'
+                   }`}
+                 >
+                   <Scissors className="w-4 h-4 inline-block mr-2" />
+                   Services Catalog
+                 </button>
+                 <button
+                   onClick={() => setServiceTabMode('inventory')}
+                   className={`px-4 py-2 rounded-xl font-medium transition-all ${
+                     serviceTabMode === 'inventory'
+                       ? 'bg-violet-600 text-white'
+                       : 'bg-slate-800 text-slate-400 hover:bg-slate-700'
+                   }`}
+                 >
+                   <LayoutDashboard className="w-4 h-4 inline-block mr-2" />
+                   Product Inventory
+                 </button>
+               </div>
+               {serviceTabMode === 'catalog' ? (
+                 <ServicesCatalog businessId={barber.currentUser?.businessId} />
+               ) : (
+                 <ProductInventory businessId={barber.currentUser?.businessId} storeId={barber.currentUser?.storeId} />
+               )}
+             </div>
         ) : viewMode === 'superadmin' && isSuperAdmin ? (
              <SuperAdminDashboard
                 tenants={tenants}
