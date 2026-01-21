@@ -2663,7 +2663,7 @@ app.get('/api/service-history', async (req, res) => {
              client_email as "clientEmail", services, start_time as "startTime", end_time as "endTime",
              total_amount as "totalAmount", tip_amount as "tipAmount", payment_method as "paymentMethod",
              session_type as "sessionType", store_id as "storeId", employee_id as "employeeId",
-             employee_name as "employeeName"
+             employee_name as "employeeName", split_payments as "splitPayments"
       FROM service_history
       ${whereClause}
       ${orderBy}
@@ -2695,6 +2695,7 @@ app.get('/api/service-history', async (req, res) => {
       totalAmount: parseFloat(row.totalAmount),
       tipAmount: parseFloat(row.tipAmount || 0),
       paymentMethod: row.paymentMethod,
+      splitPayments: row.splitPayments,
       type: row.sessionType,
       storeId: row.storeId,
       employeeId: row.employeeId,
@@ -4001,14 +4002,14 @@ app.patch('/api/appointments/:id/assign', async (req, res) => {
 app.get('/api/cash-requests', async (req, res) => {
   try {
     const { status, storeId, businessId } = req.query;
+    // processed_by stores user_id, so join directly to users table
     let query = `SELECT cr.id, cr.requester_id as "requesterId", cr.requester_name as "requesterName",
                         cr.requester_role as "requesterRole", cr.store_id as "storeId", cr.amount, cr.reason,
                         cr.status, cr.request_date as "requestDate", cr.processed_at as "processedAt",
                         cr.processed_by as "processedBy",
-                        COALESCE(s.full_name, CONCAT(u.first_name, ' ', u.last_name)) as "processedByName"
+                        u.display_name as "processedByName"
                  FROM cash_requests cr
-                 LEFT JOIN staff s ON cr.processed_by::uuid = s.staff_id
-                 LEFT JOIN users u ON s.user_id = u.user_id`;
+                 LEFT JOIN users u ON cr.processed_by = u.user_id`;
     const params: string[] = [];
     const conditions: string[] = [];
 
@@ -4032,10 +4033,17 @@ app.get('/api/cash-requests', async (req, res) => {
     
     const result = await pool.query(query, params);
     res.json(result.rows.map(row => ({
-      ...row,
+      id: row.id,
+      requesterId: row.requesterId,
+      requesterName: row.requesterName,
+      requesterRole: row.requesterRole,
+      storeId: row.storeId,
       amount: parseFloat(row.amount),
+      reason: row.reason,
+      status: row.status,
       requestDate: parseInt(row.requestDate),
-      processedAt: row.processedAt ? parseInt(row.processedAt) : undefined
+      processedAt: row.processedAt ? parseInt(row.processedAt) : undefined,
+      processedBy: row.processedByName || null // Return the processor's name, not UUID
     })));
   } catch (error) {
     console.error('Error fetching cash requests:', error);
@@ -4124,8 +4132,8 @@ app.put('/api/cash-requests/:id', async (req, res) => {
       `UPDATE cash_requests SET status = $1, processed_at = $2, processed_by = $3 WHERE id = $4
        RETURNING id, requester_id as "requesterId", requester_name as "requesterName",
                  requester_role as "requesterRole", store_id as "storeId", amount, reason,
-                 status, request_date as "requestDate", processed_at as "processedAt", processed_by as "processedBy"`,
-      [status, processedAt, processedBy, id]
+                 status, request_date as "requestDate", processed_at as "processedAt", processed_by as "processedById"`,
+      [status, processedAt, processorId || null, id]
     );
 
     if (result.rows.length === 0) {
@@ -4144,7 +4152,7 @@ app.put('/api/cash-requests/:id', async (req, res) => {
       status: row.status,
       requestDate: parseInt(row.requestDate),
       processedAt: row.processedAt ? parseInt(row.processedAt) : undefined,
-      processedBy: row.processedBy
+      processedBy: processedBy // Return the name passed from frontend
     });
   } catch (error) {
     console.error('Error updating cash request:', error);
@@ -4155,30 +4163,35 @@ app.put('/api/cash-requests/:id', async (req, res) => {
 app.get('/api/cash-ops', async (req, res) => {
   try {
     const { storeId, date, businessId } = req.query;
-    let query = `SELECT id, store_id as "storeId", type, category, amount, description,
-                        recorded_by as "recordedBy", date FROM cash_ops`;
+    // recorded_by stores staff_id, so join staff then users to get display_name
+    let query = `SELECT co.id, co.store_id as "storeId", co.type, co.category, co.amount, co.description,
+                        co.recorded_by as "recordedBy", co.date,
+                        u.display_name as "performedBy"
+                 FROM cash_ops co
+                 LEFT JOIN staff s ON co.recorded_by = s.staff_id
+                 LEFT JOIN users u ON s.user_id = u.user_id`;
     const params: string[] = [];
     const conditions: string[] = [];
 
     if (businessId) {
-      conditions.push(`store_id IN (SELECT store_id FROM stores WHERE business_id = $${params.length + 1})`);
+      conditions.push(`co.store_id IN (SELECT store_id FROM stores WHERE business_id = $${params.length + 1})`);
       params.push(businessId as string);
     }
     if (storeId) {
-      conditions.push(`store_id = $${params.length + 1}`);
+      conditions.push(`co.store_id = $${params.length + 1}`);
       params.push(storeId as string);
     }
 
     if (conditions.length > 0) {
       query += ' WHERE ' + conditions.join(' AND ');
     }
-    query += ' ORDER BY date DESC';
+    query += ' ORDER BY co.date DESC';
     
     const result = await pool.query(query, params);
     res.json(result.rows.map(row => ({
       ...row,
       amount: parseFloat(row.amount),
-      date: parseInt(row.date)
+      date: new Date(row.date).getTime() // Convert DATE to timestamp
     })));
   } catch (error) {
     console.error('Error fetching cash ops:', error);
@@ -4202,16 +4215,20 @@ app.post('/api/cash-ops', async (req, res) => {
       }
     }
 
-    const id = `cop_${Date.now()}`;
-    const date = Date.now();
+    const dateTimestamp = Date.now();
+    const dateForDb = new Date().toISOString().split('T')[0]; // Format as YYYY-MM-DD for DATE column
 
-    await pool.query(
-      `INSERT INTO cash_ops (id, store_id, type, category, amount, description, recorded_by, date)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-      [id, storeId, type, category, amount, description, recordedBy, date]
+    // Let the database auto-generate the id (SERIAL)
+    // operation_type is NOT NULL, so set it same as type
+    const result = await pool.query(
+      `INSERT INTO cash_ops (store_id, type, operation_type, category, amount, description, recorded_by, date)
+       VALUES ($1, $2, $2, $3, $4, $5, $6, $7)
+       RETURNING id`,
+      [storeId, type, category, amount, description, recordedBy, dateForDb]
     );
 
-    res.json({ id, storeId, type, category, amount, description, recordedBy, date });
+    const id = result.rows[0].id;
+    res.json({ id, storeId, type, category, amount, description, recordedBy, date: dateTimestamp });
   } catch (error) {
     console.error('Error creating cash operation:', error);
     res.status(500).json({ error: 'Failed to create cash operation' });
@@ -5932,7 +5949,7 @@ app.post('/api/store-operations/open', async (req, res) => {
 
 app.post('/api/store-operations/close', async (req, res) => {
   try {
-    const { storeId, closedBy, closedByName, closingCash, notes, forceClose } = req.body;
+    const { storeId, closedBy, closedByName, closingCash, expectedClosingBalance, cashVariance, notes, forceClose } = req.body;
     const today = new Date().toISOString().split('T')[0];
     const now = new Date();
 
@@ -5990,9 +6007,10 @@ app.post('/api/store-operations/close', async (req, res) => {
     await pool.query(`
       UPDATE store_daily_operations
       SET closed_at = $1, closing_notes = $2, status = 'closed', updated_at = $1,
-          actual_closing_balance = $5, closing_responsibility_accepted = $6, closed_by = $7
+          actual_closing_balance = $5, expected_closing_balance = $8, cash_variance = $9,
+          closing_responsibility_accepted = $6, closed_by = $7
       WHERE store_id = $3 AND operation_date = $4
-    `, [now, notes || '', storeId, operationDate, closingCash || 0, closingResponsibility === true, closedBy || null]);
+    `, [now, notes || '', storeId, operationDate, closingCash || 0, closingResponsibility === true, closedBy || null, expectedClosingBalance || 0, cashVariance || 0]);
 
     res.json({ success: true, message: 'Store closed successfully' });
   } catch (error) {
@@ -6029,33 +6047,123 @@ app.get('/api/store-operations/clocked-in-staff/:storeId', async (req, res) => {
   }
 });
 
+// Force clock-out all staff at a store
+app.post('/api/store-operations/force-clockout-all/:storeId', async (req, res) => {
+  try {
+    const { storeId } = req.params;
+    const { forcedBy, forcedByName } = req.body;
+    const now = new Date();
+
+    // Find all clocked-in staff at this store
+    const clockedInResult = await pool.query(`
+      SELECT ecr.clock_id, ecr.staff_id, ecr.clock_in_time, u.display_name as name
+      FROM employee_clock_records ecr
+      JOIN staff st ON st.staff_id = ecr.staff_id
+      JOIN users u ON u.user_id = st.user_id
+      WHERE ecr.store_id = $1
+        AND ecr.status = 'clocked_in'
+        AND ecr.clock_out_time IS NULL
+        AND ecr.is_deleted = false
+    `, [storeId]);
+
+    if (clockedInResult.rows.length === 0) {
+      return res.json({ success: true, message: 'No staff to clock out', count: 0 });
+    }
+
+    // Force clock-out each staff member
+    const clockIds = clockedInResult.rows.map(r => r.clock_id);
+    
+    await pool.query(`
+      UPDATE employee_clock_records
+      SET
+        clock_out_time = $1,
+        clock_out_method = 'force_logout',
+        status = 'clocked_out',
+        updated_at = $1,
+        notes = CONCAT(COALESCE(notes, ''), ' [Force logged out by ', $3, ' during store close]')
+      WHERE clock_id = ANY($2)
+    `, [now, clockIds, forcedByName || 'Manager']);
+
+    // End tracking sessions for Live Map
+    const staffIds = clockedInResult.rows.map(r => r.staff_id);
+    await pool.query(`
+      UPDATE employee_tracking_sessions
+      SET end_time = $1, end_reason = 'force_clockout', updated_at = $1
+      WHERE staff_id = ANY($2) AND end_time IS NULL
+    `, [now, staffIds]);
+
+    const staffNames = clockedInResult.rows.map(r => r.name).join(', ');
+    res.json({ 
+      success: true, 
+      message: `Force clocked out ${clockedInResult.rows.length} staff: ${staffNames}`,
+      count: clockedInResult.rows.length,
+      staff: clockedInResult.rows.map(r => ({ staffId: r.staff_id, name: r.name }))
+    });
+  } catch (error) {
+    console.error('Error force clocking out staff:', error);
+    res.status(500).json({ error: 'Failed to force clock out staff' });
+  }
+});
+
 app.get('/api/store-operations/expected-balance/:storeId', async (req, res) => {
   try {
     const { storeId } = req.params;
     const today = new Date().toISOString().split('T')[0];
     
+    // Get opening cash from today's store operation
     const opsResult = await pool.query(
-      'SELECT total_cash_collected FROM store_daily_operations WHERE store_id = $1 AND operation_date = $2',
+      'SELECT opening_cash FROM store_daily_operations WHERE store_id = $1 AND operation_date = $2',
       [storeId, today]
     );
     
-    const openingCash = parseFloat(opsResult.rows[0]?.total_cash_collected || 0);
+    const openingCash = parseFloat(opsResult.rows[0]?.opening_cash || 0);
     
+    // Get cash from service sessions (split_payments->>'CASH')
     const cashResult = await pool.query(`
       SELECT COALESCE(SUM(
-        CASE WHEN payment_method = 'cash' THEN total_amount ELSE 0 END
+        CASE 
+          WHEN split_payments IS NOT NULL THEN (split_payments->>'CASH')::numeric
+          WHEN payment_method = 'cash' THEN total_amount + COALESCE(tip_amount, 0)
+          ELSE 0 
+        END
       ), 0) as total_cash
       FROM service_history
       WHERE store_id = $1 AND DATE(end_time) = $2
     `, [storeId, today]);
     
     const todayCash = parseFloat(cashResult.rows[0]?.total_cash || 0);
-    const expectedBalance = openingCash + todayCash;
     
-    res.json({ expectedBalance, openingCash, todayCash });
+    // Get approved cash advances (outflow)
+    const advancesResult = await pool.query(`
+      SELECT COALESCE(SUM(amount), 0) as total_advances
+      FROM cash_requests
+      WHERE store_id = $1 AND status = 'APPROVED' AND DATE(to_timestamp(processed_at / 1000)) = $2
+    `, [storeId, today]);
+    
+    const totalAdvances = parseFloat(advancesResult.rows[0]?.total_advances || 0);
+    
+    // Get store expenses (outflow - type = 'OUT')
+    const expensesResult = await pool.query(`
+      SELECT COALESCE(SUM(amount), 0) as total_expenses
+      FROM cash_ops
+      WHERE store_id = $1 AND type = 'OUT' AND date = $2
+    `, [storeId, today]);
+    
+    const totalExpenses = parseFloat(expensesResult.rows[0]?.total_expenses || 0);
+    
+    // Net Cash in Drawer = Opening + Sales Cash - Advances - Expenses
+    const expectedBalance = openingCash + todayCash - totalAdvances - totalExpenses;
+    
+    res.json({ 
+      expectedBalance, 
+      openingCash, 
+      todayCash,
+      totalAdvances,
+      totalExpenses
+    });
   } catch (error) {
     console.error('Error calculating expected balance:', error);
-    res.json({ expectedBalance: 0, openingCash: 0, todayCash: 0 });
+    res.json({ expectedBalance: 0, openingCash: 0, todayCash: 0, totalAdvances: 0, totalExpenses: 0 });
   }
 });
 

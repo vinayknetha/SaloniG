@@ -190,8 +190,11 @@ const App: React.FC = () => {
           SessionPersistence.attachNetworkListener();
 
           // Restore the barber state
-          // Build roles array - include the stored role and designation if different
-          const restoredRoles: string[] = [storedAuth.role];
+          // Use stored roles array if available, otherwise build from role
+          const restoredRoles: string[] = storedAuth.roles && storedAuth.roles.length > 0 
+            ? [...storedAuth.roles] 
+            : [storedAuth.role];
+          // Also include designation if different
           if (staffData.designation && !restoredRoles.includes(staffData.designation)) {
             restoredRoles.push(staffData.designation);
           }
@@ -260,7 +263,7 @@ const App: React.FC = () => {
             storeName: storedAuth.storeName,
             name: storedAuth.userName,
             role: storedAuth.role,
-            roles: [storedAuth.role]
+            roles: storedAuth.roles && storedAuth.roles.length > 0 ? storedAuth.roles : [storedAuth.role]
           },
           status: BarberStatus.IDLE,
           activeSession: restoredSession
@@ -455,7 +458,8 @@ const App: React.FC = () => {
         ]);
         const cashRequests = requestsRes.ok ? await requestsRes.json() : [];
         const rawOps = opsRes.ok ? await opsRes.json() : [];
-        const cashOps = rawOps.map((op: any) => ({ ...op, performedBy: op.recordedBy }));
+        // performedBy now comes from API (user display_name)
+        const cashOps = rawOps.map((op: any) => ({ ...op, performedBy: op.performedBy || op.recordedBy }));
         setBarber(prev => ({ ...prev, cashRequests, cashOps }));
       } catch (error) {
         console.error('Failed to fetch cash data:', error);
@@ -757,6 +761,13 @@ const App: React.FC = () => {
     // Save auth for session persistence (only if we have valid identifiers)
     if (staffId && employee.businessId) {
       const storeName = barber.stores.find(s => s.id === assignedStoreId || s.storeId === assignedStoreId)?.name || employee.storeName || '';
+      // Build full roles array including activeRole and any additional roles from employee
+      const fullRoles: string[] = [activeRole];
+      if (employee.roles) {
+        employee.roles.forEach(r => {
+          if (!fullRoles.includes(r)) fullRoles.push(r);
+        });
+      }
       AuthPersistence.save({
         userId: employee.id || staffId,
         staffId: staffId,
@@ -764,7 +775,8 @@ const App: React.FC = () => {
         storeId: assignedStoreId || '',
         storeName: storeName,
         userName: employee.name || employee.displayName || '',
-        role: activeRole
+        role: activeRole,
+        roles: fullRoles
       });
     }
 
@@ -1826,7 +1838,7 @@ const App: React.FC = () => {
           body: JSON.stringify({
             status,
             processedBy: barber.currentUser?.name,
-            processorId: barber.currentUser?.staffId || barber.currentUser?.id
+            processorId: barber.currentUser?.id // Use user_id, not staffId
           })
         });
         if (response.ok) {
@@ -1862,7 +1874,7 @@ const App: React.FC = () => {
             category: op.category,
             amount: op.amount,
             description: op.description,
-            recordedBy: op.performedBy,
+            recordedBy: barber.currentUser?.staffId, // Send staff ID (UUID), not user ID
             businessId: barber.currentUser?.businessId
           })
         });
@@ -1870,7 +1882,7 @@ const App: React.FC = () => {
           const savedOp = await response.json();
           setBarber(prev => ({
             ...prev,
-            cashOps: [...prev.cashOps, { ...savedOp, performedBy: savedOp.recordedBy }]
+            cashOps: [...prev.cashOps, { ...savedOp, performedBy: op.performedBy }] // Keep original name for display
           }));
         }
       } catch (error) {
@@ -2045,8 +2057,10 @@ const App: React.FC = () => {
   const isManagementRole = !isSuperAdmin && (
     barber.currentUser?.role === 'Owner' ||
     barber.currentUser?.role === 'Manager' ||
+    barber.currentUser?.role === 'ShopIncharge' ||
     barber.currentUser?.roles?.includes('Owner') ||
-    barber.currentUser?.roles?.includes('Manager')
+    barber.currentUser?.roles?.includes('Manager') ||
+    barber.currentUser?.roles?.includes('ShopIncharge')
   );
   const isOwner = !isSuperAdmin && (barber.currentUser?.role === 'Owner' || barber.currentUser?.roles?.includes('Owner'));
   const activeRole = barber.currentUser?.role || 'Barber';

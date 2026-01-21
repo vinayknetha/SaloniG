@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { ActiveSession, Employee, Store, PaymentMethod, CashRequest, CashOp } from '../types';
 import { formatCurrency } from '../constants';
 import { isSameDay } from '../utils/date';
-import { IndianRupee, CreditCard, Banknote, Calendar, ChevronLeft, ChevronRight, TrendingUp, Wallet, Building2, User, ArrowRight, HandCoins, ArrowDownCircle, ArrowUpCircle, Plus, Check, X, AlertCircle, Lock } from 'lucide-react';
+import { IndianRupee, CreditCard, Banknote, Calendar, ChevronLeft, ChevronRight, TrendingUp, Wallet, Building2, User, ArrowRight, HandCoins, ArrowDownCircle, ArrowUpCircle, Plus, Check, X, AlertCircle, Lock, Eye, Receipt, Clock, Heart } from 'lucide-react';
 import { useToast } from '../src/contexts';
 import { useRoleBasedFiltering } from '../src/hooks/useRoleBasedFiltering';
 
@@ -32,6 +32,7 @@ export const CashManagement: React.FC<CashManagementProps> = ({
   // Modal States
   const [isRequestModalOpen, setIsRequestModalOpen] = useState(false);
   const [isOpModalOpen, setIsOpModalOpen] = useState(false);
+  const [selectedReceipt, setSelectedReceipt] = useState<ActiveSession | null>(null);
   
   // Forms
   const [requestForm, setRequestForm] = useState({ amount: '', reason: '' });
@@ -136,6 +137,71 @@ export const CashManagement: React.FC<CashManagementProps> = ({
     if (showAggregate) return filtered;
     return filtered.filter(o => o.storeId === effectiveStoreId);
   }, [ops, selectedDate, showAggregate, effectiveStoreId]);
+
+  // 4. Combined All Transactions (Sessions + Approved Advances + Expenses)
+  type TransactionItem = {
+    type: 'session' | 'advance' | 'expense';
+    id: string;
+    time: number;
+    description: string;
+    person: string;
+    amount: number;
+    isOutflow: boolean;
+    originalData: ActiveSession | CashRequest | CashOp;
+  };
+
+  const allTransactions = useMemo(() => {
+    const transactions: TransactionItem[] = [];
+    
+    // Add sessions
+    viewSessions.forEach(session => {
+      transactions.push({
+        type: 'session',
+        id: session.id,
+        time: session.endTime || session.startTime,
+        description: session.client?.name || 'Walk-in',
+        person: session.employeeName || 'Unknown',
+        amount: (session.totalAmount || 0) + (session.tipAmount || 0),
+        isOutflow: false,
+        originalData: session
+      });
+    });
+    
+    // Add approved advances (outflow - money given to employee)
+    viewRequests
+      .filter(r => r.status === 'APPROVED' && isSameDay(new Date(r.processedAt || r.requestDate), selectedDate))
+      .forEach(req => {
+        transactions.push({
+          type: 'advance',
+          id: req.id,
+          time: req.processedAt || req.requestDate,
+          description: `Cash Advance: ${req.reason}`,
+          person: req.requesterName,
+          amount: req.amount,
+          isOutflow: true,
+          originalData: req
+        });
+      });
+    
+    // Add expenses (outflow)
+    viewOps
+      .filter(op => op.type === 'OUT')
+      .forEach(op => {
+        transactions.push({
+          type: 'expense',
+          id: String(op.id),
+          time: op.date,
+          description: `${op.category}: ${op.description || 'No description'}`,
+          person: op.performedBy || 'Unknown',
+          amount: op.amount,
+          isOutflow: true,
+          originalData: op
+        });
+      });
+    
+    // Sort by time descending (most recent first)
+    return transactions.sort((a, b) => b.time - a.time);
+  }, [viewSessions, viewRequests, viewOps, selectedDate]);
 
 
   // --- Calculations ---
@@ -287,7 +353,7 @@ export const CashManagement: React.FC<CashManagementProps> = ({
          {[
            { id: 'overview', label: t('tabs.dailyOverview'), icon: TrendingUp },
            { id: 'advances', label: t('tabs.cashAdvances'), icon: HandCoins },
-           { id: 'expenses', label: t('tabs.storeExpenses'), icon: Banknote, hidden: !isManager && !isOwner }
+           { id: 'expenses', label: t('tabs.storeExpenses'), icon: Banknote, hidden: !isManager && !isOwner && !isAccountant && !isShopIncharge }
          ].map(tab => !tab.hidden && (
            <button
              key={tab.id}
@@ -404,7 +470,7 @@ export const CashManagement: React.FC<CashManagementProps> = ({
              <div className="p-4 sm:p-6 border-b border-slate-700/50 flex justify-between items-center">
                 <h3 className="font-bold text-white text-lg">{t('labels.salesHistory')}</h3>
                 <span className="text-xs font-bold text-slate-500 uppercase bg-slate-800 px-3 py-1 rounded-lg border border-slate-700">
-                   {t('labels.transactions', { count: viewSessions.length })}
+                   {t('labels.transactions', { count: allTransactions.length })}
                 </span>
              </div>
              <div className="overflow-x-auto">
@@ -412,39 +478,57 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                  <thead className="bg-slate-800 text-slate-400 uppercase font-bold text-xs">
                    <tr>
                      <th className="px-6 py-4">{t('labels.time')}</th>
-                     <th className="px-6 py-4">{t('labels.client')}</th>
-                     {(isOwner || isManager) && <th className="px-6 py-4">{t('labels.barber')}</th>}
-                     <th className="px-6 py-4">{t('labels.method')}</th>
+                     <th className="px-6 py-4">{t('labels.type', 'Type')}</th>
+                     <th className="px-6 py-4">{t('labels.description', 'Description')}</th>
+                     {(isOwner || isManager) && <th className="px-6 py-4">{t('labels.by', 'By')}</th>}
                      <th className="px-6 py-4 text-right">{t('labels.amount')}</th>
+                     <th className="px-6 py-4 text-center">{t('labels.actions', 'Actions')}</th>
                    </tr>
                  </thead>
                  <tbody className="divide-y divide-slate-700/50">
-                   {viewSessions.length === 0 ? (
-                      <tr><td colSpan={5} className="px-6 py-12 text-center text-slate-500 italic">{t('labels.noTransactions')}</td></tr>
+                   {allTransactions.length === 0 ? (
+                      <tr><td colSpan={6} className="px-6 py-12 text-center text-slate-500 italic">{t('labels.noTransactions')}</td></tr>
                    ) : (
-                      [...viewSessions].reverse().map(session => {
-                        const time = new Date(session.endTime || 0).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
-                        const total = (session.totalAmount || 0) + (session.tipAmount || 0);
+                      allTransactions.map(txn => {
+                        const time = new Date(txn.time).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
+                        const session = txn.type === 'session' ? txn.originalData as ActiveSession : null;
                         return (
-                          <tr key={session.id} className="hover:bg-slate-800/80 transition-colors">
+                          <tr key={`${txn.type}-${txn.id}`} className="hover:bg-slate-800/80 transition-colors">
                             <td className="px-6 py-4 font-mono text-slate-400">{time}</td>
-                            <td className="px-6 py-4 font-bold text-white">{session.client?.name}</td>
+                            <td className="px-6 py-4">
+                              {txn.type === 'session' && (
+                                <span className="text-[10px] font-bold bg-green-500/10 text-green-400 px-2 py-1 rounded border border-green-500/20">SALE</span>
+                              )}
+                              {txn.type === 'advance' && (
+                                <span className="text-[10px] font-bold bg-purple-500/10 text-purple-400 px-2 py-1 rounded border border-purple-500/20">ADVANCE</span>
+                              )}
+                              {txn.type === 'expense' && (
+                                <span className="text-[10px] font-bold bg-red-500/10 text-red-400 px-2 py-1 rounded border border-red-500/20">EXPENSE</span>
+                              )}
+                            </td>
+                            <td className="px-6 py-4 font-bold text-white">{txn.description}</td>
                             {(isOwner || isManager) && (
                                 <td className="px-6 py-4 text-slate-300">
                                    <div className="flex items-center gap-2">
                                      <User className="w-3 h-3 text-slate-500" />
-                                     {session.employeeName || 'Unknown'}
+                                     {txn.person}
                                    </div>
                                 </td>
                             )}
-                            <td className="px-6 py-4">
-                               <div className="flex gap-1">
-                                  {session.splitPayments?.[PaymentMethod.CASH] ? <span className="text-[10px] font-bold bg-green-500/10 text-green-400 px-2 py-0.5 rounded border border-green-500/20">CASH</span> : null}
-                                  {session.splitPayments?.[PaymentMethod.UPI] ? <span className="text-[10px] font-bold bg-orange-500/10 text-orange-400 px-2 py-0.5 rounded border border-orange-500/20">UPI</span> : null}
-                                  {session.splitPayments?.[PaymentMethod.ONLINE] ? <span className="text-[10px] font-bold bg-blue-500/10 text-blue-400 px-2 py-0.5 rounded border border-blue-500/20">CARD</span> : null}
-                               </div>
+                            <td className={`px-6 py-4 text-right font-mono font-bold ${txn.isOutflow ? 'text-red-400' : 'text-green-400'}`}>
+                              {txn.isOutflow ? '-' : '+'}{formatCurrency(txn.amount)}
                             </td>
-                            <td className="px-6 py-4 text-right font-mono font-bold text-white">{formatCurrency(total)}</td>
+                            <td className="px-6 py-4 text-center">
+                              {txn.type === 'session' && session && (
+                                <button
+                                  onClick={() => setSelectedReceipt(session)}
+                                  className="p-2 rounded-lg bg-slate-700/50 hover:bg-indigo-600 text-slate-400 hover:text-white transition-colors"
+                                  title={t('labels.viewReceipt', 'View Receipt')}
+                                >
+                                  <Eye className="w-4 h-4" />
+                                </button>
+                              )}
+                            </td>
                           </tr>
                         );
                       })
@@ -556,7 +640,7 @@ export const CashManagement: React.FC<CashManagementProps> = ({
       )}
 
       {/* 3. EXPENSES TAB */}
-      {activeTab === 'expenses' && (isManager || isOwner) && (
+      {activeTab === 'expenses' && (isManager || isOwner || isAccountant || isShopIncharge) && (
          <div className="space-y-6">
             <div className="flex justify-between items-center bg-slate-800/50 p-4 rounded-2xl border border-slate-700">
                <div>
@@ -641,6 +725,149 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                 </div>
                 <button type="submit" className="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-black py-3 rounded-xl mt-2 shadow-lg">{t('advances.submitRequest')}</button>
              </form>
+          </div>
+        </div>
+      )}
+
+      {/* Receipt Modal */}
+      {selectedReceipt && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="bg-slate-900 w-full max-w-md rounded-3xl shadow-2xl border border-slate-700 overflow-hidden">
+             {/* Header */}
+             <div className="bg-gradient-to-r from-indigo-600 to-indigo-700 p-5">
+                <div className="flex justify-between items-start">
+                   <div className="flex items-center gap-3">
+                      <div className="bg-white/20 p-2 rounded-xl">
+                         <Receipt className="w-6 h-6 text-white" />
+                      </div>
+                      <div>
+                         <h3 className="text-xl font-bold text-white">{t('labels.receiptTitle', 'Receipt')}</h3>
+                         <p className="text-indigo-200 text-sm">
+                           {new Date(selectedReceipt.endTime || selectedReceipt.startTime).toLocaleDateString('en-IN', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' })}
+                         </p>
+                      </div>
+                   </div>
+                   <button onClick={() => setSelectedReceipt(null)} className="text-white/80 hover:text-white p-1">
+                      <X className="w-5 h-5" />
+                   </button>
+                </div>
+             </div>
+
+             {/* Content */}
+             <div className="p-5 space-y-5 max-h-[60vh] overflow-y-auto">
+                {/* Client Info */}
+                <div className="flex items-center gap-3">
+                   <div className="w-12 h-12 bg-indigo-500/20 rounded-xl flex items-center justify-center text-indigo-400 font-bold text-xl">
+                      {(selectedReceipt.client?.name || 'G').charAt(0)}
+                   </div>
+                   <div>
+                      <h4 className="font-bold text-white text-lg">{selectedReceipt.client?.name || 'Guest'}</h4>
+                      {selectedReceipt.client?.phone && (
+                        <p className="text-slate-400 text-sm">{selectedReceipt.client.phone}</p>
+                      )}
+                   </div>
+                </div>
+
+                {/* Time & Staff Info */}
+                <div className="flex flex-wrap gap-3 text-sm">
+                   <div className="flex items-center gap-2 bg-slate-800 px-3 py-2 rounded-lg">
+                      <Clock className="w-4 h-4 text-slate-500" />
+                      <span className="text-slate-300">
+                        {new Date(selectedReceipt.endTime || 0).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}
+                      </span>
+                   </div>
+                   {selectedReceipt.employeeName && (
+                     <div className="flex items-center gap-2 bg-slate-800 px-3 py-2 rounded-lg">
+                        <User className="w-4 h-4 text-slate-500" />
+                        <span className="text-slate-300">{selectedReceipt.employeeName}</span>
+                     </div>
+                   )}
+                </div>
+
+                {/* Services List */}
+                <div className="bg-slate-800/50 rounded-xl border border-slate-700 overflow-hidden">
+                   <div className="px-4 py-3 border-b border-slate-700/50">
+                      <h5 className="text-xs font-bold text-slate-500 uppercase tracking-wider">{t('labels.services', 'Services')}</h5>
+                   </div>
+                   <div className="divide-y divide-slate-700/50">
+                      {selectedReceipt.services.map((service, idx) => (
+                        <div key={idx} className="flex justify-between items-center px-4 py-3">
+                           <span className="text-slate-300">{service.name}</span>
+                           <span className="text-white font-mono font-medium">{formatCurrency(service.price)}</span>
+                        </div>
+                      ))}
+                   </div>
+                </div>
+
+                {/* Tip */}
+                {selectedReceipt.tipAmount && (selectedReceipt.tipAmount as number) > 0 && (
+                  <div className="flex justify-between items-center px-4 py-3 bg-pink-500/10 rounded-xl border border-pink-500/20">
+                     <span className="flex items-center gap-2 text-pink-400">
+                        <Heart className="w-4 h-4" /> {t('labels.tip', 'Tip')}
+                     </span>
+                     <span className="text-pink-400 font-mono font-bold">+{formatCurrency(selectedReceipt.tipAmount as number)}</span>
+                  </div>
+                )}
+
+                {/* Payment Breakdown */}
+                <div className="bg-slate-800/50 rounded-xl border border-slate-700 overflow-hidden">
+                   <div className="px-4 py-3 border-b border-slate-700/50">
+                      <h5 className="text-xs font-bold text-slate-500 uppercase tracking-wider">{t('labels.paymentBreakdown', 'Payment Breakdown')}</h5>
+                   </div>
+                   <div className="divide-y divide-slate-700/50">
+                      {selectedReceipt.splitPayments?.[PaymentMethod.CASH] ? (
+                        <div className="flex justify-between items-center px-4 py-3">
+                           <span className="flex items-center gap-2 text-green-400">
+                              <Banknote className="w-4 h-4" /> {t('labels.cash', 'Cash')}
+                           </span>
+                           <span className="text-green-400 font-mono font-medium">{formatCurrency(selectedReceipt.splitPayments[PaymentMethod.CASH])}</span>
+                        </div>
+                      ) : null}
+                      {selectedReceipt.splitPayments?.[PaymentMethod.UPI] ? (
+                        <div className="flex justify-between items-center px-4 py-3">
+                           <span className="flex items-center gap-2 text-orange-400">
+                              <IndianRupee className="w-4 h-4" /> {t('labels.upi', 'UPI')}
+                           </span>
+                           <span className="text-orange-400 font-mono font-medium">{formatCurrency(selectedReceipt.splitPayments[PaymentMethod.UPI])}</span>
+                        </div>
+                      ) : null}
+                      {selectedReceipt.splitPayments?.[PaymentMethod.ONLINE] ? (
+                        <div className="flex justify-between items-center px-4 py-3">
+                           <span className="flex items-center gap-2 text-blue-400">
+                              <CreditCard className="w-4 h-4" /> {t('labels.card', 'Card/Online')}
+                           </span>
+                           <span className="text-blue-400 font-mono font-medium">{formatCurrency(selectedReceipt.splitPayments[PaymentMethod.ONLINE])}</span>
+                        </div>
+                      ) : null}
+                      {!selectedReceipt.splitPayments && selectedReceipt.paymentMethod && (
+                        <div className="flex justify-between items-center px-4 py-3">
+                           <span className="text-slate-300">{selectedReceipt.paymentMethod}</span>
+                           <span className="text-white font-mono font-medium">{formatCurrency((selectedReceipt.totalAmount || 0) + (selectedReceipt.tipAmount || 0))}</span>
+                        </div>
+                      )}
+                   </div>
+                </div>
+
+                {/* Total */}
+                <div className="bg-gradient-to-r from-indigo-600/20 to-indigo-700/20 rounded-xl border border-indigo-500/30 p-4">
+                   <div className="flex justify-between items-center">
+                      <span className="text-indigo-300 font-bold uppercase text-sm">{t('labels.grandTotal', 'Grand Total')}</span>
+                      <span className="text-2xl font-black text-white">
+                        {formatCurrency((selectedReceipt.totalAmount || 0) + ((selectedReceipt.tipAmount as number) || 0))}
+                      </span>
+                   </div>
+                </div>
+             </div>
+
+             {/* Footer */}
+             <div className="p-4 border-t border-slate-700 bg-slate-800/50">
+                <button
+                   onClick={() => setSelectedReceipt(null)}
+                   className="w-full py-3 bg-slate-700 hover:bg-slate-600 text-white font-bold rounded-xl transition-colors"
+                >
+                   {t('common:close', 'Close')}
+                </button>
+             </div>
           </div>
         </div>
       )}

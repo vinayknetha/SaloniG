@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Store, Employee, GeofenceStatus } from '../types';
-import { DoorOpen, DoorClosed, Clock, CheckCircle2, AlertCircle, Loader2, IndianRupee, MapPin, Navigation, User, Calendar, ChevronLeft, ChevronRight } from 'lucide-react';
+import { DoorOpen, DoorClosed, Clock, CheckCircle2, AlertCircle, Loader2, IndianRupee, MapPin, Navigation, User, Calendar, ChevronLeft, ChevronRight, LogOut } from 'lucide-react';
 import { StoreClosingBanner } from './StoreClosingBanner';
 
 interface StoreOpenDashboardProps {
@@ -63,6 +63,7 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
   const [actionLoading, setActionLoading] = useState<string | null>(null);
   const [openingCash, setOpeningCash] = useState<string>('');
   const [closingCash, setClosingCash] = useState<string>('');
+  const [actualCash, setActualCash] = useState<string>('');
   const [notes, setNotes] = useState<string>('');
   const [showOpenModal, setShowOpenModal] = useState<Store | null>(null);
   const [showCloseModal, setShowCloseModal] = useState<Store | null>(null);
@@ -416,7 +417,10 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
       const res = await fetch(`/api/store-operations/expected-balance/${storeId}`);
       if (res.ok) {
         const data = await res.json();
-        setExpectedBalance(data.expectedBalance || 0);
+        const balance = data.expectedBalance || 0;
+        setExpectedBalance(balance);
+        // Pre-fill the closing cash with the expected balance (Net Cash in Drawer)
+        setClosingCash(balance > 0 ? String(balance) : '');
       }
     } catch (error) {
       console.error('Failed to fetch expected balance:', error);
@@ -447,7 +451,9 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
     const storeUuid = store.storeId || store.id;
     setActionLoading(storeUuid);
     
-    const closeOutBalance = parseFloat(closingCash) || 0;
+    const actualCashAmount = parseFloat(actualCash) || 0;
+    const expectedCashAmount = parseFloat(closingCash) || 0;
+    const cashVariance = actualCashAmount - expectedCashAmount;
     
     try {
       const res = await fetch('/api/store-operations/close', {
@@ -457,7 +463,9 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
           storeId: storeUuid,
           closedBy: currentUser?.id,
           closedByName: currentUser?.name,
-          closingCash: closeOutBalance,
+          closingCash: actualCashAmount, // Actual counted cash
+          expectedClosingBalance: expectedCashAmount,
+          cashVariance: cashVariance,
           closingResponsibility: closingResponsibility,
           notes,
           businessId: currentUser?.businessId
@@ -476,12 +484,13 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
               status: 'closed',
               closedAt: new Date().toISOString(),
               closedBy: currentUser?.name || '',
-              closingCash: parseFloat(closingCash) || 0
+              closingCash: actualCashAmount
             }
           } : null);
         }
         setShowCloseModal(null);
         setClosingCash('');
+        setActualCash('');
         setNotes('');
         setClosingResponsibility(false);
       } else {
@@ -1145,10 +1154,10 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
                 <div className="bg-red-900/20 border border-red-500/30 rounded-xl p-4 mb-4">
                   <div className="flex items-start gap-3">
                     <AlertCircle className="w-5 h-5 text-red-400 flex-shrink-0 mt-0.5" />
-                    <div>
+                    <div className="flex-1">
                       <p className="text-red-400 font-bold text-sm">Staff Still Clocked In</p>
                       <p className="text-slate-400 text-xs mb-2">All staff must clock out before closing the store:</p>
-                      <ul className="space-y-1">
+                      <ul className="space-y-1 mb-3">
                         {clockedInStaff.map(staff => (
                           <li key={staff.staffId} className="text-slate-300 text-sm flex items-center gap-2">
                             <User className="w-3 h-3 text-slate-500" />
@@ -1159,33 +1168,92 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
                           </li>
                         ))}
                       </ul>
+                      <button
+                        onClick={async () => {
+                          if (!showCloseModal) return;
+                          const storeUuid = showCloseModal.storeId || showCloseModal.id;
+                          try {
+                            const res = await fetch(`/api/store-operations/force-clockout-all/${storeUuid}`, {
+                              method: 'POST',
+                              headers: { 'Content-Type': 'application/json' },
+                              body: JSON.stringify({
+                                forcedBy: currentUser?.id,
+                                forcedByName: currentUser?.name
+                              })
+                            });
+                            if (res.ok) {
+                              setClockedInStaff([]);
+                            } else {
+                              const error = await res.json();
+                              setErrorMessage(error.message || 'Failed to force logout staff');
+                            }
+                          } catch (error) {
+                            console.error('Error forcing logout:', error);
+                            setErrorMessage('Failed to force logout staff');
+                          }
+                        }}
+                        className="w-full py-2 px-3 bg-red-600 hover:bg-red-500 text-white text-sm font-bold rounded-lg transition-colors flex items-center justify-center gap-2"
+                      >
+                        <LogOut className="w-4 h-4" />
+                        Force Logout All Staff ({clockedInStaff.length})
+                      </button>
                     </div>
                   </div>
                 </div>
               )}
 
               <div className="space-y-4">
+                {/* Expected Balance (Read-only) */}
                 <div>
-                  <label className="block text-sm font-medium text-slate-300 mb-2">Close Out Balance (₹)</label>
+                  <label className="block text-sm font-medium text-slate-300 mb-2">Expected Cash in Drawer (₹)</label>
+                  <div className="relative">
+                    <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 font-bold">₹</span>
+                    <input
+                      type="text"
+                      value={closingCash}
+                      readOnly
+                      className="w-full pl-10 pr-4 py-3 bg-slate-900/50 border border-slate-700 rounded-xl text-white text-lg font-bold cursor-not-allowed opacity-70"
+                    />
+                  </div>
+                  <p className="text-xs text-slate-500 mt-1">Opening + Sales Cash - Advances - Expenses</p>
+                </div>
+
+                {/* Actual Cash (Editable) */}
+                <div>
+                  <label className="block text-sm font-medium text-slate-300 mb-2">Actual Cash Counted (₹) *</label>
                   <div className="relative">
                     <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 font-bold">₹</span>
                     <input
                       type="number"
-                      value={closingCash}
-                      onChange={(e) => setClosingCash(e.target.value)}
-                      placeholder="0"
+                      value={actualCash}
+                      onChange={(e) => setActualCash(e.target.value)}
+                      placeholder="Enter actual cash"
                       className="w-full pl-10 pr-4 py-3 bg-slate-900 border border-slate-700 rounded-xl text-white text-lg font-bold placeholder-slate-500 focus:outline-none focus:border-red-500"
                     />
                   </div>
                   <p className="text-xs text-slate-500 mt-1">Count the physical cash in the drawer</p>
                 </div>
+
+                {/* Discrepancy Warning */}
+                {actualCash && closingCash && parseFloat(actualCash) !== parseFloat(closingCash) && (
+                  <div className={`p-3 rounded-xl border ${parseFloat(actualCash) > parseFloat(closingCash) ? 'bg-green-900/20 border-green-500/30' : 'bg-red-900/20 border-red-500/30'}`}>
+                    <div className="flex items-center gap-2">
+                      <AlertCircle className={`w-4 h-4 ${parseFloat(actualCash) > parseFloat(closingCash) ? 'text-green-400' : 'text-red-400'}`} />
+                      <span className={`text-sm font-bold ${parseFloat(actualCash) > parseFloat(closingCash) ? 'text-green-400' : 'text-red-400'}`}>
+                        Cash {parseFloat(actualCash) > parseFloat(closingCash) ? 'Surplus' : 'Shortage'}: ₹{Math.abs(parseFloat(actualCash) - parseFloat(closingCash)).toFixed(2)}
+                      </span>
+                    </div>
+                  </div>
+                )}
                 
                 <div>
-                  <label className="block text-sm font-medium text-slate-300 mb-2">Closing Notes (Optional)</label>
+                  <label className="block text-sm font-medium text-slate-300 mb-2">
+                    Closing Notes {actualCash && closingCash && parseFloat(actualCash) !== parseFloat(closingCash) ? <span className="text-red-400">*</span> : '(Optional)'}
+                  </label>
                   <textarea
                     value={notes}
                     onChange={(e) => setNotes(e.target.value)}
-                    placeholder="Any closing notes..."
+                    placeholder={actualCash && closingCash && parseFloat(actualCash) !== parseFloat(closingCash) ? "Explain the discrepancy..." : "Any closing notes..."}
                     rows={2}
                     className="w-full px-4 py-3 bg-slate-900 border border-slate-700 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:border-red-500 resize-none"
                   />
@@ -1199,7 +1267,7 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
                     className="mt-0.5 w-5 h-5 rounded border-slate-600 text-red-500 focus:ring-red-500 focus:ring-offset-slate-800"
                   />
                   <span className="text-sm text-slate-300">
-                    I accept responsibility for this close out balance of <span className="font-bold text-white">₹{closingCash || '0'}</span>
+                    I accept responsibility for this close out balance of <span className="font-bold text-white">₹{actualCash || '0'}</span>
                   </span>
                 </label>
               </div>
@@ -1209,6 +1277,7 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
                   onClick={() => {
                     setShowCloseModal(null);
                     setClosingCash('');
+                    setActualCash('');
                     setNotes('');
                     setClosingResponsibility(false);
                     setLocationStatus('idle');
@@ -1221,7 +1290,13 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
                 </button>
                 <button
                   onClick={() => handleCloseStore(showCloseModal)}
-                  disabled={actionLoading !== null || !closingResponsibility || !closingCash || clockedInStaff.length > 0}
+                  disabled={
+                    actionLoading !== null || 
+                    !closingResponsibility || 
+                    !actualCash || 
+                    clockedInStaff.length > 0 ||
+                    (actualCash && closingCash && parseFloat(actualCash) !== parseFloat(closingCash) && !notes.trim())
+                  }
                   className="flex-1 py-3 px-4 bg-red-600 hover:bg-red-500 text-white font-bold rounded-xl transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
                 >
                   {actionLoading ? <Loader2 className="w-5 h-5 animate-spin" /> : clockedInStaff.length > 0 ? 'Clock Out Staff First' : 'Confirm & Close'}
