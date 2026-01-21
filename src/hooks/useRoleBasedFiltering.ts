@@ -12,12 +12,19 @@ interface UseRoleBasedFilteringReturn<T> {
   isOwner: boolean;
   isManager: boolean;
   isSuperAdmin: boolean;
+  isAccountant: boolean;
+  isShopIncharge: boolean;
   isManagementRole: boolean;
   filteredData: T[];
   canViewAll: boolean;
   canViewStore: boolean;
   canManageStaff: boolean;
   canManageCash: boolean;
+  canViewOpeningCash: boolean;
+  canConfirmClosing: boolean;
+  canApproveAdvances: boolean;
+  canViewAllStores: boolean;
+  canApplyDiscounts: boolean;
   currentStoreId: string | undefined;
 }
 
@@ -57,11 +64,51 @@ export function useRoleBasedFiltering<T extends Record<string, any>>({
            false;
   }, [currentUser]);
 
-  const isManagementRole = isOwner || isManager || isSuperAdmin;
+  const isAccountant = useMemo(() => {
+    if (!currentUser) return false;
+    return currentUser.role === 'Accountant' ||
+           currentUser.roles?.includes('Accountant') ||
+           false;
+  }, [currentUser]);
+
+  const isShopIncharge = useMemo(() => {
+    if (!currentUser) return false;
+    return currentUser.role === 'ShopIncharge' ||
+           currentUser.roles?.includes('ShopIncharge') ||
+           false;
+  }, [currentUser]);
+
+  const isManagementRole = isOwner || isManager || isSuperAdmin || isShopIncharge;
   const canViewAll = isSuperAdmin || isOwner;
-  const canViewStore = isOwner || isManager;
-  const canManageStaff = isOwner || isManager;
-  const canManageCash = isOwner || isManager;
+  const canViewStore = isOwner || isManager || isShopIncharge;
+  const canManageStaff = isOwner || isManager || isShopIncharge;
+  const canManageCash = isOwner || isManager || isShopIncharge;
+
+  // New permissions for POS & Cash Management
+  const canViewOpeningCash = useMemo(() => {
+    // Explicitly check for the permission from the user object first (set by server)
+    if (currentUser?.canViewOpeningCash !== undefined) return currentUser.canViewOpeningCash;
+    // Fallback to role-based check
+    return isOwner || isManager || isAccountant || isShopIncharge;
+  }, [currentUser, isOwner, isManager, isAccountant, isShopIncharge]);
+
+  const canConfirmClosing = useMemo(() => {
+    if (currentUser?.canConfirmClosing !== undefined) return currentUser.canConfirmClosing;
+    return isOwner || isManager || isAccountant || isShopIncharge;
+  }, [currentUser, isOwner, isManager, isAccountant, isShopIncharge]);
+
+  const canApproveAdvances = useMemo(() => {
+    if (currentUser?.canApproveAdvances !== undefined) return currentUser.canApproveAdvances;
+    return isOwner || isManager || isShopIncharge; // Accountant cannot approve advances
+  }, [currentUser, isOwner, isManager, isShopIncharge]);
+
+  const canViewAllStores = useMemo(() => {
+    if (currentUser?.canViewAllStores !== undefined) return currentUser.canViewAllStores;
+    return isOwner || isSuperAdmin || isAccountant;
+  }, [currentUser, isOwner, isSuperAdmin, isAccountant]);
+
+  // Only Owner and Manager can apply discounts to locked bills
+  const canApplyDiscounts = isOwner || isManager;
 
   const currentStoreId = currentUser?.storeId;
 
@@ -106,12 +153,19 @@ export function useRoleBasedFiltering<T extends Record<string, any>>({
     isOwner,
     isManager,
     isSuperAdmin,
+    isAccountant,
+    isShopIncharge,
     isManagementRole,
     filteredData,
     canViewAll,
     canViewStore,
     canManageStaff,
     canManageCash,
+    canViewOpeningCash,
+    canConfirmClosing,
+    canApproveAdvances,
+    canViewAllStores,
+    canApplyDiscounts,
     currentStoreId
   };
 }

@@ -3,8 +3,9 @@ import { useTranslation } from 'react-i18next';
 import { ActiveSession, Employee, Store, PaymentMethod, CashRequest, CashOp } from '../types';
 import { formatCurrency } from '../constants';
 import { isSameDay } from '../utils/date';
-import { IndianRupee, CreditCard, Banknote, Calendar, ChevronLeft, ChevronRight, TrendingUp, Wallet, Building2, User, ArrowRight, HandCoins, ArrowDownCircle, ArrowUpCircle, Plus, Check, X, AlertCircle } from 'lucide-react';
+import { IndianRupee, CreditCard, Banknote, Calendar, ChevronLeft, ChevronRight, TrendingUp, Wallet, Building2, User, ArrowRight, HandCoins, ArrowDownCircle, ArrowUpCircle, Plus, Check, X, AlertCircle, Lock } from 'lucide-react';
 import { useToast } from '../src/contexts';
+import { useRoleBasedFiltering } from '../src/hooks/useRoleBasedFiltering';
 
 interface CashManagementProps {
   currentUser: Employee;
@@ -70,18 +71,29 @@ export const CashManagement: React.FC<CashManagementProps> = ({
   
   const isToday = isSameDay(selectedDate, new Date());
 
-  // --- View Context ---
-  const isOwner = currentUser.role === 'Owner';
-  const isManager = currentUser.role === 'Manager';
-  const effectiveStoreId = isOwner ? selectedStoreId : (currentUser.storeId || 'st1');
-  const showAggregate = isOwner && !selectedStoreId;
+  // --- View Context with Role-Based Permissions ---
+  const {
+    isOwner,
+    isManager,
+    isAccountant,
+    isShopIncharge,
+    canViewOpeningCash,
+    canApproveAdvances,
+    canConfirmClosing,
+    canViewAllStores
+  } = useRoleBasedFiltering({ currentUser, data: [] });
 
-  // Check if there are other approvers (managers/owners) in the system besides current user
+  const effectiveStoreId = (isOwner || canViewAllStores) ? selectedStoreId : (currentUser.storeId || 'st1');
+  const showAggregate = (isOwner || canViewAllStores) && !selectedStoreId;
+
+  // Check if there are other approvers (managers/owners/shop_incharge) in the system besides current user
   const otherApprovers = useMemo(() => {
     return staff.filter(s =>
       s.id !== currentUser.id &&
       s.staffId !== currentUser.staffId &&
-      (s.role === 'Owner' || s.role === 'Manager' || s.roles?.includes('Owner') || s.roles?.includes('Manager'))
+      (s.role === 'Owner' || s.role === 'Manager' || s.role === 'ShopIncharge' ||
+       s.roles?.includes('Owner') || s.roles?.includes('Manager') || s.roles?.includes('ShopIncharge') ||
+       s.canApproveAdvances)
     );
   }, [staff, currentUser.id, currentUser.staffId]);
 
@@ -463,14 +475,16 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                ) : (
                    viewRequests.map(req => {
                       const isHighValue = req.amount > 5000;
-                      const isManagerRequest = req.requesterRole?.toUpperCase() === 'MANAGER';
+                      const isManagerRequest = req.requesterRole?.toUpperCase() === 'MANAGER' || req.requesterRole?.toUpperCase() === 'SHOPINCHARGE';
                       // Check if this is the current user's own request (compare by ID, staffId, or name)
                       const isSelfRequest = req.requesterId === currentUser.id ||
                                            req.requesterId === currentUser.staffId ||
                                            (req.requesterName && currentUser.name && req.requesterName.toLowerCase() === currentUser.name.toLowerCase());
-                      // Managers can only be approved by Owner; high value requests also need Owner
+                      // Use permission-based check instead of hardcoded role check
+                      // Managers/ShopIncharge can only be approved by Owner; high value requests also need Owner
+                      // Accountants cannot approve advances (canApproveAdvances will be false)
                       // Self-approval is blocked UNLESS user is the only approver in the system
-                      const canApproveRole = isOwner || (isManager && !isHighValue && !isManagerRequest);
+                      const canApproveRole = isOwner || (canApproveAdvances && !isHighValue && !isManagerRequest);
                       const canApprove = canApproveRole && (!isSelfRequest || isOnlyApprover);
                       
                       return (
@@ -497,7 +511,7 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                                 <p className="text-sm text-slate-400 mt-1">"{req.reason}"</p>
                              </div>
 
-                             {req.status === 'PENDING' && (isManager || isOwner) ? (
+                             {req.status === 'PENDING' && (canApproveAdvances || isOwner) ? (
                                 <div className="mt-auto pt-3 flex gap-2">
                                    {!isSelfRequest && (
                                       <button

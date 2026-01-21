@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import { DoorOpen, MapPin, Loader2, AlertCircle, CheckCircle2, Navigation, IndianRupee } from 'lucide-react';
+import { DoorOpen, MapPin, Loader2, AlertCircle, CheckCircle2, Navigation, IndianRupee, Lock, Unlock } from 'lucide-react';
 import { Store, Employee, GeofenceStatus } from '../types';
 
 interface FirstArrivalStoreOpenProps {
   store: Store;
   currentUser: Employee;
+  businessId?: string;
   onOpenStore: (openingCash: number, notes: string) => Promise<boolean>;
   onCancel: () => void;
   onClockInAfterOpen?: () => void;
@@ -15,6 +16,7 @@ type VerificationState = 'checking' | 'at_location' | 'not_at_location' | 'error
 export const FirstArrivalStoreOpen: React.FC<FirstArrivalStoreOpenProps> = ({
   store,
   currentUser,
+  businessId,
   onOpenStore,
   onCancel,
   onClockInAfterOpen
@@ -29,14 +31,69 @@ export const FirstArrivalStoreOpen: React.FC<FirstArrivalStoreOpenProps> = ({
   const [clockInAfterOpen, setClockInAfterOpen] = useState(true);
   const [geofenceRequired, setGeofenceRequired] = useState(true);
 
+  // Auto carry-forward state
+  const [previousClosingCash, setPreviousClosingCash] = useState<number | null>(null);
+  const [isFirstTimeSetup, setIsFirstTimeSetup] = useState(false);
+  const [isCarryForwardLocked, setIsCarryForwardLocked] = useState(true);
+  const [loadingPreviousCash, setLoadingPreviousCash] = useState(true);
+
   const storeId = store.storeId || store.id;
+
+  // Check if user can override carry-forward (only Owner)
+  const canOverrideCarryForward = currentUser.role === 'Owner' || currentUser.roles?.includes('Owner');
 
   // Check if employee has permission to open store
   const canOpenStore = currentUser.canOpenStore ||
     currentUser.role === 'Owner' ||
     currentUser.role === 'Manager' ||
+    currentUser.role === 'ShopIncharge' ||
     currentUser.roles?.includes('Owner') ||
-    currentUser.roles?.includes('Manager');
+    currentUser.roles?.includes('Manager') ||
+    currentUser.roles?.includes('ShopIncharge');
+
+  // Fetch previous day's closing cash for auto carry-forward
+  useEffect(() => {
+    const fetchPreviousClosingCash = async () => {
+      setLoadingPreviousCash(true);
+      try {
+        // Fetch store operations status which includes last closing cash
+        const response = await fetch(`/api/store-operations/status?businessId=${businessId || ''}`);
+
+        if (response.ok) {
+          const data = await response.json();
+          const storeStatus = data.find((s: any) => s.storeId === storeId);
+
+          if (storeStatus?.lastClosingCash !== null && storeStatus?.lastClosingCash !== undefined) {
+            // Found previous closing cash - auto-populate
+            const lastClosing = parseFloat(storeStatus.lastClosingCash) || 0;
+            setPreviousClosingCash(lastClosing);
+            setOpeningCash(lastClosing.toString());
+            setIsFirstTimeSetup(false);
+          } else {
+            // No previous closing cash found - first time setup
+            setIsFirstTimeSetup(true);
+            setPreviousClosingCash(null);
+            setIsCarryForwardLocked(false); // Allow manual entry for first time
+          }
+        } else {
+          // API error - allow manual entry
+          setIsFirstTimeSetup(true);
+          setIsCarryForwardLocked(false);
+        }
+      } catch (error) {
+        console.error('Error fetching previous closing cash:', error);
+        // On error, allow manual entry
+        setIsFirstTimeSetup(true);
+        setIsCarryForwardLocked(false);
+      } finally {
+        setLoadingPreviousCash(false);
+      }
+    };
+
+    if (storeId) {
+      fetchPreviousClosingCash();
+    }
+  }, [storeId, businessId]);
 
   // Verify location on mount
   useEffect(() => {
@@ -332,14 +389,63 @@ export const FirstArrivalStoreOpen: React.FC<FirstArrivalStoreOpenProps> = ({
               <input
                 type="number"
                 value={openingCash}
-                onChange={(e) => setOpeningCash(e.target.value)}
+                onChange={(e) => {
+                  // Only allow change if not locked or if user can override
+                  if (!isCarryForwardLocked || canOverrideCarryForward) {
+                    setOpeningCash(e.target.value);
+                  }
+                }}
                 placeholder="0"
-                className="w-full pl-10 pr-4 py-3 bg-slate-900 border border-slate-700 rounded-xl text-white text-lg font-bold placeholder-slate-500 focus:outline-none focus:border-emerald-500"
+                readOnly={isCarryForwardLocked && !canOverrideCarryForward}
+                className={`w-full pl-10 pr-12 py-3 bg-slate-900 border border-slate-700 rounded-xl text-white text-lg font-bold placeholder-slate-500 focus:outline-none focus:border-emerald-500 ${
+                  isCarryForwardLocked && !canOverrideCarryForward ? 'cursor-not-allowed opacity-75' : ''
+                }`}
               />
+              {/* Lock/Unlock toggle for carry-forward (Owner only) */}
+              {previousClosingCash !== null && canOverrideCarryForward && (
+                <button
+                  type="button"
+                  onClick={() => setIsCarryForwardLocked(!isCarryForwardLocked)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 p-1.5 rounded-lg hover:bg-slate-700 transition-colors"
+                  title={isCarryForwardLocked ? 'Unlock to edit' : 'Lock to carried-forward amount'}
+                >
+                  {isCarryForwardLocked ? (
+                    <Lock className="w-4 h-4 text-amber-400" />
+                  ) : (
+                    <Unlock className="w-4 h-4 text-slate-400" />
+                  )}
+                </button>
+              )}
             </div>
-            <p className="text-xs text-slate-500 mt-1">
-              Count the cash in the drawer and enter the amount
-            </p>
+
+            {/* Carry-forward info message */}
+            {previousClosingCash !== null && !isFirstTimeSetup ? (
+              <div className="mt-2 p-2 bg-blue-500/10 border border-blue-500/20 rounded-lg">
+                <p className="text-xs text-blue-300 flex items-center gap-1">
+                  <CheckCircle2 className="w-3 h-3" />
+                  Auto-filled from yesterday's closing cash (₹{previousClosingCash.toLocaleString('en-IN')})
+                </p>
+                {!canOverrideCarryForward && (
+                  <p className="text-xs text-blue-400/70 mt-1">
+                    Only Owner can modify this amount
+                  </p>
+                )}
+              </div>
+            ) : isFirstTimeSetup ? (
+              <p className="text-xs text-amber-400 mt-1 flex items-center gap-1">
+                <AlertCircle className="w-3 h-3" />
+                First time setup - Enter the cash in the drawer
+              </p>
+            ) : loadingPreviousCash ? (
+              <p className="text-xs text-slate-500 mt-1 flex items-center gap-1">
+                <Loader2 className="w-3 h-3 animate-spin" />
+                Loading previous closing cash...
+              </p>
+            ) : (
+              <p className="text-xs text-slate-500 mt-1">
+                Count the cash in the drawer and enter the amount
+              </p>
+            )}
           </div>
 
           <div>

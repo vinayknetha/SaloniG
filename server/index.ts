@@ -346,15 +346,40 @@ app.post('/api/auth/login', writeLimiter, validate(loginSchema), async (req, res
       let roles = ['Barber'];
       let canOpenStore = userData.canOpenStore || false;
       let canCloseStore = userData.canCloseStore || false;
+      let canViewOpeningCash = false;
+      let canApproveAdvances = false;
+      let canViewAllStores = false;
+      let canConfirmClosing = false;
 
       if (userType === 'owner') {
         role = 'Owner';
         roles = ['Owner', 'Manager', 'Barber'];
         canOpenStore = true;
         canCloseStore = true;
+        canViewOpeningCash = true;
+        canApproveAdvances = true;
+        canViewAllStores = true;
+        canConfirmClosing = true;
       } else if (userType === 'superadmin') {
         role = 'SuperAdmin';
         roles = ['SuperAdmin'];
+        canViewAllStores = true;
+      } else if (userType === 'accountant') {
+        role = 'Accountant';
+        roles = ['Accountant'];
+        canViewOpeningCash = true;
+        canConfirmClosing = true;
+        canViewAllStores = true;
+        canApproveAdvances = false;
+      } else if (userType === 'shop_incharge') {
+        role = 'ShopIncharge';
+        roles = ['ShopIncharge', 'Manager', 'Barber'];
+        canOpenStore = true;
+        canCloseStore = true;
+        canViewOpeningCash = true;
+        canConfirmClosing = true;
+        canViewAllStores = false; // Only own store
+        canApproveAdvances = true;
       } else {
         const designation = (userData.designation || '').toLowerCase();
         if (designation.includes('owner')) {
@@ -362,11 +387,35 @@ app.post('/api/auth/login', writeLimiter, validate(loginSchema), async (req, res
           roles = ['Owner', 'Manager', 'Barber'];
           canOpenStore = true;
           canCloseStore = true;
+          canViewOpeningCash = true;
+          canApproveAdvances = true;
+          canViewAllStores = true;
+          canConfirmClosing = true;
+        } else if (designation.includes('accountant')) {
+          role = 'Accountant';
+          roles = ['Accountant'];
+          canViewOpeningCash = true;
+          canConfirmClosing = true;
+          canViewAllStores = true;
+          canApproveAdvances = false;
+        } else if (designation.includes('shop') && designation.includes('incharge')) {
+          role = 'ShopIncharge';
+          roles = ['ShopIncharge', 'Manager', 'Barber'];
+          canOpenStore = true;
+          canCloseStore = true;
+          canViewOpeningCash = true;
+          canConfirmClosing = true;
+          canViewAllStores = false;
+          canApproveAdvances = true;
         } else if (designation.includes('manager') || designation.includes('incharge')) {
           role = 'Manager';
           roles = ['Manager', 'Barber'];
           canOpenStore = true;
           canCloseStore = true;
+          canViewOpeningCash = true;
+          canApproveAdvances = true;
+          canViewAllStores = false;
+          canConfirmClosing = true;
         } else if (designation.includes('barber') || designation.includes('stylist')) {
           role = 'Barber';
           roles = ['Barber'];
@@ -383,6 +432,10 @@ app.post('/api/auth/login', writeLimiter, validate(loginSchema), async (req, res
         roles,
         canOpenStore,
         canCloseStore,
+        canViewOpeningCash,
+        canApproveAdvances,
+        canViewAllStores,
+        canConfirmClosing,
         name: userData.displayName || `${authResult.user.firstName} ${authResult.user.lastName}`
       }, 'Login successful');
     }
@@ -2686,6 +2739,145 @@ app.post('/api/service-history', async (req, res) => {
   }
 });
 
+// Apply discount to a locked bill (Owner/Manager only)
+app.post('/api/service-history/:id/apply-discount', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { discountAmount, discountReason, approvedBy, businessId } = req.body;
+
+    if (!discountAmount || discountAmount <= 0) {
+      return res.status(400).json({ error: 'Valid discount amount is required' });
+    }
+
+    if (!discountReason) {
+      return res.status(400).json({ error: 'Discount reason is required' });
+    }
+
+    if (!businessId) {
+      return res.status(400).json({ error: 'businessId is required' });
+    }
+
+    // Fetch the existing bill to validate
+    const billResult = await pool.query(`
+      SELECT sh.*, st.business_id as "businessId"
+      FROM service_history sh
+      LEFT JOIN stores st ON sh.store_id = st.store_id
+      WHERE sh.id = $1
+    `, [id]);
+
+    if (billResult.rows.length === 0) {
+      return res.status(404).json({ error: 'Bill not found' });
+    }
+
+    const bill = billResult.rows[0];
+
+    // Verify business ownership
+    if (bill.businessId && bill.businessId !== businessId) {
+      return res.status(403).json({ error: 'Not authorized to modify this bill' });
+    }
+
+    // Store original amount if not already stored
+    const originalAmount = bill.original_amount || bill.total_amount;
+
+    // Calculate new total (cannot go below 0)
+    const newTotal = Math.max(0, originalAmount - discountAmount);
+
+    // Update the bill with discount
+    await pool.query(`
+      UPDATE service_history
+      SET
+        discount_adjustment = COALESCE(discount_adjustment, 0) + $1,
+        discount_reason = $2,
+        discount_approved_by = $3,
+        discount_approved_at = CURRENT_TIMESTAMP,
+        original_amount = COALESCE(original_amount, total_amount),
+        total_amount = $4
+      WHERE id = $5
+    `, [discountAmount, discountReason, approvedBy, newTotal, id]);
+
+    // Create audit log entry
+    await pool.query(`
+      INSERT INTO bill_audit_log (bill_id, business_id, store_id, action_type, action_by, previous_value, new_value, reason)
+      VALUES ($1, $2, $3, 'discount_applied', $4, $5, $6, $7)
+    `, [
+      id,
+      businessId,
+      bill.store_id,
+      approvedBy,
+      JSON.stringify({ total_amount: bill.total_amount, discount_adjustment: bill.discount_adjustment || 0 }),
+      JSON.stringify({ total_amount: newTotal, discount_adjustment: (bill.discount_adjustment || 0) + discountAmount }),
+      discountReason
+    ]);
+
+    res.json({
+      success: true,
+      message: 'Discount applied successfully',
+      data: {
+        billId: id,
+        originalAmount: originalAmount,
+        discountApplied: discountAmount,
+        totalDiscount: (bill.discount_adjustment || 0) + discountAmount,
+        newTotal: newTotal
+      }
+    });
+  } catch (error) {
+    console.error('Error applying discount:', error);
+    res.status(500).json({ error: 'Failed to apply discount' });
+  }
+});
+
+// Get bill details by ID
+app.get('/api/service-history/:id', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { businessId } = req.query;
+
+    const result = await pool.query(`
+      SELECT
+        sh.id,
+        sh.client_id as "clientId",
+        sh.client_name as "clientName",
+        sh.client_phone as "clientPhone",
+        sh.client_email as "clientEmail",
+        sh.services,
+        sh.start_time as "startTime",
+        sh.end_time as "endTime",
+        sh.total_amount as "totalAmount",
+        sh.tip_amount as "tipAmount",
+        sh.payment_method as "paymentMethod",
+        sh.session_type as "sessionType",
+        sh.store_id as "storeId",
+        sh.employee_id as "employeeId",
+        sh.employee_name as "employeeName",
+        sh.split_payments as "splitPayments",
+        sh.is_locked as "isLocked",
+        sh.locked_at as "lockedAt",
+        sh.discount_adjustment as "discountAdjustment",
+        sh.discount_reason as "discountReason",
+        sh.original_amount as "originalAmount",
+        st.store_name as "storeName"
+      FROM service_history sh
+      LEFT JOIN stores st ON sh.store_id = st.store_id
+      WHERE sh.id = $1
+        ${businessId ? 'AND st.business_id = $2' : ''}
+    `, businessId ? [id, businessId] : [id]);
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: 'Bill not found' });
+    }
+
+    const bill = result.rows[0];
+    res.json({
+      ...bill,
+      services: typeof bill.services === 'string' ? JSON.parse(bill.services) : bill.services,
+      splitPayments: typeof bill.splitPayments === 'string' ? JSON.parse(bill.splitPayments) : bill.splitPayments
+    });
+  } catch (error) {
+    console.error('Error fetching bill details:', error);
+    res.status(500).json({ error: 'Failed to fetch bill details' });
+  }
+});
+
 // Customer lookup by phone (for returning customer detection)
 app.get('/api/customers/lookup', async (req, res) => {
   try {
@@ -3760,6 +3952,49 @@ app.patch('/api/appointments/:id/status', async (req, res) => {
   } catch (error) {
     console.error('Error updating appointment status:', error);
     res.status(500).json({ error: 'Failed to update appointment' });
+  }
+});
+
+// Assign staff to appointment (without changing status)
+app.patch('/api/appointments/:id/assign', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { assignedStaffId, businessId } = req.body;
+
+    if (!businessId) {
+      return res.status(400).json({ error: 'businessId is required' });
+    }
+
+    if (!assignedStaffId) {
+      return res.status(400).json({ error: 'assignedStaffId is required' });
+    }
+
+    // Verify appointment belongs to a store of this business
+    const appointmentCheck = await pool.query(`
+      SELECT a.appointment_id FROM appointments a
+      JOIN stores s ON a.store_id = s.store_id
+      WHERE a.appointment_id = $1 AND s.business_id = $2
+    `, [id, businessId]);
+
+    if (appointmentCheck.rows.length === 0) {
+      return res.status(403).json({ error: 'Appointment not found or does not belong to this business' });
+    }
+
+    const result = await pool.query(`
+      UPDATE appointments
+      SET assigned_staff_id = $1, updated_at = CURRENT_TIMESTAMP
+      WHERE appointment_id = $2
+      RETURNING appointment_id
+    `, [assignedStaffId, id]);
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: 'Appointment not found' });
+    }
+
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Error assigning staff to appointment:', error);
+    res.status(500).json({ error: 'Failed to assign staff' });
   }
 });
 
@@ -9590,6 +9825,992 @@ app.patch('/api/clock/break', writeLimiter, async (req, res) => {
   } catch (error) {
     console.error('Error updating break time:', error);
     sendInternalError(res, 'Failed to update break time');
+  }
+});
+
+// ==========================================
+// PRODUCT INVENTORY & SALES API ENDPOINTS
+// ==========================================
+
+// Get all products for a business
+app.get('/api/products', async (req, res) => {
+  try {
+    const { businessId, category, active, search, storeId } = req.query;
+
+    if (!businessId) {
+      return res.status(400).json({ error: 'businessId is required' });
+    }
+
+    let query = `
+      SELECT
+        p.product_id as "productId",
+        p.name,
+        p.description,
+        p.category,
+        p.brand,
+        p.sku,
+        p.unit,
+        p.mrp,
+        p.selling_price as "sellingPrice",
+        p.cost_price as "costPrice",
+        p.hsn_code as "hsnCode",
+        p.gst_rate as "gstRate",
+        p.barcode,
+        p.image_url as "imageUrl",
+        p.is_active as "isActive",
+        p.display_order as "displayOrder",
+        p.created_at as "createdAt"
+    `;
+
+    // Include inventory if storeId is provided
+    if (storeId) {
+      query += `,
+        COALESCE(pi.current_stock, 0) as "currentStock",
+        COALESCE(pi.reorder_level, 5) as "reorderLevel",
+        pi.last_restocked_at as "lastRestockedAt"
+      FROM products p
+      LEFT JOIN product_inventory pi ON p.product_id = pi.product_id AND pi.store_id = $2
+      WHERE p.business_id = $1 AND p.is_deleted = false
+      `;
+    } else {
+      query += `
+      FROM products p
+      WHERE p.business_id = $1 AND p.is_deleted = false
+      `;
+    }
+
+    const params: any[] = [businessId];
+    if (storeId) params.push(storeId);
+
+    if (category) {
+      params.push(category);
+      query += ` AND p.category = $${params.length}`;
+    }
+
+    if (active !== undefined) {
+      params.push(active === 'true');
+      query += ` AND p.is_active = $${params.length}`;
+    }
+
+    if (search) {
+      params.push(`%${search}%`);
+      query += ` AND (p.name ILIKE $${params.length} OR p.sku ILIKE $${params.length} OR p.barcode ILIKE $${params.length})`;
+    }
+
+    query += ' ORDER BY p.display_order, p.name';
+
+    const result = await pool.query(query, params);
+    res.json(result.rows);
+  } catch (error) {
+    console.error('Error fetching products:', error);
+    res.status(500).json({ error: 'Failed to fetch products' });
+  }
+});
+
+// Create a new product
+app.post('/api/products', async (req, res) => {
+  try {
+    const {
+      businessId, name, description, category, brand, sku, unit,
+      mrp, sellingPrice, costPrice, hsnCode, gstRate, barcode, imageUrl,
+      createdBy
+    } = req.body;
+
+    if (!businessId || !name || !mrp || !sellingPrice) {
+      return res.status(400).json({ error: 'businessId, name, mrp, and sellingPrice are required' });
+    }
+
+    const result = await pool.query(`
+      INSERT INTO products (
+        business_id, name, description, category, brand, sku, unit,
+        mrp, selling_price, cost_price, hsn_code, gst_rate, barcode, image_url, created_by
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+      RETURNING product_id as "productId"
+    `, [
+      businessId, name, description, category, brand, sku, unit || 'piece',
+      mrp, sellingPrice, costPrice, hsnCode, gstRate || 18.00, barcode, imageUrl, createdBy
+    ]);
+
+    res.status(201).json({
+      success: true,
+      productId: result.rows[0].productId,
+      message: 'Product created successfully'
+    });
+  } catch (error: any) {
+    console.error('Error creating product:', error);
+    if (error.constraint === 'uq_product_sku_business') {
+      return res.status(400).json({ error: 'SKU already exists for this business' });
+    }
+    res.status(500).json({ error: 'Failed to create product' });
+  }
+});
+
+// Update a product
+app.put('/api/products/:productId', async (req, res) => {
+  try {
+    const { productId } = req.params;
+    const {
+      name, description, category, brand, sku, unit,
+      mrp, sellingPrice, costPrice, hsnCode, gstRate, barcode, imageUrl, isActive, displayOrder
+    } = req.body;
+
+    const result = await pool.query(`
+      UPDATE products SET
+        name = COALESCE($1, name),
+        description = COALESCE($2, description),
+        category = COALESCE($3, category),
+        brand = COALESCE($4, brand),
+        sku = COALESCE($5, sku),
+        unit = COALESCE($6, unit),
+        mrp = COALESCE($7, mrp),
+        selling_price = COALESCE($8, selling_price),
+        cost_price = COALESCE($9, cost_price),
+        hsn_code = COALESCE($10, hsn_code),
+        gst_rate = COALESCE($11, gst_rate),
+        barcode = COALESCE($12, barcode),
+        image_url = COALESCE($13, image_url),
+        is_active = COALESCE($14, is_active),
+        display_order = COALESCE($15, display_order),
+        updated_at = CURRENT_TIMESTAMP
+      WHERE product_id = $16
+      RETURNING product_id as "productId"
+    `, [name, description, category, brand, sku, unit, mrp, sellingPrice, costPrice, hsnCode, gstRate, barcode, imageUrl, isActive, displayOrder, productId]);
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: 'Product not found' });
+    }
+
+    res.json({ success: true, message: 'Product updated successfully' });
+  } catch (error) {
+    console.error('Error updating product:', error);
+    res.status(500).json({ error: 'Failed to update product' });
+  }
+});
+
+// Delete a product (soft delete)
+app.delete('/api/products/:productId', async (req, res) => {
+  try {
+    const { productId } = req.params;
+
+    await pool.query(`
+      UPDATE products SET is_deleted = true, is_active = false, updated_at = CURRENT_TIMESTAMP
+      WHERE product_id = $1
+    `, [productId]);
+
+    res.json({ success: true, message: 'Product deleted successfully' });
+  } catch (error) {
+    console.error('Error deleting product:', error);
+    res.status(500).json({ error: 'Failed to delete product' });
+  }
+});
+
+// Get inventory levels for a store
+app.get('/api/inventory', async (req, res) => {
+  try {
+    const { storeId, businessId, lowStockOnly } = req.query;
+
+    if (!businessId) {
+      return res.status(400).json({ error: 'businessId is required' });
+    }
+
+    let query = `
+      SELECT
+        pi.inventory_id as "inventoryId",
+        pi.product_id as "productId",
+        pi.store_id as "storeId",
+        pi.current_stock as "currentStock",
+        pi.reorder_level as "reorderLevel",
+        pi.max_stock_level as "maxStockLevel",
+        pi.last_restocked_at as "lastRestockedAt",
+        pi.last_sold_at as "lastSoldAt",
+        p.name as "productName",
+        p.sku,
+        p.category,
+        p.unit,
+        p.selling_price as "sellingPrice",
+        s.store_name as "storeName"
+      FROM product_inventory pi
+      JOIN products p ON pi.product_id = p.product_id
+      JOIN stores s ON pi.store_id = s.store_id
+      WHERE p.business_id = $1 AND p.is_deleted = false
+    `;
+
+    const params: any[] = [businessId];
+
+    if (storeId) {
+      params.push(storeId);
+      query += ` AND pi.store_id = $${params.length}`;
+    }
+
+    if (lowStockOnly === 'true') {
+      query += ` AND pi.current_stock <= pi.reorder_level`;
+    }
+
+    query += ' ORDER BY p.name';
+
+    const result = await pool.query(query, params);
+    res.json(result.rows);
+  } catch (error) {
+    console.error('Error fetching inventory:', error);
+    res.status(500).json({ error: 'Failed to fetch inventory' });
+  }
+});
+
+// Get low stock alerts
+app.get('/api/inventory/low-stock', async (req, res) => {
+  try {
+    const { businessId, storeId, acknowledged } = req.query;
+
+    if (!businessId) {
+      return res.status(400).json({ error: 'businessId is required' });
+    }
+
+    let query = `
+      SELECT
+        lsa.alert_id as "alertId",
+        lsa.product_id as "productId",
+        lsa.store_id as "storeId",
+        lsa.current_stock as "currentStock",
+        lsa.reorder_level as "reorderLevel",
+        lsa.alert_type as "alertType",
+        lsa.is_acknowledged as "isAcknowledged",
+        lsa.created_at as "createdAt",
+        p.name as "productName",
+        p.sku,
+        s.store_name as "storeName"
+      FROM low_stock_alerts lsa
+      JOIN products p ON lsa.product_id = p.product_id
+      JOIN stores s ON lsa.store_id = s.store_id
+      WHERE lsa.business_id = $1 AND lsa.resolved_at IS NULL
+    `;
+
+    const params: any[] = [businessId];
+
+    if (storeId) {
+      params.push(storeId);
+      query += ` AND lsa.store_id = $${params.length}`;
+    }
+
+    if (acknowledged !== undefined) {
+      params.push(acknowledged === 'true');
+      query += ` AND lsa.is_acknowledged = $${params.length}`;
+    }
+
+    query += ' ORDER BY lsa.created_at DESC';
+
+    const result = await pool.query(query, params);
+    res.json(result.rows);
+  } catch (error) {
+    console.error('Error fetching low stock alerts:', error);
+    res.status(500).json({ error: 'Failed to fetch low stock alerts' });
+  }
+});
+
+// Adjust inventory manually
+app.post('/api/inventory/adjust', async (req, res) => {
+  try {
+    const { productId, storeId, businessId, adjustment, reason, adjustedBy } = req.body;
+
+    if (!productId || !storeId || !businessId || adjustment === undefined) {
+      return res.status(400).json({ error: 'productId, storeId, businessId, and adjustment are required' });
+    }
+
+    // Get current stock
+    const currentResult = await pool.query(`
+      SELECT current_stock FROM product_inventory WHERE product_id = $1 AND store_id = $2
+    `, [productId, storeId]);
+
+    let currentStock = 0;
+    if (currentResult.rows.length > 0) {
+      currentStock = parseFloat(currentResult.rows[0].current_stock);
+    }
+
+    const newStock = currentStock + parseFloat(adjustment);
+
+    // Upsert inventory
+    await pool.query(`
+      INSERT INTO product_inventory (product_id, store_id, current_stock)
+      VALUES ($1, $2, $3)
+      ON CONFLICT (product_id, store_id) DO UPDATE SET
+        current_stock = $3,
+        last_restocked_at = CASE WHEN $4 > 0 THEN CURRENT_TIMESTAMP ELSE product_inventory.last_restocked_at END,
+        updated_at = CURRENT_TIMESTAMP
+    `, [productId, storeId, Math.max(0, newStock), adjustment]);
+
+    // Log stock movement
+    await pool.query(`
+      INSERT INTO stock_movements (product_id, store_id, business_id, movement_type, quantity, stock_before, stock_after, notes, created_by)
+      VALUES ($1, $2, $3, 'adjustment', $4, $5, $6, $7, $8)
+    `, [productId, storeId, businessId, adjustment, currentStock, newStock, reason, adjustedBy]);
+
+    res.json({
+      success: true,
+      message: 'Inventory adjusted successfully',
+      newStock: Math.max(0, newStock)
+    });
+  } catch (error) {
+    console.error('Error adjusting inventory:', error);
+    res.status(500).json({ error: 'Failed to adjust inventory' });
+  }
+});
+
+// Record a product sale
+app.post('/api/product-sales', async (req, res) => {
+  try {
+    const {
+      businessId, storeId, items, customerName, customerPhone, customerEmail,
+      discountAmount, discountReason, paymentMethod, splitPayments, linkedSessionId, notes, soldBy
+    } = req.body;
+
+    if (!businessId || !storeId || !items || items.length === 0) {
+      return res.status(400).json({ error: 'businessId, storeId, and items are required' });
+    }
+
+    // Calculate totals
+    let subtotal = 0;
+    let taxAmount = 0;
+
+    for (const item of items) {
+      const itemTotal = item.unitPrice * item.quantity;
+      subtotal += itemTotal;
+      if (item.taxRate) {
+        taxAmount += (itemTotal * item.taxRate) / 100;
+      }
+    }
+
+    const totalAmount = subtotal + taxAmount - (discountAmount || 0);
+
+    // Generate sale number
+    const saleNumber = `PS-${Date.now()}`;
+
+    // Start transaction
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+
+      // Create sale record
+      const saleResult = await client.query(`
+        INSERT INTO product_sales (
+          business_id, store_id, sale_number, customer_name, customer_phone, customer_email,
+          subtotal, discount_amount, discount_reason, tax_amount, total_amount,
+          payment_method, split_payments, linked_session_id, notes, sold_by
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
+        RETURNING sale_id as "saleId"
+      `, [
+        businessId, storeId, saleNumber, customerName, customerPhone, customerEmail,
+        subtotal, discountAmount || 0, discountReason, taxAmount, totalAmount,
+        paymentMethod, splitPayments ? JSON.stringify(splitPayments) : null, linkedSessionId, notes, soldBy
+      ]);
+
+      const saleId = saleResult.rows[0].saleId;
+
+      // Insert sale items (inventory update handled by trigger)
+      for (const item of items) {
+        const itemTotal = (item.unitPrice * item.quantity) - (item.discount || 0);
+        const itemTax = item.taxRate ? (itemTotal * item.taxRate) / 100 : 0;
+
+        await client.query(`
+          INSERT INTO product_sale_items (
+            sale_id, product_id, product_name, quantity, unit_price, discount, tax_rate, tax_amount, total_amount
+          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+        `, [saleId, item.productId, item.productName, item.quantity, item.unitPrice, item.discount || 0, item.taxRate || 0, itemTax, itemTotal + itemTax]);
+      }
+
+      await client.query('COMMIT');
+
+      res.status(201).json({
+        success: true,
+        saleId,
+        saleNumber,
+        totalAmount,
+        message: 'Sale recorded successfully'
+      });
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+  } catch (error) {
+    console.error('Error recording product sale:', error);
+    res.status(500).json({ error: 'Failed to record product sale' });
+  }
+});
+
+// Get product sales history
+app.get('/api/product-sales', async (req, res) => {
+  try {
+    const { businessId, storeId, startDate, endDate, limit, offset } = req.query;
+
+    if (!businessId) {
+      return res.status(400).json({ error: 'businessId is required' });
+    }
+
+    let query = `
+      SELECT
+        ps.sale_id as "saleId",
+        ps.sale_number as "saleNumber",
+        ps.sale_date as "saleDate",
+        ps.customer_name as "customerName",
+        ps.customer_phone as "customerPhone",
+        ps.subtotal,
+        ps.discount_amount as "discountAmount",
+        ps.tax_amount as "taxAmount",
+        ps.total_amount as "totalAmount",
+        ps.payment_method as "paymentMethod",
+        ps.status,
+        s.store_name as "storeName",
+        st.full_name as "soldByName"
+      FROM product_sales ps
+      JOIN stores s ON ps.store_id = s.store_id
+      LEFT JOIN staff st ON ps.sold_by = st.staff_id
+      WHERE ps.business_id = $1
+    `;
+
+    const params: any[] = [businessId];
+
+    if (storeId) {
+      params.push(storeId);
+      query += ` AND ps.store_id = $${params.length}`;
+    }
+
+    if (startDate) {
+      params.push(startDate);
+      query += ` AND DATE(ps.sale_date) >= $${params.length}`;
+    }
+
+    if (endDate) {
+      params.push(endDate);
+      query += ` AND DATE(ps.sale_date) <= $${params.length}`;
+    }
+
+    query += ' ORDER BY ps.sale_date DESC';
+
+    if (limit) {
+      params.push(parseInt(limit as string));
+      query += ` LIMIT $${params.length}`;
+    }
+
+    if (offset) {
+      params.push(parseInt(offset as string));
+      query += ` OFFSET $${params.length}`;
+    }
+
+    const result = await pool.query(query, params);
+    res.json(result.rows);
+  } catch (error) {
+    console.error('Error fetching product sales:', error);
+    res.status(500).json({ error: 'Failed to fetch product sales' });
+  }
+});
+
+// Get product categories
+app.get('/api/products/categories', async (req, res) => {
+  try {
+    const { businessId } = req.query;
+
+    if (!businessId) {
+      return res.status(400).json({ error: 'businessId is required' });
+    }
+
+    const result = await pool.query(`
+      SELECT DISTINCT category, COUNT(*) as "productCount"
+      FROM products
+      WHERE business_id = $1 AND is_deleted = false AND category IS NOT NULL
+      GROUP BY category
+      ORDER BY category
+    `, [businessId]);
+
+    res.json(result.rows);
+  } catch (error) {
+    console.error('Error fetching product categories:', error);
+    res.status(500).json({ error: 'Failed to fetch product categories' });
+  }
+});
+
+// ==========================================
+// CUSTOMER KIOSK & LOYALTY API ENDPOINTS
+// ==========================================
+
+// Kiosk self-registration
+app.post('/api/kiosk/register', async (req, res) => {
+  try {
+    const {
+      businessId, storeId, phone, name, place, dob, email,
+      customerCode, registrationSource
+    } = req.body;
+
+    if (!businessId || !phone || !name) {
+      return res.status(400).json({ error: 'businessId, phone, and name are required' });
+    }
+
+    // Clean phone number
+    const cleanPhone = phone.replace(/\D/g, '');
+    if (cleanPhone.length !== 10) {
+      return res.status(400).json({ error: 'Invalid phone number' });
+    }
+
+    // Generate unique customer code using timestamp + random chars
+    const generateUniqueCode = () => {
+      const timestamp = Date.now().toString(36).toUpperCase(); // Base36 timestamp
+      const random = Math.random().toString(36).substring(2, 5).toUpperCase(); // Random 3 chars
+      return (timestamp.slice(-4) + random).substring(0, 6); // 6 char code
+    };
+
+    // Check if customer exists
+    const existingResult = await pool.query(
+      'SELECT client_phone, customer_code FROM client_profiles WHERE client_phone = $1 AND business_id = $2',
+      [cleanPhone, businessId]
+    );
+
+    const isNewCustomer = existingResult.rows.length === 0;
+    let code = customerCode;
+
+    if (isNewCustomer) {
+      // Generate unique code for new customer
+      if (!code) {
+        code = generateUniqueCode();
+        // Ensure uniqueness
+        let attempts = 0;
+        while (attempts < 5) {
+          const codeCheck = await pool.query(
+            'SELECT customer_code FROM client_profiles WHERE customer_code = $1 AND business_id = $2',
+            [code, businessId]
+          );
+          if (codeCheck.rows.length === 0) break;
+          code = generateUniqueCode();
+          attempts++;
+        }
+      }
+
+      // Create new customer with ON CONFLICT handling
+      await pool.query(`
+        INSERT INTO client_profiles (
+          business_id, client_phone, client_name, client_email, date_of_birth, place,
+          customer_code, registration_source, loyalty_points, total_visits
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 0, 1)
+        ON CONFLICT (client_phone, business_id) DO UPDATE SET
+          client_name = EXCLUDED.client_name,
+          place = COALESCE(EXCLUDED.place, client_profiles.place),
+          client_email = COALESCE(EXCLUDED.client_email, client_profiles.client_email),
+          updated_at = CURRENT_TIMESTAMP
+      `, [businessId, cleanPhone, name, email, dob, place, code, registrationSource || 'kiosk']);
+
+      // Award first visit bonus if loyalty is enabled
+      const loyaltySettings = await pool.query(
+        'SELECT is_enabled, first_visit_bonus FROM loyalty_settings WHERE business_id = $1',
+        [businessId]
+      );
+
+      if (loyaltySettings.rows.length > 0 && loyaltySettings.rows[0].is_enabled && loyaltySettings.rows[0].first_visit_bonus > 0) {
+        const bonus = loyaltySettings.rows[0].first_visit_bonus;
+        await pool.query(`
+          UPDATE client_profiles SET loyalty_points = $1, lifetime_points = $1
+          WHERE client_phone = $2 AND business_id = $3
+        `, [bonus, cleanPhone, businessId]);
+
+        await pool.query(`
+          INSERT INTO loyalty_transactions (
+            business_id, store_id, client_phone, transaction_type, points,
+            balance_after, reference_type, description
+          ) VALUES ($1, $2, $3, 'bonus', $4, $4, 'first_visit', 'Welcome bonus for first registration')
+        `, [businessId, storeId, cleanPhone, bonus]);
+      }
+    } else {
+      // Update existing customer and get their existing code
+      const updateResult = await pool.query(`
+        UPDATE client_profiles SET
+          client_name = COALESCE($1, client_name),
+          place = COALESCE($2, place),
+          client_email = COALESCE($3, client_email),
+          total_visits = COALESCE(total_visits, 0) + 1,
+          last_visit_date = CURRENT_DATE,
+          updated_at = CURRENT_TIMESTAMP
+        WHERE client_phone = $4 AND business_id = $5
+        RETURNING customer_code
+      `, [name, place, email, cleanPhone, businessId]);
+
+      // Use existing customer code
+      if (updateResult.rows.length > 0 && updateResult.rows[0].customer_code) {
+        code = updateResult.rows[0].customer_code;
+      }
+    }
+
+    // Log kiosk registration
+    await pool.query(`
+      INSERT INTO kiosk_registrations (
+        business_id, store_id, client_phone, client_name, customer_code, is_new_customer, registration_method
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7)
+    `, [businessId, storeId, cleanPhone, name, code, isNewCustomer, registrationSource || 'kiosk']);
+
+    res.status(201).json({
+      success: true,
+      customerCode: code,
+      isNewCustomer,
+      message: isNewCustomer ? 'Registration successful' : 'Welcome back!'
+    });
+  } catch (error: any) {
+    console.error('Error in kiosk registration:', error);
+    res.status(500).json({ error: 'Registration failed' });
+  }
+});
+
+// Kiosk check-in - adds customer to the waiting queue (bookings tab)
+console.log('[DEBUG] Registering /api/kiosk/checkin route');
+app.post('/api/kiosk/checkin', async (req, res) => {
+  console.log('[DEBUG] /api/kiosk/checkin called');
+  try {
+    const {
+      businessId, storeId, customerPhone, customerName,
+      customerEmail, preferredStaffId, services
+    } = req.body;
+
+    if (!businessId || !storeId || !customerPhone || !customerName) {
+      return res.status(400).json({ error: 'businessId, storeId, customerPhone, and customerName are required' });
+    }
+
+    // Clean phone number
+    const cleanPhone = customerPhone.replace(/\D/g, '');
+
+    // Calculate estimated duration and amount from services
+    let totalDuration = 30; // Default 30 minutes
+    let estimatedAmount = 0;
+    let servicesJson = '[]';
+
+    if (services && services.length > 0) {
+      totalDuration = services.reduce((sum: number, s: any) => sum + (s.duration || 15), 0);
+      estimatedAmount = services.reduce((sum: number, s: any) => sum + (s.price || 0), 0);
+      servicesJson = JSON.stringify(services.map((svc: any, idx: number) => ({
+        name: svc.name,
+        duration: svc.duration || 15,
+        price: svc.price || 0,
+        sequence: idx + 1,
+        status: 'booked'
+      })));
+    }
+
+    // Generate appointment number
+    const appointmentNumber = `KIOSK${Date.now().toString().slice(-8)}`;
+
+    // Current date and time
+    const now = new Date();
+    const appointmentDate = now.toISOString().split('T')[0];
+    const currentTime = now.toTimeString().split(' ')[0]; // HH:MM:SS format
+
+    // Create appointment with 'checked_in' status
+    const result = await pool.query(
+      `INSERT INTO appointments (
+        business_id, store_id, customer_name, customer_phone, customer_email,
+        preferred_staff_id, booking_source, appointment_number,
+        appointment_date, appointment_start_time,
+        total_duration_minutes, estimated_amount, services,
+        status, confirmation_status, confirmed_at
+      ) VALUES ($1, $2, $3, $4, $5, $6, 'kiosk', $7, $8, $9, $10, $11, $12, 'checked_in', 'confirmed', CURRENT_TIMESTAMP)
+      RETURNING appointment_id as "appointmentId", appointment_number as "appointmentNumber"`,
+      [businessId, storeId, customerName, cleanPhone, customerEmail || null,
+       preferredStaffId || null, appointmentNumber,
+       appointmentDate, currentTime, totalDuration, estimatedAmount, servicesJson]
+    );
+
+    res.status(201).json({
+      success: true,
+      appointmentId: result.rows[0].appointmentId,
+      appointmentNumber: result.rows[0].appointmentNumber,
+      message: 'Check-in successful! Please wait to be called.'
+    });
+  } catch (error: any) {
+    console.error('Error in kiosk check-in:', error);
+    res.status(500).json({ error: 'Check-in failed' });
+  }
+});
+
+// Quick lookup by customer code or phone
+app.get('/api/customers/code/:code', async (req, res) => {
+  try {
+    const { code } = req.params;
+    const { businessId } = req.query;
+
+    if (!businessId) {
+      return res.status(400).json({ error: 'businessId is required' });
+    }
+
+    // Search by customer code or last 6 digits of phone
+    const result = await pool.query(`
+      SELECT
+        client_phone as "clientPhone",
+        client_name as "clientName",
+        email,
+        customer_code as "customerCode",
+        place,
+        loyalty_points as "loyaltyPoints",
+        total_visits as "totalVisits",
+        last_visit_date as "lastVisitDate",
+        preferred_staff_id as "preferredStaffId"
+      FROM client_profiles
+      WHERE business_id = $1
+        AND (customer_code = $2 OR client_phone LIKE $3)
+      LIMIT 1
+    `, [businessId, code, `%${code}`]);
+
+    if (result.rows.length === 0) {
+      return res.json({ found: false });
+    }
+
+    res.json({
+      found: true,
+      customer: result.rows[0]
+    });
+  } catch (error) {
+    console.error('Error looking up customer by code:', error);
+    res.status(500).json({ error: 'Lookup failed' });
+  }
+});
+
+// Get loyalty points balance
+app.get('/api/loyalty/:phone/balance', async (req, res) => {
+  try {
+    const { phone } = req.params;
+    const { businessId } = req.query;
+
+    if (!businessId) {
+      return res.status(400).json({ error: 'businessId is required' });
+    }
+
+    const result = await pool.query(`
+      SELECT
+        loyalty_points as "currentPoints",
+        lifetime_points as "lifetimePoints"
+      FROM client_profiles
+      WHERE client_phone = $1 AND business_id = $2
+    `, [phone, businessId]);
+
+    if (result.rows.length === 0) {
+      return res.json({ currentPoints: 0, lifetimePoints: 0 });
+    }
+
+    // Get settings for point value
+    const settings = await pool.query(
+      'SELECT redemption_value, min_redemption_points FROM loyalty_settings WHERE business_id = $1',
+      [businessId]
+    );
+
+    const redemptionValue = settings.rows[0]?.redemption_value || 0.1;
+    const minRedemption = settings.rows[0]?.min_redemption_points || 100;
+
+    res.json({
+      currentPoints: result.rows[0].currentPoints || 0,
+      lifetimePoints: result.rows[0].lifetimePoints || 0,
+      pointValue: redemptionValue,
+      minRedemption,
+      redeemableValue: Math.floor((result.rows[0].currentPoints || 0) * redemptionValue)
+    });
+  } catch (error) {
+    console.error('Error fetching loyalty balance:', error);
+    res.status(500).json({ error: 'Failed to fetch balance' });
+  }
+});
+
+// Award loyalty points (called after service completion)
+app.post('/api/loyalty/:phone/earn', async (req, res) => {
+  try {
+    const { phone } = req.params;
+    const { businessId, storeId, billAmount, referenceType, referenceId, createdBy } = req.body;
+
+    if (!businessId || !billAmount) {
+      return res.status(400).json({ error: 'businessId and billAmount are required' });
+    }
+
+    // Get loyalty settings
+    const settings = await pool.query(
+      'SELECT is_enabled, points_per_rupee, require_min_bill_for_earn, points_expiry_days FROM loyalty_settings WHERE business_id = $1',
+      [businessId]
+    );
+
+    if (settings.rows.length === 0 || !settings.rows[0].is_enabled) {
+      return res.json({ success: true, pointsEarned: 0, message: 'Loyalty program not enabled' });
+    }
+
+    const { points_per_rupee, require_min_bill_for_earn, points_expiry_days } = settings.rows[0];
+
+    // Check minimum bill requirement
+    if (billAmount < (require_min_bill_for_earn || 0)) {
+      return res.json({ success: true, pointsEarned: 0, message: 'Bill amount below minimum' });
+    }
+
+    // Calculate points
+    const pointsEarned = Math.floor(billAmount * points_per_rupee);
+
+    if (pointsEarned <= 0) {
+      return res.json({ success: true, pointsEarned: 0 });
+    }
+
+    // Get current balance
+    const currentResult = await pool.query(
+      'SELECT loyalty_points, total_spent FROM client_profiles WHERE client_phone = $1 AND business_id = $2',
+      [phone, businessId]
+    );
+
+    const currentPoints = currentResult.rows[0]?.loyalty_points || 0;
+    const newBalance = currentPoints + pointsEarned;
+    const currentSpent = parseFloat(currentResult.rows[0]?.total_spent || 0);
+
+    // Calculate expiry date
+    let expiresAt = null;
+    if (points_expiry_days > 0) {
+      expiresAt = new Date();
+      expiresAt.setDate(expiresAt.getDate() + points_expiry_days);
+    }
+
+    // Update balance
+    await pool.query(`
+      UPDATE client_profiles SET
+        loyalty_points = $1,
+        lifetime_points = COALESCE(lifetime_points, 0) + $2,
+        total_spent = $3,
+        last_visit_date = CURRENT_DATE,
+        total_visits = COALESCE(total_visits, 0) + 1,
+        updated_at = CURRENT_TIMESTAMP
+      WHERE client_phone = $4 AND business_id = $5
+    `, [newBalance, pointsEarned, currentSpent + billAmount, phone, businessId]);
+
+    // Log transaction
+    await pool.query(`
+      INSERT INTO loyalty_transactions (
+        business_id, store_id, client_phone, transaction_type, points,
+        balance_after, reference_type, reference_id, bill_amount, description, created_by, expires_at
+      ) VALUES ($1, $2, $3, 'earn', $4, $5, $6, $7, $8, $9, $10, $11)
+    `, [
+      businessId, storeId, phone, pointsEarned, newBalance,
+      referenceType || 'service', referenceId, billAmount,
+      `Earned ${pointsEarned} points on ₹${billAmount} bill`,
+      createdBy, expiresAt
+    ]);
+
+    res.json({
+      success: true,
+      pointsEarned,
+      newBalance,
+      expiresAt
+    });
+  } catch (error) {
+    console.error('Error awarding loyalty points:', error);
+    res.status(500).json({ error: 'Failed to award points' });
+  }
+});
+
+// Redeem loyalty points
+app.post('/api/loyalty/:phone/redeem', async (req, res) => {
+  try {
+    const { phone } = req.params;
+    const { businessId, storeId, pointsToRedeem, billAmount, referenceId, createdBy } = req.body;
+
+    if (!businessId || !pointsToRedeem || !billAmount) {
+      return res.status(400).json({ error: 'businessId, pointsToRedeem, and billAmount are required' });
+    }
+
+    // Get settings
+    const settings = await pool.query(
+      'SELECT is_enabled, redemption_value, min_redemption_points, max_redemption_percentage FROM loyalty_settings WHERE business_id = $1',
+      [businessId]
+    );
+
+    if (settings.rows.length === 0 || !settings.rows[0].is_enabled) {
+      return res.status(400).json({ error: 'Loyalty program not enabled' });
+    }
+
+    const {
+      redemption_value,
+      min_redemption_points,
+      max_redemption_percentage
+    } = settings.rows[0];
+
+    // Get current balance
+    const currentResult = await pool.query(
+      'SELECT loyalty_points FROM client_profiles WHERE client_phone = $1 AND business_id = $2',
+      [phone, businessId]
+    );
+
+    const currentPoints = currentResult.rows[0]?.loyalty_points || 0;
+
+    // Validations
+    if (currentPoints < min_redemption_points) {
+      return res.status(400).json({
+        error: `Minimum ${min_redemption_points} points required`,
+        currentPoints
+      });
+    }
+
+    if (currentPoints < pointsToRedeem) {
+      return res.status(400).json({ error: 'Insufficient points', currentPoints });
+    }
+
+    // Calculate max points based on bill
+    const maxPointsForBill = Math.floor((billAmount * max_redemption_percentage / 100) / redemption_value);
+    const actualPoints = Math.min(pointsToRedeem, maxPointsForBill, currentPoints);
+    const discount = actualPoints * redemption_value;
+    const newBalance = currentPoints - actualPoints;
+
+    // Update balance
+    await pool.query(
+      'UPDATE client_profiles SET loyalty_points = $1, updated_at = CURRENT_TIMESTAMP WHERE client_phone = $2 AND business_id = $3',
+      [newBalance, phone, businessId]
+    );
+
+    // Log transaction
+    await pool.query(`
+      INSERT INTO loyalty_transactions (
+        business_id, store_id, client_phone, transaction_type, points,
+        balance_after, reference_type, reference_id, bill_amount, description, created_by
+      ) VALUES ($1, $2, $3, 'redeem', $4, $5, 'redemption', $6, $7, $8, $9)
+    `, [
+      businessId, storeId, phone, -actualPoints, newBalance,
+      referenceId, billAmount,
+      `Redeemed ${actualPoints} points for ₹${discount} discount`,
+      createdBy
+    ]);
+
+    res.json({
+      success: true,
+      pointsRedeemed: actualPoints,
+      discount,
+      newBalance
+    });
+  } catch (error) {
+    console.error('Error redeeming loyalty points:', error);
+    res.status(500).json({ error: 'Failed to redeem points' });
+  }
+});
+
+// Get loyalty transaction history
+app.get('/api/loyalty/:phone/history', async (req, res) => {
+  try {
+    const { phone } = req.params;
+    const { businessId, limit, offset } = req.query;
+
+    if (!businessId) {
+      return res.status(400).json({ error: 'businessId is required' });
+    }
+
+    const result = await pool.query(`
+      SELECT
+        transaction_id as "transactionId",
+        transaction_type as "type",
+        points,
+        balance_after as "balanceAfter",
+        reference_type as "referenceType",
+        bill_amount as "billAmount",
+        description,
+        created_at as "createdAt"
+      FROM loyalty_transactions
+      WHERE client_phone = $1 AND business_id = $2
+      ORDER BY created_at DESC
+      LIMIT $3 OFFSET $4
+    `, [phone, businessId, limit || 50, offset || 0]);
+
+    res.json(result.rows);
+  } catch (error) {
+    console.error('Error fetching loyalty history:', error);
+    res.status(500).json({ error: 'Failed to fetch history' });
   }
 });
 

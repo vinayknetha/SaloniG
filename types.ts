@@ -187,6 +187,12 @@ export interface Employee {
   // Store operations permissions
   canOpenStore?: boolean;
   canCloseStore?: boolean;
+
+  // POS & Cash Management permissions
+  canViewOpeningCash?: boolean;
+  canApproveAdvances?: boolean;
+  canViewAllStores?: boolean;
+  canConfirmClosing?: boolean;
 }
 
 export interface Store {
