@@ -222,7 +222,8 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, o
       <section className="relative overflow-hidden">
         {/* Background gradient */}
         <div className="absolute inset-0 bg-gradient-to-br from-indigo-900/30 via-slate-950 to-purple-900/20" />
-        <div className="absolute inset-0 bg-[url('https://images.unsplash.com/photo-1560066984-138dadb4c035?w=1200')] bg-cover bg-center opacity-10" />
+        {/* Decorative pattern instead of external image (CSP compliant) */}
+        <div className="absolute inset-0 opacity-5" style={{ backgroundImage: 'radial-gradient(circle at 1px 1px, white 1px, transparent 0)', backgroundSize: '40px 40px' }} />
 
         <div className="relative max-w-6xl mx-auto px-4 py-16 sm:py-24">
           <div className="text-center max-w-3xl mx-auto">
