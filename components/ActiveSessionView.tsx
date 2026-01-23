@@ -29,7 +29,19 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
 
   // Toggles & Completion State
   const [sendReview, setSendReview] = useState(true);
-  const [sendReceipt, setSendReceipt] = useState(true);
+  const [sendReceipt, setSendReceipt] = useState(false); // Default OFF to prevent auto-opening email/sms apps
+
+  // Receipt Modal State
+  const [showReceiptModal, setShowReceiptModal] = useState(false);
+  const [receiptData, setReceiptData] = useState<{
+    clientName: string;
+    services: { name: string; price: number }[];
+    tip: number;
+    total: number;
+    paymentMethod: string;
+    date: string;
+  } | null>(null);
+  const [pendingFinalClient, setPendingFinalClient] = useState<typeof client | null>(null);
 
   // Contact Prompt Modal State
   const [missingContactType, setMissingContactType] = useState<'email' | 'phone' | null>(null);
@@ -371,20 +383,43 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
       };
     }
 
-    // If Send Receipt is enabled, send to client's contact info
-    if (sendReceipt) {
-      const hasEmail = finalClient.email && finalClient.email !== 'None' && finalClient.email.trim() !== '';
-      const hasPhone = finalClient.phone && finalClient.phone.trim() !== '';
+    // Generate receipt data for display
+    const completedServices = session.services
+      .filter(s => s.status !== ServiceStatus.NO_SHOW)
+      .map(s => ({ name: s.name, price: s.price }));
 
-      if (hasEmail) {
-        sendReceiptToClient('email', finalClient.email);
-      } else if (hasPhone) {
-        sendReceiptToClient('sms', finalClient.phone);
-      }
+    const paymentMethodDisplay = Object.entries(payments)
+      .filter(([_, amount]) => (amount as number) > 0)
+      .map(([method, amount]) => `${method}: ₹${(amount as number).toFixed(0)}`)
+      .join(', ') || 'Cash';
+
+    setReceiptData({
+      clientName: finalClient.name,
+      services: completedServices,
+      tip: tipAmount,
+      total: finalTotal,
+      paymentMethod: paymentMethodDisplay,
+      date: new Date().toLocaleString('en-IN', {
+        dateStyle: 'medium',
+        timeStyle: 'short'
+      })
+    });
+    
+    // Store client for when receipt is closed, then show receipt
+    setPendingFinalClient(finalClient);
+    setShowReceiptModal(true);
+  };
+
+  // Called when user closes the receipt modal
+  const handleCloseReceipt = () => {
+    setShowReceiptModal(false);
+    setReceiptData(null);
+    
+    // Now complete the session
+    if (pendingFinalClient) {
+      onCompleteSession(PaymentMethod.CASH, sendReview, pendingFinalClient);
+      setPendingFinalClient(null);
     }
-
-    // Pass final client directly to completion handler
-    onCompleteSession(PaymentMethod.CASH, sendReview, finalClient);
   };
 
   // ---------------------
@@ -965,6 +1000,81 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
                 className="flex-1 px-4 py-3 bg-green-600 text-white rounded-xl hover:bg-green-500 transition-colors font-bold flex items-center justify-center gap-2"
               >
                 <CheckCircle2 className="w-4 h-4" /> {t('billConfirm.postBill', 'Post Bill')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Receipt Modal */}
+      {showReceiptModal && receiptData && (
+        <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-[90] p-4">
+          <div className="bg-white rounded-2xl w-full max-w-sm shadow-2xl overflow-hidden">
+            {/* Receipt Header */}
+            <div className="bg-gradient-to-r from-indigo-600 to-violet-600 p-6 text-center">
+              <div className="w-16 h-16 bg-white/20 rounded-full flex items-center justify-center mx-auto mb-3">
+                <Receipt className="w-8 h-8 text-white" />
+              </div>
+              <h2 className="text-2xl font-black text-white">Payment Receipt</h2>
+              <p className="text-indigo-200 text-sm mt-1">SalonMate</p>
+            </div>
+
+            {/* Receipt Body */}
+            <div className="p-6 bg-white">
+              <div className="border-b border-dashed border-slate-300 pb-4 mb-4">
+                <div className="flex justify-between text-sm mb-2">
+                  <span className="text-slate-500">Date</span>
+                  <span className="text-slate-800 font-medium">{receiptData.date}</span>
+                </div>
+                <div className="flex justify-between text-sm">
+                  <span className="text-slate-500">Client</span>
+                  <span className="text-slate-800 font-bold">{receiptData.clientName}</span>
+                </div>
+              </div>
+
+              {/* Services */}
+              <div className="border-b border-dashed border-slate-300 pb-4 mb-4">
+                <h4 className="text-xs font-bold text-slate-400 uppercase mb-3">Services</h4>
+                {receiptData.services.map((service, idx) => (
+                  <div key={idx} className="flex justify-between text-sm mb-2">
+                    <span className="text-slate-700">{service.name}</span>
+                    <span className="text-slate-800 font-medium">₹{service.price}</span>
+                  </div>
+                ))}
+                {receiptData.tip > 0 && (
+                  <div className="flex justify-between text-sm mt-3 pt-2 border-t border-slate-200">
+                    <span className="text-slate-500">Tip</span>
+                    <span className="text-slate-800 font-medium">₹{receiptData.tip}</span>
+                  </div>
+                )}
+              </div>
+
+              {/* Total */}
+              <div className="bg-slate-100 rounded-xl p-4 mb-4">
+                <div className="flex justify-between items-center">
+                  <span className="text-slate-600 font-bold">TOTAL PAID</span>
+                  <span className="text-2xl font-black text-indigo-600">₹{receiptData.total.toFixed(0)}</span>
+                </div>
+                <div className="text-xs text-slate-500 mt-2">
+                  Payment: {receiptData.paymentMethod}
+                </div>
+              </div>
+
+              {/* Thank You Message */}
+              <div className="text-center py-3">
+                <p className="text-slate-600 font-medium">Thank you for visiting!</p>
+                <p className="text-slate-400 text-xs mt-1">We hope to see you again soon</p>
+              </div>
+            </div>
+
+            {/* Close Button */}
+            <div className="p-4 bg-slate-50 border-t border-slate-200">
+              <button
+                onClick={handleCloseReceipt}
+                className="w-full py-3 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl font-bold transition-colors flex items-center justify-center gap-2"
+              >
+                <CheckCircle2 className="w-5 h-5" />
+                Done
               </button>
             </div>
           </div>

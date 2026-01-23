@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Package, Search, Plus, Edit2, X, Save, Loader2, IndianRupee, AlertTriangle, Trash2, BarChart3 } from 'lucide-react';
+import { Package, Search, Plus, Edit2, X, Save, Loader2, IndianRupee, AlertTriangle, Trash2, BarChart3, ChevronDown, ChevronUp, Store, Minus, PlusCircle } from 'lucide-react';
 import { useToast } from '../src/contexts';
 
 interface Product {
@@ -45,10 +45,32 @@ export const ProductInventory: React.FC<ProductInventoryProps> = ({ businessId, 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [showLowStock, setShowLowStock] = useState(false);
+  const [expandedProducts, setExpandedProducts] = useState<Set<string>>(new Set());
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [saving, setSaving] = useState(false);
+  
+  // Delete confirmation state
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
+  const [deletingProductId, setDeletingProductId] = useState<string | null>(null);
+  const [deletingProductName, setDeletingProductName] = useState<string>('');
+  const [deleting, setDeleting] = useState(false);
+
+  // Stock adjustment state
+  const [isAdjustModalOpen, setIsAdjustModalOpen] = useState(false);
+  const [adjustingStock, setAdjustingStock] = useState<{
+    productId: string;
+    productName: string;
+    storeId: string;
+    storeName: string;
+    currentStock: number;
+    unit: string;
+  } | null>(null);
+  const [adjustmentValue, setAdjustmentValue] = useState<number>(0);
+  const [adjustmentReason, setAdjustmentReason] = useState('');
+  const [adjustingSaving, setAdjustingSaving] = useState(false);
+
   const [formData, setFormData] = useState({
     name: '',
     description: '',
@@ -81,7 +103,12 @@ export const ProductInventory: React.FC<ProductInventoryProps> = ({ businessId, 
       const response = await fetch(`/api/products?businessId=${businessId}`);
       if (response.ok) {
         const data = await response.json();
-        setProducts(data.products || []);
+        // Map productId to id for consistency
+        const mappedProducts = (data.products || []).map((p: any) => ({
+          ...p,
+          id: p.productId || p.id
+        }));
+        setProducts(mappedProducts);
         if (data.inventory) {
           setInventory(data.inventory);
         }
@@ -134,7 +161,7 @@ export const ProductInventory: React.FC<ProductInventoryProps> = ({ businessId, 
 
   const handleSave = async () => {
     if (!formData.name || !formData.mrp || !formData.sellingPrice) {
-      toast.showToast('Please fill in required fields', 'error');
+      toast.error('Please fill in required fields');
       return;
     }
 
@@ -155,39 +182,49 @@ export const ProductInventory: React.FC<ProductInventoryProps> = ({ businessId, 
       });
 
       if (response.ok) {
-        toast.showToast(
-          editingProduct ? 'Product updated successfully' : 'Product added successfully',
-          'success'
+        toast.success(
+          editingProduct ? 'Product updated successfully' : 'Product added successfully'
         );
         setIsModalOpen(false);
         fetchProducts();
       } else {
         const error = await response.json();
-        toast.showToast(error.message || 'Failed to save product', 'error');
+        toast.error(error.message || 'Failed to save product');
       }
     } catch (error) {
-      toast.showToast('Failed to save product', 'error');
+      toast.error('Failed to save product');
     } finally {
       setSaving(false);
     }
   };
 
-  const handleDelete = async (productId: string) => {
-    if (!confirm('Are you sure you want to delete this product?')) return;
+  const openDeleteConfirm = (productId: string, productName: string) => {
+    setDeletingProductId(productId);
+    setDeletingProductName(productName);
+    setDeleteConfirmOpen(true);
+  };
 
+  const handleDelete = async () => {
+    if (!deletingProductId) return;
+
+    setDeleting(true);
     try {
-      const response = await fetch(`/api/products/${productId}`, {
+      const response = await fetch(`/api/products/${deletingProductId}`, {
         method: 'DELETE'
       });
 
       if (response.ok) {
-        toast.showToast('Product deleted successfully', 'success');
+        toast.success('Product deleted successfully');
+        setDeleteConfirmOpen(false);
+        setDeletingProductId(null);
         fetchProducts();
       } else {
-        toast.showToast('Failed to delete product', 'error');
+        toast.error('Failed to delete product');
       }
     } catch (error) {
-      toast.showToast('Failed to delete product', 'error');
+      toast.error('Failed to delete product');
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -210,12 +247,81 @@ export const ProductInventory: React.FC<ProductInventoryProps> = ({ businessId, 
 
   const getTotalStock = (productId: string) => {
     const items = inventory[productId] || [];
-    return items.reduce((sum, item) => sum + item.currentStock, 0);
+    return items.reduce((sum, item) => sum + (parseFloat(String(item.currentStock)) || 0), 0);
   };
 
   const isLowStock = (productId: string) => {
     const items = inventory[productId] || [];
-    return items.some(item => item.currentStock <= item.reorderLevel);
+    return items.some(item => (parseFloat(String(item.currentStock)) || 0) <= (parseFloat(String(item.reorderLevel)) || 5));
+  };
+
+  const getStoreCount = (productId: string) => {
+    const items = inventory[productId] || [];
+    return items.length;
+  };
+
+  const toggleExpanded = (productId: string) => {
+    setExpandedProducts(prev => {
+      const next = new Set(prev);
+      if (next.has(productId)) {
+        next.delete(productId);
+      } else {
+        next.add(productId);
+      }
+      return next;
+    });
+  };
+
+  const getStoreInventory = (productId: string) => {
+    return inventory[productId] || [];
+  };
+
+  const openAdjustModal = (productId: string, productName: string, storeId: string, storeName: string, currentStock: number, unit: string) => {
+    setAdjustingStock({ productId, productName, storeId, storeName, currentStock, unit });
+    setAdjustmentValue(0);
+    setAdjustmentReason('');
+    setIsAdjustModalOpen(true);
+  };
+
+  const handleAdjustStock = async () => {
+    if (!adjustingStock || adjustmentValue === 0) {
+      toast.error('Please enter an adjustment value');
+      return;
+    }
+
+    setAdjustingSaving(true);
+    try {
+      const response = await fetch('/api/inventory/adjust', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          productId: adjustingStock.productId,
+          storeId: adjustingStock.storeId,
+          businessId,
+          adjustment: adjustmentValue,
+          reason: adjustmentReason || (adjustmentValue > 0 ? 'Stock added' : 'Stock removed'),
+          adjustedBy: 'user' // Could be replaced with actual user ID
+        })
+      });
+
+      if (response.ok) {
+        const result = await response.json();
+        toast.success(
+          `Stock ${adjustmentValue > 0 ? 'added' : 'removed'} successfully. New stock: ${result.newStock}`
+        );
+        setIsAdjustModalOpen(false);
+        setAdjustingStock(null);
+        fetchProducts(); // Refresh inventory
+      } else {
+        const error = await response.json();
+        toast.error(error.error || 'Failed to adjust stock');
+      }
+    } catch (error) {
+      console.error('Error adjusting stock:', error);
+      toast.error('Failed to adjust stock');
+    } finally {
+      setAdjustingSaving(false);
+    }
   };
 
   if (loading) {
@@ -319,7 +425,7 @@ export const ProductInventory: React.FC<ProductInventoryProps> = ({ businessId, 
                     <Edit2 className="w-4 h-4" />
                   </button>
                   <button
-                    onClick={() => handleDelete(product.id)}
+                    onClick={() => openDeleteConfirm(product.id, product.name)}
                     className="p-1.5 text-slate-400 hover:text-red-400 hover:bg-slate-700 rounded-lg transition-all"
                   >
                     <Trash2 className="w-4 h-4" />
@@ -344,18 +450,87 @@ export const ProductInventory: React.FC<ProductInventoryProps> = ({ businessId, 
                 </div>
               </div>
 
-              <div className={`flex items-center justify-between p-2 rounded-lg ${
-                isLowStock(product.id) ? 'bg-amber-900/30 border border-amber-700/50' : 'bg-slate-900/50'
-              }`}>
-                <div className="flex items-center gap-2">
-                  <BarChart3 className={`w-4 h-4 ${isLowStock(product.id) ? 'text-amber-400' : 'text-slate-400'}`} />
-                  <span className="text-sm text-slate-400">Stock:</span>
-                </div>
-                <span className={`font-semibold ${
-                  isLowStock(product.id) ? 'text-amber-400' : 'text-white'
-                }`}>
-                  {getTotalStock(product.id)} {product.unit}
-                </span>
+              {/* Stock Section - Clickable to expand */}
+              <div className="space-y-2">
+                <button
+                  onClick={() => toggleExpanded(product.id)}
+                  className={`w-full flex items-center justify-between p-2 rounded-lg transition-all ${
+                    isLowStock(product.id) ? 'bg-amber-900/30 border border-amber-700/50' : 'bg-slate-900/50 hover:bg-slate-800/70'
+                  }`}
+                >
+                  <div className="flex items-center gap-2">
+                    <BarChart3 className={`w-4 h-4 ${isLowStock(product.id) ? 'text-amber-400' : 'text-slate-400'}`} />
+                    <span className="text-sm text-slate-400">Total Stock:</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <div className="text-right">
+                      <span className={`font-bold text-lg ${
+                        isLowStock(product.id) ? 'text-amber-400' : 'text-white'
+                      }`}>
+                        {getTotalStock(product.id)}
+                      </span>
+                      <span className="text-slate-400 text-sm ml-1">{product.unit}</span>
+                    </div>
+                    {getStoreCount(product.id) > 0 && (
+                      expandedProducts.has(product.id) ? (
+                        <ChevronUp className="w-4 h-4 text-slate-400" />
+                      ) : (
+                        <ChevronDown className="w-4 h-4 text-slate-400" />
+                      )
+                    )}
+                  </div>
+                </button>
+
+                {/* Per-store breakdown */}
+                {expandedProducts.has(product.id) && getStoreInventory(product.id).length > 0 && (
+                  <div className="bg-slate-900/30 rounded-lg p-2 space-y-1.5 border border-slate-700/50">
+                    <div className="text-xs text-slate-500 font-medium px-1">Stock by Store (click +/- to adjust):</div>
+                    {getStoreInventory(product.id).map(item => (
+                      <div key={item.storeId} className="flex items-center justify-between px-2 py-1.5 bg-slate-800/50 rounded">
+                        <div className="flex items-center gap-2">
+                          <Store className="w-3 h-3 text-slate-500" />
+                          <span className="text-sm text-slate-300">{item.storeName}</span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              openAdjustModal(product.id, product.name, item.storeId, item.storeName, parseFloat(String(item.currentStock)) || 0, product.unit);
+                            }}
+                            className="p-1 text-red-400 hover:text-red-300 hover:bg-red-900/30 rounded transition-all"
+                            title="Remove stock"
+                          >
+                            <Minus className="w-3.5 h-3.5" />
+                          </button>
+                          <span className={`font-medium min-w-[40px] text-center ${
+                            (parseFloat(String(item.currentStock)) || 0) <= (parseFloat(String(item.reorderLevel)) || 5) 
+                              ? 'text-amber-400' 
+                              : 'text-white'
+                          }`}>
+                            {parseFloat(String(item.currentStock)) || 0}
+                          </span>
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              openAdjustModal(product.id, product.name, item.storeId, item.storeName, parseFloat(String(item.currentStock)) || 0, product.unit);
+                            }}
+                            className="p-1 text-emerald-400 hover:text-emerald-300 hover:bg-emerald-900/30 rounded transition-all"
+                            title="Add stock"
+                          >
+                            <PlusCircle className="w-3.5 h-3.5" />
+                          </button>
+                          <span className="text-xs text-slate-500 ml-1">{product.unit}</span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {getStoreCount(product.id) > 0 && !expandedProducts.has(product.id) && (
+                  <div className="text-xs text-slate-500 text-center">
+                    Click to see {getStoreCount(product.id)} store{getStoreCount(product.id) > 1 ? 's' : ''} breakdown
+                  </div>
+                )}
               </div>
 
               {!product.isActive && (
@@ -584,6 +759,164 @@ export const ProductInventory: React.FC<ProductInventoryProps> = ({ businessId, 
                     <Save className="w-4 h-4" />
                   )}
                   {saving ? 'Saving...' : 'Save'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Confirmation Modal */}
+      {deleteConfirmOpen && (
+        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+          <div className="bg-slate-800 rounded-2xl p-6 w-full max-w-sm border border-slate-700">
+            <div className="flex items-center justify-center mb-4">
+              <div className="w-12 h-12 rounded-full bg-red-900/50 flex items-center justify-center">
+                <Trash2 className="w-6 h-6 text-red-400" />
+              </div>
+            </div>
+            <h3 className="text-xl font-bold text-white text-center mb-2">Delete Product?</h3>
+            <p className="text-slate-400 text-center mb-6">
+              Are you sure you want to delete <span className="text-white font-medium">"{deletingProductName}"</span>? This action cannot be undone.
+            </p>
+            <div className="flex gap-3">
+              <button
+                onClick={() => {
+                  setDeleteConfirmOpen(false);
+                  setDeletingProductId(null);
+                }}
+                disabled={deleting}
+                className="flex-1 px-4 py-2 bg-slate-700 hover:bg-slate-600 text-white rounded-xl font-medium transition-all disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleDelete}
+                disabled={deleting}
+                className="flex-1 flex items-center justify-center gap-2 px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-xl font-medium transition-all disabled:opacity-50"
+              >
+                {deleting ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Trash2 className="w-4 h-4" />
+                )}
+                {deleting ? 'Deleting...' : 'Delete'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Stock Adjustment Modal */}
+      {isAdjustModalOpen && adjustingStock && (
+        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+          <div className="bg-slate-800 rounded-2xl p-6 w-full max-w-md border border-slate-700">
+            <div className="flex items-center justify-between mb-6">
+              <h3 className="text-xl font-bold text-white">Adjust Stock</h3>
+              <button
+                onClick={() => setIsAdjustModalOpen(false)}
+                className="p-2 text-slate-400 hover:text-white hover:bg-slate-700 rounded-lg transition-all"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="space-y-4">
+              <div className="bg-slate-900/50 rounded-xl p-4">
+                <p className="text-white font-medium">{adjustingStock.productName}</p>
+                <p className="text-sm text-slate-400 flex items-center gap-1 mt-1">
+                  <Store className="w-3 h-3" />
+                  {adjustingStock.storeName}
+                </p>
+                <p className="text-sm text-slate-500 mt-2">
+                  Current Stock: <span className="text-white font-medium">{adjustingStock.currentStock} {adjustingStock.unit}</span>
+                </p>
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-slate-300 mb-2">
+                  Adjustment Amount
+                </label>
+                <div className="flex items-center gap-3">
+                  <button
+                    onClick={() => setAdjustmentValue(prev => prev - 10)}
+                    className="px-3 py-2 bg-red-900/50 hover:bg-red-900/70 text-red-400 rounded-lg font-medium transition-all"
+                  >
+                    -10
+                  </button>
+                  <button
+                    onClick={() => setAdjustmentValue(prev => prev - 1)}
+                    className="px-3 py-2 bg-red-900/50 hover:bg-red-900/70 text-red-400 rounded-lg font-medium transition-all"
+                  >
+                    -1
+                  </button>
+                  <input
+                    type="number"
+                    value={adjustmentValue}
+                    onChange={(e) => setAdjustmentValue(parseFloat(e.target.value) || 0)}
+                    className="flex-1 px-4 py-2 bg-slate-900 border border-slate-700 rounded-xl text-white text-center font-bold text-lg focus:outline-none focus:border-violet-500"
+                  />
+                  <button
+                    onClick={() => setAdjustmentValue(prev => prev + 1)}
+                    className="px-3 py-2 bg-emerald-900/50 hover:bg-emerald-900/70 text-emerald-400 rounded-lg font-medium transition-all"
+                  >
+                    +1
+                  </button>
+                  <button
+                    onClick={() => setAdjustmentValue(prev => prev + 10)}
+                    className="px-3 py-2 bg-emerald-900/50 hover:bg-emerald-900/70 text-emerald-400 rounded-lg font-medium transition-all"
+                  >
+                    +10
+                  </button>
+                </div>
+                <p className="text-sm mt-2 text-center">
+                  {adjustmentValue !== 0 && (
+                    <span className={adjustmentValue > 0 ? 'text-emerald-400' : 'text-red-400'}>
+                      New stock will be: {Math.max(0, adjustingStock.currentStock + adjustmentValue)} {adjustingStock.unit}
+                    </span>
+                  )}
+                </p>
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-slate-300 mb-1">
+                  Reason (optional)
+                </label>
+                <input
+                  type="text"
+                  value={adjustmentReason}
+                  onChange={(e) => setAdjustmentReason(e.target.value)}
+                  className="w-full px-4 py-2 bg-slate-900 border border-slate-700 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:border-violet-500"
+                  placeholder="e.g., Received shipment, Damaged goods, Inventory count"
+                />
+              </div>
+
+              <div className="flex gap-3 pt-4">
+                <button
+                  onClick={() => setIsAdjustModalOpen(false)}
+                  className="flex-1 px-4 py-2 bg-slate-700 hover:bg-slate-600 text-white rounded-xl font-medium transition-all"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={handleAdjustStock}
+                  disabled={adjustingSaving || adjustmentValue === 0}
+                  className={`flex-1 flex items-center justify-center gap-2 px-4 py-2 rounded-xl font-medium transition-all ${
+                    adjustmentValue > 0
+                      ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                      : adjustmentValue < 0
+                      ? 'bg-red-600 hover:bg-red-700 text-white'
+                      : 'bg-slate-600 text-slate-400 cursor-not-allowed'
+                  } disabled:opacity-50`}
+                >
+                  {adjustingSaving ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : adjustmentValue > 0 ? (
+                    <PlusCircle className="w-4 h-4" />
+                  ) : (
+                    <Minus className="w-4 h-4" />
+                  )}
+                  {adjustingSaving ? 'Saving...' : adjustmentValue > 0 ? 'Add Stock' : adjustmentValue < 0 ? 'Remove Stock' : 'Enter Amount'}
                 </button>
               </div>
             </div>
