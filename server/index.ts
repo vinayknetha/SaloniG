@@ -10174,7 +10174,35 @@ app.get('/api/products', async (req, res) => {
     query += ' ORDER BY p.display_order, p.name';
 
     const result = await pool.query(query, params);
-    res.json(result.rows);
+    
+    // Also fetch inventory for all products
+    const inventoryResult = await pool.query(`
+      SELECT 
+        pi.product_id as "productId",
+        pi.store_id as "storeId",
+        s.store_name as "storeName",
+        pi.current_stock as "currentStock",
+        pi.reorder_level as "reorderLevel",
+        pi.max_stock_level as "maxStockLevel",
+        pi.last_restocked_at as "lastRestockedAt",
+        pi.last_sold_at as "lastSoldAt"
+      FROM product_inventory pi
+      JOIN stores s ON s.store_id = pi.store_id
+      JOIN products p ON p.product_id = pi.product_id
+      WHERE p.business_id = $1 AND p.is_deleted = false
+      ORDER BY s.store_name
+    `, [businessId]);
+
+    // Group inventory by product_id
+    const inventory: Record<string, any[]> = {};
+    for (const row of inventoryResult.rows) {
+      if (!inventory[row.productId]) {
+        inventory[row.productId] = [];
+      }
+      inventory[row.productId].push(row);
+    }
+
+    res.json({ products: result.rows, inventory });
   } catch (error) {
     console.error('Error fetching products:', error);
     res.status(500).json({ error: 'Failed to fetch products' });
@@ -10411,11 +10439,12 @@ app.post('/api/inventory/adjust', async (req, res) => {
         updated_at = CURRENT_TIMESTAMP
     `, [productId, storeId, Math.max(0, newStock), adjustment]);
 
-    // Log stock movement
+    // Log stock movement (created_by is optional - pass NULL if not a valid UUID)
+    const isValidUUID = adjustedBy && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(adjustedBy);
     await pool.query(`
       INSERT INTO stock_movements (product_id, store_id, business_id, movement_type, quantity, stock_before, stock_after, notes, created_by)
       VALUES ($1, $2, $3, 'adjustment', $4, $5, $6, $7, $8)
-    `, [productId, storeId, businessId, adjustment, currentStock, newStock, reason, adjustedBy]);
+    `, [productId, storeId, businessId, adjustment, currentStock, newStock, reason, isValidUUID ? adjustedBy : null]);
 
     res.json({
       success: true,
