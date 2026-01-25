@@ -194,7 +194,8 @@ export const CustomerKiosk: React.FC<CustomerKioskProps> = ({
       });
 
       if (!response.ok) {
-        throw new Error('Registration failed');
+        const errorData = await response.json().catch(() => ({}));
+        throw new Error(errorData.error || 'Registration failed');
       }
 
       const result = await response.json();
@@ -206,9 +207,9 @@ export const CustomerKiosk: React.FC<CustomerKioskProps> = ({
 
       // Don't auto-reset - let user choose to check-in or exit
 
-    } catch (err) {
+    } catch (err: any) {
       console.error('Registration error:', err);
-      setError('Registration failed. Please try again.');
+      setError(err.message || 'Registration failed. Please try again.');
     } finally {
       setIsLoading(false);
     }
@@ -233,7 +234,8 @@ export const CustomerKiosk: React.FC<CustomerKioskProps> = ({
       });
 
       if (!response.ok) {
-        throw new Error('Check-in failed');
+        const errorData = await response.json().catch(() => ({}));
+        throw new Error(errorData.error || 'Check-in failed');
       }
 
       const data = await response.json();
@@ -241,9 +243,9 @@ export const CustomerKiosk: React.FC<CustomerKioskProps> = ({
       setCheckInSuccess(true);
       onCheckIn?.(data.appointmentId, customerData.name);
 
-    } catch (err) {
+    } catch (err: any) {
       console.error('Check-in error:', err);
-      setError('Check-in failed. Please try again.');
+      setError(err.message || 'Check-in failed. Please try again.');
     } finally {
       setIsCheckingIn(false);
     }

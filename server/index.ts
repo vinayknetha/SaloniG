@@ -11238,6 +11238,22 @@ app.post('/api/kiosk/register', async (req, res) => {
       return res.status(400).json({ error: 'businessId, phone, and name are required' });
     }
 
+    // Check if store is open before allowing registration
+    if (storeId) {
+      const storeStatusResult = await pool.query(`
+        SELECT CASE WHEN opened_at IS NOT NULL AND closed_at IS NULL THEN true ELSE false END as "isOpen"
+        FROM store_daily_operations
+        WHERE store_id = $1 AND (status = 'opened' OR (opened_at IS NOT NULL AND closed_at IS NULL))
+        ORDER BY operation_date DESC
+        LIMIT 1
+      `, [storeId]);
+      
+      const isStoreOpen = storeStatusResult.rows.length > 0 && storeStatusResult.rows[0].isOpen;
+      if (!isStoreOpen) {
+        return res.status(400).json({ error: 'Store is currently closed. Please try again during business hours.' });
+      }
+    }
+
     // Clean phone number
     const cleanPhone = phone.replace(/\D/g, '');
     if (cleanPhone.length !== 10) {
@@ -11361,6 +11377,20 @@ app.post('/api/kiosk/checkin', async (req, res) => {
 
     if (!businessId || !storeId || !customerPhone || !customerName) {
       return res.status(400).json({ error: 'businessId, storeId, customerPhone, and customerName are required' });
+    }
+
+    // Check if store is open before allowing check-in
+    const storeStatusResult = await pool.query(`
+      SELECT CASE WHEN opened_at IS NOT NULL AND closed_at IS NULL THEN true ELSE false END as "isOpen"
+      FROM store_daily_operations
+      WHERE store_id = $1 AND (status = 'opened' OR (opened_at IS NOT NULL AND closed_at IS NULL))
+      ORDER BY operation_date DESC
+      LIMIT 1
+    `, [storeId]);
+    
+    const isStoreOpen = storeStatusResult.rows.length > 0 && storeStatusResult.rows[0].isOpen;
+    if (!isStoreOpen) {
+      return res.status(400).json({ error: 'Store is currently closed. Please try again during business hours.' });
     }
 
     // Clean phone number
