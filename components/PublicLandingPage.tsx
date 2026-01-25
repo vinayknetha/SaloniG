@@ -1,6 +1,6 @@
 import React, { useState, useEffect, lazy, Suspense } from 'react';
 import { Store } from '../types';
-import { MapPin, Phone, Clock, Navigation, Search, ChevronRight, Scissors, Star, LogIn, Loader2, X, List, Map as MapIcon } from 'lucide-react';
+import { MapPin, Phone, Clock, Navigation, Search, ChevronRight, Scissors, Star, LogIn, Loader2, X, List, Map as MapIcon, Lightbulb, LightbulbOff } from 'lucide-react';
 
 // Lazy load the map component to reduce initial bundle size
 const StoreMap = lazy(() => import('./StoreMap'));
@@ -120,6 +120,22 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, o
   const [locationLoading, setLocationLoading] = useState(true);
   const [viewMode, setViewMode] = useState<'list' | 'map'>('list');
 
+  // Theme state (synced with localStorage)
+  const [isDarkTheme, setIsDarkTheme] = useState(() => {
+    const saved = localStorage.getItem('salonmate-theme');
+    return saved !== 'light';
+  });
+
+  // Apply theme to document
+  useEffect(() => {
+    localStorage.setItem('salonmate-theme', isDarkTheme ? 'dark' : 'light');
+    if (isDarkTheme) {
+      document.documentElement.classList.remove('light-theme');
+    } else {
+      document.documentElement.classList.add('light-theme');
+    }
+  }, [isDarkTheme]);
+
   // Fetch all stores from API
   useEffect(() => {
     const fetchStores = async () => {
@@ -216,14 +232,25 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, o
             <span className="text-xl font-black tracking-tighter text-white">SalonMate</span>
           </div>
 
-          <button
-            onClick={onLogin}
-            className="flex items-center gap-2 bg-slate-800 hover:bg-slate-700 text-white px-4 py-2 rounded-xl font-bold text-sm border border-slate-700 transition-all hover:border-indigo-500"
-          >
-            <LogIn className="w-4 h-4" />
-            <span className="hidden sm:inline">Staff Login</span>
-            <span className="sm:hidden">Login</span>
-          </button>
+          <div className="flex items-center gap-2">
+            {/* Theme Toggle */}
+            <button
+              onClick={() => setIsDarkTheme(!isDarkTheme)}
+              className="p-2 rounded-xl bg-slate-800 border border-slate-700 text-slate-400 hover:text-yellow-400 hover:bg-slate-700 transition-all"
+              title={isDarkTheme ? 'Switch to light mode' : 'Switch to dark mode'}
+            >
+              {isDarkTheme ? <Lightbulb className="w-4 h-4" /> : <LightbulbOff className="w-4 h-4" />}
+            </button>
+
+            <button
+              onClick={onLogin}
+              className="flex items-center gap-2 bg-slate-800 hover:bg-slate-700 text-white px-4 py-2 rounded-xl font-bold text-sm border border-slate-700 transition-all hover:border-indigo-500"
+            >
+              <LogIn className="w-4 h-4" />
+              <span className="hidden sm:inline">Staff Login</span>
+              <span className="sm:hidden">Login</span>
+            </button>
+          </div>
         </div>
       </header>
 
