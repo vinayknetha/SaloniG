@@ -180,7 +180,7 @@ export const PasscodeSetup: React.FC<PasscodeSetupProps> = ({
       {[0, 1, 2, 3].map((index) => (
         <input
           key={index}
-          ref={(el) => (refs.current[index] = el)}
+          ref={(el) => { refs.current[index] = el; }}
           type="text"
           inputMode="numeric"
           maxLength={1}

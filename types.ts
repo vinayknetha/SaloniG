@@ -56,6 +56,7 @@ export interface Service {
   name: string;
   price: number;
   estimatedDuration: number; // in minutes
+  category?: string;
 }
 
 export interface Client {
@@ -292,7 +293,7 @@ export interface TrackingSession {
   staffId: string;
   storeId: string;
   startedAt: Date;
-  trackingReason: 'clock_in' | 'store_opening_duty' | 'manual';
+  trackingReason: 'clock_in' | 'store_opening_duty' | 'manual' | 'store_switch';
   isPreShift: boolean;
   status: 'active' | 'paused' | 'ended';
 }
@@ -300,7 +301,7 @@ export interface TrackingSession {
 export interface TrackingEligibility {
   shouldTrack: boolean;
   reason: string;
-  trackingType?: 'clock_in' | 'store_opening_duty' | 'none';
+  trackingType?: 'clock_in' | 'store_opening_duty' | 'manual' | 'store_switch' | 'none';
   storeId?: string;
   scheduledShiftStart?: Date;
 }

@@ -10,9 +10,18 @@ interface PublicLandingPageProps {
   onSelectStore: (store: Store) => void;
 }
 
+interface DayOperatingHours {
+  open?: string;
+  close?: string;
+  openTime?: string;
+  closeTime?: string;
+  isOpen?: boolean;
+}
+
 interface DisplayStore extends Store {
   _dist?: number;
   isOpen?: boolean;
+  operatingHours?: Record<string, DayOperatingHours>;
 }
 
 // Calculate distance between two coordinates using Haversine formula

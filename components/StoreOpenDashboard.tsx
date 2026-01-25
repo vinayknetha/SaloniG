@@ -15,6 +15,7 @@ interface StoreStatus {
   openedAt?: string;
   openedBy?: string;
   closedAt?: string;
+  closedBy?: string;
   openingCash?: number;
   closingCash?: number;
   notes?: string;
