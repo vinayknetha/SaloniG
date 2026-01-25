@@ -18,6 +18,7 @@ interface ClockRecord {
   totalHours?: number;
   clockInMethod: string;
   clockOutMethod?: string;
+  clockOutNotes?: string;
   currentWorkingStoreId?: string;
   currentWorkingStoreName?: string;
   storeSwitchCount?: number;
@@ -221,8 +222,51 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ history: localHistory,
             Clock
           </h3>
           
-          {selectedDateClockRecord ? (
+          {selectedDateClockRecord ? (() => {
+            // Helper functions for formatting
+            const formatDurationReadable = (hours: number) => {
+              const hrs = Math.floor(hours);
+              const mins = Math.round((hours - hrs) * 60);
+              if (hrs === 0) return `${mins} min`;
+              if (mins === 0) return `${hrs} hr`;
+              return `${hrs} hr ${mins} min`;
+            };
+
+            const getClockOutLabel = (method: string | undefined) => {
+              switch (method) {
+                case 'force_logout': return { label: 'Forced Clock-Out', color: 'text-red-400', bg: 'bg-red-500/20' };
+                case 'auto': return { label: 'Auto Clock-Out', color: 'text-orange-400', bg: 'bg-orange-500/20' };
+                case 'manual': return { label: 'Manual', color: 'text-blue-400', bg: 'bg-blue-500/20' };
+                default: return { label: 'Normal', color: 'text-green-400', bg: 'bg-green-500/20' };
+              }
+            };
+
+            const clockOutInfo = getClockOutLabel(selectedDateClockRecord.clockOutMethod);
+            
+            // Calculate work hours if not provided
+            let workHours = selectedDateClockRecord.totalHours;
+            if (!workHours && selectedDateClockRecord.clockOutTime) {
+              const clockIn = new Date(selectedDateClockRecord.clockInTime).getTime();
+              const clockOut = new Date(selectedDateClockRecord.clockOutTime).getTime();
+              workHours = (clockOut - clockIn) / (1000 * 60 * 60) - (selectedDateClockRecord.breakHours || 0);
+            }
+
+            return (
             <div className="space-y-4">
+              {/* Store & Timings Header */}
+              {selectedDateClockRecord.storeName && (
+                <div className="flex items-center justify-between bg-slate-800/50 rounded-xl px-4 py-3 mb-2">
+                  <div className="flex items-center gap-2">
+                    <Building2 className="w-5 h-5 text-cyan-400" />
+                    <span className="font-bold text-white">{selectedDateClockRecord.storeName}</span>
+                  </div>
+                  <div className="text-right">
+                    <p className="text-[10px] text-slate-500 uppercase">Store Hours</p>
+                    <p className="text-xs font-medium text-slate-300">9:00 AM - 9:00 PM</p>
+                  </div>
+                </div>
+              )}
+
               {/* Clock In/Out Times */}
               <div className="grid grid-cols-2 gap-4">
                 {/* Clock In */}
@@ -237,7 +281,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ history: localHistory,
                     {new Date(selectedDateClockRecord.clockInTime).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}
                   </p>
                   <p className="text-[10px] text-slate-500 mt-1">
-                    via {selectedDateClockRecord.clockInMethod || 'App'}
+                    via {selectedDateClockRecord.clockInMethod === 'app' ? 'App' : selectedDateClockRecord.clockInMethod || 'App'}
                   </p>
                 </div>
 
@@ -254,9 +298,11 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ history: localHistory,
                       <p className="text-xl font-black text-white">
                         {new Date(selectedDateClockRecord.clockOutTime).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}
                       </p>
-                      <p className="text-[10px] text-slate-500 mt-1">
-                        via {selectedDateClockRecord.clockOutMethod || 'App'}
-                      </p>
+                      <div className="flex items-center gap-1 mt-1">
+                        <span className={`text-[10px] px-1.5 py-0.5 rounded ${clockOutInfo.bg} ${clockOutInfo.color} font-bold`}>
+                          {clockOutInfo.label}
+                        </span>
+                      </div>
                     </>
                   ) : (
                     <p className="text-lg font-bold text-amber-400">Active Shift</p>
@@ -264,54 +310,75 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ history: localHistory,
                 </div>
               </div>
 
-              {/* Shift Stats */}
-              <div className="flex flex-wrap gap-3 pt-3 border-t border-slate-700/50">
-                {/* Total Hours */}
-                {selectedDateClockRecord.totalHours !== undefined && selectedDateClockRecord.totalHours !== null && (
-                  <div className="flex items-center gap-2 bg-slate-800/50 rounded-lg px-3 py-2">
-                    <Clock className="w-4 h-4 text-indigo-400" />
-                    <div>
-                      <p className="text-[10px] text-slate-500 uppercase">Total Hours</p>
-                      <p className="text-sm font-bold text-white">{selectedDateClockRecord.totalHours.toFixed(2)} hrs</p>
+              {/* Detailed Shift Report */}
+              <div className="bg-slate-900/50 border border-slate-700/50 rounded-xl p-4">
+                <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-3">Shift Summary</h4>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
+                  {/* Total Work Time */}
+                  <div className="text-center">
+                    <div className="w-10 h-10 bg-indigo-500/20 rounded-full flex items-center justify-center mx-auto mb-2">
+                      <Clock className="w-5 h-5 text-indigo-400" />
                     </div>
+                    <p className="text-lg font-black text-white">
+                      {workHours ? formatDurationReadable(workHours) : '--'}
+                    </p>
+                    <p className="text-[10px] text-slate-500 uppercase">Work Time</p>
                   </div>
-                )}
 
-                {/* Break Time */}
-                {selectedDateClockRecord.breakHours > 0 && (
-                  <div className="flex items-center gap-2 bg-slate-800/50 rounded-lg px-3 py-2">
-                    <Coffee className="w-4 h-4 text-amber-400" />
-                    <div>
-                      <p className="text-[10px] text-slate-500 uppercase">Break</p>
-                      <p className="text-sm font-bold text-white">{(selectedDateClockRecord.breakHours * 60).toFixed(0)} min</p>
+                  {/* Break Time */}
+                  <div className="text-center">
+                    <div className="w-10 h-10 bg-amber-500/20 rounded-full flex items-center justify-center mx-auto mb-2">
+                      <Coffee className="w-5 h-5 text-amber-400" />
                     </div>
+                    <p className="text-lg font-black text-white">
+                      {selectedDateClockRecord.breakHours > 0 
+                        ? `~${Math.round(selectedDateClockRecord.breakHours * 60)} min`
+                        : '0 min'}
+                    </p>
+                    <p className="text-[10px] text-slate-500 uppercase">Break Time</p>
                   </div>
-                )}
 
-                {/* Store */}
-                {selectedDateClockRecord.storeName && (
-                  <div className="flex items-center gap-2 bg-slate-800/50 rounded-lg px-3 py-2">
-                    <Building2 className="w-4 h-4 text-cyan-400" />
-                    <div>
-                      <p className="text-[10px] text-slate-500 uppercase">Store</p>
-                      <p className="text-sm font-bold text-white">{selectedDateClockRecord.storeName}</p>
+                  {/* Total Shift Duration */}
+                  <div className="text-center col-span-2 sm:col-span-1">
+                    <div className="w-10 h-10 bg-cyan-500/20 rounded-full flex items-center justify-center mx-auto mb-2">
+                      <TrendingUp className="w-5 h-5 text-cyan-400" />
                     </div>
+                    <p className="text-lg font-black text-white">
+                      {selectedDateClockRecord.clockOutTime 
+                        ? formatDurationReadable(
+                            (new Date(selectedDateClockRecord.clockOutTime).getTime() - 
+                             new Date(selectedDateClockRecord.clockInTime).getTime()) / (1000 * 60 * 60)
+                          )
+                        : '--'}
+                    </p>
+                    <p className="text-[10px] text-slate-500 uppercase">Total Duration</p>
                   </div>
-                )}
+                </div>
+              </div>
 
-                {/* Store Switches */}
-                {selectedDateClockRecord.storeSwitchCount !== undefined && selectedDateClockRecord.storeSwitchCount > 0 && (
-                  <div className="flex items-center gap-2 bg-slate-800/50 rounded-lg px-3 py-2">
+              {/* Additional Info Row */}
+              {(selectedDateClockRecord.storeSwitchCount !== undefined && selectedDateClockRecord.storeSwitchCount > 0) && (
+                <div className="flex flex-wrap gap-3 pt-2">
+                  <div className="flex items-center gap-2 bg-purple-500/10 border border-purple-500/30 rounded-lg px-3 py-2">
                     <MapPin className="w-4 h-4 text-purple-400" />
                     <div>
                       <p className="text-[10px] text-slate-500 uppercase">Store Switches</p>
-                      <p className="text-sm font-bold text-white">{selectedDateClockRecord.storeSwitchCount}</p>
+                      <p className="text-sm font-bold text-white">{selectedDateClockRecord.storeSwitchCount} times</p>
                     </div>
                   </div>
-                )}
-              </div>
+                </div>
+              )}
+
+              {/* Clock Out Notes (if any) */}
+              {selectedDateClockRecord.clockOutNotes && (
+                <div className="bg-amber-500/10 border border-amber-500/30 rounded-xl p-3 mt-2">
+                  <p className="text-[10px] text-amber-400 uppercase font-bold mb-1">Note</p>
+                  <p className="text-xs text-slate-300">{selectedDateClockRecord.clockOutNotes}</p>
+                </div>
+              )}
             </div>
-          ) : (
+            );
+          })() : (
             <div className="text-center py-6">
               <div className="w-12 h-12 bg-slate-800 rounded-full flex items-center justify-center mx-auto mb-3">
                 <Clock className="w-6 h-6 text-slate-600" />

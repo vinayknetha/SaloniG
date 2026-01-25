@@ -10006,6 +10006,7 @@ app.get('/api/clock/history/:staffId', async (req, res) => {
         ecr.actual_hours as "totalHours",
         ecr.clock_in_method as "clockInMethod",
         ecr.clock_out_method as "clockOutMethod",
+        ecr.clock_out_notes as "clockOutNotes",
         ecr.current_working_store_id as "currentWorkingStoreId",
         cs.store_name as "currentWorkingStoreName",
         ecr.status
