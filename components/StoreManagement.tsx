@@ -993,7 +993,7 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff,
                                       [day]: { ...dayHours, open: e.target.value }
                                     });
                                   }}
-                                  className="bg-slate-900 border border-slate-600 rounded-lg py-1.5 px-2 text-white text-sm focus:border-indigo-500 outline-none w-[110px]"
+                                  className="bg-slate-900 border border-slate-600 rounded-lg py-1.5 px-3 text-white text-sm focus:border-indigo-500 outline-none w-[130px]"
                                 />
                                 <span className="text-slate-500 text-sm">to</span>
                                 <input
@@ -1005,7 +1005,7 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff,
                                       [day]: { ...dayHours, close: e.target.value }
                                     });
                                   }}
-                                  className="bg-slate-900 border border-slate-600 rounded-lg py-1.5 px-2 text-white text-sm focus:border-indigo-500 outline-none w-[110px]"
+                                  className="bg-slate-900 border border-slate-600 rounded-lg py-1.5 px-3 text-white text-sm focus:border-indigo-500 outline-none w-[130px]"
                                 />
                               </div>
                             ) : (
