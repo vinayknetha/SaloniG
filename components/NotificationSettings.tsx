@@ -1,4 +1,7 @@
 import React, { useState, useEffect } from 'react';
+import { Users, User, Moon, MapPin, Clock, Bell, BellOff } from 'lucide-react';
+
+type TabType = 'customer' | 'staff' | 'quiet' | 'operations';
 
 interface NotificationSettingsData {
   settingId?: string;
@@ -65,6 +68,7 @@ export const NotificationSettings: React.FC<NotificationSettingsProps> = ({ onCl
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<TabType>('customer');
 
   // Fetch settings on mount
   useEffect(() => {
@@ -234,9 +238,16 @@ export const NotificationSettings: React.FC<NotificationSettingsProps> = ({ onCl
         <div className="bg-slate-800 rounded-xl shadow-sm border border-slate-700 overflow-hidden">
           <div className="p-4 bg-gradient-to-r from-indigo-600 to-indigo-700">
             <div className="flex items-center justify-between">
-              <div>
-                <h2 className="text-lg font-semibold text-white">All Notifications</h2>
-                <p className="text-indigo-100 text-sm">Master toggle for all notification types</p>
+              <div className="flex items-center gap-3">
+                {settings.notificationsEnabled ? (
+                  <Bell className="w-6 h-6 text-white" />
+                ) : (
+                  <BellOff className="w-6 h-6 text-white/60" />
+                )}
+                <div>
+                  <h2 className="text-lg font-semibold text-white">All Notifications</h2>
+                  <p className="text-indigo-100 text-sm">Master toggle for all notification types</p>
+                </div>
               </div>
               <button
                 onClick={() => toggleSetting('notificationsEnabled')}
@@ -256,277 +267,332 @@ export const NotificationSettings: React.FC<NotificationSettingsProps> = ({ onCl
           </div>
         </div>
 
-        {/* Customer Notifications */}
-        <div className={`bg-slate-800 rounded-xl shadow-sm border border-slate-700 overflow-hidden ${!settings.notificationsEnabled ? 'opacity-50 pointer-events-none' : ''}`}>
-          <div className="px-4 py-3 border-b border-slate-700 bg-slate-800/50">
-            <div className="flex items-center">
-              <svg className="w-5 h-5 text-indigo-400 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
-              </svg>
-              <h2 className="text-base font-semibold text-white">Customer Notifications</h2>
-            </div>
-          </div>
-          <div className="px-4 divide-y divide-slate-700">
-            <ToggleSwitch
-              label="SMS Notifications"
-              description="Send SMS messages to customers"
-              checked={settings.customerSmsEnabled}
-              onChange={() => toggleSetting('customerSmsEnabled')}
-              disabled={!settings.notificationsEnabled}
-            />
-            <ToggleSwitch
-              label="Email Notifications"
-              description="Send email messages to customers"
-              checked={settings.customerEmailEnabled}
-              onChange={() => toggleSetting('customerEmailEnabled')}
-              disabled={!settings.notificationsEnabled}
-            />
-            <ToggleSwitch
-              label="Appointment Confirmations"
-              description="Send confirmation when appointment is booked"
-              checked={settings.customerAppointmentConfirmation}
-              onChange={() => toggleSetting('customerAppointmentConfirmation')}
-              disabled={!settings.notificationsEnabled}
-            />
-            <ToggleSwitch
-              label="1-Day Reminders"
-              description="Send reminder 1 day before appointment"
-              checked={settings.customerReminder1day}
-              onChange={() => toggleSetting('customerReminder1day')}
-              disabled={!settings.notificationsEnabled}
-            />
-            <ToggleSwitch
-              label="1-Hour Reminders"
-              description="Send reminder 1 hour before appointment"
-              checked={settings.customerReminder1hour}
-              onChange={() => toggleSetting('customerReminder1hour')}
-              disabled={!settings.notificationsEnabled}
-            />
-            <ToggleSwitch
-              label="No-Show Follow-ups"
-              description="Send follow-up message after missed appointments"
-              checked={settings.customerNoshowFollowup}
-              onChange={() => toggleSetting('customerNoshowFollowup')}
-              disabled={!settings.notificationsEnabled}
-            />
-            <ToggleSwitch
-              label="Promotional Messages"
-              description="Send promotional offers and updates"
-              checked={settings.customerPromotional}
-              onChange={() => toggleSetting('customerPromotional')}
-              disabled={!settings.notificationsEnabled}
-            />
+        {/* Tab Navigation */}
+        <div className="bg-slate-800 rounded-xl border border-slate-700 p-1">
+          <div className="grid grid-cols-4 gap-1">
+            <button
+              onClick={() => setActiveTab('customer')}
+              className={`flex items-center justify-center gap-2 px-3 py-2.5 rounded-lg text-sm font-medium transition-all ${
+                activeTab === 'customer'
+                  ? 'bg-indigo-600 text-white shadow-lg'
+                  : 'text-slate-400 hover:text-white hover:bg-slate-700'
+              }`}
+            >
+              <Users className="w-4 h-4" />
+              <span className="hidden sm:inline">Customer</span>
+            </button>
+            <button
+              onClick={() => setActiveTab('staff')}
+              className={`flex items-center justify-center gap-2 px-3 py-2.5 rounded-lg text-sm font-medium transition-all ${
+                activeTab === 'staff'
+                  ? 'bg-green-600 text-white shadow-lg'
+                  : 'text-slate-400 hover:text-white hover:bg-slate-700'
+              }`}
+            >
+              <User className="w-4 h-4" />
+              <span className="hidden sm:inline">Staff</span>
+            </button>
+            <button
+              onClick={() => setActiveTab('quiet')}
+              className={`flex items-center justify-center gap-2 px-3 py-2.5 rounded-lg text-sm font-medium transition-all ${
+                activeTab === 'quiet'
+                  ? 'bg-amber-600 text-white shadow-lg'
+                  : 'text-slate-400 hover:text-white hover:bg-slate-700'
+              }`}
+            >
+              <Moon className="w-4 h-4" />
+              <span className="hidden sm:inline">Quiet Hours</span>
+            </button>
+            <button
+              onClick={() => setActiveTab('operations')}
+              className={`flex items-center justify-center gap-2 px-3 py-2.5 rounded-lg text-sm font-medium transition-all ${
+                activeTab === 'operations'
+                  ? 'bg-blue-600 text-white shadow-lg'
+                  : 'text-slate-400 hover:text-white hover:bg-slate-700'
+              }`}
+            >
+              <MapPin className="w-4 h-4" />
+              <span className="hidden sm:inline">Operations</span>
+            </button>
           </div>
         </div>
 
-        {/* Staff/Employee Notifications */}
-        <div className={`bg-slate-800 rounded-xl shadow-sm border border-slate-700 overflow-hidden ${!settings.notificationsEnabled ? 'opacity-50 pointer-events-none' : ''}`}>
-          <div className="px-4 py-3 border-b border-slate-700 bg-slate-800/50">
-            <div className="flex items-center">
-              <svg className="w-5 h-5 text-green-400 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
-              </svg>
-              <h2 className="text-base font-semibold text-white">Staff Notifications</h2>
+        {/* Tab Content */}
+        {activeTab === 'customer' && (
+          /* Customer Notifications */
+          <div className={`bg-slate-800 rounded-xl shadow-sm border border-slate-700 overflow-hidden ${!settings.notificationsEnabled ? 'opacity-50 pointer-events-none' : ''}`}>
+            <div className="px-4 py-3 border-b border-slate-700 bg-slate-800/50">
+              <div className="flex items-center">
+                <Users className="w-5 h-5 text-indigo-400 mr-2" />
+                <h2 className="text-base font-semibold text-white">Customer Notifications</h2>
+              </div>
+              <p className="text-xs text-slate-400 mt-1">Configure how customers receive notifications about their appointments</p>
+            </div>
+            <div className="px-4 divide-y divide-slate-700">
+              <ToggleSwitch
+                label="SMS Notifications"
+                description="Send SMS messages to customers"
+                checked={settings.customerSmsEnabled}
+                onChange={() => toggleSetting('customerSmsEnabled')}
+                disabled={!settings.notificationsEnabled}
+              />
+              <ToggleSwitch
+                label="Email Notifications"
+                description="Send email messages to customers"
+                checked={settings.customerEmailEnabled}
+                onChange={() => toggleSetting('customerEmailEnabled')}
+                disabled={!settings.notificationsEnabled}
+              />
+              <ToggleSwitch
+                label="Appointment Confirmations"
+                description="Send confirmation when appointment is booked"
+                checked={settings.customerAppointmentConfirmation}
+                onChange={() => toggleSetting('customerAppointmentConfirmation')}
+                disabled={!settings.notificationsEnabled}
+              />
+              <ToggleSwitch
+                label="1-Day Reminders"
+                description="Send reminder 1 day before appointment"
+                checked={settings.customerReminder1day}
+                onChange={() => toggleSetting('customerReminder1day')}
+                disabled={!settings.notificationsEnabled}
+              />
+              <ToggleSwitch
+                label="1-Hour Reminders"
+                description="Send reminder 1 hour before appointment"
+                checked={settings.customerReminder1hour}
+                onChange={() => toggleSetting('customerReminder1hour')}
+                disabled={!settings.notificationsEnabled}
+              />
+              <ToggleSwitch
+                label="No-Show Follow-ups"
+                description="Send follow-up message after missed appointments"
+                checked={settings.customerNoshowFollowup}
+                onChange={() => toggleSetting('customerNoshowFollowup')}
+                disabled={!settings.notificationsEnabled}
+              />
+              <ToggleSwitch
+                label="Promotional Messages"
+                description="Send promotional offers and updates"
+                checked={settings.customerPromotional}
+                onChange={() => toggleSetting('customerPromotional')}
+                disabled={!settings.notificationsEnabled}
+              />
             </div>
           </div>
-          <div className="px-4 divide-y divide-slate-700">
-            <ToggleSwitch
-              label="SMS Notifications"
-              description="Send SMS messages to staff members"
-              checked={settings.staffSmsEnabled}
-              onChange={() => toggleSetting('staffSmsEnabled')}
-              disabled={!settings.notificationsEnabled}
-            />
-            <ToggleSwitch
-              label="Email Notifications"
-              description="Send email messages to staff members"
-              checked={settings.staffEmailEnabled}
-              onChange={() => toggleSetting('staffEmailEnabled')}
-              disabled={!settings.notificationsEnabled}
-            />
-            <ToggleSwitch
-              label="Schedule Updates"
-              description="Notify staff about schedule changes"
-              checked={settings.staffScheduleUpdates}
-              onChange={() => toggleSetting('staffScheduleUpdates')}
-              disabled={!settings.notificationsEnabled}
-            />
-            <ToggleSwitch
-              label="Appointment Alerts"
-              description="Notify staff about new appointments"
-              checked={settings.staffAppointmentAlerts}
-              onChange={() => toggleSetting('staffAppointmentAlerts')}
-              disabled={!settings.notificationsEnabled}
-            />
-          </div>
-        </div>
+        )}
 
-        {/* Quiet Hours */}
-        <div className={`bg-slate-800 rounded-xl shadow-sm border border-slate-700 overflow-hidden ${!settings.notificationsEnabled ? 'opacity-50 pointer-events-none' : ''}`}>
-          <div className="px-4 py-3 border-b border-slate-700 bg-slate-800/50">
-            <div className="flex items-center">
-              <svg className="w-5 h-5 text-amber-400 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />
-              </svg>
-              <h2 className="text-base font-semibold text-white">Quiet Hours</h2>
+        {activeTab === 'staff' && (
+          /* Staff/Employee Notifications */
+          <div className={`bg-slate-800 rounded-xl shadow-sm border border-slate-700 overflow-hidden ${!settings.notificationsEnabled ? 'opacity-50 pointer-events-none' : ''}`}>
+            <div className="px-4 py-3 border-b border-slate-700 bg-slate-800/50">
+              <div className="flex items-center">
+                <User className="w-5 h-5 text-green-400 mr-2" />
+                <h2 className="text-base font-semibold text-white">Staff Notifications</h2>
+              </div>
+              <p className="text-xs text-slate-400 mt-1">Configure how staff members receive work-related notifications</p>
+            </div>
+            <div className="px-4 divide-y divide-slate-700">
+              <ToggleSwitch
+                label="SMS Notifications"
+                description="Send SMS messages to staff members"
+                checked={settings.staffSmsEnabled}
+                onChange={() => toggleSetting('staffSmsEnabled')}
+                disabled={!settings.notificationsEnabled}
+              />
+              <ToggleSwitch
+                label="Email Notifications"
+                description="Send email messages to staff members"
+                checked={settings.staffEmailEnabled}
+                onChange={() => toggleSetting('staffEmailEnabled')}
+                disabled={!settings.notificationsEnabled}
+              />
+              <ToggleSwitch
+                label="Schedule Updates"
+                description="Notify staff about schedule changes"
+                checked={settings.staffScheduleUpdates}
+                onChange={() => toggleSetting('staffScheduleUpdates')}
+                disabled={!settings.notificationsEnabled}
+              />
+              <ToggleSwitch
+                label="Appointment Alerts"
+                description="Notify staff about new appointments"
+                checked={settings.staffAppointmentAlerts}
+                onChange={() => toggleSetting('staffAppointmentAlerts')}
+                disabled={!settings.notificationsEnabled}
+              />
             </div>
           </div>
-          <div className="px-4 divide-y divide-slate-700">
-            <ToggleSwitch
-              label="Enable Quiet Hours"
-              description="Don't send notifications during specified hours"
-              checked={settings.quietHoursEnabled}
-              onChange={() => toggleSetting('quietHoursEnabled')}
-              disabled={!settings.notificationsEnabled}
-            />
+        )}
 
-            {settings.quietHoursEnabled && (
-              <div className="py-4">
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-sm font-medium text-slate-300 mb-1">
-                      Start Time
-                    </label>
-                    <input
-                      type="time"
-                      value={settings.quietHoursStart}
-                      onChange={(e) => setSettings(prev => ({ ...prev, quietHoursStart: e.target.value }))}
-                      className="w-full px-3 py-2 bg-slate-900 border border-slate-600 rounded-lg text-white focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
-                    />
+        {activeTab === 'quiet' && (
+          /* Quiet Hours */
+          <div className={`bg-slate-800 rounded-xl shadow-sm border border-slate-700 overflow-hidden ${!settings.notificationsEnabled ? 'opacity-50 pointer-events-none' : ''}`}>
+            <div className="px-4 py-3 border-b border-slate-700 bg-slate-800/50">
+              <div className="flex items-center">
+                <Moon className="w-5 h-5 text-amber-400 mr-2" />
+                <h2 className="text-base font-semibold text-white">Quiet Hours</h2>
+              </div>
+              <p className="text-xs text-slate-400 mt-1">Set times when notifications should not be sent</p>
+            </div>
+            <div className="px-4 divide-y divide-slate-700">
+              <ToggleSwitch
+                label="Enable Quiet Hours"
+                description="Don't send notifications during specified hours"
+                checked={settings.quietHoursEnabled}
+                onChange={() => toggleSetting('quietHoursEnabled')}
+                disabled={!settings.notificationsEnabled}
+              />
+
+              {settings.quietHoursEnabled && (
+                <div className="py-4">
+                  <div className="grid grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-sm font-medium text-slate-300 mb-1">
+                        Start Time
+                      </label>
+                      <input
+                        type="time"
+                        value={settings.quietHoursStart}
+                        onChange={(e) => setSettings(prev => ({ ...prev, quietHoursStart: e.target.value }))}
+                        className="w-full px-3 py-2 bg-slate-900 border border-slate-600 rounded-lg text-white focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-sm font-medium text-slate-300 mb-1">
+                        End Time
+                      </label>
+                      <input
+                        type="time"
+                        value={settings.quietHoursEnd}
+                        onChange={(e) => setSettings(prev => ({ ...prev, quietHoursEnd: e.target.value }))}
+                        className="w-full px-3 py-2 bg-slate-900 border border-slate-600 rounded-lg text-white focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+                      />
+                    </div>
                   </div>
-                  <div>
-                    <label className="block text-sm font-medium text-slate-300 mb-1">
-                      End Time
-                    </label>
-                    <input
-                      type="time"
-                      value={settings.quietHoursEnd}
-                      onChange={(e) => setSettings(prev => ({ ...prev, quietHoursEnd: e.target.value }))}
-                      className="w-full px-3 py-2 bg-slate-900 border border-slate-600 rounded-lg text-white focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
-                    />
-                  </div>
+                  <p className="text-xs text-slate-400 mt-2">
+                    Notifications scheduled during quiet hours will be delayed until {settings.quietHoursEnd}
+                  </p>
                 </div>
-                <p className="text-xs text-slate-400 mt-2">
-                  Notifications scheduled during quiet hours will be delayed until {settings.quietHoursEnd}
+              )}
+            </div>
+          </div>
+        )}
+
+        {activeTab === 'operations' && (
+          <div className="space-y-6">
+            {/* Store Operations / Geofencing */}
+            <div className="bg-slate-800 rounded-xl shadow-sm border border-slate-700 overflow-hidden">
+              <div className="px-4 py-3 border-b border-slate-700 bg-slate-800/50">
+                <div className="flex items-center">
+                  <MapPin className="w-5 h-5 text-blue-400 mr-2" />
+                  <h2 className="text-base font-semibold text-white">Location & Geofencing</h2>
+                </div>
+                <p className="text-xs text-slate-400 mt-1">Configure location-based requirements for store operations</p>
+              </div>
+              <div className="px-4 divide-y divide-slate-700">
+                <ToggleSwitch
+                  label="Location Required for Store Open"
+                  description="Require GPS verification to open the store"
+                  checked={settings.geofenceRequiredForStoreOpen}
+                  onChange={() => toggleSetting('geofenceRequiredForStoreOpen')}
+                />
+                <ToggleSwitch
+                  label="Location Required for Clock In"
+                  description="Require GPS verification for employee clock in"
+                  checked={settings.geofenceRequiredForClockIn}
+                  onChange={() => toggleSetting('geofenceRequiredForClockIn')}
+                />
+              </div>
+              <div className="px-4 py-3 bg-slate-900/30">
+                <p className="text-xs text-slate-500">
+                  When enabled, staff must be within the store's geofence to perform these actions.
                 </p>
               </div>
-            )}
-          </div>
-        </div>
+            </div>
 
-        {/* Store Operations / Geofencing */}
-        <div className="bg-slate-800 rounded-xl shadow-sm border border-slate-700 overflow-hidden">
-          <div className="px-4 py-3 border-b border-slate-700 bg-slate-800/50">
-            <div className="flex items-center">
-              <svg className="w-5 h-5 text-blue-400 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
-              </svg>
-              <h2 className="text-base font-semibold text-white">Store Operations</h2>
+            {/* Store Closing Reminders */}
+            <div className="bg-slate-800 rounded-xl shadow-sm border border-slate-700 overflow-hidden">
+              <div className="px-4 py-3 border-b border-slate-700 bg-slate-800/50">
+                <div className="flex items-center">
+                  <Clock className="w-5 h-5 text-amber-400 mr-2" />
+                  <h2 className="text-base font-semibold text-white">Store Closing Reminders</h2>
+                </div>
+                <p className="text-xs text-slate-400 mt-1">Configure reminders and auto-close settings</p>
+              </div>
+              <div className="px-4 divide-y divide-slate-700">
+                <ToggleSwitch
+                  label="Staff Closing Reminder"
+                  description="Remind staff before store closing time"
+                  checked={settings.storeClosingReminderEnabled}
+                  onChange={() => toggleSetting('storeClosingReminderEnabled')}
+                />
+                {settings.storeClosingReminderEnabled && (
+                  <div className="py-3">
+                    <label className="block text-sm font-medium text-slate-300 mb-1">
+                      Reminder Time (minutes before closing)
+                    </label>
+                    <input
+                      type="number"
+                      min={5}
+                      max={60}
+                      value={settings.storeClosingReminderMinutes}
+                      onChange={(e) => setSettings(prev => ({ ...prev, storeClosingReminderMinutes: parseInt(e.target.value) || 15 }))}
+                      className="w-24 px-3 py-2 bg-slate-900 border border-slate-600 rounded-lg text-white focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+                    />
+                  </div>
+                )}
+                <ToggleSwitch
+                  label="Owner Alert for Unclosed Store"
+                  description="Alert owner when store is not closed on time"
+                  checked={settings.ownerReminderEnabled}
+                  onChange={() => toggleSetting('ownerReminderEnabled')}
+                />
+                {settings.ownerReminderEnabled && (
+                  <div className="py-3">
+                    <label className="block text-sm font-medium text-slate-300 mb-1">
+                      Owner Reminder Interval (minutes)
+                    </label>
+                    <input
+                      type="number"
+                      min={5}
+                      max={60}
+                      value={settings.ownerReminderIntervalMinutes}
+                      onChange={(e) => setSettings(prev => ({ ...prev, ownerReminderIntervalMinutes: parseInt(e.target.value) || 15 }))}
+                      className="w-24 px-3 py-2 bg-slate-900 border border-slate-600 rounded-lg text-white focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+                    />
+                  </div>
+                )}
+                <ToggleSwitch
+                  label="Auto-Close Store"
+                  description="Automatically close store after timeout"
+                  checked={settings.autoCloseEnabled}
+                  onChange={() => toggleSetting('autoCloseEnabled')}
+                />
+                {settings.autoCloseEnabled && (
+                  <div className="py-3">
+                    <label className="block text-sm font-medium text-slate-300 mb-1">
+                      Auto-close after (minutes past closing)
+                    </label>
+                    <input
+                      type="number"
+                      min={30}
+                      max={240}
+                      value={settings.autoCloseAfterMinutes}
+                      onChange={(e) => setSettings(prev => ({ ...prev, autoCloseAfterMinutes: parseInt(e.target.value) || 120 }))}
+                      className="w-24 px-3 py-2 bg-slate-900 border border-slate-600 rounded-lg text-white focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+                    />
+                  </div>
+                )}
+              </div>
+              <div className="px-4 py-3 bg-slate-900/30">
+                <p className="text-xs text-slate-500">
+                  When auto-close is triggered, cash reconciliation will be pending and the owner will need to review.
+                </p>
+              </div>
             </div>
           </div>
-          <div className="px-4 divide-y divide-slate-700">
-            <ToggleSwitch
-              label="Location Required for Store Open"
-              description="Require GPS verification to open the store"
-              checked={settings.geofenceRequiredForStoreOpen}
-              onChange={() => toggleSetting('geofenceRequiredForStoreOpen')}
-            />
-            <ToggleSwitch
-              label="Location Required for Clock In"
-              description="Require GPS verification for employee clock in"
-              checked={settings.geofenceRequiredForClockIn}
-              onChange={() => toggleSetting('geofenceRequiredForClockIn')}
-            />
-          </div>
-          <div className="px-4 py-3 bg-slate-900/30">
-            <p className="text-xs text-slate-500">
-              When enabled, staff must be within the store's geofence to perform these actions.
-            </p>
-          </div>
-        </div>
-
-        {/* Store Closing Reminders */}
-        <div className="bg-slate-800 rounded-xl shadow-sm border border-slate-700 overflow-hidden">
-          <div className="px-4 py-3 border-b border-slate-700 bg-slate-800/50">
-            <div className="flex items-center">
-              <svg className="w-5 h-5 text-amber-400 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-              </svg>
-              <h2 className="text-base font-semibold text-white">Store Closing Reminders</h2>
-            </div>
-          </div>
-          <div className="px-4 divide-y divide-slate-700">
-            <ToggleSwitch
-              label="Staff Closing Reminder"
-              description="Remind staff before store closing time"
-              checked={settings.storeClosingReminderEnabled}
-              onChange={() => toggleSetting('storeClosingReminderEnabled')}
-            />
-            {settings.storeClosingReminderEnabled && (
-              <div className="py-3">
-                <label className="block text-sm font-medium text-slate-300 mb-1">
-                  Reminder Time (minutes before closing)
-                </label>
-                <input
-                  type="number"
-                  min={5}
-                  max={60}
-                  value={settings.storeClosingReminderMinutes}
-                  onChange={(e) => setSettings(prev => ({ ...prev, storeClosingReminderMinutes: parseInt(e.target.value) || 15 }))}
-                  className="w-24 px-3 py-2 bg-slate-900 border border-slate-600 rounded-lg text-white focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
-                />
-              </div>
-            )}
-            <ToggleSwitch
-              label="Owner Alert for Unclosed Store"
-              description="Alert owner when store is not closed on time"
-              checked={settings.ownerReminderEnabled}
-              onChange={() => toggleSetting('ownerReminderEnabled')}
-            />
-            {settings.ownerReminderEnabled && (
-              <div className="py-3">
-                <label className="block text-sm font-medium text-slate-300 mb-1">
-                  Owner Reminder Interval (minutes)
-                </label>
-                <input
-                  type="number"
-                  min={5}
-                  max={60}
-                  value={settings.ownerReminderIntervalMinutes}
-                  onChange={(e) => setSettings(prev => ({ ...prev, ownerReminderIntervalMinutes: parseInt(e.target.value) || 15 }))}
-                  className="w-24 px-3 py-2 bg-slate-900 border border-slate-600 rounded-lg text-white focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
-                />
-              </div>
-            )}
-            <ToggleSwitch
-              label="Auto-Close Store"
-              description="Automatically close store after timeout"
-              checked={settings.autoCloseEnabled}
-              onChange={() => toggleSetting('autoCloseEnabled')}
-            />
-            {settings.autoCloseEnabled && (
-              <div className="py-3">
-                <label className="block text-sm font-medium text-slate-300 mb-1">
-                  Auto-close after (minutes past closing)
-                </label>
-                <input
-                  type="number"
-                  min={30}
-                  max={240}
-                  value={settings.autoCloseAfterMinutes}
-                  onChange={(e) => setSettings(prev => ({ ...prev, autoCloseAfterMinutes: parseInt(e.target.value) || 120 }))}
-                  className="w-24 px-3 py-2 bg-slate-900 border border-slate-600 rounded-lg text-white focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
-                />
-              </div>
-            )}
-          </div>
-          <div className="px-4 py-3 bg-slate-900/30">
-            <p className="text-xs text-slate-500">
-              When auto-close is triggered, cash reconciliation will be pending and the owner will need to review.
-            </p>
-          </div>
-        </div>
+        )}
 
         {/* Info Box */}
         <div className="bg-indigo-500/10 border border-indigo-500/20 rounded-xl p-4">
