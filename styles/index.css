@@ -160,14 +160,22 @@ body {
 .light-theme .bg-slate-900 { background-color: var(--color-bg-surface) !important; }
 .light-theme .bg-slate-900\/50 { background-color: rgba(255, 255, 255, 0.9) !important; }
 .light-theme .bg-slate-900\/30 { background-color: rgba(255, 255, 255, 0.7) !important; }
+.light-theme .bg-slate-900\/40 { background-color: rgba(255, 255, 255, 0.8) !important; }
 .light-theme .bg-slate-800 { background-color: var(--slate-100) !important; }
 .light-theme .bg-slate-800\/50 { background-color: rgba(241, 245, 249, 0.9) !important; }
 .light-theme .bg-slate-800\/30 { background-color: rgba(241, 245, 249, 0.7) !important; }
+.light-theme .bg-slate-800\/40 { background-color: rgba(241, 245, 249, 0.8) !important; }
+.light-theme .bg-slate-800\/60 { background-color: rgba(241, 245, 249, 0.95) !important; }
 .light-theme .bg-slate-700 { background-color: var(--slate-200) !important; }
 .light-theme .bg-slate-700\/50 { background-color: rgba(226, 232, 240, 0.7) !important; }
+.light-theme .bg-slate-700\/30 { background-color: rgba(226, 232, 240, 0.5) !important; }
 .light-theme .bg-slate-600 { background-color: var(--slate-300) !important; }
 .light-theme .bg-slate-800\/80 { background-color: rgba(241, 245, 249, 0.98) !important; }
 .light-theme .bg-slate-900\/50 { background-color: rgba(241, 245, 249, 0.9) !important; }
+.light-theme .bg-slate-800\/30 { background-color: rgba(241, 245, 249, 0.6) !important; }
+
+/* Indigo background opacity variants - for today's day pill */
+.light-theme .bg-indigo-600\/25 { background-color: rgba(99, 102, 241, 0.15) !important; }
 
 /* Gradient backgrounds */
 .light-theme .bg-gradient-to-r.from-indigo-600.to-indigo-700 {
@@ -220,9 +228,15 @@ body {
 /* ========== LIGHT THEME BORDERS ========== */
 .light-theme .border-slate-900 { border-color: var(--slate-200) !important; }
 .light-theme .border-slate-800 { border-color: var(--slate-200) !important; }
+.light-theme .border-slate-800\/30 { border-color: rgba(203, 213, 225, 0.5) !important; }
 .light-theme .border-slate-700 { border-color: var(--slate-300) !important; }
 .light-theme .border-slate-700\/50 { border-color: rgba(203, 213, 225, 0.7) !important; }
+.light-theme .border-slate-700\/30 { border-color: rgba(203, 213, 225, 0.5) !important; }
 .light-theme .border-slate-600 { border-color: var(--slate-400) !important; }
+
+/* Indigo border opacity variants */
+.light-theme .border-indigo-500\/40 { border-color: rgba(99, 102, 241, 0.5) !important; }
+.light-theme .border-indigo-500\/25 { border-color: rgba(99, 102, 241, 0.4) !important; }
 .light-theme .border-transparent { border-color: transparent !important; }
 
 /* ========== LIGHT THEME DIVIDE COLORS ========== */
@@ -423,6 +437,7 @@ body {
 
 /* ========== LIGHT THEME RING COLORS ========== */
 .light-theme .ring-indigo-500 { --tw-ring-color: var(--indigo-500) !important; }
+.light-theme .ring-indigo-500\/20 { --tw-ring-color: rgba(99, 102, 241, 0.25) !important; }
 .light-theme .ring-white\/50 { --tw-ring-color: rgba(15, 23, 42, 0.5) !important; }
 .light-theme .ring-offset-slate-950 { --tw-ring-offset-color: var(--slate-50) !important; }
 .light-theme .focus\:ring-indigo-500:focus { --tw-ring-color: var(--indigo-500) !important; }
