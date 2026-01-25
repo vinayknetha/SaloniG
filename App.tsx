@@ -701,6 +701,14 @@ const App: React.FC = () => {
   }, [barber.isLoggedIn, barber.currentUser?.id]);
 
   const handleLogin = async (employee: Employee) => {
+    console.log('[handleLogin] Employee received:', {
+      id: employee.id,
+      staffId: employee.staffId,
+      userId: (employee as any).userId,
+      name: employee.name,
+      email: employee.email
+    });
+    
     const activeRole = employee.role || (employee.roles && employee.roles.length > 0 ? employee.roles[0] : 'Barber');
 
     // Get the store ID from the employee's store assignment
