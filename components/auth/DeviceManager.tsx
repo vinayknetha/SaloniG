@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Smartphone, Laptop, Monitor, Tablet, X, Trash2, Check, Loader2, KeyRound, AlertTriangle } from 'lucide-react';
+import { Smartphone, Laptop, Monitor, Tablet, X, Trash2, Check, Loader2, KeyRound, AlertTriangle, Plus } from 'lucide-react';
 import { getDeviceFingerprint } from '../../src/utils/deviceFingerprint';
 import { useToast } from '../../src/contexts';
 
@@ -28,13 +28,19 @@ export const DeviceManager: React.FC<DeviceManagerProps> = ({ userId, onClose })
   const [hasPasscode, setHasPasscode] = useState(false);
   const [revoking, setRevoking] = useState<string | null>(null);
   const [showChangePasscode, setShowChangePasscode] = useState(false);
+  const [showSetupPasscode, setShowSetupPasscode] = useState(false);
   const [passcodeForm, setPasscodeForm] = useState({
     oldPasscode: '',
     newPasscode: '',
     confirmNewPasscode: ''
   });
+  const [setupPasscodeForm, setSetupPasscodeForm] = useState({
+    newPasscode: '',
+    confirmPasscode: ''
+  });
   const [passcodeError, setPasscodeError] = useState('');
   const [isChangingPasscode, setIsChangingPasscode] = useState(false);
+  const [isSettingUpPasscode, setIsSettingUpPasscode] = useState(false);
   const [showRemoveConfirm, setShowRemoveConfirm] = useState(false);
 
   // Load devices and passcode status
@@ -151,6 +157,59 @@ export const DeviceManager: React.FC<DeviceManagerProps> = ({ userId, onClose })
     }
   };
 
+  const handleSetupPasscode = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPasscodeError('');
+
+    const { newPasscode, confirmPasscode } = setupPasscodeForm;
+
+    if (!/^\d{4}$/.test(newPasscode)) {
+      setPasscodeError('Passcode must be 4 digits');
+      return;
+    }
+
+    if (newPasscode !== confirmPasscode) {
+      setPasscodeError('Passcodes do not match');
+      return;
+    }
+
+    setIsSettingUpPasscode(true);
+    try {
+      const fingerprint = await getDeviceFingerprint();
+      
+      const response = await fetch(`/api/auth/passcode?userId=${userId}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ 
+          passcode: newPasscode, 
+          confirmPasscode,
+          deviceFingerprint: fingerprint
+        })
+      });
+
+      if (response.ok) {
+        setHasPasscode(true);
+        setShowSetupPasscode(false);
+        setSetupPasscodeForm({ newPasscode: '', confirmPasscode: '' });
+        toast.success('Passcode Set Up', 'You can now use quick passcode login on this device');
+        
+        // Reload devices to show the newly trusted device
+        const devicesRes = await fetch(`/api/auth/devices?userId=${userId}&currentFingerprint=${fingerprint}`);
+        if (devicesRes.ok) {
+          const devicesData = await devicesRes.json();
+          setDevices(devicesData.data || []);
+        }
+      } else {
+        const data = await response.json();
+        setPasscodeError(data.message || 'Failed to set up passcode');
+      }
+    } catch (error) {
+      setPasscodeError('Failed to connect to server');
+    } finally {
+      setIsSettingUpPasscode(false);
+    }
+  };
+
   const getDeviceIcon = (device: TrustedDevice) => {
     const os = device.osFamily?.toLowerCase() || '';
     const browser = device.browserFamily?.toLowerCase() || '';
@@ -212,7 +271,7 @@ export const DeviceManager: React.FC<DeviceManagerProps> = ({ userId, onClose })
             </div>
           ) : (
             <>
-              {/* Passcode Settings */}
+              {/* Passcode Settings - Has Passcode */}
               {hasPasscode && (
                 <div className="mb-6 p-4 bg-slate-800/50 rounded-2xl">
                   <div className="flex items-center gap-3 mb-3">
@@ -330,6 +389,85 @@ export const DeviceManager: React.FC<DeviceManagerProps> = ({ userId, onClose })
                 </div>
               )}
 
+              {/* Passcode Settings - No Passcode Yet */}
+              {!hasPasscode && !showSetupPasscode && (
+                <div className="mb-6 p-4 bg-slate-800/50 rounded-2xl">
+                  <div className="flex items-center gap-3 mb-3">
+                    <div className="w-10 h-10 bg-slate-700 rounded-xl flex items-center justify-center">
+                      <KeyRound className="w-5 h-5 text-slate-400" />
+                    </div>
+                    <div>
+                      <h3 className="text-white font-semibold">Quick Passcode</h3>
+                      <p className="text-slate-400 text-sm">Not set up</p>
+                    </div>
+                  </div>
+                  <p className="text-slate-400 text-sm mb-4">
+                    Set up a 4-digit passcode for quick login on trusted devices.
+                  </p>
+                  <button
+                    onClick={() => setShowSetupPasscode(true)}
+                    className="w-full bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-medium py-2.5 px-4 rounded-xl transition-colors flex items-center justify-center gap-2"
+                  >
+                    <Plus className="w-4 h-4" />
+                    Set Up Passcode
+                  </button>
+                </div>
+              )}
+
+              {/* Set Up Passcode Form */}
+              {!hasPasscode && showSetupPasscode && (
+                <div className="mb-6 p-4 bg-slate-800/50 rounded-2xl">
+                  <h4 className="text-white font-semibold mb-4">Set Up Passcode</h4>
+                  <p className="text-slate-400 text-sm mb-4">
+                    Create a 4-digit passcode for quick login. This device will be added as a trusted device.
+                  </p>
+                  <form onSubmit={handleSetupPasscode} className="space-y-3">
+                    <input
+                      type="password"
+                      inputMode="numeric"
+                      maxLength={4}
+                      placeholder="Enter 4-digit passcode"
+                      value={setupPasscodeForm.newPasscode}
+                      onChange={(e) => setSetupPasscodeForm({ ...setupPasscodeForm, newPasscode: e.target.value.replace(/\D/g, '') })}
+                      className="w-full bg-slate-700 border border-slate-600 rounded-xl py-2 px-4 text-white placeholder:text-slate-500"
+                    />
+                    <input
+                      type="password"
+                      inputMode="numeric"
+                      maxLength={4}
+                      placeholder="Confirm passcode"
+                      value={setupPasscodeForm.confirmPasscode}
+                      onChange={(e) => setSetupPasscodeForm({ ...setupPasscodeForm, confirmPasscode: e.target.value.replace(/\D/g, '') })}
+                      className="w-full bg-slate-700 border border-slate-600 rounded-xl py-2 px-4 text-white placeholder:text-slate-500"
+                    />
+                    {passcodeError && (
+                      <p className="text-red-400 text-sm">{passcodeError}</p>
+                    )}
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowSetupPasscode(false);
+                          setSetupPasscodeForm({ newPasscode: '', confirmPasscode: '' });
+                          setPasscodeError('');
+                        }}
+                        className="flex-1 bg-slate-700 hover:bg-slate-600 text-white text-sm font-medium py-2 rounded-xl transition-colors"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="submit"
+                        disabled={isSettingUpPasscode}
+                        className="flex-1 bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-medium py-2 rounded-xl transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
+                      >
+                        {isSettingUpPasscode ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
+                        Save
+                      </button>
+                    </div>
+                  </form>
+                </div>
+              )}
+
               {/* Devices List */}
               <h3 className="text-white font-semibold mb-3">
                 {devices.length} Trusted Device{devices.length !== 1 ? 's' : ''}
@@ -337,7 +475,7 @@ export const DeviceManager: React.FC<DeviceManagerProps> = ({ userId, onClose })
 
               {devices.length === 0 ? (
                 <p className="text-slate-400 text-center py-8">
-                  No trusted devices yet. Set up a passcode to add this device.
+                  No trusted devices yet.{!hasPasscode && ' Set up a passcode above to add this device.'}
                 </p>
               ) : (
                 <div className="space-y-3">
