@@ -223,6 +223,11 @@ body {
 .light-theme .from-indigo-600 .text-white {
   color: #ffffff !important;
 }
+/* Keep indigo-200 text light on indigo backgrounds for contrast */
+.light-theme .bg-indigo-600 .text-indigo-200,
+.light-theme .bg-indigo-500 .text-indigo-200 {
+  color: rgba(255, 255, 255, 0.85) !important;
+}
 .light-theme .text-indigo-100 { color: #e0e7ff !important; }
 
 /* ========== LIGHT THEME BORDERS ========== */
