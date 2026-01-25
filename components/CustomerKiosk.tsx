@@ -15,7 +15,9 @@ import {
   UserPlus,
   Star,
   UserCheck,
-  Clock
+  Clock,
+  Lightbulb,
+  LightbulbOff
 } from 'lucide-react';
 
 interface CustomerKioskProps {
@@ -68,6 +70,22 @@ export const CustomerKiosk: React.FC<CustomerKioskProps> = ({
   const [appointmentNumber, setAppointmentNumber] = useState('');
   const timerRef = useRef<NodeJS.Timeout | null>(null);
   const countdownRef = useRef<NodeJS.Timeout | null>(null);
+  
+  // Theme state
+  const [isDarkTheme, setIsDarkTheme] = useState(() => {
+    const savedTheme = localStorage.getItem('salonmate-theme');
+    return savedTheme !== 'light';
+  });
+
+  // Apply theme class
+  useEffect(() => {
+    if (isDarkTheme) {
+      document.documentElement.classList.remove('light-theme');
+    } else {
+      document.documentElement.classList.add('light-theme');
+    }
+    localStorage.setItem('salonmate-theme', isDarkTheme ? 'dark' : 'light');
+  }, [isDarkTheme]);
 
   // Reset inactivity timer on any interaction
   const resetInactivityTimer = useCallback(() => {
@@ -312,14 +330,29 @@ export const CustomerKiosk: React.FC<CustomerKioskProps> = ({
         </div>
       </button>
 
-      {onExit && (
+      <div className="mt-8 flex items-center gap-6">
+        {onExit && (
+          <button
+            onClick={onExit}
+            className="text-slate-500 hover:text-slate-300 text-sm"
+          >
+            Exit Kiosk Mode
+          </button>
+        )}
+        
+        {/* Theme Toggle */}
         <button
-          onClick={onExit}
-          className="mt-8 text-slate-500 hover:text-slate-300 text-sm"
+          onClick={() => setIsDarkTheme(!isDarkTheme)}
+          className="p-3 rounded-full bg-slate-800 hover:bg-slate-700 transition-colors"
+          title={isDarkTheme ? 'Switch to light mode' : 'Switch to dark mode'}
         >
-          Exit Kiosk Mode
+          {isDarkTheme ? (
+            <Lightbulb className="w-5 h-5 text-yellow-400" />
+          ) : (
+            <LightbulbOff className="w-5 h-5 text-slate-400" />
+          )}
         </button>
-      )}
+      </div>
     </div>
   );
 
