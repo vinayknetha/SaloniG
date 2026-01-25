@@ -5628,9 +5628,31 @@ app.post('/api/active-session', async (req, res) => {
 
     console.log('Saving active session for staffId:', staffId, 'clientName:', clientName);
 
-    if (!staffId || !storeId) {
-      console.log('Missing staffId or storeId:', { staffId, storeId });
-      return res.status(400).json({ error: 'staffId and storeId are required' });
+    if (!staffId) {
+      console.log('Missing staffId:', { staffId });
+      return res.status(400).json({ error: 'staffId is required' });
+    }
+
+    // Get the current working store from the active clock record (for multi-store employees)
+    let effectiveStoreId = storeId;
+    const today = new Date().toISOString().split('T')[0];
+    
+    const clockResult = await pool.query(`
+      SELECT current_working_store_id, store_id
+      FROM employee_clock_records
+      WHERE staff_id = $1 AND clock_date = $2 AND status = 'clocked_in' 
+        AND clock_out_time IS NULL AND is_deleted = false
+      ORDER BY clock_in_time DESC
+      LIMIT 1
+    `, [staffId, today]);
+
+    if (clockResult.rows.length > 0) {
+      // Use current working store from clock record (may differ from original clock-in store)
+      effectiveStoreId = clockResult.rows[0].current_working_store_id || clockResult.rows[0].store_id;
+      console.log('Using current working store from clock record:', effectiveStoreId);
+    } else if (!storeId) {
+      console.log('No active clock record and no storeId provided');
+      return res.status(400).json({ error: 'storeId is required when not clocked in' });
     }
 
     // Upsert - insert or update on conflict
@@ -5655,14 +5677,14 @@ app.post('/api/active-session', async (req, res) => {
         notes = EXCLUDED.notes,
         updated_at = CURRENT_TIMESTAMP
     `, [
-      staffId, storeId, clientId || null, clientName, clientPhone, clientEmail, clientGender,
+      staffId, effectiveStoreId, clientId || null, clientName, clientPhone, clientEmail, clientGender,
       sessionType || 'WALK_IN', JSON.stringify(services || []),
       startTime ? new Date(startTime).toISOString() : new Date().toISOString(),
       totalAmount || 0, tipAmount || 0, splitPayments ? JSON.stringify(splitPayments) : null, notes
     ]);
 
-    console.log('Active session saved successfully for staffId:', staffId);
-    res.json({ success: true });
+    console.log('Active session saved successfully for staffId:', staffId, 'at store:', effectiveStoreId);
+    res.json({ success: true, storeId: effectiveStoreId });
   } catch (error: any) {
     // If table doesn't exist, log a clear message
     if (error.code === '42P01') {
@@ -6019,7 +6041,7 @@ app.post('/api/store-operations/close', async (req, res) => {
   }
 });
 
-// Get clocked-in staff for a store
+// Get clocked-in staff for a store (includes employees currently working here, even if assigned elsewhere)
 app.get('/api/store-operations/clocked-in-staff/:storeId', async (req, res) => {
   try {
     const { storeId } = req.params;
@@ -6029,11 +6051,17 @@ app.get('/api/store-operations/clocked-in-staff/:storeId', async (req, res) => {
              ecr.clock_id as "clockId",
              u.display_name as name,
              ecr.clock_in_time as "clockInTime",
-             ecr.clock_date as "clockDate"
+             ecr.clock_date as "clockDate",
+             ecr.store_id as "clockInStoreId",
+             ecr.current_working_store_id as "currentWorkingStoreId",
+             s_clock.store_name as "clockInStoreName",
+             s_current.store_name as "currentStoreName"
       FROM employee_clock_records ecr
       JOIN staff st ON st.staff_id = ecr.staff_id
       JOIN users u ON u.user_id = st.user_id
-      WHERE ecr.store_id = $1
+      LEFT JOIN stores s_clock ON s_clock.store_id = ecr.store_id
+      LEFT JOIN stores s_current ON s_current.store_id = ecr.current_working_store_id
+      WHERE COALESCE(ecr.current_working_store_id, ecr.store_id) = $1
         AND ecr.status = 'clocked_in'
         AND ecr.clock_out_time IS NULL
         AND ecr.is_deleted = false
@@ -6544,6 +6572,154 @@ app.get('/api/commissions/staff/:staffId/earnings', async (req, res) => {
   } catch (error) {
     console.error('Error fetching earnings summary:', error);
     sendInternalError(res, 'Failed to fetch earnings summary');
+  }
+});
+
+// Get earnings breakdown by store for a staff member (multi-store employees)
+app.get('/api/commissions/staff/:staffId/earnings-by-store', async (req, res) => {
+  try {
+    const { staffId } = req.params;
+    const { dateFrom, dateTo } = req.query;
+
+    if (!isValidUUID(staffId)) {
+      return sendBadRequest(res, 'Invalid Staff ID format');
+    }
+
+    // Default to current month if no dates provided
+    const now = new Date();
+    const startDate = dateFrom ? new Date(dateFrom as string) : new Date(now.getFullYear(), now.getMonth(), 1);
+    const endDate = dateTo ? new Date(dateTo as string) : new Date(now.getFullYear(), now.getMonth() + 1, 0);
+
+    // Get earnings grouped by store from service_history
+    const earningsResult = await pool.query(`
+      SELECT 
+        sh.store_id as "storeId",
+        s.store_name as "storeName",
+        COUNT(DISTINCT sh.id) as "totalSessions",
+        COALESCE(SUM(sh.total_amount), 0) as "totalRevenue",
+        COALESCE(SUM(sh.tip_amount), 0) as "totalTips",
+        COALESCE(
+          (SELECT SUM(ce.commission_amount) 
+           FROM commission_entries ce 
+           WHERE ce.staff_id = $1 
+             AND ce.store_id = sh.store_id
+             AND ce.service_date >= $2 
+             AND ce.service_date <= $3
+             AND ce.is_deleted = false
+          ), 0
+        ) as "totalCommission"
+      FROM service_history sh
+      LEFT JOIN stores s ON s.store_id = sh.store_id
+      WHERE sh.employee_id = $1
+        AND sh.start_time >= $2
+        AND sh.start_time <= $3
+        AND sh.store_id IS NOT NULL
+      GROUP BY sh.store_id, s.store_name
+      ORDER BY "totalRevenue" DESC
+    `, [staffId, startDate.toISOString(), endDate.toISOString()]);
+
+    // Get hours worked per store from clock records and switches
+    const hoursResult = await pool.query(`
+      WITH shift_stores AS (
+        -- Initial clock-in period per shift
+        SELECT 
+          ecr.staff_id,
+          ecr.store_id,
+          ecr.clock_in_time as start_time,
+          COALESCE(
+            (SELECT MIN(ess.switched_at) FROM employee_store_switches ess WHERE ess.clock_record_id = ecr.clock_id),
+            ecr.clock_out_time,
+            CURRENT_TIMESTAMP
+          ) as end_time
+        FROM employee_clock_records ecr
+        WHERE ecr.staff_id = $1
+          AND ecr.clock_date >= $2
+          AND ecr.clock_date <= $3
+          AND ecr.is_deleted = false
+        
+        UNION ALL
+        
+        -- Each store switch period
+        SELECT 
+          ess.staff_id,
+          ess.to_store_id as store_id,
+          ess.switched_at as start_time,
+          COALESCE(
+            (SELECT MIN(e2.switched_at) FROM employee_store_switches e2 
+             WHERE e2.clock_record_id = ess.clock_record_id AND e2.switched_at > ess.switched_at),
+            (SELECT clock_out_time FROM employee_clock_records WHERE clock_id = ess.clock_record_id),
+            CURRENT_TIMESTAMP
+          ) as end_time
+        FROM employee_store_switches ess
+        WHERE ess.staff_id = $1
+          AND DATE(ess.switched_at) >= $2
+          AND DATE(ess.switched_at) <= $3
+      )
+      SELECT 
+        ss.store_id as "storeId",
+        s.store_name as "storeName",
+        ROUND(SUM(EXTRACT(EPOCH FROM (ss.end_time - ss.start_time)) / 3600.0)::numeric, 2) as "hoursWorked"
+      FROM shift_stores ss
+      LEFT JOIN stores s ON s.store_id = ss.store_id
+      WHERE ss.store_id IS NOT NULL
+      GROUP BY ss.store_id, s.store_name
+      ORDER BY "hoursWorked" DESC
+    `, [staffId, startDate.toISOString().split('T')[0], endDate.toISOString().split('T')[0]]);
+
+    // Combine earnings and hours data
+    const storeMap = new Map<string, any>();
+    
+    earningsResult.rows.forEach(row => {
+      storeMap.set(row.storeId, {
+        storeId: row.storeId,
+        storeName: row.storeName,
+        totalSessions: parseInt(row.totalSessions) || 0,
+        totalRevenue: parseFloat(row.totalRevenue) || 0,
+        totalTips: parseFloat(row.totalTips) || 0,
+        totalCommission: parseFloat(row.totalCommission) || 0,
+        hoursWorked: 0
+      });
+    });
+
+    hoursResult.rows.forEach(row => {
+      if (storeMap.has(row.storeId)) {
+        storeMap.get(row.storeId).hoursWorked = parseFloat(row.hoursWorked) || 0;
+      } else {
+        storeMap.set(row.storeId, {
+          storeId: row.storeId,
+          storeName: row.storeName,
+          totalSessions: 0,
+          totalRevenue: 0,
+          totalTips: 0,
+          totalCommission: 0,
+          hoursWorked: parseFloat(row.hoursWorked) || 0
+        });
+      }
+    });
+
+    const storeBreakdown = Array.from(storeMap.values());
+    
+    // Calculate totals
+    const totals = storeBreakdown.reduce((acc, store) => ({
+      totalSessions: acc.totalSessions + store.totalSessions,
+      totalRevenue: acc.totalRevenue + store.totalRevenue,
+      totalTips: acc.totalTips + store.totalTips,
+      totalCommission: acc.totalCommission + store.totalCommission,
+      hoursWorked: acc.hoursWorked + store.hoursWorked
+    }), { totalSessions: 0, totalRevenue: 0, totalTips: 0, totalCommission: 0, hoursWorked: 0 });
+
+    sendSuccess(res, {
+      staffId,
+      period: {
+        start: startDate.toISOString().split('T')[0],
+        end: endDate.toISOString().split('T')[0]
+      },
+      storeBreakdown,
+      totals
+    });
+  } catch (error) {
+    console.error('Error fetching earnings by store:', error);
+    sendInternalError(res, 'Failed to fetch earnings by store');
   }
 });
 
@@ -8424,9 +8600,17 @@ app.patch('/api/tracking/anomaly/:anomalyId', writeLimiter, async (req, res) => 
 // Get KPI summary with period comparison
 app.get('/api/analytics/kpis', async (req, res) => {
   try {
-    const { storeId, startDate, endDate, compareWith = 'previous_period' } = req.query;
+    const { storeId, storeIds, startDate, endDate, compareWith = 'previous_period' } = req.query;
 
-    if (!storeId) {
+    // Support both single storeId and comma-separated storeIds for multi-store owners
+    let storeIdArray: string[] = [];
+    if (storeIds) {
+      storeIdArray = (storeIds as string).split(',').filter(id => id.trim());
+    } else if (storeId) {
+      storeIdArray = [storeId as string];
+    }
+
+    if (storeIdArray.length === 0) {
       return sendBadRequest(res, 'Store ID is required');
     }
 
@@ -8438,7 +8622,7 @@ app.get('/api/analytics/kpis', async (req, res) => {
     const prevStart = new Date(start.getTime() - daysDiff * 24 * 60 * 60 * 1000);
     const prevEnd = new Date(start.getTime() - 1);
 
-    // Current period stats
+    // Current period stats - support multiple stores
     const currentResult = await pool.query(`
       SELECT
         COUNT(DISTINCT session_id) as total_sessions,
@@ -8450,9 +8634,9 @@ app.get('/api/analytics/kpis', async (req, res) => {
         COUNT(DISTINCT CASE WHEN session_type = 'WALK_IN' THEN session_id END) as walk_in_sessions,
         COUNT(DISTINCT CASE WHEN session_type = 'ONLINE_BOOKING' THEN session_id END) as online_sessions
       FROM service_history
-      WHERE store_id = $1
+      WHERE store_id = ANY($1)
         AND completed_at >= $2 AND completed_at <= $3
-    `, [storeId, start.toISOString(), end.toISOString()]);
+    `, [storeIdArray, start.toISOString(), end.toISOString()]);
 
     // Previous period stats
     const prevResult = await pool.query(`
@@ -8462,22 +8646,22 @@ app.get('/api/analytics/kpis', async (req, res) => {
         COUNT(DISTINCT client_phone) as unique_clients,
         COALESCE(AVG(total_amount), 0) as avg_ticket
       FROM service_history
-      WHERE store_id = $1
+      WHERE store_id = ANY($1)
         AND completed_at >= $2 AND completed_at <= $3
-    `, [storeId, prevStart.toISOString(), prevEnd.toISOString()]);
+    `, [storeIdArray, prevStart.toISOString(), prevEnd.toISOString()]);
 
     // New clients in current period (first-time visitors)
     const newClientsResult = await pool.query(`
       WITH first_visits AS (
         SELECT client_phone, MIN(completed_at) as first_visit
         FROM service_history
-        WHERE store_id = $1
+        WHERE store_id = ANY($1)
         GROUP BY client_phone
       )
       SELECT COUNT(*) as new_clients
       FROM first_visits
       WHERE first_visit >= $2 AND first_visit <= $3
-    `, [storeId, start.toISOString(), end.toISOString()]);
+    `, [storeIdArray, start.toISOString(), end.toISOString()]);
 
     const current = currentResult.rows[0];
     const prev = prevResult.rows[0];
@@ -8533,9 +8717,17 @@ app.get('/api/analytics/kpis', async (req, res) => {
 // Get staff performance comparison
 app.get('/api/analytics/staff-comparison', async (req, res) => {
   try {
-    const { storeId, startDate, endDate } = req.query;
+    const { storeId, storeIds, startDate, endDate } = req.query;
 
-    if (!storeId) {
+    // Support both single storeId and comma-separated storeIds for multi-store owners
+    let storeIdArray: string[] = [];
+    if (storeIds) {
+      storeIdArray = (storeIds as string).split(',').filter(id => id.trim());
+    } else if (storeId) {
+      storeIdArray = [storeId as string];
+    }
+
+    if (storeIdArray.length === 0) {
       return sendBadRequest(res, 'Store ID is required');
     }
 
@@ -8554,12 +8746,12 @@ app.get('/api/analytics/staff-comparison', async (req, res) => {
         COUNT(DISTINCT sh.client_phone) as "uniqueClients"
       FROM service_history sh
       LEFT JOIN staff s ON sh.employee_id::uuid = s.staff_id
-      WHERE sh.store_id = $1
+      WHERE sh.store_id = ANY($1)
         AND sh.completed_at >= $2 AND sh.completed_at <= $3
         AND sh.employee_id IS NOT NULL
       GROUP BY sh.employee_id, sh.employee_name, s.avatar_url
       ORDER BY "totalRevenue" DESC
-    `, [storeId, start.toISOString(), end.toISOString()]);
+    `, [storeIdArray, start.toISOString(), end.toISOString()]);
 
     // Calculate rankings
     const staffData = result.rows.map((row, index) => ({
@@ -8594,10 +8786,18 @@ app.get('/api/analytics/staff-comparison', async (req, res) => {
 app.get('/api/analytics/staff/:staffId', async (req, res) => {
   try {
     const { staffId } = req.params;
-    const { startDate, endDate, storeId } = req.query;
+    const { startDate, endDate, storeId, storeIds } = req.query;
 
     const start = startDate ? new Date(startDate as string) : new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
     const end = endDate ? new Date(endDate as string) : new Date();
+
+    // Support both single storeId and comma-separated storeIds for multi-store owners
+    let storeIdArray: string[] | null = null;
+    if (storeIds) {
+      storeIdArray = (storeIds as string).split(',').filter(id => id.trim());
+    } else if (storeId) {
+      storeIdArray = [storeId as string];
+    }
 
     // Overall stats
     let query = `
@@ -8614,9 +8814,9 @@ app.get('/api/analytics/staff/:staffId', async (req, res) => {
     `;
     const params: any[] = [staffId, start.toISOString(), end.toISOString()];
 
-    if (storeId) {
-      query += ` AND store_id = $4`;
-      params.push(storeId);
+    if (storeIdArray && storeIdArray.length > 0) {
+      query += ` AND store_id = ANY($4)`;
+      params.push(storeIdArray);
     }
 
     const statsResult = await pool.query(query, params);
@@ -8634,9 +8834,9 @@ app.get('/api/analytics/staff/:staffId', async (req, res) => {
     `;
     const dailyParams: any[] = [staffId, start.toISOString(), end.toISOString()];
 
-    if (storeId) {
-      dailyQuery += ` AND store_id = $4`;
-      dailyParams.push(storeId);
+    if (storeIdArray && storeIdArray.length > 0) {
+      dailyQuery += ` AND store_id = ANY($4)`;
+      dailyParams.push(storeIdArray);
     }
 
     dailyQuery += ` GROUP BY DATE(completed_at) ORDER BY date`;
@@ -8655,9 +8855,9 @@ app.get('/api/analytics/staff/:staffId', async (req, res) => {
     `;
     const servicesParams: any[] = [staffId, start.toISOString(), end.toISOString()];
 
-    if (storeId) {
-      servicesQuery += ` AND store_id = $4`;
-      servicesParams.push(storeId);
+    if (storeIdArray && storeIdArray.length > 0) {
+      servicesQuery += ` AND store_id = ANY($4)`;
+      servicesParams.push(storeIdArray);
     }
 
     servicesQuery += ` GROUP BY service_name ORDER BY count DESC LIMIT 10`;
@@ -8704,9 +8904,17 @@ app.get('/api/analytics/staff/:staffId', async (req, res) => {
 // Get customer retention metrics
 app.get('/api/analytics/retention', async (req, res) => {
   try {
-    const { storeId, startDate, endDate } = req.query;
+    const { storeId, storeIds, startDate, endDate } = req.query;
 
-    if (!storeId) {
+    // Support both single storeId and comma-separated storeIds for multi-store owners
+    let storeIdArray: string[] = [];
+    if (storeIds) {
+      storeIdArray = (storeIds as string).split(',').filter(id => id.trim());
+    } else if (storeId) {
+      storeIdArray = [storeId as string];
+    }
+
+    if (storeIdArray.length === 0) {
       return sendBadRequest(res, 'Store ID is required');
     }
 
@@ -8718,9 +8926,9 @@ app.get('/api/analytics/retention', async (req, res) => {
     const prevClientsResult = await pool.query(`
       SELECT DISTINCT client_phone
       FROM service_history
-      WHERE store_id = $1
+      WHERE store_id = ANY($1)
         AND completed_at >= $2 AND completed_at < $3
-    `, [storeId, lookbackStart.toISOString(), start.toISOString()]);
+    `, [storeIdArray, lookbackStart.toISOString(), start.toISOString()]);
 
     const previousClientPhones = new Set(prevClientsResult.rows.map(r => r.client_phone));
 
@@ -8733,10 +8941,10 @@ app.get('/api/analytics/retention', async (req, res) => {
         COUNT(DISTINCT session_id) as visits,
         COALESCE(SUM(total_amount), 0) as total_spent
       FROM service_history
-      WHERE store_id = $1
+      WHERE store_id = ANY($1)
         AND completed_at >= $2 AND completed_at <= $3
       GROUP BY client_phone
-    `, [storeId, start.toISOString(), end.toISOString()]);
+    `, [storeIdArray, start.toISOString(), end.toISOString()]);
 
     let returningClients = 0;
     let newClients = 0;
@@ -8788,9 +8996,17 @@ app.get('/api/analytics/retention', async (req, res) => {
 // Get service trends
 app.get('/api/analytics/services-trend', async (req, res) => {
   try {
-    const { storeId, startDate, endDate, limit = 10 } = req.query;
+    const { storeId, storeIds, startDate, endDate, limit = 10 } = req.query;
 
-    if (!storeId) {
+    // Support both single storeId and comma-separated storeIds for multi-store owners
+    let storeIdArray: string[] = [];
+    if (storeIds) {
+      storeIdArray = (storeIds as string).split(',').filter(id => id.trim());
+    } else if (storeId) {
+      storeIdArray = [storeId as string];
+    }
+
+    if (storeIdArray.length === 0) {
       return sendBadRequest(res, 'Store ID is required');
     }
 
@@ -8807,12 +9023,12 @@ app.get('/api/analytics/services-trend', async (req, res) => {
         COUNT(*) as count,
         COALESCE(SUM((jsonb_array_elements(services)->>'price')::numeric), 0) as revenue
       FROM service_history
-      WHERE store_id = $1
+      WHERE store_id = ANY($1)
         AND completed_at >= $2 AND completed_at <= $3
       GROUP BY service_name
       ORDER BY count DESC
       LIMIT $4
-    `, [storeId, start.toISOString(), end.toISOString(), limit]);
+    `, [storeIdArray, start.toISOString(), end.toISOString(), limit]);
 
     // Previous period for comparison
     const prevResult = await pool.query(`
@@ -8820,10 +9036,10 @@ app.get('/api/analytics/services-trend', async (req, res) => {
         jsonb_array_elements(services)->>'name' as service_name,
         COUNT(*) as count
       FROM service_history
-      WHERE store_id = $1
+      WHERE store_id = ANY($1)
         AND completed_at >= $2 AND completed_at <= $3
       GROUP BY service_name
-    `, [storeId, prevStart.toISOString(), prevEnd.toISOString()]);
+    `, [storeIdArray, prevStart.toISOString(), prevEnd.toISOString()]);
 
     const prevCounts: Record<string, number> = {};
     prevResult.rows.forEach(r => {
@@ -8871,9 +9087,17 @@ app.get('/api/analytics/services-trend', async (req, res) => {
 // Get revenue forecast (simple linear projection)
 app.get('/api/analytics/forecast', async (req, res) => {
   try {
-    const { storeId, days = 7 } = req.query;
+    const { storeId, storeIds, days = 7 } = req.query;
 
-    if (!storeId) {
+    // Support both single storeId and comma-separated storeIds for multi-store owners
+    let storeIdArray: string[] = [];
+    if (storeIds) {
+      storeIdArray = (storeIds as string).split(',').filter(id => id.trim());
+    } else if (storeId) {
+      storeIdArray = [storeId as string];
+    }
+
+    if (storeIdArray.length === 0) {
       return sendBadRequest(res, 'Store ID is required');
     }
 
@@ -8884,11 +9108,11 @@ app.get('/api/analytics/forecast', async (req, res) => {
         COALESCE(SUM(total_amount), 0) as revenue,
         COUNT(DISTINCT session_id) as sessions
       FROM service_history
-      WHERE store_id = $1
+      WHERE store_id = ANY($1)
         AND completed_at >= NOW() - INTERVAL '30 days'
       GROUP BY DATE(completed_at)
       ORDER BY date
-    `, [storeId]);
+    `, [storeIdArray]);
 
     const data = historicalResult.rows.map(r => ({
       date: r.date,
@@ -9591,9 +9815,17 @@ app.get('/api/coverage/:storeId', async (req, res) => {
 // Get peak hours heatmap data
 app.get('/api/analytics/peak-hours', async (req, res) => {
   try {
-    const { storeId, startDate, endDate } = req.query;
+    const { storeId, storeIds, startDate, endDate } = req.query;
 
-    if (!storeId) {
+    // Support both single storeId and comma-separated storeIds for multi-store owners
+    let storeIdArray: string[] = [];
+    if (storeIds) {
+      storeIdArray = (storeIds as string).split(',').filter(id => id.trim());
+    } else if (storeId) {
+      storeIdArray = [storeId as string];
+    }
+
+    if (storeIdArray.length === 0) {
       return sendBadRequest(res, 'Store ID is required');
     }
 
@@ -9607,11 +9839,11 @@ app.get('/api/analytics/peak-hours', async (req, res) => {
         COUNT(DISTINCT session_id) as sessions,
         COALESCE(SUM(total_amount), 0) as revenue
       FROM service_history
-      WHERE store_id = $1
+      WHERE store_id = ANY($1)
         AND completed_at >= $2 AND completed_at <= $3
       GROUP BY EXTRACT(DOW FROM completed_at), EXTRACT(HOUR FROM completed_at)
       ORDER BY day_of_week, hour
-    `, [storeId, start.toISOString(), end.toISOString()]);
+    `, [storeIdArray, start.toISOString(), end.toISOString()]);
 
     // Create heatmap grid (7 days x 24 hours)
     const heatmap: any[][] = Array(7).fill(null).map(() =>
@@ -9680,15 +9912,18 @@ app.get('/api/clock/status/:staffId', async (req, res) => {
         ecr.clock_id as "clockId",
         ecr.staff_id as "staffId",
         ecr.store_id as "storeId",
+        ecr.current_working_store_id as "currentWorkingStoreId",
         ecr.clock_date as "clockDate",
         ecr.clock_in_time as "clockInTime",
         ecr.clock_out_time as "clockOutTime",
         ecr.status,
         ecr.break_hours as "breakHours",
         ecr.break_start_time as "breakStartTime",
-        s.store_name as "storeName"
+        s.store_name as "storeName",
+        cs.store_name as "currentWorkingStoreName"
       FROM employee_clock_records ecr
       JOIN stores s ON ecr.store_id = s.store_id
+      LEFT JOIN stores cs ON ecr.current_working_store_id = cs.store_id
       WHERE ecr.staff_id = $1
         AND ecr.status = 'clocked_in'
         AND ecr.clock_out_time IS NULL
@@ -9703,18 +9938,33 @@ app.get('/api/clock/status/:staffId', async (req, res) => {
     }
 
     const row = result.rows[0];
+    
+    // Get store switch count for this shift
+    let switchCount = 0;
+    try {
+      const switchResult = await pool.query(`
+        SELECT COUNT(*) as count FROM employee_store_switches WHERE clock_record_id = $1
+      `, [row.clockId]);
+      switchCount = parseInt(switchResult.rows[0].count) || 0;
+    } catch (err) {
+      // Ignore if table doesn't exist yet
+    }
+
     sendSuccess(res, {
       activeShift: {
         clockId: row.clockId,
         staffId: row.staffId,
         storeId: row.storeId,
+        currentWorkingStoreId: row.currentWorkingStoreId || row.storeId,
+        currentWorkingStoreName: row.currentWorkingStoreName || row.storeName,
         clockDate: row.clockDate,
         clockInTime: new Date(row.clockInTime).getTime(),
         clockOutTime: row.clockOutTime ? new Date(row.clockOutTime).getTime() : null,
         status: row.status,
         breakHours: parseFloat(row.breakHours || 0),
         breakStartTime: row.breakStartTime ? new Date(row.breakStartTime).getTime() : null,
-        storeName: row.storeName
+        storeName: row.storeName,
+        storeSwitchCount: switchCount
       }
     });
   } catch (error) {
@@ -9751,14 +10001,14 @@ app.post('/api/clock/in', writeLimiter, async (req, res) => {
 
     const businessId = businessResult.rows[0].business_id;
 
-    // Check if already clocked in today
+    // Check if already clocked in today (single shift per day, regardless of store)
     const existingResult = await pool.query(`
-      SELECT clock_id, status, clock_out_time
+      SELECT clock_id, status, clock_out_time, store_id, current_working_store_id
       FROM employee_clock_records
-      WHERE staff_id = $1 AND clock_date = $2 AND store_id = $3 AND is_deleted = false
+      WHERE staff_id = $1 AND clock_date = $2 AND is_deleted = false
       ORDER BY clock_in_time DESC
       LIMIT 1
-    `, [staffId, today, storeId]);
+    `, [staffId, today]);
 
     let result;
 
@@ -9772,11 +10022,13 @@ app.post('/api/clock/in', writeLimiter, async (req, res) => {
       result = await pool.query(`
         UPDATE employee_clock_records
         SET
-          clock_in_time = $1,
-          clock_in_gps_lat = $2,
-          clock_in_gps_lng = $3,
-          clock_in_gps_accuracy = $4,
-          clock_in_method = $5,
+          store_id = $1,
+          current_working_store_id = $1,
+          clock_in_time = $2,
+          clock_in_gps_lat = $3,
+          clock_in_gps_lng = $4,
+          clock_in_gps_accuracy = $5,
+          clock_in_method = $6,
           clock_out_time = NULL,
           clock_out_gps_lat = NULL,
           clock_out_gps_lng = NULL,
@@ -9785,16 +10037,18 @@ app.post('/api/clock/in', writeLimiter, async (req, res) => {
           status = 'clocked_in',
           actual_hours = NULL,
           break_hours = 0,
-          updated_at = $1
-        WHERE clock_id = $6
+          updated_at = $2
+        WHERE clock_id = $7
         RETURNING
           clock_id as "clockId",
           staff_id as "staffId",
           store_id as "storeId",
+          current_working_store_id as "currentWorkingStoreId",
           clock_date as "clockDate",
           clock_in_time as "clockInTime",
           status
       `, [
+        storeId,
         now,
         latitude || null, longitude || null, accuracy || null,
         method || 'app',
@@ -9804,14 +10058,15 @@ app.post('/api/clock/in', writeLimiter, async (req, res) => {
       // Create new clock-in record
       result = await pool.query(`
         INSERT INTO employee_clock_records (
-          staff_id, store_id, business_id, clock_date, clock_in_time,
+          staff_id, store_id, current_working_store_id, business_id, clock_date, clock_in_time,
           clock_in_gps_lat, clock_in_gps_lng, clock_in_gps_accuracy,
           clock_in_method, status
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'clocked_in')
+        ) VALUES ($1, $2, $2, $3, $4, $5, $6, $7, $8, $9, 'clocked_in')
         RETURNING
           clock_id as "clockId",
           staff_id as "staffId",
           store_id as "storeId",
+          current_working_store_id as "currentWorkingStoreId",
           clock_date as "clockDate",
           clock_in_time as "clockInTime",
           status
@@ -9848,6 +10103,7 @@ app.post('/api/clock/in', writeLimiter, async (req, res) => {
       clockId: row.clockId,
       staffId: row.staffId,
       storeId: row.storeId,
+      currentWorkingStoreId: row.currentWorkingStoreId || row.storeId,
       clockDate: row.clockDate,
       clockInTime: new Date(row.clockInTime).getTime(),
       status: row.status
@@ -10054,6 +10310,247 @@ app.post('/api/clock/break/end', writeLimiter, async (req, res) => {
   } catch (error) {
     console.error('Error ending break:', error);
     sendInternalError(res, 'Failed to end break');
+  }
+});
+
+// Switch working store during active shift (multi-store employees)
+app.post('/api/clock/switch-store', writeLimiter, async (req, res) => {
+  try {
+    const { staffId, targetStoreId, latitude, longitude, accuracy, reason } = req.body;
+
+    if (!staffId || !targetStoreId) {
+      return sendBadRequest(res, 'Staff ID and Target Store ID are required');
+    }
+
+    if (!isValidUUID(staffId) || !isValidUUID(targetStoreId)) {
+      return sendBadRequest(res, 'Invalid Staff ID or Store ID format');
+    }
+
+    const today = new Date().toISOString().split('T')[0];
+    const now = new Date().toISOString();
+
+    // 1. Find active clock-in record
+    const clockResult = await pool.query(`
+      SELECT clock_id, store_id, current_working_store_id, business_id, status
+      FROM employee_clock_records
+      WHERE staff_id = $1 AND clock_date = $2 AND status = 'clocked_in' 
+        AND clock_out_time IS NULL AND is_deleted = false
+      ORDER BY clock_in_time DESC
+      LIMIT 1
+    `, [staffId, today]);
+
+    if (clockResult.rows.length === 0) {
+      return sendBadRequest(res, 'No active clock-in record found. Please clock in first.');
+    }
+
+    const clockRecord = clockResult.rows[0];
+    const fromStoreId = clockRecord.current_working_store_id || clockRecord.store_id;
+
+    if (fromStoreId === targetStoreId) {
+      return sendBadRequest(res, 'Already working at this store');
+    }
+
+    // 2. Check if employee is assigned to target store
+    const assignmentResult = await pool.query(`
+      SELECT assignment_id, assignment_type
+      FROM staff_store_assignments
+      WHERE staff_id = $1 AND store_id = $2 AND status = 'active'
+        AND (effective_to IS NULL OR effective_to >= CURRENT_DATE)
+    `, [staffId, targetStoreId]);
+
+    if (assignmentResult.rows.length === 0) {
+      return sendBadRequest(res, 'You are not assigned to the target store');
+    }
+
+    // 3. Check for active session - must complete before switching
+    const sessionResult = await pool.query(`
+      SELECT session_id FROM active_sessions WHERE staff_id = $1
+    `, [staffId]);
+
+    if (sessionResult.rows.length > 0) {
+      return sendBadRequest(res, 'Please complete your current service session before switching stores');
+    }
+
+    // 4. Validate geofence - employee must be within target store's geofence
+    let distanceMeters: number | null = null;
+
+    if (latitude && longitude) {
+      const storeResult = await pool.query(`
+        SELECT latitude, longitude, geofence_radius_meters, store_name
+        FROM stores WHERE store_id = $1
+      `, [targetStoreId]);
+
+      if (storeResult.rows.length > 0) {
+        const store = storeResult.rows[0];
+        if (store.latitude && store.longitude) {
+          // Calculate distance using Haversine formula
+          const EARTH_RADIUS_METERS = 6371000;
+          const lat1Rad = latitude * Math.PI / 180;
+          const lat2Rad = store.latitude * Math.PI / 180;
+          const deltaLat = (store.latitude - latitude) * Math.PI / 180;
+          const deltaLng = (store.longitude - longitude) * Math.PI / 180;
+
+          const a = Math.sin(deltaLat / 2) * Math.sin(deltaLat / 2) +
+                    Math.cos(lat1Rad) * Math.cos(lat2Rad) *
+                    Math.sin(deltaLng / 2) * Math.sin(deltaLng / 2);
+          const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+          distanceMeters = EARTH_RADIUS_METERS * c;
+
+          const geofenceRadius = store.geofence_radius_meters || 100;
+          const bufferMeters = 20; // Allow 20m buffer
+
+          if (distanceMeters > (geofenceRadius + bufferMeters)) {
+            return sendBadRequest(res,
+              `You must be within ${geofenceRadius}m of ${store.store_name} to switch. Current distance: ${Math.round(distanceMeters)}m`
+            );
+          }
+        }
+      }
+    } else {
+      // Location required for geofence validation
+      return sendBadRequest(res, 'Location is required to switch stores');
+    }
+
+    // 5. Record the store switch
+    const switchResult = await pool.query(`
+      INSERT INTO employee_store_switches (
+        clock_record_id, staff_id, from_store_id, to_store_id,
+        switched_at, gps_lat, gps_lng, gps_accuracy,
+        is_within_geofence, distance_from_store_meters, switch_reason
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+      RETURNING switch_id as "switchId"
+    `, [
+      clockRecord.clock_id, staffId, fromStoreId, targetStoreId,
+      now, latitude, longitude, accuracy || null,
+      true, distanceMeters, reason || null
+    ]);
+
+    // 6. Update current working store on clock record
+    await pool.query(`
+      UPDATE employee_clock_records
+      SET current_working_store_id = $1, updated_at = $2
+      WHERE clock_id = $3
+    `, [targetStoreId, now, clockRecord.clock_id]);
+
+    // 7. Update tracking session - end old, create new
+    try {
+      // End existing tracking session
+      await pool.query(`
+        UPDATE employee_tracking_sessions
+        SET status = 'ended', ended_at = NOW(), end_reason = 'store_switch', updated_at = NOW()
+        WHERE staff_id = $1 AND status = 'active'
+      `, [staffId]);
+
+      // Create new tracking session for target store
+      await pool.query(`
+        INSERT INTO employee_tracking_sessions
+          (staff_id, store_id, clock_record_id, status, tracking_reason, started_at)
+        VALUES ($1, $2, $3, 'active', 'store_switch', NOW())
+      `, [staffId, targetStoreId, clockRecord.clock_id]);
+    } catch (trackingError) {
+      console.error('Error updating tracking session (non-fatal):', trackingError);
+    }
+
+    // Get store names for response
+    const storeNames = await pool.query(`
+      SELECT store_id, store_name FROM stores WHERE store_id IN ($1, $2)
+    `, [fromStoreId, targetStoreId]);
+
+    const storeNameMap: Record<string, string> = {};
+    storeNames.rows.forEach(row => {
+      storeNameMap[row.store_id] = row.store_name;
+    });
+
+    sendSuccess(res, {
+      switchId: switchResult.rows[0].switchId,
+      clockId: clockRecord.clock_id,
+      fromStoreId,
+      fromStoreName: storeNameMap[fromStoreId],
+      toStoreId: targetStoreId,
+      toStoreName: storeNameMap[targetStoreId],
+      switchedAt: new Date(now).getTime()
+    }, `Switched to ${storeNameMap[targetStoreId] || 'new store'} successfully`);
+  } catch (error) {
+    console.error('Error switching store:', error);
+    sendInternalError(res, 'Failed to switch store');
+  }
+});
+
+// Get store switch history for a shift
+app.get('/api/clock/switch-history/:staffId', async (req, res) => {
+  try {
+    const { staffId } = req.params;
+    const { clockId, date } = req.query;
+
+    if (!isValidUUID(staffId)) {
+      return sendBadRequest(res, 'Invalid Staff ID format');
+    }
+
+    let clockRecordId = clockId;
+
+    // If no clockId provided, get today's active clock record
+    if (!clockRecordId) {
+      const dateStr = (date as string) || new Date().toISOString().split('T')[0];
+      const clockResult = await pool.query(`
+        SELECT clock_id FROM employee_clock_records
+        WHERE staff_id = $1 AND clock_date = $2 AND is_deleted = false
+        ORDER BY clock_in_time DESC LIMIT 1
+      `, [staffId, dateStr]);
+
+      if (clockResult.rows.length === 0) {
+        return sendSuccess(res, { switches: [], storeHours: [] }, 'No clock record found');
+      }
+      clockRecordId = clockResult.rows[0].clock_id;
+    }
+
+    // Get switch history
+    const switchesResult = await pool.query(`
+      SELECT 
+        ess.switch_id as "switchId",
+        ess.clock_record_id as "clockRecordId",
+        ess.from_store_id as "fromStoreId",
+        fs.store_name as "fromStoreName",
+        ess.to_store_id as "toStoreId",
+        ts.store_name as "toStoreName",
+        ess.switched_at as "switchedAt",
+        ess.gps_lat as "gpsLat",
+        ess.gps_lng as "gpsLng",
+        ess.is_within_geofence as "isWithinGeofence",
+        ess.switch_reason as "switchReason"
+      FROM employee_store_switches ess
+      LEFT JOIN stores fs ON fs.store_id = ess.from_store_id
+      LEFT JOIN stores ts ON ts.store_id = ess.to_store_id
+      WHERE ess.clock_record_id = $1
+      ORDER BY ess.switched_at ASC
+    `, [clockRecordId]);
+
+    // Get hours worked per store using the database function
+    let storeHours: any[] = [];
+    try {
+      const hoursResult = await pool.query(`
+        SELECT * FROM get_shift_hours_by_store($1)
+      `, [clockRecordId]);
+      storeHours = hoursResult.rows.map(row => ({
+        storeId: row.store_id,
+        storeName: row.store_name,
+        startTime: row.start_time ? new Date(row.start_time).getTime() : null,
+        endTime: row.end_time ? new Date(row.end_time).getTime() : null,
+        hoursWorked: parseFloat(row.hours_worked) || 0
+      }));
+    } catch (err) {
+      console.error('Error getting store hours (function may not exist):', err);
+    }
+
+    sendSuccess(res, {
+      switches: switchesResult.rows.map(row => ({
+        ...row,
+        switchedAt: new Date(row.switchedAt).getTime()
+      })),
+      storeHours
+    });
+  } catch (error) {
+    console.error('Error fetching switch history:', error);
+    sendInternalError(res, 'Failed to fetch switch history');
   }
 });
 

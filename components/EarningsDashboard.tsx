@@ -23,6 +23,29 @@ interface EarningsSummary {
   netEarnings: number;
 }
 
+interface StoreEarnings {
+  storeId: string;
+  storeName: string;
+  totalSessions: number;
+  totalRevenue: number;
+  totalTips: number;
+  totalCommission: number;
+  hoursWorked: number;
+}
+
+interface EarningsByStore {
+  staffId: string;
+  period: { start: string; end: string };
+  storeBreakdown: StoreEarnings[];
+  totals: {
+    totalSessions: number;
+    totalRevenue: number;
+    totalTips: number;
+    totalCommission: number;
+    hoursWorked: number;
+  };
+}
+
 interface CommissionEntry {
   entryId: string;
   staffId: string;
@@ -76,6 +99,7 @@ export const EarningsDashboard: React.FC<Props> = ({ currentUser, stores, staff 
   const [summary, setSummary] = useState<EarningsSummary | null>(null);
   const [entries, setEntries] = useState<CommissionEntry[]>([]);
   const [payouts, setPayouts] = useState<Payout[]>([]);
+  const [earningsByStore, setEarningsByStore] = useState<EarningsByStore | null>(null);
 
   const isOwner = currentUser.role === 'Owner' || currentUser.roles?.includes('Owner');
   const isManager = currentUser.role === 'Manager' || currentUser.roles?.includes('Manager');
@@ -158,6 +182,16 @@ export const EarningsDashboard: React.FC<Props> = ({ currentUser, stores, staff 
       } else {
         hasError = true;
       }
+
+      // Fetch earnings by store (for multi-store employees)
+      const earningsByStoreRes = await fetch(
+        `/api/commissions/staff/${selectedStaffId}/earnings-by-store?dateFrom=${startDate}&dateTo=${endDate}`
+      );
+      if (earningsByStoreRes.ok) {
+        const data = await earningsByStoreRes.json();
+        setEarningsByStore(data.data || data);
+      }
+      // Don't set hasError if this fails - it's optional data
 
       if (hasError) {
         setError('Some earnings data could not be loaded.');
@@ -434,6 +468,81 @@ export const EarningsDashboard: React.FC<Props> = ({ currentUser, stores, staff 
               </div>
             </div>
           </div>
+
+          {/* Store Breakdown - for multi-store employees */}
+          {earningsByStore && earningsByStore.storeBreakdown.length > 1 && (
+            <div className="bg-slate-800/50 border border-slate-700 rounded-3xl overflow-hidden">
+              <div className="p-4 border-b border-slate-700/50 flex justify-between items-center">
+                <div className="flex items-center gap-3">
+                  <div className="bg-purple-500/10 p-2 rounded-xl">
+                    <Building2 className="w-5 h-5 text-purple-400" />
+                  </div>
+                  <h3 className="font-bold text-white">Earnings by Store</h3>
+                </div>
+                <span className="text-xs font-bold text-slate-500 uppercase bg-slate-800 px-3 py-1 rounded-lg">
+                  {earningsByStore.storeBreakdown.length} stores
+                </span>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-sm">
+                  <thead className="bg-slate-800 text-slate-400 uppercase font-bold text-xs">
+                    <tr>
+                      <th className="px-4 py-3">Store</th>
+                      <th className="px-4 py-3 text-right">Sessions</th>
+                      <th className="px-4 py-3 text-right">Revenue</th>
+                      <th className="px-4 py-3 text-right">Commission</th>
+                      <th className="px-4 py-3 text-right">Tips</th>
+                      <th className="px-4 py-3 text-right">Hours</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-700/50">
+                    {earningsByStore.storeBreakdown.map((store) => (
+                      <tr key={store.storeId} className="hover:bg-slate-800/50">
+                        <td className="px-4 py-3">
+                          <span className="font-medium text-slate-200">{store.storeName}</span>
+                        </td>
+                        <td className="px-4 py-3 text-right font-mono text-slate-300">
+                          {store.totalSessions}
+                        </td>
+                        <td className="px-4 py-3 text-right font-mono text-slate-300">
+                          {formatCurrency(store.totalRevenue)}
+                        </td>
+                        <td className="px-4 py-3 text-right font-mono font-bold text-green-400">
+                          {formatCurrency(store.totalCommission)}
+                        </td>
+                        <td className="px-4 py-3 text-right font-mono text-pink-400">
+                          {formatCurrency(store.totalTips)}
+                        </td>
+                        <td className="px-4 py-3 text-right font-mono text-slate-400">
+                          {store.hoursWorked.toFixed(1)}h
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                  <tfoot className="bg-slate-800 text-slate-300 font-bold">
+                    <tr>
+                      <td className="px-4 py-3">Total</td>
+                      <td className="px-4 py-3 text-right font-mono">
+                        {earningsByStore.totals.totalSessions}
+                      </td>
+                      <td className="px-4 py-3 text-right font-mono">
+                        {formatCurrency(earningsByStore.totals.totalRevenue)}
+                      </td>
+                      <td className="px-4 py-3 text-right font-mono text-green-400">
+                        {formatCurrency(earningsByStore.totals.totalCommission)}
+                      </td>
+                      <td className="px-4 py-3 text-right font-mono text-pink-400">
+                        {formatCurrency(earningsByStore.totals.totalTips)}
+                      </td>
+                      <td className="px-4 py-3 text-right font-mono">
+                        {earningsByStore.totals.hoursWorked.toFixed(1)}h
+                      </td>
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+            </div>
+          )}
 
           {/* Recent Entries */}
           <div className="bg-slate-800/50 border border-slate-700 rounded-3xl overflow-hidden">

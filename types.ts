@@ -193,6 +193,11 @@ export interface Employee {
   canApproveAdvances?: boolean;
   canViewAllStores?: boolean;
   canConfirmClosing?: boolean;
+
+  // Multi-store work tracking
+  currentWorkingStoreId?: string;
+  currentWorkingStoreName?: string;
+  activeClockRecordId?: string;
 }
 
 export interface Store {
@@ -297,6 +302,53 @@ export interface TrackingEligibility {
   trackingType?: 'clock_in' | 'store_opening_duty' | 'none';
   storeId?: string;
   scheduledShiftStart?: Date;
+}
+
+// ==========================================
+// MULTI-STORE WORK TYPES
+// ==========================================
+
+export interface StoreSwitchRecord {
+  switchId: string;
+  clockRecordId: string;
+  staffId: string;
+  fromStoreId: string;
+  fromStoreName?: string;
+  toStoreId: string;
+  toStoreName?: string;
+  switchedAt: number; // timestamp
+  gpsLat?: number;
+  gpsLng?: number;
+  gpsAccuracy?: number;
+  isWithinGeofence?: boolean;
+  distanceFromStoreMeters?: number;
+  switchReason?: string;
+}
+
+export interface ShiftStoreHours {
+  storeId: string;
+  storeName: string;
+  startTime: number;
+  endTime?: number;
+  hoursWorked: number;
+}
+
+export interface ClockRecord {
+  clockId: string;
+  staffId: string;
+  storeId: string; // Original clock-in store
+  currentWorkingStoreId: string; // Current working store (may differ after switches)
+  currentWorkingStoreName?: string;
+  businessId: string;
+  clockDate: string;
+  clockInTime?: number;
+  clockOutTime?: number;
+  breakStartTime?: number;
+  breakHours: number;
+  actualHours?: number;
+  status: 'clocked_in' | 'on_break' | 'clocked_out';
+  storeSwitches?: StoreSwitchRecord[];
+  storeHours?: ShiftStoreHours[];
 }
 
 export interface GeofenceStatus {
