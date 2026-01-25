@@ -28,7 +28,7 @@ import { useToast } from './src/contexts';
 import { isSameDay } from './utils/date';
 import * as SessionPersistence from './src/utils/sessionPersistence';
 import { AuthPersistence } from './src/utils/authPersistence';
-import { Scissors, ClipboardList, CheckCircle, History as HistoryIcon, LayoutDashboard, LogOut, User, ChevronDown, BarChart3, Repeat, Store as StoreIcon, Users, Wallet, Globe, ArrowRight as ArrowRightIcon, Bell, Star, Calendar, DoorOpen, ShieldCheck, Settings, MapPin, Loader2, Smartphone } from 'lucide-react';
+import { Scissors, ClipboardList, CheckCircle, History as HistoryIcon, LayoutDashboard, LogOut, User, ChevronDown, BarChart3, Repeat, Store as StoreIcon, Users, Wallet, Globe, ArrowRight as ArrowRightIcon, Bell, Star, Calendar, DoorOpen, ShieldCheck, Settings, MapPin, Loader2, Smartphone, Lightbulb, LightbulbOff } from 'lucide-react';
 import { ForgotPassword } from './components/auth/ForgotPassword';
 import { ResetPassword } from './components/auth/ResetPassword';
 import { AcceptInvite } from './components/auth/AcceptInvite';
@@ -65,6 +65,22 @@ const App: React.FC = () => {
   const [showDeviceManager, setShowDeviceManager] = useState(false);
   const [recognizedUser, setRecognizedUser] = useState<{ userId: string; displayName: string; hasPasscode: boolean } | null>(null);
   const [pendingLoginUser, setPendingLoginUser] = useState<Employee | null>(null);
+
+  // Theme state (dark by default)
+  const [isDarkTheme, setIsDarkTheme] = useState(() => {
+    const saved = localStorage.getItem('salonmate-theme');
+    return saved !== 'light';
+  });
+
+  // Apply theme to document
+  useEffect(() => {
+    localStorage.setItem('salonmate-theme', isDarkTheme ? 'dark' : 'light');
+    if (isDarkTheme) {
+      document.documentElement.classList.remove('light-theme');
+    } else {
+      document.documentElement.classList.add('light-theme');
+    }
+  }, [isDarkTheme]);
 
   // Check URL for auth tokens on mount
   useEffect(() => {
@@ -2283,6 +2299,15 @@ const App: React.FC = () => {
 
             {/* Language Switcher */}
             <LanguageSwitcher variant="compact" />
+
+            {/* Theme Toggle */}
+            <button
+              onClick={() => setIsDarkTheme(!isDarkTheme)}
+              className="p-2 rounded-xl bg-slate-800 border border-slate-700 text-slate-400 hover:text-yellow-400 hover:bg-slate-700 transition-all"
+              title={isDarkTheme ? 'Switch to light mode' : 'Switch to dark mode'}
+            >
+              {isDarkTheme ? <Lightbulb className="w-4 h-4" /> : <LightbulbOff className="w-4 h-4" />}
+            </button>
 
             <div className="h-8 w-px bg-slate-800 mx-1 sm:mx-2" />
 

@@ -4,7 +4,50 @@ body {
   font-family: 'Inter', sans-serif;
   background-color: #0f172a;
   color: #f8fafc;
+  transition: background-color 0.3s ease, color 0.3s ease;
 }
+
+/* Light theme overrides */
+.light-theme body,
+.light-theme {
+  background-color: #f1f5f9;
+  color: #1e293b;
+}
+
+/* Light theme component overrides */
+.light-theme .bg-slate-950 { background-color: #f1f5f9 !important; }
+.light-theme .bg-slate-900 { background-color: #ffffff !important; }
+.light-theme .bg-slate-800 { background-color: #f8fafc !important; }
+.light-theme .bg-slate-800\/50 { background-color: rgba(241, 245, 249, 0.8) !important; }
+.light-theme .bg-slate-700 { background-color: #e2e8f0 !important; }
+
+.light-theme .text-white { color: #1e293b !important; }
+.light-theme .text-slate-400 { color: #64748b !important; }
+.light-theme .text-slate-500 { color: #475569 !important; }
+.light-theme .text-slate-300 { color: #334155 !important; }
+
+.light-theme .border-slate-800 { border-color: #e2e8f0 !important; }
+.light-theme .border-slate-700 { border-color: #cbd5e1 !important; }
+.light-theme .border-slate-700\/50 { border-color: rgba(203, 213, 225, 0.5) !important; }
+
+/* Light theme hover states */
+.light-theme .hover\:bg-slate-700:hover { background-color: #e2e8f0 !important; }
+.light-theme .hover\:bg-slate-800:hover { background-color: #f1f5f9 !important; }
+.light-theme .hover\:text-white:hover { color: #0f172a !important; }
+
+/* Light theme cards and modals */
+.light-theme .bg-slate-900\/95 { background-color: rgba(255, 255, 255, 0.95) !important; }
+.light-theme .bg-slate-950\/80 { background-color: rgba(241, 245, 249, 0.9) !important; }
+
+/* Preserve accent colors in light theme */
+.light-theme .bg-indigo-600 { background-color: #4f46e5 !important; }
+.light-theme .text-indigo-400 { color: #6366f1 !important; }
+.light-theme .bg-indigo-500\/10 { background-color: rgba(99, 102, 241, 0.1) !important; }
+
+.light-theme .text-emerald-400 { color: #059669 !important; }
+.light-theme .text-red-400 { color: #dc2626 !important; }
+.light-theme .text-amber-400 { color: #d97706 !important; }
+.light-theme .text-yellow-400 { color: #ca8a04 !important; }
 
 /* Hide scrollbars but keep functionality */
 .no-scrollbar::-webkit-scrollbar {
