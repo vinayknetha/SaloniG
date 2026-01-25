@@ -495,6 +495,35 @@ body {
   color: var(--slate-900) !important;
 }
 
+/* Staff selection card icons - bg-slate-700 circles in cards */
+.light-theme button .bg-slate-700 {
+  background-color: var(--slate-200) !important;
+}
+.light-theme button .bg-slate-700 svg {
+  color: var(--slate-500) !important;
+}
+/* Keep icon circle darker when button is selected (indigo) */
+.light-theme button.bg-indigo-600 .bg-slate-700 {
+  background-color: rgba(255, 255, 255, 0.2) !important;
+}
+.light-theme button.bg-indigo-600 .bg-slate-700 svg {
+  color: #ffffff !important;
+}
+
+/* Input fields in booking forms */
+.light-theme input.bg-slate-800,
+.light-theme input[class*="bg-slate-800"],
+.light-theme textarea.bg-slate-800 {
+  background-color: var(--color-bg-surface) !important;
+  color: var(--slate-900) !important;
+  border-color: var(--slate-300) !important;
+}
+.light-theme input.bg-slate-800::placeholder,
+.light-theme input[class*="bg-slate-800"]::placeholder,
+.light-theme textarea.bg-slate-800::placeholder {
+  color: var(--slate-400) !important;
+}
+
 /* Tab buttons when not active */
 .light-theme button[class*="text-slate-400"][class*="hover:text-white"]:not([class*="bg-indigo"]):not([class*="bg-emerald"]):not([class*="bg-red"]) {
   color: var(--slate-600) !important;
