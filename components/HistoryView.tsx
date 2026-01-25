@@ -11,6 +11,8 @@ interface ClockRecord {
   staffId: string;
   storeId: string;
   storeName?: string;
+  storeOpeningTime?: string;
+  storeClosingTime?: string;
   clockDate: string;
   clockInTime: string;
   clockOutTime?: string;
@@ -241,6 +243,15 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ history: localHistory,
               }
             };
 
+            const formatStoreTime = (time: string | undefined) => {
+              if (!time) return '--';
+              // Handle time formats like "09:00:00" or "09:00"
+              const [hours, minutes] = time.split(':').map(Number);
+              const period = hours >= 12 ? 'PM' : 'AM';
+              const displayHours = hours % 12 || 12;
+              return `${displayHours}:${minutes.toString().padStart(2, '0')} ${period}`;
+            };
+
             const clockOutInfo = getClockOutLabel(selectedDateClockRecord.clockOutMethod);
             
             // Calculate work hours if not provided
@@ -260,10 +271,14 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ history: localHistory,
                     <Building2 className="w-5 h-5 text-cyan-400" />
                     <span className="font-bold text-white">{selectedDateClockRecord.storeName}</span>
                   </div>
-                  <div className="text-right">
-                    <p className="text-[10px] text-slate-500 uppercase">Store Hours</p>
-                    <p className="text-xs font-medium text-slate-300">9:00 AM - 9:00 PM</p>
-                  </div>
+                  {(selectedDateClockRecord.storeOpeningTime || selectedDateClockRecord.storeClosingTime) && (
+                    <div className="text-right">
+                      <p className="text-[10px] text-slate-500 uppercase">Store Hours</p>
+                      <p className="text-xs font-medium text-slate-300">
+                        {formatStoreTime(selectedDateClockRecord.storeOpeningTime)} - {formatStoreTime(selectedDateClockRecord.storeClosingTime)}
+                      </p>
+                    </div>
+                  )}
                 </div>
               )}
 

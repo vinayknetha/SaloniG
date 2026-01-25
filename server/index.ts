@@ -10001,6 +10001,8 @@ app.get('/api/clock/history/:staffId', async (req, res) => {
         ecr.staff_id as "staffId",
         ecr.store_id as "storeId",
         s.store_name as "storeName",
+        s.opening_time as "storeOpeningTime",
+        s.closing_time as "storeClosingTime",
         ecr.clock_date as "clockDate",
         ecr.clock_in_time as "clockInTime",
         ecr.clock_out_time as "clockOutTime",
