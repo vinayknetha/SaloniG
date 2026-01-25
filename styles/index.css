@@ -171,8 +171,6 @@ body {
 .light-theme .bg-slate-700\/30 { background-color: rgba(226, 232, 240, 0.5) !important; }
 .light-theme .bg-slate-600 { background-color: var(--slate-300) !important; }
 .light-theme .bg-slate-800\/80 { background-color: rgba(241, 245, 249, 0.98) !important; }
-.light-theme .bg-slate-900\/50 { background-color: rgba(241, 245, 249, 0.9) !important; }
-.light-theme .bg-slate-800\/30 { background-color: rgba(241, 245, 249, 0.6) !important; }
 
 /* Indigo background opacity variants - for today's day pill */
 .light-theme .bg-indigo-600\/25 { background-color: rgba(99, 102, 241, 0.15) !important; }
@@ -463,6 +461,16 @@ body {
 .light-theme .focus\:ring-indigo-500:focus { --tw-ring-color: var(--indigo-500) !important; }
 .light-theme .focus\:ring-indigo-600:focus { --tw-ring-color: var(--indigo-600) !important; }
 .light-theme .focus\:ring-white\/50:focus { --tw-ring-color: rgba(15, 23, 42, 0.5) !important; }
+/* Status color focus rings */
+.light-theme .focus\:ring-green-500:focus { --tw-ring-color: var(--green-600) !important; }
+.light-theme .focus\:ring-emerald-500:focus { --tw-ring-color: var(--emerald-600) !important; }
+.light-theme .focus\:ring-red-500:focus { --tw-ring-color: var(--red-600) !important; }
+.light-theme .focus\:ring-amber-500:focus { --tw-ring-color: var(--amber-600) !important; }
+.light-theme .focus\:ring-blue-500:focus { --tw-ring-color: var(--blue-600) !important; }
+.light-theme .ring-green-500 { --tw-ring-color: var(--green-500) !important; }
+.light-theme .ring-emerald-500 { --tw-ring-color: var(--emerald-500) !important; }
+.light-theme .ring-amber-500 { --tw-ring-color: var(--amber-500) !important; }
+.light-theme .ring-blue-500 { --tw-ring-color: var(--blue-500) !important; }
 
 /* ========== LIGHT THEME SCROLLBARS ========== */
 .light-theme ::-webkit-scrollbar {
@@ -492,6 +500,63 @@ body {
 }
 .light-theme .shadow-indigo-600\/20 {
   --tw-shadow-color: rgba(79, 70, 229, 0.15) !important;
+}
+
+/* ========== LIGHT THEME INPUT STATES ========== */
+/* Disabled inputs */
+.light-theme input:disabled,
+.light-theme select:disabled,
+.light-theme textarea:disabled {
+  background-color: var(--slate-100) !important;
+  color: var(--slate-400) !important;
+  cursor: not-allowed;
+}
+
+/* Invalid inputs */
+.light-theme input:invalid:not(:placeholder-shown),
+.light-theme select:invalid:not(:placeholder-shown),
+.light-theme textarea:invalid:not(:placeholder-shown) {
+  border-color: var(--red-500) !important;
+}
+
+/* Date, time, and datetime inputs */
+.light-theme input[type="date"],
+.light-theme input[type="time"],
+.light-theme input[type="datetime-local"] {
+  background-color: var(--color-input-bg) !important;
+  color: var(--color-input-text) !important;
+  border-color: var(--color-input-border) !important;
+}
+
+/* Checkbox, radio, and range inputs */
+.light-theme input[type="checkbox"],
+.light-theme input[type="radio"] {
+  accent-color: var(--indigo-600);
+}
+
+.light-theme input[type="range"] {
+  accent-color: var(--indigo-600);
+}
+
+/* Progress bar */
+.light-theme progress {
+  background-color: var(--slate-200);
+  border-radius: 9999px;
+}
+
+.light-theme progress::-webkit-progress-bar {
+  background-color: var(--slate-200);
+  border-radius: 9999px;
+}
+
+.light-theme progress::-webkit-progress-value {
+  background-color: var(--indigo-600);
+  border-radius: 9999px;
+}
+
+.light-theme progress::-moz-progress-bar {
+  background-color: var(--indigo-600);
+  border-radius: 9999px;
 }
 
 /* ========== LIGHT THEME SPECIFIC COMPONENT FIXES ========== */
