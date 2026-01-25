@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Employee, Store, EmploymentType, PayType, SkillLevel, StaffStatus, Department, CommissionType } from '../types';
-import { UserPlus, Search, User, Briefcase, MapPin, BadgeCheck, Shield, Users, Edit2, X, Save, HandCoins, Phone, Mail, Calendar, Clock, IndianRupee, Star, Building2, CreditCard, FileText, Award, ChevronRight, Eye, EyeOff, Send, Copy, RefreshCw, Trash2, KeyRound, Upload, Loader2, Image, File } from 'lucide-react';
+import { UserPlus, Search, User, Briefcase, MapPin, BadgeCheck, Shield, Users, Edit2, X, Save, HandCoins, Phone, Mail, Calendar, Clock, IndianRupee, Star, Building2, CreditCard, FileText, Award, ChevronRight, Eye, EyeOff, Send, Copy, RefreshCw, Trash2, KeyRound, Upload, Loader2, Image, File, AlertTriangle, UserX } from 'lucide-react';
 import { useToast } from '../src/contexts/ToastContext';
 
 interface Invitation {
@@ -204,6 +204,12 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({ staff, stores,
   const resumeInputRef = useRef<HTMLInputElement>(null);
   const idProofInputRef = useRef<HTMLInputElement>(null);
   const addressProofInputRef = useRef<HTMLInputElement>(null);
+
+  // Deactivation/Termination state
+  const [showDeactivateModal, setShowDeactivateModal] = useState(false);
+  const [deactivateAction, setDeactivateAction] = useState<'inactive' | 'terminated'>('inactive');
+  const [deactivateReason, setDeactivateReason] = useState('');
+  const [isDeactivating, setIsDeactivating] = useState(false);
 
   // File upload handlers
   const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -727,6 +733,50 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({ staff, stores,
     }
   };
 
+  // Handle deactivation/termination of employee
+  const handleDeactivateEmployee = async () => {
+    if (!editingEmployee) return;
+
+    setIsDeactivating(true);
+    try {
+      const updateData: any = {
+        id: editingEmployee.id,
+        status: deactivateAction,
+      };
+
+      if (deactivateAction === 'terminated') {
+        updateData.terminationDate = new Date().toISOString().split('T')[0];
+        updateData.terminationReason = deactivateReason || 'Resigned/Left';
+      }
+
+      const response = await fetch(`/api/staff/${editingEmployee.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(updateData)
+      });
+
+      if (response.ok) {
+        const data = await response.json();
+        onUpdateStaff(data.data);
+        toast.success('Success', deactivateAction === 'terminated' 
+          ? 'Employee has been marked as terminated' 
+          : 'Employee has been deactivated');
+        setShowDeactivateModal(false);
+        setDeactivateReason('');
+        setIsAddMode(false);
+        setEditingEmployee(null);
+      } else {
+        const error = await response.json();
+        toast.error('Error', error.error || 'Failed to update employee status');
+      }
+    } catch (error) {
+      console.error('Failed to deactivate employee:', error);
+      toast.error('Error', 'Failed to update employee status');
+    } finally {
+      setIsDeactivating(false);
+    }
+  };
+
   const filteredStaff = staff.filter(s => {
     const matchesSearch = (s.displayName || s.name || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
       (s.employeeCode || s.id || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -850,7 +900,18 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({ staff, stores,
                 <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Primary Store</label>
                 <select
                   value={formData.primaryStoreId}
-                  onChange={e => setFormData({...formData, primaryStoreId: e.target.value})}
+                  onChange={e => {
+                    const newStoreId = e.target.value;
+                    const selectedStore = stores.find(s => s.id === newStoreId || s.storeId === newStoreId);
+                    const isEmployeeTheManager = editingEmployee && selectedStore?.managerId === editingEmployee.userId;
+                    
+                    setFormData({
+                      ...formData, 
+                      primaryStoreId: newStoreId,
+                      // Auto-set reportsTo to store manager (unless employee is the manager)
+                      reportsTo: isEmployeeTheManager ? '' : (selectedStore?.managerId || formData.reportsTo)
+                    });
+                  }}
                   className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none"
                 >
                   <option value="">-- Select Store --</option>
@@ -1038,14 +1099,42 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({ staff, stores,
               </div>
             </div>
             <div>
-              <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Reports To (Manager ID)</label>
-              <input
-                type="text"
-                value={formData.reportsTo}
-                onChange={e => setFormData({...formData, reportsTo: e.target.value})}
-                className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none"
-                placeholder="Manager's Employee ID"
-              />
+              <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Reports To</label>
+              {(() => {
+                const selectedStore = stores.find(s => s.id === formData.primaryStoreId || s.storeId === formData.primaryStoreId);
+                const isEmployeeTheManager = editingEmployee && selectedStore?.managerId === editingEmployee.userId;
+                const storeManagerName = selectedStore?.managerName;
+
+                if (isEmployeeTheManager) {
+                  return (
+                    <div className="w-full bg-slate-800/50 border border-slate-700 rounded-xl py-3 px-4 text-slate-400">
+                      Self (Store Manager)
+                    </div>
+                  );
+                }
+
+                if (storeManagerName) {
+                  return (
+                    <div className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 text-white">
+                      {storeManagerName} <span className="text-slate-500">(Store Manager)</span>
+                    </div>
+                  );
+                }
+
+                return (
+                  <div className="w-full bg-slate-800/50 border border-slate-700 rounded-xl py-3 px-4 text-slate-500">
+                    Select a store first
+                  </div>
+                );
+              })()}
+              {formData.primaryStoreId && (() => {
+                const selectedStore = stores.find(s => s.id === formData.primaryStoreId || s.storeId === formData.primaryStoreId);
+                const isEmployeeTheManager = editingEmployee && selectedStore?.managerId === editingEmployee.userId;
+                if (isEmployeeTheManager) {
+                  return <p className="text-xs text-indigo-400 mt-1">This employee is the manager of the selected store</p>;
+                }
+                return null;
+              })()}
             </div>
             {formData.status === 'terminated' && (
               <div className="bg-red-900/20 border border-red-800 rounded-xl p-4 space-y-4">
@@ -1651,8 +1740,19 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({ staff, stores,
                     </button>
                   )}
                 </div>
-                <button
-                  type="submit"
+                <div className="flex items-center gap-3">
+                  {/* Deactivate button - only show when editing and employee is active */}
+                  {editingEmployee && editingEmployee.status !== 'terminated' && editingEmployee.status !== 'inactive' && (
+                    <button
+                      type="button"
+                      onClick={() => setShowDeactivateModal(true)}
+                      className="px-4 py-3 bg-red-600/20 hover:bg-red-600/30 text-red-400 border border-red-600/30 rounded-xl font-bold flex items-center gap-2 transition-colors"
+                    >
+                      <UserX className="w-5 h-5" /> Deactivate
+                    </button>
+                  )}
+                  <button
+                    type="submit"
                   disabled={inviteLoading}
                   className={`px-6 py-3 text-white rounded-xl font-bold flex items-center gap-2 shadow-lg transition-colors ${
                     inviteLoading
@@ -1678,8 +1778,123 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({ staff, stores,
                     </>
                   )}
                 </button>
+                </div>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Deactivation/Termination Modal */}
+      {showDeactivateModal && editingEmployee && (
+        <div className="fixed inset-0 z-[80] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="bg-slate-900 w-full max-w-md rounded-2xl shadow-2xl border border-slate-700">
+            <div className="p-6 border-b border-slate-800">
+              <div className="flex items-center gap-3">
+                <div className="w-12 h-12 bg-red-600/20 rounded-xl flex items-center justify-center">
+                  <AlertTriangle className="w-6 h-6 text-red-400" />
+                </div>
+                <div>
+                  <h3 className="text-xl font-bold text-white">Deactivate Employee</h3>
+                  <p className="text-slate-400 text-sm">{editingEmployee.displayName || editingEmployee.name}</p>
+                </div>
+              </div>
+            </div>
+            
+            <div className="p-6 space-y-4">
+              <p className="text-slate-300 text-sm">
+                Choose an action for this employee. This can be reversed later if needed.
+              </p>
+              
+              {/* Action Selection */}
+              <div className="space-y-2">
+                <label className="text-xs font-bold text-slate-500 uppercase tracking-wider">Action</label>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setDeactivateAction('inactive')}
+                    className={`p-3 rounded-xl border text-left transition-all ${
+                      deactivateAction === 'inactive'
+                        ? 'bg-amber-600/20 border-amber-500 text-amber-400'
+                        : 'bg-slate-800 border-slate-700 text-slate-300 hover:border-slate-600'
+                    }`}
+                  >
+                    <span className="font-bold block">Deactivate</span>
+                    <span className="text-xs opacity-70">Temporarily inactive</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDeactivateAction('terminated')}
+                    className={`p-3 rounded-xl border text-left transition-all ${
+                      deactivateAction === 'terminated'
+                        ? 'bg-red-600/20 border-red-500 text-red-400'
+                        : 'bg-slate-800 border-slate-700 text-slate-300 hover:border-slate-600'
+                    }`}
+                  >
+                    <span className="font-bold block">Terminate/Resign</span>
+                    <span className="text-xs opacity-70">Left the company</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Reason */}
+              <div>
+                <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">
+                  Reason {deactivateAction === 'terminated' ? '*' : '(Optional)'}
+                </label>
+                <textarea
+                  value={deactivateReason}
+                  onChange={(e) => setDeactivateReason(e.target.value)}
+                  placeholder={deactivateAction === 'terminated' ? 'e.g., Resigned, Found new opportunity, Performance issues...' : 'e.g., On extended leave, Personal reasons...'}
+                  className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none"
+                  rows={3}
+                />
+              </div>
+
+              {deactivateAction === 'terminated' && (
+                <div className="bg-red-900/20 border border-red-800 rounded-xl p-3">
+                  <p className="text-red-400 text-sm flex items-start gap-2">
+                    <AlertTriangle className="w-4 h-4 mt-0.5 flex-shrink-0" />
+                    This will record today as the termination date. The employee will no longer appear in active staff lists.
+                  </p>
+                </div>
+              )}
+            </div>
+
+            <div className="p-6 border-t border-slate-800 flex gap-3">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowDeactivateModal(false);
+                  setDeactivateReason('');
+                  setDeactivateAction('inactive');
+                }}
+                className="flex-1 px-4 py-3 bg-slate-800 hover:bg-slate-700 text-white rounded-xl font-bold transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleDeactivateEmployee}
+                disabled={isDeactivating || (deactivateAction === 'terminated' && !deactivateReason.trim())}
+                className={`flex-1 px-4 py-3 rounded-xl font-bold flex items-center justify-center gap-2 transition-colors ${
+                  deactivateAction === 'terminated'
+                    ? 'bg-red-600 hover:bg-red-500 text-white'
+                    : 'bg-amber-600 hover:bg-amber-500 text-white'
+                } disabled:opacity-50 disabled:cursor-not-allowed`}
+              >
+                {isDeactivating ? (
+                  <>
+                    <RefreshCw className="w-5 h-5 animate-spin" /> Processing...
+                  </>
+                ) : (
+                  <>
+                    <UserX className="w-5 h-5" /> 
+                    {deactivateAction === 'terminated' ? 'Terminate Employee' : 'Deactivate Employee'}
+                  </>
+                )}
+              </button>
+            </div>
           </div>
         </div>
       )}
