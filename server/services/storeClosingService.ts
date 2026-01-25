@@ -482,6 +482,7 @@ export class StoreClosingService {
   /**
    * Auto clock-out orphaned clock records older than 48 hours
    * Staff who forgot to clock out will be auto-clocked out with a note
+   * Clock-out time is set to 12 hours after clock-in (standard shift)
    */
   async closeOrphanedClockRecords(): Promise<number> {
     try {
@@ -489,6 +490,8 @@ export class StoreClosingService {
         UPDATE employee_clock_records
         SET status = 'clocked_out',
             clock_out_time = clock_in_time + INTERVAL '12 hours',
+            clock_out_method = 'auto',
+            actual_hours = 12.0,
             clock_out_notes = COALESCE(clock_out_notes || ' | ', '') || 'Auto clock-out: shift exceeded 48 hours without clock-out'
         WHERE status = 'clocked_in'
           AND clock_out_time IS NULL

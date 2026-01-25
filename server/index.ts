@@ -6102,17 +6102,25 @@ app.post('/api/store-operations/force-clockout-all/:storeId', async (req, res) =
 
     // Force clock-out each staff member
     const clockIds = clockedInResult.rows.map(r => r.clock_id);
+    const now_ts = now.getTime();
     
-    await pool.query(`
-      UPDATE employee_clock_records
-      SET
-        clock_out_time = $1,
-        clock_out_method = 'force_logout',
-        status = 'clocked_out',
-        updated_at = $1,
-        notes = CONCAT(COALESCE(notes, ''), ' [Force logged out by ', $3, ' during store close]')
-      WHERE clock_id = ANY($2)
-    `, [now, clockIds, forcedByName || 'Manager']);
+    // Calculate actual hours for each staff member
+    await Promise.all(clockedInResult.rows.map(async (record) => {
+      const clockInTime = new Date(record.clock_in_time).getTime();
+      const actualHours = Math.max(0, (now_ts - clockInTime) / (1000 * 60 * 60));
+      
+      await pool.query(`
+        UPDATE employee_clock_records
+        SET
+          clock_out_time = $1,
+          clock_out_method = 'force_logout',
+          status = 'clocked_out',
+          updated_at = $1,
+          actual_hours = $4,
+          clock_out_notes = CONCAT(COALESCE(clock_out_notes, ''), 'Force logged out by ', $3, ' during store close')
+        WHERE clock_id = $2
+      `, [now, record.clock_id, forcedByName || 'Manager', actualHours]);
+    }));
 
     // End tracking sessions for Live Map
     const staffIds = clockedInResult.rows.map(r => r.staff_id);
@@ -9995,7 +10003,7 @@ app.get('/api/clock/history/:staffId', async (req, res) => {
         ecr.clock_in_time as "clockInTime",
         ecr.clock_out_time as "clockOutTime",
         ecr.break_hours as "breakHours",
-        ecr.total_hours as "totalHours",
+        ecr.actual_hours as "totalHours",
         ecr.clock_in_method as "clockInMethod",
         ecr.clock_out_method as "clockOutMethod",
         ecr.current_working_store_id as "currentWorkingStoreId",
