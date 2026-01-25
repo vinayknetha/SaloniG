@@ -124,6 +124,7 @@ export class StoreClosingService {
 
   /**
    * Get clocked-in staff for a store
+   * Includes both: staff who clocked in at this store AND staff currently working here (multi-store employees)
    */
   async getClockedInStaff(storeId: string): Promise<StaffContact[]> {
     try {
@@ -136,7 +137,7 @@ export class StoreClosingService {
         FROM employee_clock_records ecr
         JOIN staff s ON s.staff_id = ecr.staff_id
         JOIN users u ON s.user_id = u.user_id
-        WHERE ecr.store_id = $1
+        WHERE (ecr.store_id = $1 OR ecr.current_working_store_id = $1)
           AND ecr.clock_date = CURRENT_DATE
           AND ecr.clock_in_time IS NOT NULL
           AND ecr.clock_out_time IS NULL
