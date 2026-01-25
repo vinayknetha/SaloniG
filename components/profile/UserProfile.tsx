@@ -23,6 +23,7 @@ interface ProfileData {
 export const UserProfile: React.FC<UserProfileProps> = ({ currentUser, onBack, onUpdateUser }) => {
   const toast = useToast();
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [hasChanges, setHasChanges] = useState(false);
 
@@ -112,6 +113,7 @@ export const UserProfile: React.FC<UserProfileProps> = ({ currentUser, onBack, o
         } else {
           const errorText = await profileRes.text();
           console.error('[UserProfile] Profile API error:', errorText);
+          setLoadError('Unable to load profile data from server. Showing cached data.');
           // Fallback to currentUser data
           const profileData: ProfileData = {
             firstName: currentUser.firstName || currentUser.name?.split(' ')[0] || '',
@@ -134,11 +136,12 @@ export const UserProfile: React.FC<UserProfileProps> = ({ currentUser, onBack, o
         }
       } catch (error) {
         console.error('Failed to load profile:', error);
+        setLoadError('Failed to connect to server. Please check your internet connection.');
         toast.error('Error', 'Failed to load profile data');
         // Fallback to currentUser data
         const profileData: ProfileData = {
-          firstName: currentUser.firstName || '',
-          lastName: currentUser.lastName || '',
+          firstName: currentUser.firstName || currentUser.name?.split(' ')[0] || '',
+          lastName: currentUser.lastName || currentUser.name?.split(' ').slice(1).join(' ') || '',
           phone: currentUser.phone || '',
           email: currentUser.email || '',
           employeeCode: currentUser.employeeCode || '',
@@ -427,6 +430,17 @@ export const UserProfile: React.FC<UserProfileProps> = ({ currentUser, onBack, o
         <h1 className="text-xl font-black text-white">My Profile</h1>
         <div className="w-20" /> {/* Spacer for centering */}
       </div>
+
+      {/* Error Banner */}
+      {loadError && (
+        <div className="mb-4 bg-amber-500/10 border border-amber-500/30 rounded-xl p-4 flex items-start gap-3">
+          <AlertTriangle className="w-5 h-5 text-amber-400 flex-shrink-0 mt-0.5" />
+          <div>
+            <p className="text-sm font-medium text-amber-400">Unable to Load Data</p>
+            <p className="text-xs text-slate-400 mt-1">{loadError}</p>
+          </div>
+        </div>
+      )}
 
       {/* Profile Card */}
       <div className="bg-slate-800/50 border border-slate-700/50 rounded-3xl overflow-hidden">
