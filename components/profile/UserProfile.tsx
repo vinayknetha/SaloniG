@@ -78,30 +78,44 @@ export const UserProfile: React.FC<UserProfileProps> = ({ currentUser, onBack, o
       try {
         // Use userId if available (from login response), otherwise fall back to id
         const userIdForApi = (currentUser as any).userId || currentUser.id;
+        console.log('[UserProfile] Loading profile for userId:', userIdForApi, 'currentUser:', {
+          id: currentUser.id,
+          staffId: (currentUser as any).staffId,
+          userId: (currentUser as any).userId,
+          name: currentUser.name,
+          email: (currentUser as any).email
+        });
+        
         const [profileRes, passcodeRes] = await Promise.all([
           fetch(`/api/profile?userId=${userIdForApi}`),
           fetch(`/api/auth/passcode/status?userId=${currentUser.id}`)
         ]);
 
+        console.log('[UserProfile] Profile API response status:', profileRes.status);
+        
         if (profileRes.ok) {
           const data = await profileRes.json();
+          console.log('[UserProfile] Profile API data:', data);
           const profileData: ProfileData = {
-            firstName: data.data?.firstName || currentUser.firstName || '',
-            lastName: data.data?.lastName || currentUser.lastName || '',
+            firstName: data.data?.firstName || data.data?.displayName?.split(' ')[0] || currentUser.firstName || currentUser.name?.split(' ')[0] || '',
+            lastName: data.data?.lastName || data.data?.displayName?.split(' ').slice(1).join(' ') || currentUser.lastName || currentUser.name?.split(' ').slice(1).join(' ') || '',
             phone: data.data?.phone || currentUser.phone || '',
             email: data.data?.email || currentUser.email || '',
             employeeCode: data.data?.employeeCode || currentUser.employeeCode || '',
-            role: currentUser.role || '',
-            storeName: currentUser.storeName || '',
+            role: data.data?.role || currentUser.role || '',
+            storeName: data.data?.storeName || currentUser.storeName || '',
             photoUrl: data.data?.photoUrl || currentUser.photoUrl || currentUser.avatar || ''
           };
+          console.log('[UserProfile] Final profile data:', profileData);
           setProfile(profileData);
           setOriginalProfile(profileData);
         } else {
+          const errorText = await profileRes.text();
+          console.error('[UserProfile] Profile API error:', errorText);
           // Fallback to currentUser data
           const profileData: ProfileData = {
-            firstName: currentUser.firstName || '',
-            lastName: currentUser.lastName || '',
+            firstName: currentUser.firstName || currentUser.name?.split(' ')[0] || '',
+            lastName: currentUser.lastName || currentUser.name?.split(' ').slice(1).join(' ') || '',
             phone: currentUser.phone || '',
             email: currentUser.email || '',
             employeeCode: currentUser.employeeCode || '',
@@ -109,6 +123,7 @@ export const UserProfile: React.FC<UserProfileProps> = ({ currentUser, onBack, o
             storeName: currentUser.storeName || '',
             photoUrl: currentUser.photoUrl || currentUser.avatar || ''
           };
+          console.log('[UserProfile] Fallback to currentUser data:', profileData);
           setProfile(profileData);
           setOriginalProfile(profileData);
         }

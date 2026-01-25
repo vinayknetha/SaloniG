@@ -95,6 +95,14 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin, onEnterClientPort
       if (response.ok) {
         const result = await response.json();
         const user = result.data;
+        
+        console.log('[LoginPage] Login response user data:', {
+          userId: user.userId,
+          staffId: user.staffId,
+          id: user.id,
+          displayName: user.displayName,
+          email: user.email
+        });
 
         onLogin({
           id: user.staffId || user.id,
