@@ -461,8 +461,8 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ history: localHistory,
                 ))}
               </div>
 
-              {/* Fix: Added explicit type cast to resolve 'unknown' type errors for tipAmount on lines 100/102 */}
-              {session.tipAmount && (session.tipAmount as number) > 0 ? (
+              {/* Tip amount - check > 0 directly to avoid rendering 0 */}
+              {(session.tipAmount as number) > 0 ? (
                 <div className="flex justify-between items-center py-2 border-t border-slate-700/50 text-xs sm:text-sm italic">
                   <span className="text-pink-400 flex items-center gap-1"><Heart className="w-3 h-3" /> Gratuity</span>
                   <span className="text-pink-400 font-mono">+{formatCurrency(session.tipAmount as number)}</span>

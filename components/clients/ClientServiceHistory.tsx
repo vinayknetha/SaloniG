@@ -185,7 +185,7 @@ const ClientServiceHistory: React.FC<ClientServiceHistoryProps> = ({
                       <Receipt className="w-4 h-4" />
                       {visit.servicesCount} service{visit.servicesCount !== 1 ? 's' : ''}
                     </span>
-                    {visit.daysSinceLastVisit && visit.daysSinceLastVisit > 0 && (
+                    {visit.daysSinceLastVisit > 0 && (
                       <span className="flex items-center gap-1.5">
                         <Clock className="w-4 h-4" />
                         {visit.daysSinceLastVisit} days since previous visit
