@@ -2641,36 +2641,37 @@ app.get('/api/service-history', async (req, res) => {
 
     if (businessId) {
       params.push(businessId);
-      conditions.push(`store_id IN (SELECT store_id FROM stores WHERE business_id = $${params.length})`);
+      conditions.push(`sh.store_id IN (SELECT store_id FROM stores WHERE business_id = $${params.length})`);
     }
     if (employeeId) {
       params.push(employeeId);
-      conditions.push(`employee_id = $${params.length}`);
+      conditions.push(`sh.employee_id = $${params.length}`);
     }
     if (storeId) {
       params.push(storeId);
-      conditions.push(`store_id = $${params.length}`);
+      conditions.push(`sh.store_id = $${params.length}`);
     }
 
     if (conditions.length > 0) {
       whereClause = `WHERE ${conditions.join(' AND ')}`;
     }
 
-    const orderBy = buildOrderByClause(pagination, 'service-history', 'start_time');
+    const orderBy = buildOrderByClause(pagination, 'service-history', 'sh.start_time');
 
     const dataQuery = `
-      SELECT id, client_id as "clientId", client_name as "clientName", client_phone as "clientPhone",
-             client_email as "clientEmail", services, start_time as "startTime", end_time as "endTime",
-             total_amount as "totalAmount", tip_amount as "tipAmount", payment_method as "paymentMethod",
-             session_type as "sessionType", store_id as "storeId", employee_id as "employeeId",
-             employee_name as "employeeName", split_payments as "splitPayments"
-      FROM service_history
+      SELECT sh.id, sh.client_id as "clientId", sh.client_name as "clientName", sh.client_phone as "clientPhone",
+             sh.client_email as "clientEmail", sh.services, sh.start_time as "startTime", sh.end_time as "endTime",
+             sh.total_amount as "totalAmount", sh.tip_amount as "tipAmount", sh.payment_method as "paymentMethod",
+             sh.session_type as "sessionType", sh.store_id as "storeId", st.store_name as "storeName",
+             sh.employee_id as "employeeId", sh.employee_name as "employeeName", sh.split_payments as "splitPayments"
+      FROM service_history sh
+      LEFT JOIN stores st ON sh.store_id = st.store_id
       ${whereClause}
       ${orderBy}
       LIMIT $${params.length + 1} OFFSET $${params.length + 2}
     `;
 
-    const countQuery = `SELECT COUNT(*) FROM service_history ${whereClause}`;
+    const countQuery = `SELECT COUNT(*) FROM service_history sh ${whereClause}`;
 
     const { rows, total } = await executePaginatedQuery(
       pool,
@@ -2698,6 +2699,7 @@ app.get('/api/service-history', async (req, res) => {
       splitPayments: row.splitPayments,
       type: row.sessionType,
       storeId: row.storeId,
+      storeName: row.storeName,
       employeeId: row.employeeId,
       employeeName: row.employeeName
     }));
@@ -9970,6 +9972,85 @@ app.get('/api/clock/status/:staffId', async (req, res) => {
   } catch (error) {
     console.error('Error fetching clock status:', error);
     sendInternalError(res, 'Failed to fetch clock status');
+  }
+});
+
+// Get clock history for an employee
+app.get('/api/clock/history/:staffId', async (req, res) => {
+  try {
+    const { staffId } = req.params;
+    const { limit = 30, startDate, endDate } = req.query;
+
+    if (!isValidUUID(staffId)) {
+      return sendBadRequest(res, 'Invalid staff ID');
+    }
+
+    let query = `
+      SELECT
+        ecr.clock_id as "clockId",
+        ecr.staff_id as "staffId",
+        ecr.store_id as "storeId",
+        s.store_name as "storeName",
+        ecr.clock_date as "clockDate",
+        ecr.clock_in_time as "clockInTime",
+        ecr.clock_out_time as "clockOutTime",
+        ecr.break_hours as "breakHours",
+        ecr.total_hours as "totalHours",
+        ecr.clock_in_method as "clockInMethod",
+        ecr.clock_out_method as "clockOutMethod",
+        ecr.current_working_store_id as "currentWorkingStoreId",
+        cs.store_name as "currentWorkingStoreName",
+        ecr.status
+      FROM employee_clock_records ecr
+      JOIN stores s ON ecr.store_id = s.store_id
+      LEFT JOIN stores cs ON ecr.current_working_store_id = cs.store_id
+      WHERE ecr.staff_id = $1 AND ecr.is_deleted = false
+    `;
+    const params: any[] = [staffId];
+
+    if (startDate) {
+      params.push(startDate);
+      query += ` AND ecr.clock_date >= $${params.length}`;
+    }
+
+    if (endDate) {
+      params.push(endDate);
+      query += ` AND ecr.clock_date <= $${params.length}`;
+    }
+
+    query += ` ORDER BY ecr.clock_date DESC, ecr.clock_in_time DESC`;
+    
+    params.push(parseInt(limit as string) || 30);
+    query += ` LIMIT $${params.length}`;
+
+    const result = await pool.query(query, params);
+
+    // Fetch store switch counts for each record
+    const records = await Promise.all(result.rows.map(async (row) => {
+      let switchCount = 0;
+      try {
+        const switchResult = await pool.query(`
+          SELECT COUNT(*) as count FROM employee_store_switches WHERE clock_record_id = $1
+        `, [row.clockId]);
+        switchCount = parseInt(switchResult.rows[0].count) || 0;
+      } catch (err) {
+        // Ignore if table doesn't exist yet
+      }
+
+      return {
+        ...row,
+        clockInTime: row.clockInTime,
+        clockOutTime: row.clockOutTime,
+        breakHours: parseFloat(row.breakHours || 0),
+        totalHours: row.totalHours ? parseFloat(row.totalHours) : null,
+        storeSwitchCount: switchCount
+      };
+    }));
+
+    sendSuccess(res, records);
+  } catch (error) {
+    console.error('Error fetching clock history:', error);
+    sendInternalError(res, 'Failed to fetch clock history');
   }
 });
 
