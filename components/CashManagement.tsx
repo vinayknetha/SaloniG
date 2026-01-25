@@ -800,7 +800,7 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                 </div>
 
                 {/* Tip */}
-                {selectedReceipt.tipAmount && (selectedReceipt.tipAmount as number) > 0 && (
+                {(selectedReceipt.tipAmount as number) > 0 && (
                   <div className="flex justify-between items-center px-4 py-3 bg-pink-500/10 rounded-xl border border-pink-500/20">
                      <span className="flex items-center gap-2 text-pink-400">
                         <Heart className="w-4 h-4" /> {t('labels.tip', 'Tip')}
