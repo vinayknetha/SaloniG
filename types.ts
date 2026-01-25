@@ -89,6 +89,7 @@ export interface ActiveSession {
   splitPayments?: Partial<Record<PaymentMethod, number>>;
   type: SessionType;
   storeId?: string;      // Store where session occurred
+  storeName?: string;    // Store name for multi-store display
   employeeId?: string;   // Barber who performed service
   employeeName?: string; // Snapshot of barber name
 }

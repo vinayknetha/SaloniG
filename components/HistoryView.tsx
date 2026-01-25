@@ -4,7 +4,24 @@ import { ActiveSession, PaymentMethod } from '../types';
 import { formatDuration } from '../utils/time';
 import { isSameDay } from '../utils/date';
 import { formatCurrency } from '../constants';
-import { Calendar, Clock, User, Banknote, IndianRupee, CreditCard, Heart, ChevronRight, ChevronLeft, TrendingUp, Loader2, Search, ArrowUpDown, ArrowDown, ArrowUp } from 'lucide-react';
+import { Calendar, Clock, User, Banknote, IndianRupee, CreditCard, Heart, ChevronRight, ChevronLeft, TrendingUp, Loader2, Search, ArrowUpDown, ArrowDown, ArrowUp, LogIn, LogOut, Coffee, MapPin, Building2 } from 'lucide-react';
+
+interface ClockRecord {
+  clockId: string;
+  staffId: string;
+  storeId: string;
+  storeName?: string;
+  clockDate: string;
+  clockInTime: string;
+  clockOutTime?: string;
+  breakHours: number;
+  totalHours?: number;
+  clockInMethod: string;
+  clockOutMethod?: string;
+  currentWorkingStoreId?: string;
+  currentWorkingStoreName?: string;
+  storeSwitchCount?: number;
+}
 
 interface HistoryViewProps {
   history: ActiveSession[];
@@ -13,23 +30,36 @@ interface HistoryViewProps {
 
 export const HistoryView: React.FC<HistoryViewProps> = ({ history: localHistory, employeeId }) => {
   const [history, setHistory] = useState<ActiveSession[]>([]);
+  const [clockRecords, setClockRecords] = useState<ClockRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedDate, setSelectedDate] = useState(new Date());
   const [searchQuery, setSearchQuery] = useState('');
   const [sortOrder, setSortOrder] = useState<'newest' | 'oldest'>('newest');
 
   useEffect(() => {
-    const fetchHistory = async () => {
+    const fetchData = async () => {
+      setLoading(true);
       try {
-        const url = employeeId
+        // Fetch service history
+        const historyUrl = employeeId
           ? `/api/service-history?employeeId=${employeeId}`
           : '/api/service-history';
-        const response = await fetch(url);
-        if (response.ok) {
-          const result = await response.json();
+        const historyResponse = await fetch(historyUrl);
+        if (historyResponse.ok) {
+          const result = await historyResponse.json();
           setHistory(Array.isArray(result) ? result : (result.data || []));
         } else {
           setHistory(localHistory || []);
+        }
+
+        // Fetch clock records if employeeId is provided
+        if (employeeId) {
+          const clockUrl = `/api/clock/history/${employeeId}`;
+          const clockResponse = await fetch(clockUrl);
+          if (clockResponse.ok) {
+            const clockResult = await clockResponse.json();
+            setClockRecords(Array.isArray(clockResult) ? clockResult : (clockResult.data || []));
+          }
         }
       } catch (error) {
         console.error('Error fetching history:', error);
@@ -39,7 +69,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ history: localHistory,
       }
     };
 
-    fetchHistory();
+    fetchData();
   }, [employeeId, localHistory]);
 
   const handlePrevDay = () => {
@@ -55,6 +85,15 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ history: localHistory,
   };
 
   const isToday = isSameDay(selectedDate, new Date());
+
+  // Filter clock records for the selected date
+  const selectedDateClockRecord = useMemo(() => {
+    if (!Array.isArray(clockRecords)) return null;
+    return clockRecords.find(record => {
+      const recordDate = new Date(record.clockDate);
+      return isSameDay(recordDate, selectedDate);
+    });
+  }, [clockRecords, selectedDate]);
 
   const filteredHistory = useMemo(() => {
     if (!Array.isArray(history)) return [];
@@ -162,6 +201,115 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ history: localHistory,
         </button>
       </div>
 
+      {/* Clock In/Out Card */}
+      {employeeId && (
+        <div className="bg-gradient-to-br from-slate-800/80 to-slate-900 border border-slate-700 rounded-2xl p-4 sm:p-5">
+          <h3 className="text-sm font-bold text-slate-300 uppercase tracking-wider mb-4 flex items-center gap-2">
+            <Clock className="w-4 h-4 text-indigo-400" />
+            Clock
+          </h3>
+          
+          {selectedDateClockRecord ? (
+            <div className="space-y-4">
+              {/* Clock In/Out Times */}
+              <div className="grid grid-cols-2 gap-4">
+                {/* Clock In */}
+                <div className="bg-green-500/10 border border-green-500/30 rounded-xl p-3">
+                  <div className="flex items-center gap-2 mb-2">
+                    <div className="w-8 h-8 bg-green-500/20 rounded-lg flex items-center justify-center">
+                      <LogIn className="w-4 h-4 text-green-400" />
+                    </div>
+                    <span className="text-xs font-bold text-green-400 uppercase">Clock In</span>
+                  </div>
+                  <p className="text-xl font-black text-white">
+                    {new Date(selectedDateClockRecord.clockInTime).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}
+                  </p>
+                  <p className="text-[10px] text-slate-500 mt-1">
+                    via {selectedDateClockRecord.clockInMethod || 'App'}
+                  </p>
+                </div>
+
+                {/* Clock Out */}
+                <div className={`${selectedDateClockRecord.clockOutTime ? 'bg-red-500/10 border-red-500/30' : 'bg-amber-500/10 border-amber-500/30'} border rounded-xl p-3`}>
+                  <div className="flex items-center gap-2 mb-2">
+                    <div className={`w-8 h-8 ${selectedDateClockRecord.clockOutTime ? 'bg-red-500/20' : 'bg-amber-500/20'} rounded-lg flex items-center justify-center`}>
+                      <LogOut className={`w-4 h-4 ${selectedDateClockRecord.clockOutTime ? 'text-red-400' : 'text-amber-400'}`} />
+                    </div>
+                    <span className={`text-xs font-bold ${selectedDateClockRecord.clockOutTime ? 'text-red-400' : 'text-amber-400'} uppercase`}>Clock Out</span>
+                  </div>
+                  {selectedDateClockRecord.clockOutTime ? (
+                    <>
+                      <p className="text-xl font-black text-white">
+                        {new Date(selectedDateClockRecord.clockOutTime).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}
+                      </p>
+                      <p className="text-[10px] text-slate-500 mt-1">
+                        via {selectedDateClockRecord.clockOutMethod || 'App'}
+                      </p>
+                    </>
+                  ) : (
+                    <p className="text-lg font-bold text-amber-400">Active Shift</p>
+                  )}
+                </div>
+              </div>
+
+              {/* Shift Stats */}
+              <div className="flex flex-wrap gap-3 pt-3 border-t border-slate-700/50">
+                {/* Total Hours */}
+                {selectedDateClockRecord.totalHours !== undefined && selectedDateClockRecord.totalHours !== null && (
+                  <div className="flex items-center gap-2 bg-slate-800/50 rounded-lg px-3 py-2">
+                    <Clock className="w-4 h-4 text-indigo-400" />
+                    <div>
+                      <p className="text-[10px] text-slate-500 uppercase">Total Hours</p>
+                      <p className="text-sm font-bold text-white">{selectedDateClockRecord.totalHours.toFixed(2)} hrs</p>
+                    </div>
+                  </div>
+                )}
+
+                {/* Break Time */}
+                {selectedDateClockRecord.breakHours > 0 && (
+                  <div className="flex items-center gap-2 bg-slate-800/50 rounded-lg px-3 py-2">
+                    <Coffee className="w-4 h-4 text-amber-400" />
+                    <div>
+                      <p className="text-[10px] text-slate-500 uppercase">Break</p>
+                      <p className="text-sm font-bold text-white">{(selectedDateClockRecord.breakHours * 60).toFixed(0)} min</p>
+                    </div>
+                  </div>
+                )}
+
+                {/* Store */}
+                {selectedDateClockRecord.storeName && (
+                  <div className="flex items-center gap-2 bg-slate-800/50 rounded-lg px-3 py-2">
+                    <Building2 className="w-4 h-4 text-cyan-400" />
+                    <div>
+                      <p className="text-[10px] text-slate-500 uppercase">Store</p>
+                      <p className="text-sm font-bold text-white">{selectedDateClockRecord.storeName}</p>
+                    </div>
+                  </div>
+                )}
+
+                {/* Store Switches */}
+                {selectedDateClockRecord.storeSwitchCount !== undefined && selectedDateClockRecord.storeSwitchCount > 0 && (
+                  <div className="flex items-center gap-2 bg-slate-800/50 rounded-lg px-3 py-2">
+                    <MapPin className="w-4 h-4 text-purple-400" />
+                    <div>
+                      <p className="text-[10px] text-slate-500 uppercase">Store Switches</p>
+                      <p className="text-sm font-bold text-white">{selectedDateClockRecord.storeSwitchCount}</p>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          ) : (
+            <div className="text-center py-6">
+              <div className="w-12 h-12 bg-slate-800 rounded-full flex items-center justify-center mx-auto mb-3">
+                <Clock className="w-6 h-6 text-slate-600" />
+              </div>
+              <p className="text-slate-500 text-sm">No shift recorded for this date</p>
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Summary Card */}
       <div className="bg-gradient-to-br from-indigo-900/40 to-slate-900 border border-indigo-500/20 rounded-3xl p-5 sm:p-6 flex justify-between items-center shadow-2xl">
         <div>
@@ -206,6 +354,9 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ history: localHistory,
                       <span className="flex items-center gap-1"><Calendar className="w-3 h-3" /> {dateStr}</span>
                       <span className="flex items-center gap-1"><Clock className="w-3 h-3" /> {time}</span>
                       <span className="text-slate-600">({formatDuration(duration)})</span>
+                      {session.storeName && (
+                        <span className="flex items-center gap-1 text-cyan-400"><Building2 className="w-3 h-3" /> {session.storeName}</span>
+                      )}
                     </div>
                   </div>
                 </div>
