@@ -730,64 +730,106 @@ export const CashManagement: React.FC<CashManagementProps> = ({
       )}
 
       {/* Receipt Modal */}
-      {selectedReceipt && (
+      {selectedReceipt && (() => {
+        // Calculate duration
+        const startTime = selectedReceipt.startTime;
+        const endTime = selectedReceipt.endTime || Date.now();
+        const durationMs = endTime - startTime;
+        const durationMins = Math.round(durationMs / (1000 * 60));
+        
+        // Find store details
+        const receiptStore = stores.find(s => s.storeId === selectedReceipt.storeId || s.id === selectedReceipt.storeId);
+        const storeName = selectedReceipt.storeName || receiptStore?.name || 'Salon';
+        const storeAddress = receiptStore?.address || '';
+        
+        return (
         <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-in fade-in duration-200">
           <div className="bg-slate-900 w-full max-w-md rounded-3xl shadow-2xl border border-slate-700 overflow-hidden">
-             {/* Header */}
-             <div className="bg-gradient-to-r from-indigo-600 to-indigo-700 p-5">
-                <div className="flex justify-between items-start">
-                   <div className="flex items-center gap-3">
-                      <div className="bg-white/20 p-2 rounded-xl">
-                         <Receipt className="w-6 h-6 text-white" />
-                      </div>
-                      <div>
-                         <h3 className="text-xl font-bold text-white">{t('labels.receiptTitle', 'Receipt')}</h3>
-                         <p className="text-indigo-200 text-sm">
-                           {new Date(selectedReceipt.endTime || selectedReceipt.startTime).toLocaleDateString('en-IN', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' })}
-                         </p>
-                      </div>
-                   </div>
+             {/* Header - Store Branding */}
+             <div className="bg-gradient-to-r from-indigo-600 to-indigo-700 p-5 text-center">
+                <div className="flex justify-end mb-2">
                    <button onClick={() => setSelectedReceipt(null)} className="text-white/80 hover:text-white p-1">
                       <X className="w-5 h-5" />
                    </button>
                 </div>
+                <div className="flex justify-center mb-3">
+                   <div className="bg-white/20 p-3 rounded-2xl">
+                      <Receipt className="w-8 h-8 text-white" />
+                   </div>
+                </div>
+                <h2 className="text-2xl font-black text-white">{storeName}</h2>
+                {storeAddress && (
+                  <p className="text-indigo-200 text-sm mt-1">{storeAddress}</p>
+                )}
+                <div className="mt-3 pt-3 border-t border-white/20">
+                   <p className="text-white/90 font-bold text-lg">
+                     {new Date(endTime).toLocaleDateString('en-IN', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' })}
+                   </p>
+                </div>
              </div>
 
              {/* Content */}
-             <div className="p-5 space-y-5 max-h-[60vh] overflow-y-auto">
-                {/* Client Info */}
-                <div className="flex items-center gap-3">
-                   <div className="w-12 h-12 bg-indigo-500/20 rounded-xl flex items-center justify-center text-indigo-400 font-bold text-xl">
-                      {(selectedReceipt.client?.name || 'G').charAt(0)}
+             <div className="p-5 space-y-4 max-h-[55vh] overflow-y-auto">
+                {/* Receipt Number & Timing */}
+                <div className="bg-slate-800/70 rounded-xl p-4 space-y-3">
+                   <div className="flex justify-between items-center text-sm">
+                      <span className="text-slate-500">Receipt #</span>
+                      <span className="text-white font-mono font-bold">{selectedReceipt.id.slice(-8).toUpperCase()}</span>
                    </div>
-                   <div>
-                      <h4 className="font-bold text-white text-lg">{selectedReceipt.client?.name || 'Guest'}</h4>
-                      {selectedReceipt.client?.phone && (
-                        <p className="text-slate-400 text-sm">{selectedReceipt.client.phone}</p>
-                      )}
+                   <div className="grid grid-cols-3 gap-2 pt-2 border-t border-slate-700/50">
+                      <div className="text-center">
+                         <p className="text-[10px] text-slate-500 uppercase mb-1">Start</p>
+                         <p className="text-white font-bold text-sm">
+                           {new Date(startTime).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}
+                         </p>
+                      </div>
+                      <div className="text-center border-x border-slate-700/50">
+                         <p className="text-[10px] text-slate-500 uppercase mb-1">End</p>
+                         <p className="text-white font-bold text-sm">
+                           {new Date(endTime).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}
+                         </p>
+                      </div>
+                      <div className="text-center">
+                         <p className="text-[10px] text-slate-500 uppercase mb-1">Duration</p>
+                         <p className="text-emerald-400 font-bold text-sm">{durationMins} min</p>
+                      </div>
                    </div>
                 </div>
 
-                {/* Time & Staff Info */}
-                <div className="flex flex-wrap gap-3 text-sm">
-                   <div className="flex items-center gap-2 bg-slate-800 px-3 py-2 rounded-lg">
-                      <Clock className="w-4 h-4 text-slate-500" />
-                      <span className="text-slate-300">
-                        {new Date(selectedReceipt.endTime || 0).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}
-                      </span>
+                {/* Client & Stylist Info */}
+                <div className="flex gap-3">
+                   <div className="flex-1 bg-slate-800/50 rounded-xl p-3">
+                      <p className="text-[10px] text-slate-500 uppercase mb-1">Customer</p>
+                      <div className="flex items-center gap-2">
+                         <div className="w-8 h-8 bg-indigo-500/20 rounded-lg flex items-center justify-center text-indigo-400 font-bold text-sm">
+                            {(selectedReceipt.client?.name || 'G').charAt(0)}
+                         </div>
+                         <div>
+                            <p className="text-white font-bold text-sm">{selectedReceipt.client?.name || 'Walk-in'}</p>
+                            {selectedReceipt.client?.phone && (
+                              <p className="text-slate-500 text-xs">{selectedReceipt.client.phone}</p>
+                            )}
+                         </div>
+                      </div>
                    </div>
                    {selectedReceipt.employeeName && (
-                     <div className="flex items-center gap-2 bg-slate-800 px-3 py-2 rounded-lg">
-                        <User className="w-4 h-4 text-slate-500" />
-                        <span className="text-slate-300">{selectedReceipt.employeeName}</span>
+                     <div className="flex-1 bg-slate-800/50 rounded-xl p-3">
+                        <p className="text-[10px] text-slate-500 uppercase mb-1">Served By</p>
+                        <div className="flex items-center gap-2">
+                           <div className="w-8 h-8 bg-emerald-500/20 rounded-lg flex items-center justify-center text-emerald-400 font-bold text-sm">
+                              {selectedReceipt.employeeName.charAt(0)}
+                           </div>
+                           <p className="text-white font-bold text-sm">{selectedReceipt.employeeName}</p>
+                        </div>
                      </div>
                    )}
                 </div>
 
                 {/* Services List */}
                 <div className="bg-slate-800/50 rounded-xl border border-slate-700 overflow-hidden">
-                   <div className="px-4 py-3 border-b border-slate-700/50">
+                   <div className="px-4 py-3 border-b border-slate-700/50 flex justify-between items-center">
                       <h5 className="text-xs font-bold text-slate-500 uppercase tracking-wider">{t('labels.services', 'Services')}</h5>
+                      <span className="text-xs text-slate-500">{selectedReceipt.services.length} item(s)</span>
                    </div>
                    <div className="divide-y divide-slate-700/50">
                       {selectedReceipt.services.map((service, idx) => (
@@ -797,13 +839,17 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                         </div>
                       ))}
                    </div>
+                   <div className="px-4 py-3 border-t border-slate-700/50 flex justify-between items-center bg-slate-800/80">
+                      <span className="text-slate-400 font-medium">Subtotal</span>
+                      <span className="text-white font-mono font-bold">{formatCurrency(selectedReceipt.totalAmount || 0)}</span>
+                   </div>
                 </div>
 
                 {/* Tip */}
                 {(selectedReceipt.tipAmount as number) > 0 && (
                   <div className="flex justify-between items-center px-4 py-3 bg-pink-500/10 rounded-xl border border-pink-500/20">
                      <span className="flex items-center gap-2 text-pink-400">
-                        <Heart className="w-4 h-4" /> {t('labels.tip', 'Tip')}
+                        <Heart className="w-4 h-4" /> {t('labels.tip', 'Gratuity')}
                      </span>
                      <span className="text-pink-400 font-mono font-bold">+{formatCurrency(selectedReceipt.tipAmount as number)}</span>
                   </div>
@@ -812,7 +858,7 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                 {/* Payment Breakdown */}
                 <div className="bg-slate-800/50 rounded-xl border border-slate-700 overflow-hidden">
                    <div className="px-4 py-3 border-b border-slate-700/50">
-                      <h5 className="text-xs font-bold text-slate-500 uppercase tracking-wider">{t('labels.paymentBreakdown', 'Payment Breakdown')}</h5>
+                      <h5 className="text-xs font-bold text-slate-500 uppercase tracking-wider">{t('labels.paymentBreakdown', 'Payment Method')}</h5>
                    </div>
                    <div className="divide-y divide-slate-700/50">
                       {selectedReceipt.splitPayments?.[PaymentMethod.CASH] ? (
@@ -848,14 +894,23 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                    </div>
                 </div>
 
-                {/* Total */}
-                <div className="bg-gradient-to-r from-indigo-600/20 to-indigo-700/20 rounded-xl border border-indigo-500/30 p-4">
+                {/* Grand Total */}
+                <div className="bg-gradient-to-r from-indigo-600 to-indigo-700 rounded-xl p-4">
                    <div className="flex justify-between items-center">
-                      <span className="text-indigo-300 font-bold uppercase text-sm">{t('labels.grandTotal', 'Grand Total')}</span>
-                      <span className="text-2xl font-black text-white">
+                      <div>
+                         <span className="text-indigo-200 text-xs uppercase font-bold">{t('labels.grandTotal', 'Total Amount')}</span>
+                         <p className="text-white/60 text-[10px]">Including all taxes</p>
+                      </div>
+                      <span className="text-3xl font-black text-white">
                         {formatCurrency((selectedReceipt.totalAmount || 0) + ((selectedReceipt.tipAmount as number) || 0))}
                       </span>
                    </div>
+                </div>
+
+                {/* Thank You Message */}
+                <div className="text-center py-3">
+                   <p className="text-slate-400 text-sm">Thank you for visiting!</p>
+                   <p className="text-slate-500 text-xs mt-1">We hope to see you again soon.</p>
                 </div>
              </div>
 
@@ -870,7 +925,8 @@ export const CashManagement: React.FC<CashManagementProps> = ({
              </div>
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {/* Add Operation Modal */}
       {isOpModalOpen && (
