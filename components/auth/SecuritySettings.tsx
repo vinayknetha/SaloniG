@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Smartphone, Laptop, Monitor, Tablet, X, Trash2, Check, Loader2, KeyRound, AlertTriangle, Plus } from 'lucide-react';
+import { Smartphone, Laptop, Monitor, Tablet, X, Trash2, Check, Loader2, KeyRound, AlertTriangle, Plus, Lock, Eye, EyeOff } from 'lucide-react';
 import { getDeviceFingerprint } from '../../src/utils/deviceFingerprint';
 import { useToast } from '../../src/contexts';
 
@@ -16,12 +16,12 @@ interface TrustedDevice {
   isCurrent?: boolean;
 }
 
-interface DeviceManagerProps {
+interface SecuritySettingsProps {
   userId: string;
   onClose: () => void;
 }
 
-export const DeviceManager: React.FC<DeviceManagerProps> = ({ userId, onClose }) => {
+export const SecuritySettings: React.FC<SecuritySettingsProps> = ({ userId, onClose }) => {
   const toast = useToast();
   const [devices, setDevices] = useState<TrustedDevice[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -42,6 +42,18 @@ export const DeviceManager: React.FC<DeviceManagerProps> = ({ userId, onClose })
   const [isChangingPasscode, setIsChangingPasscode] = useState(false);
   const [isSettingUpPasscode, setIsSettingUpPasscode] = useState(false);
   const [showRemoveConfirm, setShowRemoveConfirm] = useState(false);
+
+  // Password change state
+  const [showPasswordForm, setShowPasswordForm] = useState(false);
+  const [passwordForm, setPasswordForm] = useState({
+    currentPassword: '',
+    newPassword: '',
+    confirmPassword: ''
+  });
+  const [passwordError, setPasswordError] = useState('');
+  const [isChangingPassword, setIsChangingPassword] = useState(false);
+  const [showCurrentPassword, setShowCurrentPassword] = useState(false);
+  const [showNewPassword, setShowNewPassword] = useState(false);
 
   // Load devices and passcode status
   useEffect(() => {
@@ -136,6 +148,71 @@ export const DeviceManager: React.FC<DeviceManagerProps> = ({ userId, onClose })
       setPasscodeError('Failed to connect to server');
     } finally {
       setIsChangingPasscode(false);
+    }
+  };
+
+  // Password validation
+  const validatePassword = (password: string): string | null => {
+    if (!password) return 'Password is required';
+    if (password.length < 8) return 'Password must be at least 8 characters';
+    if (!/[A-Z]/.test(password)) return 'Password must contain at least one uppercase letter';
+    if (!/[a-z]/.test(password)) return 'Password must contain at least one lowercase letter';
+    if (!/[0-9]/.test(password)) return 'Password must contain at least one number';
+    return null;
+  };
+
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPasswordError('');
+
+    const { currentPassword, newPassword, confirmPassword } = passwordForm;
+
+    if (!currentPassword) {
+      setPasswordError('Current password is required');
+      return;
+    }
+
+    const validationError = validatePassword(newPassword);
+    if (validationError) {
+      setPasswordError(validationError);
+      return;
+    }
+
+    if (newPassword !== confirmPassword) {
+      setPasswordError('New passwords do not match');
+      return;
+    }
+
+    if (currentPassword === newPassword) {
+      setPasswordError('New password must be different from current password');
+      return;
+    }
+
+    setIsChangingPassword(true);
+    try {
+      const response = await fetch('/api/auth/change-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          userId,
+          currentPassword,
+          newPassword,
+          confirmPassword
+        })
+      });
+
+      if (response.ok) {
+        toast.success('Password Changed', 'Your password has been updated successfully');
+        setShowPasswordForm(false);
+        setPasswordForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
+      } else {
+        const data = await response.json();
+        setPasswordError(data.message || 'Failed to change password');
+      }
+    } catch (error) {
+      setPasswordError('Failed to connect to server');
+    } finally {
+      setIsChangingPassword(false);
     }
   };
 
@@ -252,8 +329,8 @@ export const DeviceManager: React.FC<DeviceManagerProps> = ({ userId, onClose })
         {/* Header */}
         <div className="flex items-center justify-between p-6 border-b border-slate-800">
           <div>
-            <h2 className="text-xl font-bold text-white">Trusted Devices</h2>
-            <p className="text-slate-400 text-sm">Manage devices with quick passcode login</p>
+            <h2 className="text-xl font-bold text-white">Security</h2>
+            <p className="text-slate-400 text-sm">Manage your account security settings</p>
           </div>
           <button
             onClick={onClose}
@@ -264,39 +341,141 @@ export const DeviceManager: React.FC<DeviceManagerProps> = ({ userId, onClose })
         </div>
 
         {/* Content */}
-        <div className="p-6 max-h-[60vh] overflow-y-auto">
+        <div className="p-6 max-h-[60vh] overflow-y-auto space-y-6">
           {isLoading ? (
             <div className="flex justify-center py-8">
               <Loader2 className="w-8 h-8 text-indigo-400 animate-spin" />
             </div>
           ) : (
             <>
-              {/* Passcode Settings - Has Passcode */}
-              {hasPasscode && (
-                <div className="mb-6 p-4 bg-slate-800/50 rounded-2xl">
-                  <div className="flex items-center gap-3 mb-3">
-                    <div className="w-10 h-10 bg-indigo-500/10 rounded-xl flex items-center justify-center">
-                      <KeyRound className="w-5 h-5 text-indigo-400" />
+              {/* Change Password Section */}
+              {!showPasswordForm ? (
+                <button
+                  onClick={() => setShowPasswordForm(true)}
+                  className="w-full flex items-center gap-3 p-4 bg-slate-800/50 hover:bg-slate-700/50 rounded-2xl transition-colors text-left"
+                >
+                  <div className="w-10 h-10 bg-indigo-500/10 rounded-xl flex items-center justify-center">
+                    <Lock className="w-5 h-5 text-indigo-400" />
+                  </div>
+                  <div>
+                    <p className="text-white font-semibold">Change Password</p>
+                    <p className="text-sm text-slate-400">Update your account password</p>
+                  </div>
+                </button>
+              ) : (
+                <div className="p-4 bg-slate-800/50 rounded-2xl">
+                  <div className="flex items-center justify-between mb-4">
+                    <h4 className="text-white font-semibold">Change Password</h4>
+                    <button
+                      onClick={() => {
+                        setShowPasswordForm(false);
+                        setPasswordForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
+                        setPasswordError('');
+                      }}
+                      className="text-slate-400 hover:text-white"
+                    >
+                      <X className="w-5 h-5" />
+                    </button>
+                  </div>
+                  <form onSubmit={handleChangePassword} className="space-y-3">
+                    <div className="relative">
+                      <input
+                        type={showCurrentPassword ? 'text' : 'password'}
+                        placeholder="Current password"
+                        value={passwordForm.currentPassword}
+                        onChange={(e) => setPasswordForm({ ...passwordForm, currentPassword: e.target.value })}
+                        className="w-full bg-slate-700 border border-slate-600 rounded-xl py-2.5 px-4 pr-10 text-white placeholder:text-slate-500"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowCurrentPassword(!showCurrentPassword)}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
+                      >
+                        {showCurrentPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
+                    </div>
+                    <div className="relative">
+                      <input
+                        type={showNewPassword ? 'text' : 'password'}
+                        placeholder="New password"
+                        value={passwordForm.newPassword}
+                        onChange={(e) => setPasswordForm({ ...passwordForm, newPassword: e.target.value })}
+                        className="w-full bg-slate-700 border border-slate-600 rounded-xl py-2.5 px-4 pr-10 text-white placeholder:text-slate-500"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowNewPassword(!showNewPassword)}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
+                      >
+                        {showNewPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
+                    </div>
+                    <input
+                      type="password"
+                      placeholder="Confirm new password"
+                      value={passwordForm.confirmPassword}
+                      onChange={(e) => setPasswordForm({ ...passwordForm, confirmPassword: e.target.value })}
+                      className="w-full bg-slate-700 border border-slate-600 rounded-xl py-2.5 px-4 text-white placeholder:text-slate-500"
+                    />
+                    <p className="text-xs text-slate-500">
+                      Password must be at least 8 characters with uppercase, lowercase, and a number
+                    </p>
+                    {passwordError && (
+                      <p className="text-red-400 text-sm">{passwordError}</p>
+                    )}
+                    <div className="flex gap-2 pt-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowPasswordForm(false);
+                          setPasswordForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
+                          setPasswordError('');
+                        }}
+                        className="flex-1 bg-slate-600 hover:bg-slate-500 text-white text-sm font-medium py-2.5 rounded-xl transition-colors"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="submit"
+                        disabled={isChangingPassword}
+                        className="flex-1 bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-medium py-2.5 rounded-xl transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
+                      >
+                        {isChangingPassword ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
+                        Save
+                      </button>
+                    </div>
+                  </form>
+                </div>
+              )}
+
+              {/* Change Passcode Section */}
+              {hasPasscode && !showChangePasscode && !showRemoveConfirm && (
+                <div className="space-y-3">
+                  <button
+                    onClick={() => setShowChangePasscode(true)}
+                    className="w-full flex items-center gap-3 p-4 bg-slate-800/50 hover:bg-slate-700/50 rounded-2xl transition-colors text-left"
+                  >
+                    <div className="w-10 h-10 bg-emerald-500/10 rounded-xl flex items-center justify-center">
+                      <KeyRound className="w-5 h-5 text-emerald-400" />
                     </div>
                     <div>
-                      <h3 className="text-white font-semibold">Quick Passcode</h3>
-                      <p className="text-slate-400 text-sm">Enabled</p>
+                      <p className="text-white font-semibold">Change Passcode</p>
+                      <p className="text-sm text-slate-400">Update your 4-digit quick login passcode</p>
                     </div>
-                  </div>
-                  <div className="flex gap-2">
-                    <button
-                      onClick={() => setShowChangePasscode(true)}
-                      className="flex-1 bg-slate-700 hover:bg-slate-600 text-white text-sm font-medium py-2 px-4 rounded-xl transition-colors"
-                    >
-                      Change Passcode
-                    </button>
-                    <button
-                      onClick={() => setShowRemoveConfirm(true)}
-                      className="bg-red-500/10 hover:bg-red-500/20 text-red-400 text-sm font-medium py-2 px-4 rounded-xl transition-colors"
-                    >
-                      Remove
-                    </button>
-                  </div>
+                  </button>
+
+                  <button
+                    onClick={() => setShowRemoveConfirm(true)}
+                    className="w-full flex items-center gap-3 p-4 bg-red-500/5 hover:bg-red-500/10 rounded-2xl transition-colors text-left"
+                  >
+                    <div className="w-10 h-10 bg-red-500/10 rounded-xl flex items-center justify-center">
+                      <X className="w-5 h-5 text-red-400" />
+                    </div>
+                    <div>
+                      <p className="text-red-400 font-semibold">Remove Passcode</p>
+                      <p className="text-sm text-slate-400">Disable quick passcode login</p>
+                    </div>
+                  </button>
                 </div>
               )}
 

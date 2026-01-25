@@ -34,7 +34,7 @@ import { ResetPassword } from './components/auth/ResetPassword';
 import { AcceptInvite } from './components/auth/AcceptInvite';
 import { PasscodeSetup } from './components/auth/PasscodeSetup';
 import { PasscodeLogin } from './components/auth/PasscodeLogin';
-import { DeviceManager } from './components/auth/DeviceManager';
+import { SecuritySettings } from './components/auth/SecuritySettings';
 import { TenantOnboarding } from './components/onboarding/TenantOnboarding';
 import { UserProfile } from './components/profile/UserProfile';
 import { ImpersonationBanner } from './components/ImpersonationBanner';
@@ -62,7 +62,7 @@ const App: React.FC = () => {
   // Passcode login states
   const [showPasscodeLogin, setShowPasscodeLogin] = useState(false);
   const [showPasscodeSetup, setShowPasscodeSetup] = useState(false);
-  const [showDeviceManager, setShowDeviceManager] = useState(false);
+  const [showSecuritySettings, setShowSecuritySettings] = useState(false);
   const [recognizedUser, setRecognizedUser] = useState<{ userId: string; displayName: string; hasPasscode: boolean } | null>(null);
   const [pendingLoginUser, setPendingLoginUser] = useState<Employee | null>(null);
 
@@ -2169,11 +2169,11 @@ const App: React.FC = () => {
         />
       )}
 
-      {/* Device Manager Modal */}
-      {showDeviceManager && barber.currentUser?.id && (
-        <DeviceManager
+      {/* Security Settings Modal */}
+      {showSecuritySettings && barber.currentUser?.id && (
+        <SecuritySettings
           userId={barber.currentUser.id}
-          onClose={() => setShowDeviceManager(false)}
+          onClose={() => setShowSecuritySettings(false)}
         />
       )}
 
@@ -2363,12 +2363,12 @@ const App: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => {
-                          setShowDeviceManager(true);
+                          setShowSecuritySettings(true);
                           setIsProfileMenuOpen(false);
                         }}
                         className="w-full flex items-center gap-3 px-4 py-2 rounded-xl text-slate-300 hover:bg-slate-700 font-bold text-sm transition-colors group"
                       >
-                        <Smartphone className="w-4 h-4 text-slate-500 group-hover:text-indigo-400" /> Trusted Devices
+                        <Smartphone className="w-4 h-4 text-slate-500 group-hover:text-indigo-400" /> Security
                       </button>
                       <button
                         type="button"
