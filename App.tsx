@@ -39,6 +39,7 @@ import { TenantOnboarding } from './components/onboarding/TenantOnboarding';
 import { UserProfile } from './components/profile/UserProfile';
 import { ImpersonationBanner } from './components/ImpersonationBanner';
 import { CustomerKiosk } from './components/CustomerKiosk';
+import { ShiftSummaryModal } from './components/ShiftSummaryModal';
 import { getDeviceFingerprint } from './src/utils/deviceFingerprint';
 import { hasSkippedPasscodeSetup, saveRecognizedUser, getRecognizedUser, clearRecognizedUser } from './src/utils/passcodePersistence';
 import type { ImpersonationState } from './src/utils/authPersistence';
@@ -303,6 +304,15 @@ const App: React.FC = () => {
   const [showStoreClosedModal, setShowStoreClosedModal] = useState(false);
   const [showFirstArrivalModal, setShowFirstArrivalModal] = useState(false);
   const [showClockOutModal, setShowClockOutModal] = useState(false);
+  const [showShiftSummary, setShowShiftSummary] = useState(false);
+  const [lastShiftData, setLastShiftData] = useState<{
+    shiftStartTime?: number;
+    shiftEndTime?: number;
+    totalBreakTime?: number;
+    totalRevenue?: number;
+    totalSessions?: number;
+    clockId?: string;
+  }>({});
   const [pendingClockIn, setPendingClockIn] = useState(false);
 
   // Location tracking for geofence monitoring
@@ -1235,6 +1245,16 @@ const App: React.FC = () => {
       return;
     }
 
+    // Capture shift data before clearing state for summary modal
+    const shiftStartTime = barber.shiftStartTime;
+    const totalBreakTime = barber.totalBreakTime;
+    const clockId = barber.activeClockId;
+    
+    // Calculate today's sessions and revenue for summary
+    const todayHistory = barber.history.filter(s => s.endTime && isSameDay(s.endTime, Date.now()));
+    const todayRevenue = todayHistory.reduce((acc, s) => acc + s.totalAmount + (s.tipAmount || 0), 0);
+    const todaySessions = todayHistory.length;
+
     try {
       // Calculate break hours in decimal
       const breakHoursDecimal = barber.totalBreakTime / (1000 * 60 * 60);
@@ -1262,10 +1282,22 @@ const App: React.FC = () => {
         SessionPersistence.clearLocalStorage();
       }
 
+      const shiftEndTime = Date.now();
+
+      // Store shift data for summary modal
+      setLastShiftData({
+        shiftStartTime,
+        shiftEndTime,
+        totalBreakTime,
+        totalRevenue: todayRevenue,
+        totalSessions: todaySessions,
+        clockId
+      });
+
       setBarber(prev => ({
         ...prev,
         status: BarberStatus.IDLE,
-        lastShiftCompletionTime: Date.now(),
+        lastShiftCompletionTime: shiftEndTime,
         shiftStartTime: undefined,
         totalBreakTime: 0,
         breakStartTime: undefined,
@@ -1276,7 +1308,8 @@ const App: React.FC = () => {
       setSelectedClient(null);
       setViewMode('dashboard');
 
-      toast.success('Clocked Out', 'Your shift has ended. Great work today!');
+      // Show shift summary modal
+      setShowShiftSummary(true);
     } catch (error) {
       console.error('Clock out error:', error);
       toast.error('Error', 'Failed to clock out. Please try again.');
@@ -2883,6 +2916,24 @@ const App: React.FC = () => {
             </button>
           </div>
         </div>
+      )}
+
+      {/* Shift Summary Modal - shown after clock-out */}
+      {showShiftSummary && barber.currentUser && lastShiftData && (
+        <ShiftSummaryModal
+          isOpen={showShiftSummary}
+          onClose={() => {
+            setShowShiftSummary(false);
+            setLastShiftData(null);
+          }}
+          staffId={barber.currentUser.staffId || barber.currentUser.id}
+          shiftStartTime={lastShiftData.shiftStartTime}
+          shiftEndTime={lastShiftData.shiftEndTime}
+          totalBreakTime={lastShiftData.totalBreakTime}
+          totalRevenue={lastShiftData.totalRevenue}
+          totalSessions={lastShiftData.totalSessions}
+          clockId={lastShiftData.clockId}
+        />
       )}
     </div>
   );

@@ -1,21 +1,23 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
-import { BarberStatus, BarberState, GeofenceStatus } from '../types';
+import { BarberStatus, BarberState, GeofenceStatus, StoreAssignment } from '../types';
 import { formatDuration } from '../utils/time';
 import { isSameDay } from '../utils/date';
 import { formatCurrency } from '../constants';
 import { Clock, Coffee, LogOut, Play, Calendar, CheckCircle, MapPin, AlertTriangle, Navigation } from 'lucide-react';
 import { useToast } from '../src/contexts';
 import { useLocationTracking } from '../src/hooks';
+import { StoreSwitcher } from './StoreSwitcher';
 
 interface ClockPanelProps {
   state: BarberState;
   onClockIn: () => void;
   onClockOut: () => void;
   onToggleBreak: () => void;
+  onStoreSwitched?: (newStoreId: string, newStoreName: string) => void;
 }
 
-export const ClockPanel: React.FC<ClockPanelProps> = ({ state, onClockIn, onClockOut, onToggleBreak }) => {
+export const ClockPanel: React.FC<ClockPanelProps> = ({ state, onClockIn, onClockOut, onToggleBreak, onStoreSwitched }) => {
   const { t } = useTranslation(['dashboard', 'common', 'toasts']);
   const toast = useToast();
   const [elapsed, setElapsed] = useState(0);
@@ -23,7 +25,15 @@ export const ClockPanel: React.FC<ClockPanelProps> = ({ state, onClockIn, onCloc
 
   // Get staff ID and store ID from state
   const staffId = state.currentUser?.id || '';
-  const storeId = state.currentUser?.storeId || state.stores?.[0]?.id || '';
+  // Use currentWorkingStoreId if available (multi-store support), fallback to primary storeId
+  const currentWorkingStoreId = state.currentUser?.currentWorkingStoreId || state.currentUser?.storeId || state.stores?.[0]?.id || '';
+  const currentWorkingStoreName = state.currentUser?.currentWorkingStoreName || state.currentUser?.storeName || state.stores?.[0]?.name || '';
+  const storeId = currentWorkingStoreId; // For location tracking
+  
+  // Get employee's assigned stores for store switching
+  const assignedStores: StoreAssignment[] = state.currentUser?.stores || [];
+  const hasMultipleStores = assignedStores.length > 1;
+  const hasActiveSession = !!state.activeSession;
 
   // Handle geofence exit
   const handleGeofenceExit = useCallback((status: GeofenceStatus) => {
@@ -73,6 +83,17 @@ export const ClockPanel: React.FC<ClockPanelProps> = ({ state, onClockIn, onCloc
     onGeofenceEnter: handleGeofenceEnter,
     onError: handleLocationError
   });
+
+  // Handle store switch completion (must be after useLocationTracking hook)
+  const handleStoreSwitched = useCallback((newStoreId: string, newStoreName: string) => {
+    onStoreSwitched?.(newStoreId, newStoreName);
+    // Restart location tracking for new store
+    if (isTracking) {
+      stopTracking('store_switch').then(() => {
+        startTracking('store_switch', newStoreId);
+      });
+    }
+  }, [onStoreSwitched, isTracking, stopTracking, startTracking]);
 
   useEffect(() => {
     let interval: number;
@@ -249,7 +270,40 @@ export const ClockPanel: React.FC<ClockPanelProps> = ({ state, onClockIn, onCloc
             </span>
           </div>
         )}
+        
+        {/* Store Switcher for multi-store employees */}
+        {hasMultipleStores && (
+          <div className="hidden md:block h-10 w-px bg-slate-700" />
+        )}
+        {hasMultipleStores && (
+          <div className="hidden md:block">
+            <StoreSwitcher
+              staffId={staffId}
+              currentWorkingStoreId={currentWorkingStoreId}
+              currentWorkingStoreName={currentWorkingStoreName}
+              stores={assignedStores}
+              hasActiveSession={hasActiveSession}
+              onSwitchComplete={handleStoreSwitched}
+              disabled={state.status === BarberStatus.ON_BREAK}
+            />
+          </div>
+        )}
       </div>
+
+      {/* Store Switcher - Mobile (full width below other controls) */}
+      {hasMultipleStores && (
+        <div className="w-full md:hidden">
+          <StoreSwitcher
+            staffId={staffId}
+            currentWorkingStoreId={currentWorkingStoreId}
+            currentWorkingStoreName={currentWorkingStoreName}
+            stores={assignedStores}
+            hasActiveSession={hasActiveSession}
+            onSwitchComplete={handleStoreSwitched}
+            disabled={state.status === BarberStatus.ON_BREAK}
+          />
+        </div>
+      )}
 
       <div className="flex gap-3 w-full md:w-auto mt-0 md:mt-0">
         <button
