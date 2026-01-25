@@ -77,11 +77,16 @@ export const TrackingAnomalies: React.FC<TrackingAnomaliesProps> = ({ storeId, c
     const byType: Record<string, number> = {};
     const byEmployee: Record<string, { name: string; count: number }> = {};
     let totalDistance = 0;
+    let distanceCount = 0;
 
     allAnomalies.forEach(a => {
       bySeverity[a.severity]++;
       byType[a.anomalyType] = (byType[a.anomalyType] || 0) + 1;
-      totalDistance += a.distanceFromStoreMeters;
+      const distance = Number(a.distanceFromStoreMeters);
+      if (!isNaN(distance) && isFinite(distance)) {
+        totalDistance += distance;
+        distanceCount++;
+      }
 
       if (!byEmployee[a.staffId]) {
         byEmployee[a.staffId] = { name: a.employeeName, count: 0 };
@@ -99,7 +104,7 @@ export const TrackingAnomalies: React.FC<TrackingAnomaliesProps> = ({ storeId, c
       unreviewed: allAnomalies.filter(a => !a.reviewed).length,
       bySeverity,
       byType,
-      avgDistance: allAnomalies.length ? Math.round(totalDistance / allAnomalies.length) : 0,
+      avgDistance: distanceCount > 0 ? Math.round(totalDistance / distanceCount) : 0,
       topOffenders
     };
   }, [allAnomalies]);
