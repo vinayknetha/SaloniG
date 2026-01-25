@@ -5998,13 +5998,13 @@ app.post('/api/store-operations/close', async (req, res) => {
     const operationRecord = existing.rows[0];
     const operationDate = operationRecord.operation_date;
 
-    // Check for clocked-in employees at this store
+    // Check for clocked-in employees at this store (includes multi-store employees currently working here)
     const clockedInStaff = await pool.query(`
       SELECT ecr.staff_id, u.display_name as name
       FROM employee_clock_records ecr
       JOIN staff st ON st.staff_id = ecr.staff_id
       JOIN users u ON u.user_id = st.user_id
-      WHERE ecr.store_id = $1
+      WHERE (ecr.store_id = $1 OR ecr.current_working_store_id = $1)
         AND ecr.status = 'clocked_in'
         AND ecr.clock_out_time IS NULL
         AND ecr.is_deleted = false
@@ -6085,12 +6085,14 @@ app.post('/api/store-operations/force-clockout-all/:storeId', async (req, res) =
     const now = new Date();
 
     // Find all clocked-in staff at this store
+    // Include both: staff who clocked in at this store AND staff currently working here (multi-store employees)
     const clockedInResult = await pool.query(`
-      SELECT ecr.clock_id, ecr.staff_id, ecr.clock_in_time, u.display_name as name
+      SELECT ecr.clock_id, ecr.staff_id, ecr.clock_in_time, ecr.store_id as original_store_id,
+             ecr.current_working_store_id, u.display_name as name
       FROM employee_clock_records ecr
       JOIN staff st ON st.staff_id = ecr.staff_id
       JOIN users u ON u.user_id = st.user_id
-      WHERE ecr.store_id = $1
+      WHERE (ecr.store_id = $1 OR ecr.current_working_store_id = $1)
         AND ecr.status = 'clocked_in'
         AND ecr.clock_out_time IS NULL
         AND ecr.is_deleted = false
