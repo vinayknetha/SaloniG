@@ -2482,7 +2482,7 @@ const App: React.FC = () => {
              />
         ) : isManagementRole ? (
            viewMode === 'history' ? (
-                <HistoryView history={barber.history} employeeId={isOwner ? undefined : barber.currentUser?.id} />
+                <HistoryView history={barber.history} employeeId={isOwner ? undefined : (barber.currentUser?.staffId || barber.currentUser?.id)} />
            ) : viewMode === 'dashboard' ? (
                 <div className="animate-in fade-in duration-500">
                     {/* Clock Panel for Managers - they can also perform services */}
@@ -2616,12 +2616,12 @@ const App: React.FC = () => {
 
                     {/* Show history when idle */}
                     {barber.status === BarberStatus.IDLE && (
-                      <HistoryView history={barber.history} employeeId={isOwner ? undefined : barber.currentUser?.id} />
+                      <HistoryView history={barber.history} employeeId={isOwner ? undefined : (barber.currentUser?.staffId || barber.currentUser?.id)} />
                     )}
                 </div>
            ) : (
                 /* Other manager views like profile, etc. */
-                <HistoryView history={barber.history} employeeId={isOwner ? undefined : barber.currentUser?.id} />
+                <HistoryView history={barber.history} employeeId={isOwner ? undefined : (barber.currentUser?.staffId || barber.currentUser?.id)} />
            )
         ) : (
           <>
@@ -2809,7 +2809,7 @@ const App: React.FC = () => {
                 )}
               </>
             ) : (
-              <HistoryView history={barber.history} employeeId={isOwner ? undefined : barber.currentUser?.id} />
+              <HistoryView history={barber.history} employeeId={isOwner ? undefined : (barber.currentUser?.staffId || barber.currentUser?.id)} />
             )}
           </>
         )}

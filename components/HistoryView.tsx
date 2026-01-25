@@ -58,7 +58,12 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ history: localHistory,
           const clockResponse = await fetch(clockUrl);
           if (clockResponse.ok) {
             const clockResult = await clockResponse.json();
-            setClockRecords(Array.isArray(clockResult) ? clockResult : (clockResult.data || []));
+            // Handle both { data: [...] } and direct array responses
+            const records = clockResult.data || clockResult;
+            console.log('Clock records fetched:', records);
+            setClockRecords(Array.isArray(records) ? records : []);
+          } else {
+            console.warn('Clock history fetch failed:', clockResponse.status);
           }
         }
       } catch (error) {
@@ -88,10 +93,17 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ history: localHistory,
 
   // Filter clock records for the selected date
   const selectedDateClockRecord = useMemo(() => {
-    if (!Array.isArray(clockRecords)) return null;
+    if (!Array.isArray(clockRecords) || clockRecords.length === 0) return null;
+    
+    // Format selectedDate as YYYY-MM-DD for comparison
+    const selectedDateStr = selectedDate.toISOString().split('T')[0];
+    
     return clockRecords.find(record => {
-      const recordDate = new Date(record.clockDate);
-      return isSameDay(recordDate, selectedDate);
+      // clockDate from DB is typically "YYYY-MM-DD" or ISO string
+      const recordDateStr = typeof record.clockDate === 'string' 
+        ? record.clockDate.split('T')[0] 
+        : new Date(record.clockDate).toISOString().split('T')[0];
+      return recordDateStr === selectedDateStr;
     });
   }, [clockRecords, selectedDate]);
 
