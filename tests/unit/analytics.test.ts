@@ -13,6 +13,7 @@ import {
   colorPaletteLight,
   ServiceHistory
 } from '../../utils/analytics';
+import { ServiceStatus } from '../../types';
 
 // Mock history data
 const mockHistory: ServiceHistory[] = [
@@ -21,8 +22,8 @@ const mockHistory: ServiceHistory[] = [
     clientId: 'c1',
     client: { id: 'c1', name: 'John', phone: '9876543210', email: 'john@test.com' },
     services: [
-      { id: 's1', name: 'Haircut', price: 300, estimatedDuration: 30, status: 'completed' as const },
-      { id: 's2', name: 'Beard Trim', price: 100, estimatedDuration: 15, status: 'completed' as const }
+      { id: 's1', name: 'Haircut', price: 300, estimatedDuration: 30, status: ServiceStatus.COMPLETED },
+      { id: 's2', name: 'Beard Trim', price: 100, estimatedDuration: 15, status: ServiceStatus.COMPLETED }
     ],
     startTime: new Date('2026-01-05T10:00:00').getTime(),
     endTime: new Date('2026-01-05T10:45:00').getTime(),
@@ -38,7 +39,7 @@ const mockHistory: ServiceHistory[] = [
     clientId: 'c2',
     client: { id: 'c2', name: 'Jane', phone: '9876543211', email: 'jane@test.com' },
     services: [
-      { id: 's1', name: 'Haircut', price: 300, estimatedDuration: 30, status: 'completed' as const }
+      { id: 's1', name: 'Haircut', price: 300, estimatedDuration: 30, status: ServiceStatus.COMPLETED }
     ],
     startTime: new Date('2026-01-05T14:00:00').getTime(),
     endTime: new Date('2026-01-05T14:30:00').getTime(),
@@ -54,7 +55,7 @@ const mockHistory: ServiceHistory[] = [
     clientId: 'c1',
     client: { id: 'c1', name: 'John', phone: '9876543210', email: 'john@test.com' },
     services: [
-      { id: 's3', name: 'Hair Color', price: 1000, estimatedDuration: 90, status: 'completed' as const }
+      { id: 's3', name: 'Hair Color', price: 1000, estimatedDuration: 90, status: ServiceStatus.COMPLETED }
     ],
     startTime: new Date('2026-01-06T11:00:00').getTime(),
     endTime: new Date('2026-01-06T12:30:00').getTime(),
@@ -433,7 +434,7 @@ describe('Analytics Utilities', () => {
           id: 'us1',
           clientId: 'c1',
           services: [
-            { id: 's1', name: undefined as any, price: 100, estimatedDuration: 30, status: 'completed' as const }
+            { id: 's1', name: undefined as any, price: 100, estimatedDuration: 30, status: ServiceStatus.COMPLETED }
           ],
           startTime: new Date('2026-01-05T10:00:00').getTime(),
           totalAmount: 100,
@@ -453,7 +454,7 @@ describe('Analytics Utilities', () => {
           id: 'np1',
           clientId: 'c1',
           services: [
-            { id: 's1', name: 'Test Service', price: undefined as any, estimatedDuration: 30, status: 'completed' as const }
+            { id: 's1', name: 'Test Service', price: undefined as any, estimatedDuration: 30, status: ServiceStatus.COMPLETED }
           ],
           startTime: new Date('2026-01-05T10:00:00').getTime(),
           totalAmount: 100,

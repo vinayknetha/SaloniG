@@ -26,7 +26,7 @@ interface StaffManagementProps {
   onUpdateStaff?: (employee: Employee) => void;
   initialSelectedEmployee?: Employee | null;
   onClearInitialSelection?: () => void;
-  currentUser?: { id: string; name: string; businessId: string };
+  currentUser?: { id: string; name: string; businessId?: string };
 }
 
 const EMPLOYMENT_TYPES: { value: EmploymentType; label: string }[] = [

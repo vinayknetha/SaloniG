@@ -2565,7 +2565,6 @@ const App: React.FC = () => {
                         {/* Client Search for Managers when clocked in */}
                         <ClientSearch
                           onSelectClient={handleStartSession}
-                          currentUser={barber.currentUser}
                           history={barber.history}
                         />
                       </>

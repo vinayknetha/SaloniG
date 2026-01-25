@@ -285,7 +285,7 @@ describe('Safe Accessors', () => {
   describe('safeObject', () => {
     it('should return value for valid object', () => {
       const obj = { a: 1 };
-      expect(safeObject(obj, {})).toEqual({ a: 1 });
+      expect(safeObject(obj, { a: 0 })).toEqual({ a: 1 });
     });
 
     it('should return default for null/undefined', () => {

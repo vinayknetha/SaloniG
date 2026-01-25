@@ -34,8 +34,7 @@ describe('GeminiService', () => {
     });
 
     it('should handle null/undefined client name gracefully', async () => {
-      // @ts-expect-error Testing null handling
-      const result = await service.getStyleRecommendation(null, ['Hair Cut']);
+      const result = await service.getStyleRecommendation(null as unknown as string, ['Hair Cut']);
       expect(typeof result).toBe('string');
     });
 

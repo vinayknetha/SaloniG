@@ -10,7 +10,7 @@ interface ClientPreferencesPanelProps {
   onUpdate: (updates: Partial<ClientProfile>) => void;
 }
 
-const COMMUNICATION_OPTIONS = [
+const COMMUNICATION_OPTIONS: { value: 'sms' | 'whatsapp' | 'email' | 'call'; label: string; icon: typeof Phone }[] = [
   { value: 'sms', label: 'SMS', icon: Phone },
   { value: 'whatsapp', label: 'WhatsApp', icon: Phone },
   { value: 'email', label: 'Email', icon: Mail },
@@ -27,7 +27,21 @@ const ClientPreferencesPanel: React.FC<ClientPreferencesPanelProps> = ({
 }) => {
   const [isEditing, setIsEditing] = useState(false);
   const [staff, setStaff] = useState<Employee[]>([]);
-  const [formData, setFormData] = useState({
+  const [formData, setFormData] = useState<{
+    preferredStaffId: string;
+    preferredCommunication: 'sms' | 'whatsapp' | 'email' | 'call';
+    marketingOptIn: boolean;
+    allergies: string;
+    sensitivities: string;
+    medicalNotes: string;
+    isVip: boolean;
+    status: 'active' | 'inactive' | 'blocked';
+    stylePreferences: {
+      hairLength: string;
+      preferredStyles: string[];
+      colorPreference: string;
+    };
+  }>({
     preferredStaffId: profile.preferredStaffId || '',
     preferredCommunication: profile.preferredCommunication || 'sms',
     marketingOptIn: profile.marketingOptIn ?? true,
@@ -363,7 +377,7 @@ const ClientPreferencesPanel: React.FC<ClientPreferencesPanelProps> = ({
               {isEditing ? (
                 <select
                   value={formData.status}
-                  onChange={e => setFormData({ ...formData, status: e.target.value })}
+                  onChange={e => setFormData({ ...formData, status: e.target.value as 'active' | 'inactive' | 'blocked' })}
                   className="w-full px-3 py-2 border border-gray-200 rounded-lg"
                 >
                   <option value="active">Active</option>

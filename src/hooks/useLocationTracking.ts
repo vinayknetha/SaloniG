@@ -180,7 +180,7 @@ export function useLocationTracking(options: UseLocationTrackingOptions) {
 
   // Start tracking session
   const startTracking = useCallback(async (
-    reason: 'clock_in' | 'store_opening_duty' | 'manual' = 'clock_in',
+    reason: 'clock_in' | 'store_opening_duty' | 'manual' | 'store_switch' = 'clock_in',
     targetStoreId?: string,
     clockRecordId?: string
   ) => {
@@ -289,7 +289,7 @@ export function useLocationTracking(options: UseLocationTrackingOptions) {
 
   // Stop tracking session
   const stopTracking = useCallback(async (
-    reason: 'clock_out' | 'store_closed' | 'shift_ended' | 'manual' = 'clock_out'
+    reason: 'clock_out' | 'store_closed' | 'shift_ended' | 'manual' | 'store_switch' = 'clock_out'
   ) => {
     // Clear watch and interval
     if (watchIdRef.current !== null) {
