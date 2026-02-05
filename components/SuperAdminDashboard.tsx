@@ -1,9 +1,18 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Tenant, Employee, Store, ActiveSession } from '../types';
 import { formatCurrency } from '../constants';
-import { Building2, Users, IndianRupee, MapPin, Search, LayoutDashboard, Settings, UserCog } from 'lucide-react';
+import { Building2, Users, IndianRupee, MapPin, Search, LayoutDashboard, Settings, UserCog, Save, Loader2 } from 'lucide-react';
 import { TenantManagement } from './superadmin/TenantManagement';
 import { UserBrowser } from './superadmin/UserBrowser';
+
+interface PricingConfigItem {
+  configId: string;
+  key: string;
+  value: number;
+  description: string;
+  isActive: boolean;
+  updatedAt: string;
+}
 
 interface SuperAdminDashboardProps {
   tenants: Tenant[];
@@ -13,13 +22,76 @@ interface SuperAdminDashboardProps {
   onImpersonate?: (userId: string, mode: 'view_only' | 'full_access') => void;
 }
 
-type TabType = 'overview' | 'tenants' | 'users';
+type TabType = 'overview' | 'tenants' | 'users' | 'settings';
 
 export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
   tenants, allStaff, allStores, globalHistory, onImpersonate
 }) => {
   const [activeTab, setActiveTab] = useState<TabType>('overview');
   const [searchTerm, setSearchTerm] = useState('');
+  const [pricingConfig, setPricingConfig] = useState<PricingConfigItem[]>([]);
+  const [savingPricing, setSavingPricing] = useState<string | null>(null);
+  const [editedValues, setEditedValues] = useState<Record<string, string>>({});
+
+  // Fetch pricing config when settings tab is active
+  useEffect(() => {
+    if (activeTab === 'settings') {
+      fetchPricingConfig();
+    }
+  }, [activeTab]);
+
+  const fetchPricingConfig = async () => {
+    try {
+      const res = await fetch('/api/superadmin/pricing');
+      if (res.ok) {
+        const data = await res.json();
+        setPricingConfig(data);
+        // Initialize edited values
+        const values: Record<string, string> = {};
+        data.forEach((item: PricingConfigItem) => {
+          values[item.key] = item.value.toString();
+        });
+        setEditedValues(values);
+      }
+    } catch (error) {
+      console.error('Failed to fetch pricing config:', error);
+    }
+  };
+
+  const handleSavePricing = async (key: string) => {
+    const value = parseFloat(editedValues[key]);
+    if (isNaN(value)) return;
+
+    setSavingPricing(key);
+    try {
+      const res = await fetch(`/api/superadmin/pricing/${key}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ value })
+      });
+
+      if (res.ok) {
+        // Update local state
+        setPricingConfig(prev =>
+          prev.map(item => item.key === key ? { ...item, value } : item)
+        );
+      }
+    } catch (error) {
+      console.error('Failed to update pricing:', error);
+    } finally {
+      setSavingPricing(null);
+    }
+  };
+
+  const getPricingLabel = (key: string): string => {
+    const labels: Record<string, string> = {
+      'price_per_store': 'Price per Store (Monthly)',
+      'included_employees_per_store': 'Included Employees per Store',
+      'price_per_extra_employee': 'Price per Extra Employee (Monthly)',
+      'trial_days': 'Free Trial Days'
+    };
+    return labels[key] || key;
+  };
 
   const totalRevenue = globalHistory.reduce((sum, s) => sum + s.totalAmount, 0);
   const totalActiveStaff = allStaff.filter(s => s.isOnline).length;
@@ -65,6 +137,17 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
           <UserCog className="w-4 h-4" />
           Users
         </button>
+        <button
+          onClick={() => setActiveTab('settings')}
+          className={`px-4 py-2 rounded-lg font-bold text-sm flex items-center gap-2 transition-all ${
+            activeTab === 'settings'
+              ? 'bg-indigo-600 text-white'
+              : 'text-slate-400 hover:text-white hover:bg-slate-800'
+          }`}
+        >
+          <Settings className="w-4 h-4" />
+          Settings
+        </button>
       </div>
 
       {activeTab === 'tenants' ? (
@@ -74,6 +157,72 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
           tenants={tenants.map(t => ({ id: t.id, name: t.name }))}
           onImpersonate={onImpersonate || (() => {})}
         />
+      ) : activeTab === 'settings' ? (
+        <div className="space-y-6">
+          {/* Pricing Configuration */}
+          <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6">
+            <div className="flex items-center gap-3 mb-6">
+              <div className="bg-indigo-500/10 p-3 rounded-xl">
+                <IndianRupee className="w-6 h-6 text-indigo-400" />
+              </div>
+              <div>
+                <h2 className="text-xl font-bold text-white">Pricing Configuration</h2>
+                <p className="text-slate-400 text-sm">Configure subscription pricing for new salon registrations</p>
+              </div>
+            </div>
+
+            <div className="grid gap-4">
+              {pricingConfig.map(item => (
+                <div
+                  key={item.key}
+                  className="bg-slate-800/50 border border-slate-700 rounded-xl p-4"
+                >
+                  <div className="flex items-center justify-between gap-4">
+                    <div className="flex-1">
+                      <label className="block text-white font-medium mb-1">
+                        {getPricingLabel(item.key)}
+                      </label>
+                      <p className="text-slate-500 text-xs">{item.description}</p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <div className="relative">
+                        {item.key.includes('price') && (
+                          <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500">₹</span>
+                        )}
+                        <input
+                          type="number"
+                          value={editedValues[item.key] || ''}
+                          onChange={(e) => setEditedValues(prev => ({ ...prev, [item.key]: e.target.value }))}
+                          className={`w-32 bg-slate-900 border border-slate-600 focus:border-indigo-500 rounded-xl py-2 outline-none text-white text-right transition-all ${
+                            item.key.includes('price') ? 'pl-8 pr-3' : 'px-3'
+                          }`}
+                        />
+                      </div>
+                      <button
+                        onClick={() => handleSavePricing(item.key)}
+                        disabled={savingPricing === item.key || editedValues[item.key] === item.value.toString()}
+                        className="p-2 bg-indigo-600 hover:bg-indigo-500 disabled:bg-slate-700 disabled:text-slate-500 text-white rounded-lg transition-colors"
+                      >
+                        {savingPricing === item.key ? (
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                        ) : (
+                          <Save className="w-4 h-4" />
+                        )}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {pricingConfig.length === 0 && (
+              <div className="text-center py-8 text-slate-500">
+                <Loader2 className="w-6 h-6 animate-spin mx-auto mb-2" />
+                Loading pricing configuration...
+              </div>
+            )}
+          </div>
+        </div>
       ) : (
       <div className="space-y-8">
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">

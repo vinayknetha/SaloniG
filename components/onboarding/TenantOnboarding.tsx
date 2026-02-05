@@ -43,6 +43,13 @@ const INDUSTRY_OPTIONS = [
   { value: 'beauty_parlor', label: 'Beauty Parlor' }
 ];
 
+interface PricingConfig {
+  pricePerStore: number;
+  includedEmployeesPerStore: number;
+  pricePerExtraEmployee: number;
+  trialDays: number;
+}
+
 export const TenantOnboarding: React.FC<TenantOnboardingProps> = ({ onSuccess, onBack }) => {
   const [currentStep, setCurrentStep] = useState<Step>('setup');
   const [formData, setFormData] = useState<FormData>({
@@ -67,6 +74,20 @@ export const TenantOnboarding: React.FC<TenantOnboardingProps> = ({ onSuccess, o
   });
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [pricing, setPricing] = useState<PricingConfig>({
+    pricePerStore: 5000,
+    includedEmployeesPerStore: 5,
+    pricePerExtraEmployee: 500,
+    trialDays: 14
+  });
+
+  // Fetch pricing on mount
+  useEffect(() => {
+    fetch('/api/pricing')
+      .then(res => res.json())
+      .then(data => setPricing(data))
+      .catch(err => console.error('Failed to fetch pricing:', err));
+  }, []);
   const [isLoading, setIsLoading] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
   const [error, setError] = useState('');
@@ -105,6 +126,41 @@ export const TenantOnboarding: React.FC<TenantOnboardingProps> = ({ onSuccess, o
       return false;
     }
     return true;
+  };
+
+  // Calculate estimated monthly price
+  const calculatePrice = () => {
+    const storeCount = parseInt(formData.numberOfStores) || 1;
+    const employeeRange = formData.numberOfEmployees;
+
+    // Parse employee count from range
+    let employeeCount = 0;
+    if (employeeRange === '1-5') employeeCount = 5;
+    else if (employeeRange === '6-15') employeeCount = 15;
+    else if (employeeRange === '16-30') employeeCount = 30;
+    else if (employeeRange === '30+') employeeCount = 40;
+
+    const includedEmployees = storeCount * pricing.includedEmployeesPerStore;
+    const extraEmployees = Math.max(0, employeeCount - includedEmployees);
+
+    const storePrice = storeCount * pricing.pricePerStore;
+    const extraEmployeePrice = extraEmployees * pricing.pricePerExtraEmployee;
+
+    return {
+      storePrice,
+      extraEmployeePrice,
+      total: storePrice + extraEmployeePrice,
+      includedEmployees,
+      extraEmployees
+    };
+  };
+
+  const formatCurrency = (amount: number) => {
+    return new Intl.NumberFormat('en-IN', {
+      style: 'currency',
+      currency: 'INR',
+      maximumFractionDigits: 0
+    }).format(amount);
   };
 
   const validateOwnerStep = (): boolean => {
@@ -332,6 +388,53 @@ export const TenantOnboarding: React.FC<TenantOnboardingProps> = ({ onSuccess, o
                   ))}
                 </div>
               </div>
+
+              {/* Pricing Card */}
+              {formData.numberOfEmployees && (
+                <div className="mt-6 bg-gradient-to-br from-indigo-900/50 to-purple-900/30 border border-indigo-500/30 rounded-2xl p-5">
+                  <div className="flex items-center justify-between mb-4">
+                    <h3 className="text-white font-bold">Estimated Monthly Cost</h3>
+                    {pricing.trialDays > 0 && (
+                      <span className="px-3 py-1 bg-green-500/20 text-green-400 text-xs font-bold rounded-full border border-green-500/30">
+                        {pricing.trialDays} Days Free Trial
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="space-y-3">
+                    <div className="flex justify-between items-center text-sm">
+                      <span className="text-slate-400">
+                        {formData.numberOfStores} {parseInt(formData.numberOfStores) > 1 ? 'Stores' : 'Store'} × {formatCurrency(pricing.pricePerStore)}
+                      </span>
+                      <span className="text-white font-medium">{formatCurrency(calculatePrice().storePrice)}</span>
+                    </div>
+
+                    <div className="flex justify-between items-center text-sm">
+                      <span className="text-slate-400">
+                        Included: {calculatePrice().includedEmployees} employees
+                      </span>
+                      <span className="text-green-400 font-medium">Free</span>
+                    </div>
+
+                    {calculatePrice().extraEmployees > 0 && (
+                      <div className="flex justify-between items-center text-sm">
+                        <span className="text-slate-400">
+                          {calculatePrice().extraEmployees} extra employees × {formatCurrency(pricing.pricePerExtraEmployee)}
+                        </span>
+                        <span className="text-white font-medium">{formatCurrency(calculatePrice().extraEmployeePrice)}</span>
+                      </div>
+                    )}
+
+                    <div className="border-t border-indigo-500/30 pt-3 mt-3">
+                      <div className="flex justify-between items-center">
+                        <span className="text-white font-bold">Total per month</span>
+                        <span className="text-2xl font-black text-white">{formatCurrency(calculatePrice().total)}</span>
+                      </div>
+                      <p className="text-xs text-slate-500 mt-1">* GST extra as applicable</p>
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
