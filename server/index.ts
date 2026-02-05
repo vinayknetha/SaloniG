@@ -1775,6 +1775,89 @@ app.get('/api/superadmin/users', async (req, res) => {
   }
 });
 
+// Get pricing configuration (public - for registration page)
+app.get('/api/pricing', async (req, res) => {
+  try {
+    const result = await pool.query(`
+      SELECT config_key as "key", config_value as "value", description
+      FROM pricing_config
+      WHERE is_active = true
+    `);
+
+    // Convert to key-value object
+    const pricing: Record<string, number> = {};
+    result.rows.forEach(row => {
+      pricing[row.key] = parseFloat(row.value);
+    });
+
+    res.json({
+      pricePerStore: pricing['price_per_store'] || 5000,
+      includedEmployeesPerStore: pricing['included_employees_per_store'] || 5,
+      pricePerExtraEmployee: pricing['price_per_extra_employee'] || 500,
+      trialDays: pricing['trial_days'] || 14
+    });
+  } catch (error) {
+    console.error('Error fetching pricing:', error);
+    // Return defaults on error
+    res.json({
+      pricePerStore: 5000,
+      includedEmployeesPerStore: 5,
+      pricePerExtraEmployee: 500,
+      trialDays: 14
+    });
+  }
+});
+
+// Get all pricing config (SuperAdmin only)
+app.get('/api/superadmin/pricing', async (req, res) => {
+  try {
+    const result = await pool.query(`
+      SELECT
+        config_id as "configId",
+        config_key as "key",
+        config_value as "value",
+        description,
+        is_active as "isActive",
+        updated_at as "updatedAt"
+      FROM pricing_config
+      ORDER BY config_key
+    `);
+
+    res.json(result.rows);
+  } catch (error) {
+    console.error('Error fetching pricing config:', error);
+    sendInternalError(res, 'Failed to fetch pricing configuration');
+  }
+});
+
+// Update pricing config (SuperAdmin only)
+app.patch('/api/superadmin/pricing/:key', writeLimiter, async (req, res) => {
+  try {
+    const { key } = req.params;
+    const { value } = req.body;
+
+    if (value === undefined || value === null) {
+      return sendBadRequest(res, 'Value is required');
+    }
+
+    const result = await pool.query(`
+      UPDATE pricing_config
+      SET config_value = $1, updated_at = CURRENT_TIMESTAMP
+      WHERE config_key = $2
+      RETURNING config_id as "configId", config_key as "key", config_value as "value", description
+    `, [value, key]);
+
+    if (result.rows.length === 0) {
+      return sendNotFound(res, 'Pricing config not found');
+    }
+
+    res.json({ success: true, data: result.rows[0] });
+  } catch (error) {
+    console.error('Error updating pricing config:', error);
+    sendInternalError(res, 'Failed to update pricing configuration');
+  }
+});
+
 // Start impersonation session
 app.post('/api/superadmin/impersonate', writeLimiter, async (req, res) => {
   try {
