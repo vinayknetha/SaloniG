@@ -1,14 +1,19 @@
 import React, { useState, useEffect } from 'react';
-import { Building2, User, MapPin, ArrowRight, ArrowLeft, Loader2, CheckCircle, Eye, EyeOff, AlertCircle, Scissors } from 'lucide-react';
+import { Building2, User, MapPin, ArrowRight, ArrowLeft, Loader2, CheckCircle, Eye, EyeOff, AlertCircle, Scissors, Store, Users, Armchair } from 'lucide-react';
 
 interface TenantOnboardingProps {
   onSuccess: () => void;
   onBack: () => void;
 }
 
-type Step = 'business' | 'owner' | 'store';
+type Step = 'setup' | 'business' | 'owner' | 'store';
 
 interface FormData {
+  // Setup info (pre-page)
+  numberOfStores: string;
+  seatCapacity: string;
+  numberOfEmployees: string;
+
   // Business info
   businessName: string;
   tradingName: string;
@@ -39,8 +44,11 @@ const INDUSTRY_OPTIONS = [
 ];
 
 export const TenantOnboarding: React.FC<TenantOnboardingProps> = ({ onSuccess, onBack }) => {
-  const [currentStep, setCurrentStep] = useState<Step>('business');
+  const [currentStep, setCurrentStep] = useState<Step>('setup');
   const [formData, setFormData] = useState<FormData>({
+    numberOfStores: '1',
+    seatCapacity: '',
+    numberOfEmployees: '',
     businessName: '',
     tradingName: '',
     industryType: 'salon',
@@ -65,9 +73,10 @@ export const TenantOnboarding: React.FC<TenantOnboardingProps> = ({ onSuccess, o
   const [validationErrors, setValidationErrors] = useState<string[]>([]);
 
   const steps: { key: Step; label: string; icon: React.ReactNode }[] = [
-    { key: 'business', label: 'Business Info', icon: <Building2 className="w-4 h-4" /> },
-    { key: 'owner', label: 'Owner Account', icon: <User className="w-4 h-4" /> },
-    { key: 'store', label: 'First Store', icon: <MapPin className="w-4 h-4" /> }
+    { key: 'setup', label: 'Setup', icon: <Store className="w-4 h-4" /> },
+    { key: 'business', label: 'Business', icon: <Building2 className="w-4 h-4" /> },
+    { key: 'owner', label: 'Account', icon: <User className="w-4 h-4" /> },
+    { key: 'store', label: 'Store', icon: <MapPin className="w-4 h-4" /> }
   ];
 
   useEffect(() => {
@@ -122,9 +131,21 @@ export const TenantOnboarding: React.FC<TenantOnboardingProps> = ({ onSuccess, o
     return true;
   };
 
+  const validateSetupStep = (): boolean => {
+    if (!formData.numberOfStores || parseInt(formData.numberOfStores) < 1) {
+      setError('Please enter at least 1 store');
+      return false;
+    }
+    return true;
+  };
+
   const handleNext = () => {
     setError('');
-    if (currentStep === 'business') {
+    if (currentStep === 'setup') {
+      if (validateSetupStep()) {
+        setCurrentStep('business');
+      }
+    } else if (currentStep === 'business') {
       if (validateBusinessStep()) {
         setCurrentStep('owner');
       }
@@ -137,7 +158,9 @@ export const TenantOnboarding: React.FC<TenantOnboardingProps> = ({ onSuccess, o
 
   const handleBack = () => {
     setError('');
-    if (currentStep === 'owner') {
+    if (currentStep === 'business') {
+      setCurrentStep('setup');
+    } else if (currentStep === 'owner') {
       setCurrentStep('business');
     } else if (currentStep === 'store') {
       setCurrentStep('owner');
@@ -239,6 +262,79 @@ export const TenantOnboarding: React.FC<TenantOnboardingProps> = ({ onSuccess, o
         </div>
 
         <div className="bg-slate-900/50 backdrop-blur-xl border border-slate-800 p-6 sm:p-8 rounded-3xl">
+          {/* Setup Step - Business Scale */}
+          {currentStep === 'setup' && (
+            <div className="space-y-5">
+              <div className="text-center mb-6">
+                <h2 className="text-lg font-bold text-white mb-2">Tell us about your business</h2>
+                <p className="text-slate-400 text-sm">This helps us customize SalonMate for you</p>
+              </div>
+
+              <div className="space-y-2">
+                <label className="text-xs font-bold uppercase tracking-widest text-slate-500 ml-1">How many stores do you have? *</label>
+                <div className="grid grid-cols-4 gap-3">
+                  {['1', '2-3', '4-5', '6+'].map(option => (
+                    <button
+                      key={option}
+                      type="button"
+                      onClick={() => updateField('numberOfStores', option === '6+' ? '6' : option.split('-')[0])}
+                      className={`py-4 px-3 rounded-xl text-sm font-bold transition-all flex flex-col items-center gap-1 ${
+                        (formData.numberOfStores === option.split('-')[0] || (option === '6+' && parseInt(formData.numberOfStores) >= 6))
+                          ? 'bg-indigo-600 text-white border border-indigo-500'
+                          : 'bg-slate-800/50 text-slate-300 border border-slate-700 hover:border-slate-600'
+                      }`}
+                    >
+                      <Store className="w-5 h-5" />
+                      {option}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <label className="text-xs font-bold uppercase tracking-widest text-slate-500 ml-1">Total seat/chair capacity</label>
+                <div className="grid grid-cols-4 gap-3">
+                  {['1-5', '6-10', '11-20', '20+'].map(option => (
+                    <button
+                      key={option}
+                      type="button"
+                      onClick={() => updateField('seatCapacity', option)}
+                      className={`py-4 px-3 rounded-xl text-sm font-bold transition-all flex flex-col items-center gap-1 ${
+                        formData.seatCapacity === option
+                          ? 'bg-indigo-600 text-white border border-indigo-500'
+                          : 'bg-slate-800/50 text-slate-300 border border-slate-700 hover:border-slate-600'
+                      }`}
+                    >
+                      <Armchair className="w-5 h-5" />
+                      {option}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <label className="text-xs font-bold uppercase tracking-widest text-slate-500 ml-1">How many employees?</label>
+                <div className="grid grid-cols-4 gap-3">
+                  {['1-5', '6-15', '16-30', '30+'].map(option => (
+                    <button
+                      key={option}
+                      type="button"
+                      onClick={() => updateField('numberOfEmployees', option)}
+                      className={`py-4 px-3 rounded-xl text-sm font-bold transition-all flex flex-col items-center gap-1 ${
+                        formData.numberOfEmployees === option
+                          ? 'bg-indigo-600 text-white border border-indigo-500'
+                          : 'bg-slate-800/50 text-slate-300 border border-slate-700 hover:border-slate-600'
+                      }`}
+                    >
+                      <Users className="w-5 h-5" />
+                      {option}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+
           {/* Business Info Step */}
           {currentStep === 'business' && (
             <div className="space-y-5">
@@ -496,7 +592,7 @@ export const TenantOnboarding: React.FC<TenantOnboardingProps> = ({ onSuccess, o
               className="flex-1 py-3 bg-slate-800 hover:bg-slate-700 text-white font-bold rounded-2xl transition-colors flex items-center justify-center gap-2"
             >
               <ArrowLeft className="w-4 h-4" />
-              {currentStep === 'business' ? 'Cancel' : 'Back'}
+              {currentStep === 'setup' ? 'Cancel' : 'Back'}
             </button>
 
             {currentStep === 'store' ? (
