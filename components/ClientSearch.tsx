@@ -1,13 +1,14 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { Client, ActiveSession, SessionService, SessionType, ClientGender, ClientCategory } from '../types';
 import { MOCK_CLIENTS, formatCurrency } from '../constants';
-import { Search, UserPlus, Phone, Mail, X, Calendar, Clock, FileText, ChevronRight, History as HistoryIcon, StickyNote, Play, Smartphone, Globe, Footprints, User, Baby, Users, Save, Check, AlertCircle, Scissors, ExternalLink } from 'lucide-react';
+import { Search, UserPlus, Phone, Mail, X, Calendar, Clock, FileText, ChevronRight, History as HistoryIcon, StickyNote, Play, Smartphone, Globe, Footprints, User, Baby, Users, Save, Check, AlertCircle, Scissors, ExternalLink, Loader2 } from 'lucide-react';
 
 interface ClientSearchProps {
   onSelectClient: (client: Client, type: SessionType) => void;
   history: ActiveSession[];
+  businessId?: string;
 }
 
 // Mask phone: show first 3 and last 2 digits (e.g., 974****67)
@@ -24,12 +25,50 @@ const maskEmail = (email: string): string => {
   return local.slice(0, 2) + '****@' + domain;
 };
 
-export const ClientSearch: React.FC<ClientSearchProps> = ({ onSelectClient, history }) => {
+export const ClientSearch: React.FC<ClientSearchProps> = ({ onSelectClient, history, businessId }) => {
   const { t } = useTranslation(['session', 'common']);
   const navigate = useNavigate();
   const [query, setQuery] = useState('');
   const [viewingClient, setViewingClient] = useState<Client | null>(null);
   const [sessionType, setSessionType] = useState<SessionType>(SessionType.WALK_IN);
+  const [apiResults, setApiResults] = useState<Client[]>([]);
+  const [searchingApi, setSearchingApi] = useState(false);
+
+  // Search API for clients when query changes (debounced)
+  useEffect(() => {
+    if (query.length < 2) {
+      setApiResults([]);
+      setSearchingApi(false);
+      return;
+    }
+    setSearchingApi(true);
+    const timer = setTimeout(async () => {
+      try {
+        const params = new URLSearchParams({ search: query, limit: '20' });
+        if (businessId) params.set('businessId', businessId);
+        const res = await fetch(`/api/clients?${params}`);
+        if (res.ok) {
+          const data = await res.json();
+          const clients: Client[] = (data.data || []).map((row: any) => ({
+            id: row.client_id || row.id,
+            name: row.client_name || row.name || '',
+            phone: row.client_phone || row.phone || '',
+            email: row.client_email || row.email || '',
+            gender: row.gender,
+            category: row.category,
+            notes: row.notes,
+            isVip: row.is_vip,
+          }));
+          setApiResults(clients);
+        }
+      } catch (error) {
+        console.error('Client search API error:', error);
+      } finally {
+        setSearchingApi(false);
+      }
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [query, businessId]);
 
   // Guest Check-in Handler
   const handleGuestCheckIn = () => {
@@ -72,12 +111,24 @@ export const ClientSearch: React.FC<ClientSearchProps> = ({ onSelectClient, hist
   const results = useMemo(() => {
     if (query.length < 2) return [];
     const lowerQ = query.toLowerCase();
-    return allClients.filter(c => 
-      c.phone.includes(query) || 
+    // Search local clients (history + mock)
+    const localResults = allClients.filter(c =>
+      c.phone.includes(query) ||
       (c.email && c.email.toLowerCase().includes(lowerQ)) ||
       c.name.toLowerCase().includes(lowerQ)
     );
-  }, [query, allClients]);
+    // Merge with API results, deduplicating by phone or id
+    const seen = new Set<string>();
+    const merged: Client[] = [];
+    [...apiResults, ...localResults].forEach(c => {
+      const key = c.phone || c.id;
+      if (key && !seen.has(key)) {
+        seen.add(key);
+        merged.push(c);
+      }
+    });
+    return merged;
+  }, [query, allClients, apiResults]);
 
   const openAddModal = () => {
     const isPhone = query.match(/^\d+$/);
@@ -244,7 +295,14 @@ export const ClientSearch: React.FC<ClientSearchProps> = ({ onSelectClient, hist
           </button>
         ))}
 
-        {query.length >= 2 && results.length === 0 && (
+        {query.length >= 2 && searchingApi && results.length === 0 && (
+          <div className="w-full p-6 flex flex-col items-center justify-center gap-2 text-slate-400">
+            <Loader2 className="w-6 h-6 animate-spin text-indigo-400" />
+            <span className="text-sm">Searching...</span>
+          </div>
+        )}
+
+        {query.length >= 2 && !searchingApi && results.length === 0 && (
           <button
             onClick={openAddModal}
             className="w-full p-6 border-2 border-dashed border-slate-700 hover:border-indigo-500 rounded-xl flex flex-col items-center justify-center gap-2 text-slate-400 hover:text-indigo-400 transition-all bg-slate-800/30 group"
