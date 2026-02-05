@@ -45,7 +45,19 @@
       "Bash(git fetch:*)",
       "Bash(ls:*)",
       "Bash(git show:*)",
-      "Bash(PGPASSWORD=npg_W96lVnmuScvR psql:*)"
+      "Bash(PGPASSWORD=npg_W96lVnmuScvR psql:*)",
+      "Bash(pkill:*)",
+      "Bash(lsof:*)",
+      "Bash(tasklist:*)",
+      "Bash(kill:*)",
+      "Bash(powershell -Command \"Get-Process -Name node -ErrorAction SilentlyContinue | Stop-Process -Force\")",
+      "mcp__ide__getDiagnostics",
+      "Bash(git stash:*)",
+      "Bash(claude install)",
+      "Bash(npm ls:*)",
+      "Bash(start http://localhost:5173)",
+      "Bash(dir:*)",
+      "Bash(nslookup:*)"
     ]
   }
 }
