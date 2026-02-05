@@ -873,12 +873,8 @@ const App: React.FC = () => {
   };
 
   const confirmLogout = () => {
-    // Clear persisted session from server and localStorage
-    const staffId = barber.currentUser?.staffId || barber.currentUser?.id;
-    if (staffId) {
-      SessionPersistence.deleteFromServer(staffId).catch(() => {});
-    }
-    SessionPersistence.clearLocalStorage();
+    // Keep persisted session on server so it can be restored on next login
+    // (active sessions like walk-in guests should survive logout/login)
 
     AuthPersistence.clear(); // Clear stored auth
     setShowLogoutModal(false);
