@@ -499,12 +499,14 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, o
                                   </span>
                                 ) : (
                                   <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-amber-500/15 text-amber-400 border border-amber-500/25">
-                                    Opens {formatTime(todayHours?.open || store.openingTime)}
+                                    {(todayHours?.open || store.openingTime)
+                                      ? `Opens ${formatTime(todayHours?.open || store.openingTime)}`
+                                      : 'Opens Later'}
                                   </span>
                                 )
                               ) : (
                                 <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-red-500/10 text-red-400 border border-red-500/20">
-                                  Off today
+                                  Closed today
                                 </span>
                               )}
                             </div>
@@ -557,13 +559,15 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, o
                                   {DAY_LABELS[day]}
                                 </div>
                                 <div className={`text-[9px] mt-0.5 ${
-                                  isToday 
-                                    ? 'text-indigo-300' 
-                                    : isOpenDay 
-                                      ? 'text-slate-500' 
+                                  isToday
+                                    ? 'text-indigo-300'
+                                    : isOpenDay
+                                      ? 'text-slate-500'
                                       : 'text-red-400/60'
                                 }`}>
-                                  {isOpenDay ? formatTime(dayHours?.open).replace(' ', '').replace(':00', '') : 'Off'}
+                                  {isOpenDay && dayHours?.open
+                                    ? formatTime(dayHours.open).replace(' ', '').replace(':00', '')
+                                    : 'Closed'}
                                 </div>
                               </div>
                             );
