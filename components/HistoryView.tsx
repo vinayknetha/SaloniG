@@ -359,10 +359,15 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ history: localHistory,
                       <TrendingUp className="w-5 h-5 text-cyan-400" />
                     </div>
                     <p className="text-lg font-black text-white">
-                      {selectedDateClockRecord.clockOutTime 
+                      {selectedDateClockRecord.clockOutTime
                         ? formatDurationReadable(
-                            (new Date(selectedDateClockRecord.clockOutTime).getTime() - 
-                             new Date(selectedDateClockRecord.clockInTime).getTime()) / (1000 * 60 * 60)
+                            // Use totalHours from DB if available, otherwise calculate (with break added back)
+                            selectedDateClockRecord.totalHours
+                              ? (selectedDateClockRecord.totalHours + (selectedDateClockRecord.breakHours || 0))
+                              : Math.abs(
+                                  (new Date(selectedDateClockRecord.clockOutTime).getTime() -
+                                   new Date(selectedDateClockRecord.clockInTime).getTime()) / (1000 * 60 * 60)
+                                )
                           )
                         : '--'}
                     </p>

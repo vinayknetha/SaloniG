@@ -3077,13 +3077,32 @@ app.post('/api/clients', async (req, res) => {
     // Validate businessId exists and is not suspended
     if (!await validateBusinessId(businessId, res)) return;
 
+    // Generate unique 6-char alphanumeric registration code
+    const generateCode = () => {
+      const timestamp = Date.now().toString(36).toUpperCase();
+      const random = Math.random().toString(36).substring(2, 5).toUpperCase();
+      return (timestamp.slice(-4) + random).substring(0, 6);
+    };
+    let customerCode = generateCode();
+    let codeAttempts = 0;
+    while (codeAttempts < 5) {
+      const codeCheck = await pool.query(
+        'SELECT customer_code FROM client_profiles WHERE customer_code = $1 AND business_id = $2',
+        [customerCode, businessId]
+      );
+      if (codeCheck.rows.length === 0) break;
+      customerCode = generateCode();
+      codeAttempts++;
+    }
+
     const result = await pool.query(`
       INSERT INTO client_profiles (
         client_phone, client_name, client_email, gender, category,
         date_of_birth, preferred_staff_id, preferred_communication,
         marketing_opt_in, style_preferences, allergies, sensitivities,
-        medical_notes, is_vip, business_id, primary_store_id, created_by
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
+        medical_notes, is_vip, business_id, primary_store_id, created_by,
+        customer_code, registration_source
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, 'staff')
       ON CONFLICT (client_phone) DO UPDATE SET
         client_name = COALESCE(EXCLUDED.client_name, client_profiles.client_name),
         client_email = COALESCE(EXCLUDED.client_email, client_profiles.client_email),
@@ -3098,6 +3117,7 @@ app.post('/api/clients', async (req, res) => {
         sensitivities = COALESCE(EXCLUDED.sensitivities, client_profiles.sensitivities),
         medical_notes = COALESCE(EXCLUDED.medical_notes, client_profiles.medical_notes),
         is_vip = COALESCE(EXCLUDED.is_vip, client_profiles.is_vip),
+        customer_code = COALESCE(client_profiles.customer_code, EXCLUDED.customer_code),
         updated_at = CURRENT_TIMESTAMP
       RETURNING *
     `, [
@@ -3105,7 +3125,7 @@ app.post('/api/clients', async (req, res) => {
       dateOfBirth, preferredStaffId, preferredCommunication || 'sms',
       marketingOptIn !== false, stylePreferences ? JSON.stringify(stylePreferences) : '{}',
       allergies, sensitivities, medicalNotes, isVip || false,
-      businessId, primaryStoreId, createdBy
+      businessId, primaryStoreId, createdBy, customerCode
     ]);
 
     res.status(201).json({ data: result.rows[0] });
@@ -5216,7 +5236,8 @@ app.get('/api/services/categories', async (req, res) => {
 
     if (businessId) {
       params.push(businessId);
-      query += ` AND business_id = $${params.length}`;
+      // Return global categories (NULL business_id) OR business-specific categories
+      query += ` AND (business_id IS NULL OR business_id = $${params.length})`;
     }
 
     query += ` ORDER BY display_order, category_name`;
@@ -5995,14 +6016,23 @@ app.get('/api/store-operations/status', async (req, res) => {
 app.post('/api/store-operations/open', async (req, res) => {
   try {
     const { storeId, openedBy, openedByName, openingCash, notes } = req.body;
-    // Use database's current date for timezone consistency
-    const dateResult = await pool.query("SELECT CURRENT_DATE::text as today");
-    const today = dateResult.rows[0].today;
-    const now = new Date();
-    
-    const businessResult = await pool.query('SELECT business_id FROM business_entities LIMIT 1');
-    const businessId = businessResult.rows[0]?.business_id;
-    
+
+    // Get store's timezone and calculate current date/time in that timezone
+    const storeResult = await pool.query(
+      'SELECT timezone, business_id FROM stores WHERE store_id = $1',
+      [storeId]
+    );
+    const storeTimezone = storeResult.rows[0]?.timezone || 'Asia/Kolkata';
+    const businessId = storeResult.rows[0]?.business_id;
+
+    const timezoneResult = await pool.query(`
+      SELECT
+        (CURRENT_TIMESTAMP AT TIME ZONE $1)::date::text as today,
+        CURRENT_TIMESTAMP AT TIME ZONE $1 as now
+    `, [storeTimezone]);
+    const today = timezoneResult.rows[0].today;
+    const now = timezoneResult.rows[0].now;
+
     const existing = await pool.query(
       'SELECT * FROM store_daily_operations WHERE store_id = $1 AND operation_date = $2',
       [storeId, today]
@@ -6038,8 +6068,21 @@ app.post('/api/store-operations/open', async (req, res) => {
 app.post('/api/store-operations/close', async (req, res) => {
   try {
     const { storeId, closedBy, closedByName, closingCash, expectedClosingBalance, cashVariance, notes, forceClose } = req.body;
-    const today = new Date().toISOString().split('T')[0];
-    const now = new Date();
+
+    // Get store's timezone and calculate current date/time in that timezone
+    const storeResult = await pool.query(
+      'SELECT timezone FROM stores WHERE store_id = $1',
+      [storeId]
+    );
+    const storeTimezone = storeResult.rows[0]?.timezone || 'Asia/Kolkata';
+
+    const timezoneResult = await pool.query(`
+      SELECT
+        (CURRENT_TIMESTAMP AT TIME ZONE $1)::date::text as today,
+        CURRENT_TIMESTAMP AT TIME ZONE $1 as now
+    `, [storeTimezone]);
+    const today = timezoneResult.rows[0].today;
+    const now = timezoneResult.rows[0].now;
 
     // Find the open operation - could be today or a previous day
     const existing = await pool.query(`
@@ -6146,7 +6189,18 @@ app.post('/api/store-operations/force-clockout-all/:storeId', async (req, res) =
   try {
     const { storeId } = req.params;
     const { forcedBy, forcedByName } = req.body;
-    const now = new Date();
+
+    // Get store's timezone and calculate current time
+    const storeResult = await pool.query(
+      'SELECT timezone FROM stores WHERE store_id = $1',
+      [storeId]
+    );
+    const storeTimezone = storeResult.rows[0]?.timezone || 'Asia/Kolkata';
+
+    const timezoneResult = await pool.query(`
+      SELECT CURRENT_TIMESTAMP AT TIME ZONE $1 as now
+    `, [storeTimezone]);
+    const now = timezoneResult.rows[0].now;
 
     // Find all clocked-in staff at this store
     // Include both: staff who clocked in at this store AND staff currently working here (multi-store employees)
@@ -6175,6 +6229,7 @@ app.post('/api/store-operations/force-clockout-all/:storeId', async (req, res) =
       const clockInTime = new Date(record.clock_in_time).getTime();
       const actualHours = Math.max(0, (now_ts - clockInTime) / (1000 * 60 * 60));
       
+      const noteText = `Force logged out by ${forcedByName || 'Manager'} during store close`;
       await pool.query(`
         UPDATE employee_clock_records
         SET
@@ -6182,10 +6237,10 @@ app.post('/api/store-operations/force-clockout-all/:storeId', async (req, res) =
           clock_out_method = 'force_logout',
           status = 'clocked_out',
           updated_at = $1,
-          actual_hours = $4,
-          clock_out_notes = CONCAT(COALESCE(clock_out_notes, ''), 'Force logged out by ', $3, ' during store close')
+          actual_hours = $3,
+          clock_out_notes = CONCAT(COALESCE(clock_out_notes, ''), $4)
         WHERE clock_id = $2
-      `, [now, record.clock_id, forcedByName || 'Manager', actualHours]);
+      `, [now, record.clock_id, actualHours, noteText]);
     }));
 
     // End tracking sessions for Live Map
@@ -10144,20 +10199,30 @@ app.post('/api/clock/in', writeLimiter, async (req, res) => {
       return sendBadRequest(res, 'Invalid Staff ID or Store ID format');
     }
 
-    const today = new Date().toISOString().split('T')[0];
-    const now = new Date().toISOString();
+    // Get store timezone and business ID in a single query
+    const storeInfoResult = await pool.query(`
+      SELECT s.timezone, st.business_id
+      FROM stores s
+      JOIN staff st ON st.business_id = s.business_id
+      WHERE s.store_id = $1 AND st.staff_id = $2
+    `, [storeId, staffId]);
 
-    // Get business ID
-    const businessResult = await pool.query(
-      'SELECT business_id FROM staff WHERE staff_id = $1',
-      [staffId]
-    );
-
-    if (businessResult.rows.length === 0) {
-      return sendBadRequest(res, 'Staff member not found');
+    if (storeInfoResult.rows.length === 0) {
+      return sendBadRequest(res, 'Store or staff member not found');
     }
 
-    const businessId = businessResult.rows[0].business_id;
+    const storeTimezone = storeInfoResult.rows[0].timezone || 'Asia/Kolkata';
+    const businessId = storeInfoResult.rows[0].business_id;
+
+    // Get current date and time in the store's timezone
+    const timezoneResult = await pool.query(`
+      SELECT
+        (CURRENT_TIMESTAMP AT TIME ZONE $1)::date as today,
+        CURRENT_TIMESTAMP AT TIME ZONE $1 as now
+    `, [storeTimezone]);
+
+    const today = timezoneResult.rows[0].today;
+    const now = timezoneResult.rows[0].now;
 
     // Check if already clocked in today (single shift per day, regardless of store)
     const existingResult = await pool.query(`
@@ -10285,8 +10350,27 @@ app.post('/api/clock/out', writeLimiter, async (req, res) => {
       return sendBadRequest(res, 'Invalid Staff ID format');
     }
 
-    const today = new Date().toISOString().split('T')[0];
-    const now = new Date();
+    // Get the staff's current working store timezone
+    const storeTimezoneResult = await pool.query(`
+      SELECT COALESCE(s.timezone, 'Asia/Kolkata') as timezone
+      FROM employee_clock_records ecr
+      JOIN stores s ON s.store_id = COALESCE(ecr.current_working_store_id, ecr.store_id)
+      WHERE ecr.staff_id = $1 AND ecr.status = 'clocked_in' AND ecr.clock_out_time IS NULL
+      ORDER BY ecr.clock_in_time DESC
+      LIMIT 1
+    `, [staffId]);
+
+    const storeTimezone = storeTimezoneResult.rows[0]?.timezone || 'Asia/Kolkata';
+
+    // Get current date and time in the store's timezone
+    const timezoneResult = await pool.query(`
+      SELECT
+        (CURRENT_TIMESTAMP AT TIME ZONE $1)::date as today,
+        CURRENT_TIMESTAMP AT TIME ZONE $1 as now
+    `, [storeTimezone]);
+
+    const today = timezoneResult.rows[0].today;
+    const now = timezoneResult.rows[0].now;
 
     // Find active clock-in record
     let whereClause = 'staff_id = $1 AND clock_date = $2 AND status = \'clocked_in\' AND clock_out_time IS NULL AND is_deleted = false';

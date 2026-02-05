@@ -68,6 +68,7 @@ export interface Client {
   category?: ClientCategory;
   notes?: string;
   isGuest?: boolean;  // Flag for guest check-ins
+  customerCode?: string;  // Unique 6-char alphanumeric registration code
 }
 
 export interface SessionService extends Service {
@@ -425,6 +426,8 @@ export interface ClientProfile {
     colorPreference?: string;
     [key: string]: any;
   };
+
+  customerCode?: string;  // Unique 6-char alphanumeric registration code
 
   allergies?: string;
   sensitivities?: string;

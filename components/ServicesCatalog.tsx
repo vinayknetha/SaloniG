@@ -34,7 +34,7 @@ export const ServicesCatalog: React.FC<ServicesCatalogProps> = ({ businessId }) 
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
-  const [showInactive, setShowInactive] = useState(false);
+  const [showInactive, setShowInactive] = useState(true);
 
   // Edit Modal State
   const [isModalOpen, setIsModalOpen] = useState(false);

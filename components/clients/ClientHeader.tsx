@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import {
   User, Phone, Mail, Calendar, Star, Crown, Edit2, Save, X,
-  Camera, Tag, DollarSign, Clock, TrendingUp, Heart, Shield, AlertTriangle
+  Camera, Tag, DollarSign, Clock, TrendingUp, Heart, Shield, AlertTriangle, Hash
 } from 'lucide-react';
 import { ClientProfile, ClientTag } from '../../types';
 
@@ -116,9 +116,17 @@ const ClientHeader: React.FC<ClientHeaderProps> = ({
               </div>
             ) : (
               <>
-                <h2 className="text-2xl font-bold">
-                  {profile.clientName || 'Unknown Client'}
-                </h2>
+                <div className="flex items-center gap-3">
+                  <h2 className="text-2xl font-bold">
+                    {profile.clientName || 'Unknown Client'}
+                  </h2>
+                  {profile.customerCode && (
+                    <span className="bg-white/20 text-white text-xs font-bold px-2.5 py-1 rounded-full tracking-wider flex items-center gap-1">
+                      <Hash className="w-3 h-3" />
+                      {profile.customerCode}
+                    </span>
+                  )}
+                </div>
                 <div className="flex items-center gap-4 mt-2 text-white/80">
                   <div className="flex items-center gap-1.5">
                     <Phone className="w-4 h-4" />

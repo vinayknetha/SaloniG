@@ -28,7 +28,7 @@ import { useToast } from './src/contexts';
 import { isSameDay } from './utils/date';
 import * as SessionPersistence from './src/utils/sessionPersistence';
 import { AuthPersistence } from './src/utils/authPersistence';
-import { Scissors, ClipboardList, CheckCircle, History as HistoryIcon, LayoutDashboard, LogOut, User, ChevronDown, BarChart3, Repeat, Store as StoreIcon, Users, Wallet, Globe, ArrowRight as ArrowRightIcon, Bell, Star, Calendar, DoorOpen, ShieldCheck, Settings, MapPin, Loader2, Smartphone, Lightbulb, LightbulbOff, Clock } from 'lucide-react';
+import { Scissors, ClipboardList, CheckCircle, History as HistoryIcon, LayoutDashboard, LogOut, User, ChevronDown, BarChart3, Repeat, Store as StoreIcon, Users, Wallet, Globe, ArrowRight as ArrowRightIcon, Bell, Star, Calendar, DoorOpen, ShieldCheck, Settings, MapPin, Loader2, Smartphone, Lightbulb, LightbulbOff, Clock, X } from 'lucide-react';
 import { ForgotPassword } from './components/auth/ForgotPassword';
 import { ResetPassword } from './components/auth/ResetPassword';
 import { AcceptInvite } from './components/auth/AcceptInvite';
@@ -317,6 +317,7 @@ const App: React.FC = () => {
   const profileMenuRef = useRef<HTMLDivElement>(null);
   const [myAppointments, setMyAppointments] = useState<any[]>([]);
   const [storeCheckedInAppointments, setStoreCheckedInAppointments] = useState<any[]>([]);
+  const [confirmLeftWithoutService, setConfirmLeftWithoutService] = useState<any>(null);
   const [storeOpenStatus, setStoreOpenStatus] = useState<Record<string, boolean>>({});
   const [showStoreClosedModal, setShowStoreClosedModal] = useState(false);
   const [showFirstArrivalModal, setShowFirstArrivalModal] = useState(false);
@@ -1591,6 +1592,51 @@ const App: React.FC = () => {
     }
   };
 
+  // Mark checked-in customer as left without service
+  const handleLeftWithoutService = async (appointment: any) => {
+    if (!appointment?.appointmentId) {
+      console.error('No appointment ID provided', appointment);
+      toast.error('Error', 'Invalid appointment data');
+      setConfirmLeftWithoutService(null);
+      return;
+    }
+
+    const businessId = barber.currentUser?.businessId;
+    if (!businessId) {
+      console.error('No business ID available');
+      toast.error('Error', 'Session error - please refresh');
+      setConfirmLeftWithoutService(null);
+      return;
+    }
+
+    try {
+      const res = await fetch(`/api/appointments/${appointment.appointmentId}/status`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          status: 'cancelled',
+          businessId
+        })
+      });
+
+      if (!res.ok) {
+        const errorData = await res.json().catch(() => ({}));
+        console.error('API error:', res.status, errorData);
+        throw new Error(errorData.error || 'Failed to update status');
+      }
+
+      // Remove from checked-in list
+      setStoreCheckedInAppointments(prev => prev.filter(a => a.appointmentId !== appointment.appointmentId));
+      setMyAppointments(prev => prev.filter(a => a.appointmentId !== appointment.appointmentId));
+      setConfirmLeftWithoutService(null);
+      toast.success('Removed', `${appointment.customerName} marked as left without service`);
+    } catch (error: any) {
+      console.error('Error marking left without service:', error);
+      toast.error('Failed', error.message || 'Could not update customer status');
+      setConfirmLeftWithoutService(null);
+    }
+  };
+
   const handleUpdateSession = async (session: ActiveSession) => {
     setBarber(prev => ({ ...prev, activeSession: session }));
 
@@ -2156,6 +2202,8 @@ const App: React.FC = () => {
   );
   const isOwner = !isSuperAdmin && (barber.currentUser?.role === 'Owner' || barber.currentUser?.roles?.includes('Owner'));
   const activeRole = barber.currentUser?.role || 'Barber';
+  // Owner with multiple stores shouldn't see clock panel or checked-in customers (unless they switch to Barber role)
+  const isMultiStoreOwner = isOwner && barber.stores.length > 1 && activeRole === 'Owner';
   
   // Filter incoming sessions for the current user's store
   const incomingForStore = barber.incomingSessions.filter(s => 
@@ -2553,13 +2601,15 @@ const App: React.FC = () => {
                 <HistoryView history={barber.history} employeeId={isOwner ? undefined : (barber.currentUser?.staffId || barber.currentUser?.id)} />
            ) : viewMode === 'dashboard' ? (
                 <div className="animate-in fade-in duration-500">
-                    {/* Clock Panel for Managers - they can also perform services */}
-                    <ClockPanel
-                      state={barber}
-                      onClockIn={handleClockIn}
-                      onClockOut={handleClockOut}
-                      onToggleBreak={handleToggleBreak}
-                    />
+                    {/* Clock Panel for Managers - they can also perform services (not for multi-store owners) */}
+                    {!isMultiStoreOwner && (
+                      <ClockPanel
+                        state={barber}
+                        onClockIn={handleClockIn}
+                        onClockOut={handleClockOut}
+                        onToggleBreak={handleToggleBreak}
+                      />
+                    )}
 
                     {/* Active Session View for Managers */}
                     {barber.activeSession && (selectedClient || barber.activeSession.client) ? (
@@ -2577,7 +2627,7 @@ const App: React.FC = () => {
                         {/* Confirmed Appointments for Manager */}
                         {myAppointments.length > 0 && (
                           <div className="mb-6 bg-gradient-to-br from-blue-900 to-slate-900 rounded-3xl overflow-hidden border border-blue-400/50 shadow-2xl animate-in slide-in-from-top-4 relative">
-                            <div className="absolute top-0 right-0 w-32 h-32 bg-blue-400/10 rounded-full blur-2xl -mr-10 -mt-10" />
+                            <div className="absolute top-0 right-0 w-32 h-32 bg-blue-400/10 rounded-full blur-2xl -mr-10 -mt-10 pointer-events-none" />
                             <div className="p-4 border-b border-blue-500/30 flex justify-between items-center bg-blue-900/40 backdrop-blur-sm">
                               <h3 className="font-bold text-white flex items-center gap-2">
                                 <Calendar className="w-5 h-5 text-blue-300" /> My Confirmed Appointments
@@ -2630,6 +2680,61 @@ const App: React.FC = () => {
                         />
                       </>
                     ) : null}
+
+                    {/* Store Checked-In Customers for Management (visible even when not clocked in, not for multi-store owners) */}
+                    {!isMultiStoreOwner && storeCheckedInAppointments.length > 0 && !barber.activeSession && (
+                      <div className="mb-6 bg-gradient-to-br from-emerald-900 to-slate-900 rounded-3xl overflow-hidden border border-emerald-400/50 shadow-2xl animate-in slide-in-from-top-4 relative">
+                        <div className="absolute top-0 right-0 w-32 h-32 bg-emerald-400/10 rounded-full blur-2xl -mr-10 -mt-10 pointer-events-none" />
+                        <div className="p-4 border-b border-emerald-500/30 flex justify-between items-center bg-emerald-900/40 backdrop-blur-sm">
+                          <h3 className="font-bold text-white flex items-center gap-2">
+                            <Users className="w-5 h-5 text-emerald-300" /> Checked-In Customers
+                          </h3>
+                          <span className="bg-white text-emerald-900 text-xs font-black px-2 py-1 rounded-full border border-emerald-300">{storeCheckedInAppointments.length}</span>
+                        </div>
+                        <div className="divide-y divide-emerald-500/20">
+                          {storeCheckedInAppointments.map(apt => (
+                            <div key={apt.appointmentId} className="p-4 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-emerald-900/10">
+                              <div className="relative z-10">
+                                <div className="flex items-center gap-2">
+                                  <p className="font-black text-white text-lg">{apt.customerName}</p>
+                                  <span className="text-[10px] bg-emerald-500 text-white px-2 py-0.5 rounded-full uppercase font-bold border border-emerald-400/50">
+                                    Checked In
+                                  </span>
+                                </div>
+                                <p className="text-emerald-200 text-sm mt-0.5 flex items-center gap-2">
+                                  <Clock className="w-3 h-3" />
+                                  {apt.appointmentStartTime?.slice(0, 5)} ({apt.totalDurationMinutes} min)
+                                </p>
+                                {apt.assignedStaffId && (
+                                  <p className="text-emerald-300/70 text-xs mt-1">
+                                    Assigned to: {barber.staff.find(s => (s.staffId || s.id) === apt.assignedStaffId)?.name || 'Staff'}
+                                  </p>
+                                )}
+                                {!apt.assignedStaffId && (
+                                  <p className="text-amber-400 text-xs mt-1 font-bold">Unassigned - waiting for stylist</p>
+                                )}
+                              </div>
+                              <div className="flex gap-2 relative z-10">
+                                <button
+                                  onClick={() => setConfirmLeftWithoutService(apt)}
+                                  className="px-4 py-3 bg-red-500/20 text-red-400 hover:bg-red-500/30 border border-red-500/30 rounded-xl font-bold text-sm flex items-center justify-center gap-2"
+                                >
+                                  <X className="w-4 h-4" /> Left
+                                </button>
+                                {barber.status !== BarberStatus.IDLE && (!apt.assignedStaffId || apt.assignedStaffId === (barber.currentUser?.staffId || barber.currentUser?.id)) && (
+                                  <button
+                                    onClick={() => handleStartAppointment(apt)}
+                                    className="bg-white text-emerald-900 hover:bg-emerald-50 border-2 border-transparent hover:border-emerald-200 px-6 py-3 rounded-xl font-black text-sm shadow-xl flex items-center justify-center gap-2"
+                                  >
+                                    Start Service <ArrowRightIcon className="w-4 h-4" />
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
 
                     {/* Store Status Widget - Owner Only */}
                     {isOwner && barber.status === BarberStatus.IDLE && (
@@ -2708,7 +2813,7 @@ const App: React.FC = () => {
                 {barber.status !== BarberStatus.IDLE && myUpcomingSessions.length > 0 && !barber.activeSession && (
                     <div className="mb-6 bg-gradient-to-br from-indigo-900 to-slate-900 rounded-3xl overflow-hidden border border-indigo-400/50 shadow-2xl animate-in slide-in-from-top-4 relative">
                          {/* Shine effect */}
-                         <div className="absolute top-0 right-0 w-32 h-32 bg-indigo-400/10 rounded-full blur-2xl -mr-10 -mt-10" />
+                         <div className="absolute top-0 right-0 w-32 h-32 bg-indigo-400/10 rounded-full blur-2xl -mr-10 -mt-10 pointer-events-none" />
                          
                          <div className="p-4 border-b border-indigo-500/30 flex justify-between items-center bg-indigo-900/40 backdrop-blur-sm">
                             <h3 className="font-bold text-white flex items-center gap-2">
@@ -2750,7 +2855,7 @@ const App: React.FC = () => {
                 {/* 1.5 CONFIRMED APPOINTMENTS FROM DATABASE */}
                 {myAppointments.length > 0 && !barber.activeSession && (
                     <div className="mb-6 bg-gradient-to-br from-blue-900 to-slate-900 rounded-3xl overflow-hidden border border-blue-400/50 shadow-2xl animate-in slide-in-from-top-4 relative">
-                        <div className="absolute top-0 right-0 w-32 h-32 bg-blue-400/10 rounded-full blur-2xl -mr-10 -mt-10" />
+                        <div className="absolute top-0 right-0 w-32 h-32 bg-blue-400/10 rounded-full blur-2xl -mr-10 -mt-10 pointer-events-none" />
                         
                         <div className="p-4 border-b border-blue-500/30 flex justify-between items-center bg-blue-900/40 backdrop-blur-sm">
                             <h3 className="font-bold text-white flex items-center gap-2">
@@ -2801,9 +2906,9 @@ const App: React.FC = () => {
                 )}
 
                 {/* 1.75 STORE CHECKED-IN CUSTOMERS */}
-                {barber.status !== BarberStatus.IDLE && storeCheckedInAppointments.length > 0 && !barber.activeSession && (
+                {(barber.status !== BarberStatus.IDLE || isManagementRole) && storeCheckedInAppointments.length > 0 && !barber.activeSession && (
                     <div className="mb-6 bg-gradient-to-br from-emerald-900 to-slate-900 rounded-3xl overflow-hidden border border-emerald-400/50 shadow-2xl animate-in slide-in-from-top-4 relative">
-                        <div className="absolute top-0 right-0 w-32 h-32 bg-emerald-400/10 rounded-full blur-2xl -mr-10 -mt-10" />
+                        <div className="absolute top-0 right-0 w-32 h-32 bg-emerald-400/10 rounded-full blur-2xl -mr-10 -mt-10 pointer-events-none" />
                         <div className="p-4 border-b border-emerald-500/30 flex justify-between items-center bg-emerald-900/40 backdrop-blur-sm">
                             <h3 className="font-bold text-white flex items-center gap-2">
                                 <Users className="w-5 h-5 text-emerald-300" /> Checked-In Customers
@@ -2833,18 +2938,57 @@ const App: React.FC = () => {
                                             <p className="text-amber-400 text-xs mt-1 font-bold">Unassigned - waiting for stylist</p>
                                         )}
                                     </div>
+                                    <div className="flex flex-col sm:flex-row gap-2 relative z-10 w-full sm:w-auto">
+                                      <button
+                                        onClick={() => setConfirmLeftWithoutService(apt)}
+                                        className="w-full sm:w-auto px-4 py-3 bg-red-500/20 text-red-400 hover:bg-red-500/30 border border-red-500/30 rounded-xl font-bold text-sm flex items-center justify-center gap-2"
+                                      >
+                                        <X className="w-4 h-4" /> Left
+                                      </button>
                                     {(!apt.assignedStaffId || apt.assignedStaffId === (barber.currentUser?.staffId || barber.currentUser?.id)) && (
                                       <button
                                         onClick={() => handleStartAppointment(apt)}
-                                        className="w-full sm:w-auto bg-white text-emerald-900 hover:bg-emerald-50 border-2 border-transparent hover:border-emerald-200 px-6 py-3 rounded-xl font-black text-sm shadow-xl flex items-center justify-center gap-2 relative z-10"
+                                        className="w-full sm:w-auto bg-white text-emerald-900 hover:bg-emerald-50 border-2 border-transparent hover:border-emerald-200 px-6 py-3 rounded-xl font-black text-sm shadow-xl flex items-center justify-center gap-2"
                                       >
                                         Start Service <ArrowRightIcon className="w-4 h-4" />
                                       </button>
                                     )}
+                                    </div>
                                 </div>
                             ))}
                         </div>
                     </div>
+                )}
+
+                {/* Confirmation Modal: Left Without Service */}
+                {confirmLeftWithoutService && (
+                  <div className="fixed inset-0 z-[80] flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm animate-in fade-in duration-200">
+                    <div className="bg-slate-900 w-full max-w-sm rounded-2xl shadow-2xl border border-slate-700 overflow-hidden">
+                      <div className="p-6 text-center">
+                        <div className="w-14 h-14 bg-red-500/20 rounded-full flex items-center justify-center mx-auto mb-4">
+                          <X className="w-7 h-7 text-red-400" />
+                        </div>
+                        <h3 className="text-lg font-bold text-white mb-2">Left Without Service?</h3>
+                        <p className="text-slate-400 text-sm">
+                          Are you sure <span className="text-white font-semibold">{confirmLeftWithoutService.customerName}</span> left without getting any service?
+                        </p>
+                      </div>
+                      <div className="flex border-t border-slate-700">
+                        <button
+                          onClick={() => setConfirmLeftWithoutService(null)}
+                          className="flex-1 py-4 text-slate-300 hover:bg-slate-800 font-bold text-sm transition-colors"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          onClick={() => handleLeftWithoutService(confirmLeftWithoutService)}
+                          className="flex-1 py-4 text-red-400 hover:bg-red-500/10 font-bold text-sm border-l border-slate-700 transition-colors"
+                        >
+                          Yes, Remove
+                        </button>
+                      </div>
+                    </div>
+                  </div>
                 )}
 
                 {/* 2. GENERAL QUEUE */}
