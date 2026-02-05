@@ -46,7 +46,7 @@ import type { ImpersonationState } from './src/utils/authPersistence';
 
 type ViewMode = 'dashboard' | 'history' | 'stores' | 'staff' | 'cash' | 'appointments' | 'storeOpen' | 'superadmin' | 'settings' | 'liveTracking' | 'services' | 'servicesCatalog' | 'productInventory' | 'profile';
 type ServiceTabMode = 'catalog' | 'inventory';
-type AppMode = 'landing' | 'staff' | 'client' | 'kiosk';
+type AppMode = 'landing' | 'staff' | 'client' | 'kiosk' | 'register';
 type AuthView = 'login' | 'forgot-password' | 'reset-password' | 'accept-invite' | 'signup';
 
 
@@ -2042,10 +2042,21 @@ const App: React.FC = () => {
     return (
       <PublicLandingPage
         onLogin={() => setAppMode('staff')}
+        onRegister={() => setAppMode('register')}
         onSelectStore={(store) => {
           setSelectedLandingStore(store);
           setAppMode('client');
         }}
+      />
+    );
+  }
+
+  // RENDER: Salon Owner Registration
+  if (appMode === 'register') {
+    return (
+      <TenantOnboarding
+        onSuccess={() => setAppMode('staff')}
+        onBack={() => setAppMode('landing')}
       />
     );
   }
