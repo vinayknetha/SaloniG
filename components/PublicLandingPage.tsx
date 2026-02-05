@@ -247,8 +247,7 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, o
               className="flex items-center gap-2 bg-slate-800 hover:bg-slate-700 text-white px-4 py-2 rounded-xl font-bold text-sm border border-slate-700 transition-all hover:border-indigo-500"
             >
               <LogIn className="w-4 h-4" />
-              <span className="hidden sm:inline">Staff Login</span>
-              <span className="sm:hidden">Login</span>
+              <span>Login</span>
             </button>
           </div>
         </div>
