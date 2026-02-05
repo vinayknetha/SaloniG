@@ -2626,6 +2626,7 @@ const App: React.FC = () => {
                         <ClientSearch
                           onSelectClient={handleStartSession}
                           history={barber.history}
+                          businessId={barber.currentUser?.businessId}
                         />
                       </>
                     ) : null}
@@ -2891,7 +2892,7 @@ const App: React.FC = () => {
                       <ClipboardList className="w-5 h-5 sm:w-6 sm:h-6 text-indigo-500" />
                       <h2 className="text-xl sm:text-2xl font-bold">New Client Walk-in</h2>
                     </div>
-                    <ClientSearch onSelectClient={handleStartSession} history={barber.history} />
+                    <ClientSearch onSelectClient={handleStartSession} history={barber.history} businessId={barber.currentUser?.businessId} />
                   </div>
                 )}
 
