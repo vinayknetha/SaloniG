@@ -1768,11 +1768,16 @@ const App: React.FC = () => {
           ...prev,
           staff: [...prev.staff, staffWithId]
         }));
+        toast.success('Staff Added', `${newEmployee.firstName} ${newEmployee.lastName} has been added successfully`);
       } else {
-        console.error('Failed to add staff');
+        const errorData = await response.json().catch(() => ({}));
+        const errorMsg = errorData.error || 'Failed to add staff member';
+        console.error('Failed to add staff:', errorMsg);
+        toast.error('Failed to Add Staff', errorMsg);
       }
     } catch (error) {
       console.error('Error adding staff:', error);
+      toast.error('Error', 'An unexpected error occurred while adding staff');
     }
   };
 
