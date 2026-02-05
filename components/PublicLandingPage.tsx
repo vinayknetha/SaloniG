@@ -460,7 +460,9 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, o
                         const today = getTodayDayName();
                         const todayHours = getStoreHoursForDay(store, today);
                         const isCurrentlyOpen = store.operatingHours ? isStoreOpenNow(store) : store.isOpen;
-                        const isOpenToday = todayHours?.isOpen ?? true;
+                        // Store is only "open today" if it has valid operating hours with a time
+                        const hasValidHours = (todayHours?.open || store.openingTime) ? true : false;
+                        const isOpenToday = hasValidHours && (todayHours?.isOpen !== false);
                         
                         const now = new Date();
                         const currentMinutes = now.getHours() * 60 + now.getMinutes();
@@ -499,9 +501,7 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, o
                                   </span>
                                 ) : (
                                   <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-amber-500/15 text-amber-400 border border-amber-500/25">
-                                    {(todayHours?.open || store.openingTime)
-                                      ? `Opens ${formatTime(todayHours?.open || store.openingTime)}`
-                                      : 'Opens Later'}
+                                    Opens {formatTime(todayHours?.open || store.openingTime)}
                                   </span>
                                 )
                               ) : (
