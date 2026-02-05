@@ -315,13 +315,13 @@ app.post('/api/auth/login', writeLimiter, validate(loginSchema), async (req, res
           u.email,
           u.phone,
           u.user_type as "userType",
-          u.business_id as "businessId",
+          COALESCE(u.business_id, s.business_id) as "businessId",
           s.designation,
           s.photo_url as "photoUrl",
           COALESCE(s.can_open_store, FALSE) as "canOpenStore",
           COALESCE(s.can_close_store, FALSE) as "canCloseStore",
-          COALESCE(ssa.store_id, (SELECT store_id FROM stores WHERE business_id = u.business_id LIMIT 1)) as "storeId",
-          COALESCE(st.store_name, (SELECT store_name FROM stores WHERE business_id = u.business_id LIMIT 1)) as "storeName"
+          COALESCE(ssa.store_id, (SELECT store_id FROM stores WHERE business_id = COALESCE(u.business_id, s.business_id) LIMIT 1)) as "storeId",
+          COALESCE(st.store_name, (SELECT store_name FROM stores WHERE business_id = COALESCE(u.business_id, s.business_id) LIMIT 1)) as "storeName"
         FROM users u
         LEFT JOIN staff s ON s.user_id = u.user_id AND s.status = 'active'
         LEFT JOIN staff_store_assignments ssa ON s.staff_id = ssa.staff_id
@@ -340,6 +340,11 @@ app.post('/api/auth/login', writeLimiter, validate(loginSchema), async (req, res
 
       const userData = result.rows[0];
       const userType = userData.userType || 'employee';
+
+      // Backfill business_id on users table if missing (for legacy records)
+      if (userData.businessId) {
+        pool.query('UPDATE users SET business_id = $1 WHERE user_id = $2 AND business_id IS NULL', [userData.businessId, userData.userId]).catch(() => {});
+      }
 
       // Determine role from user_type and designation
       let role = 'Barber';
@@ -4544,15 +4549,68 @@ app.post('/api/staff', async (req, res) => {
       console.log(`[Staff Create] Password provided, hash generated: ${passwordHash ? 'yes' : 'no'}, length: ${passwordHash?.length}`);
     }
 
-    const userResult = await pool.query(
-      `INSERT INTO users (first_name, last_name, display_name, email, phone, status, profile_photo_url, password_hash)
-       VALUES ($1, $2, $3, $4, $5, 'active', $6, $7)
-       RETURNING user_id, password_hash`,
-      [firstName, lastName, displayName || `${firstName} ${lastName}`, email || null, phone || null, photoUrl || null, passwordHash]
-    );
-    const userId = userResult.rows[0].user_id;
-    console.log(`[Staff Create] User created with id: ${userId}, password_hash saved: ${userResult.rows[0].password_hash ? 'yes' : 'no'}`);
-    
+    let userId: string;
+
+    // Check if a user with this email already exists (e.g. from a soft-deleted staff record)
+    if (email) {
+      const existingUser = await pool.query('SELECT user_id FROM users WHERE email = $1', [email]);
+      if (existingUser.rows.length > 0) {
+        userId = existingUser.rows[0].user_id;
+        // Update the existing user's business_id and other fields
+        await pool.query(
+          `UPDATE users SET first_name = $1, last_name = $2, display_name = $3, phone = COALESCE($4, phone),
+           status = 'active', profile_photo_url = COALESCE($5, profile_photo_url),
+           password_hash = COALESCE($6, password_hash), business_id = COALESCE($7, business_id), updated_at = CURRENT_TIMESTAMP
+           WHERE user_id = $8`,
+          [firstName, lastName, displayName || `${firstName} ${lastName}`, phone || null, photoUrl || null, passwordHash, businessId, userId]
+        );
+        console.log(`[Staff Create] Reusing existing user with id: ${userId}`);
+
+        // Check if there's an existing staff record for this user (soft-deleted or active)
+        const existingStaff = await pool.query(
+          'SELECT staff_id, is_deleted, employee_code FROM staff WHERE user_id = $1 AND business_id = $2', [userId, businessId]
+        );
+        if (existingStaff.rows.length > 0) {
+          const existingRecord = existingStaff.rows[0];
+          if (existingRecord.is_deleted) {
+            // Reactivate soft-deleted record
+            await pool.query(
+              'UPDATE staff SET is_deleted = false, deleted_at = NULL, status = $1, designation = $2, updated_at = CURRENT_TIMESTAMP WHERE staff_id = $3',
+              [status || 'active', designation || null, existingRecord.staff_id]
+            );
+            console.log(`[Staff Create] Reactivated soft-deleted staff record: ${existingRecord.staff_id}`);
+          }
+          if (primaryStoreId) {
+            await pool.query(
+              `INSERT INTO staff_store_assignments (staff_id, store_id, assignment_type, status)
+               VALUES ($1, $2, 'primary', 'active')
+               ON CONFLICT DO NOTHING`,
+              [existingRecord.staff_id, primaryStoreId]
+            );
+          }
+          return res.json({ id: existingRecord.staff_id, employeeCode: existingRecord.employee_code || `SM-STF-${Date.now().toString().slice(-6)}`, success: true });
+        }
+      } else {
+        const userResult = await pool.query(
+          `INSERT INTO users (first_name, last_name, display_name, email, phone, status, profile_photo_url, password_hash, business_id)
+           VALUES ($1, $2, $3, $4, $5, 'active', $6, $7, $8)
+           RETURNING user_id, password_hash`,
+          [firstName, lastName, displayName || `${firstName} ${lastName}`, email, phone || null, photoUrl || null, passwordHash, businessId]
+        );
+        userId = userResult.rows[0].user_id;
+        console.log(`[Staff Create] User created with id: ${userId}, password_hash saved: ${userResult.rows[0].password_hash ? 'yes' : 'no'}`);
+      }
+    } else {
+      const userResult = await pool.query(
+        `INSERT INTO users (first_name, last_name, display_name, phone, status, profile_photo_url, password_hash, business_id)
+         VALUES ($1, $2, $3, $4, 'active', $5, $6, $7)
+         RETURNING user_id, password_hash`,
+        [firstName, lastName, displayName || `${firstName} ${lastName}`, phone || null, photoUrl || null, passwordHash, businessId]
+      );
+      userId = userResult.rows[0].user_id;
+      console.log(`[Staff Create] User created (no email) with id: ${userId}`);
+    }
+
     const staffResult = await pool.query(
       `INSERT INTO staff (
         user_id, business_id, employee_code, designation, department, employment_type, hire_date,
@@ -4595,8 +4653,14 @@ app.post('/api/staff', async (req, res) => {
     }
     
     res.json({ id: staffId, employeeCode: staffResult.rows[0].employeeCode, success: true });
-  } catch (error) {
+  } catch (error: any) {
     console.error('Error creating staff:', error);
+    if (error?.constraint === 'users_email_key' || error?.code === '23505' && error?.detail?.includes('email')) {
+      return res.status(400).json({ error: 'A user with this email already exists' });
+    }
+    if (error?.code === '23505' && error?.detail?.includes('phone')) {
+      return res.status(400).json({ error: 'A user with this phone number already exists' });
+    }
     res.status(500).json({ error: 'Failed to create staff' });
   }
 });
@@ -4627,8 +4691,8 @@ app.put('/api/staff/:id', async (req, res) => {
     
     await pool.query(
       `UPDATE users SET first_name = $1, last_name = $2, display_name = $3, email = $4, phone = $5,
-       profile_photo_url = $6, updated_at = CURRENT_TIMESTAMP WHERE user_id = $7`,
-      [firstName, lastName, displayName || `${firstName} ${lastName}`, email || null, phone || null, photoUrl || null, userId]
+       profile_photo_url = $6, business_id = COALESCE(business_id, $7), updated_at = CURRENT_TIMESTAMP WHERE user_id = $8`,
+      [firstName, lastName, displayName || `${firstName} ${lastName}`, email || null, phone || null, photoUrl || null, businessId, userId]
     );
     
     await pool.query(
