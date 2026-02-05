@@ -849,9 +849,17 @@ const App: React.FC = () => {
   };
 
   const confirmLogout = () => {
+    // Clear persisted session from server and localStorage
+    const staffId = barber.currentUser?.staffId || barber.currentUser?.id;
+    if (staffId) {
+      SessionPersistence.deleteFromServer(staffId).catch(() => {});
+    }
+    SessionPersistence.clearLocalStorage();
+
     AuthPersistence.clear(); // Clear stored auth
     setShowLogoutModal(false);
     setAppMode('landing'); // Return to landing page
+    setSelectedClient(null);
     setBarber(prev => ({
       ...prev,
       isLoggedIn: false,
