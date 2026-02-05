@@ -316,6 +316,7 @@ const App: React.FC = () => {
   const [showLogoutModal, setShowLogoutModal] = useState(false);
   const profileMenuRef = useRef<HTMLDivElement>(null);
   const [myAppointments, setMyAppointments] = useState<any[]>([]);
+  const [storeCheckedInAppointments, setStoreCheckedInAppointments] = useState<any[]>([]);
   const [storeOpenStatus, setStoreOpenStatus] = useState<Record<string, boolean>>({});
   const [showStoreClosedModal, setShowStoreClosedModal] = useState(false);
   const [showFirstArrivalModal, setShowFirstArrivalModal] = useState(false);
@@ -617,6 +618,29 @@ const App: React.FC = () => {
     }
   }, [barber.isLoggedIn, barber.currentUser?.id, barber.currentUser?.businessId]);
 
+  // Fetch store-level checked-in appointments (visible to all logged-in staff at the store)
+  useEffect(() => {
+    const fetchStoreCheckedIn = async () => {
+      if (!barber.currentUser?.storeId) return;
+      const storeId = barber.currentUser.storeId;
+      const today = new Date().toISOString().split('T')[0];
+      try {
+        const res = await fetch(`/api/appointments?storeId=${storeId}&date=${today}&statusIn=checked_in`);
+        if (res.ok) {
+          const appointments = await res.json();
+          setStoreCheckedInAppointments(appointments);
+        }
+      } catch (error) {
+        console.error('Failed to fetch store checked-in appointments:', error);
+      }
+    };
+    if (barber.isLoggedIn && barber.currentUser) {
+      fetchStoreCheckedIn();
+      const interval = setInterval(fetchStoreCheckedIn, 15000);
+      return () => clearInterval(interval);
+    }
+  }, [barber.isLoggedIn, barber.currentUser?.storeId]);
+
   // Fetch store open status
   useEffect(() => {
     const fetchStoreStatus = async () => {
@@ -860,6 +884,8 @@ const App: React.FC = () => {
     setShowLogoutModal(false);
     setAppMode('landing'); // Return to landing page
     setSelectedClient(null);
+    setStoreCheckedInAppointments([]);
+    setMyAppointments([]);
     setBarber(prev => ({
       ...prev,
       isLoggedIn: false,
@@ -2771,6 +2797,53 @@ const App: React.FC = () => {
                                         Start Service <ArrowRightIcon className="w-4 h-4" />
                                       </button>
                                     </div>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                )}
+
+                {/* 1.75 STORE CHECKED-IN CUSTOMERS */}
+                {barber.status !== BarberStatus.IDLE && storeCheckedInAppointments.length > 0 && !barber.activeSession && (
+                    <div className="mb-6 bg-gradient-to-br from-emerald-900 to-slate-900 rounded-3xl overflow-hidden border border-emerald-400/50 shadow-2xl animate-in slide-in-from-top-4 relative">
+                        <div className="absolute top-0 right-0 w-32 h-32 bg-emerald-400/10 rounded-full blur-2xl -mr-10 -mt-10" />
+                        <div className="p-4 border-b border-emerald-500/30 flex justify-between items-center bg-emerald-900/40 backdrop-blur-sm">
+                            <h3 className="font-bold text-white flex items-center gap-2">
+                                <Users className="w-5 h-5 text-emerald-300" /> Checked-In Customers
+                            </h3>
+                            <span className="bg-white text-emerald-900 text-xs font-black px-2 py-1 rounded-full border border-emerald-300">{storeCheckedInAppointments.length}</span>
+                        </div>
+                        <div className="divide-y divide-emerald-500/20">
+                            {storeCheckedInAppointments.map(apt => (
+                                <div key={apt.appointmentId} className="p-4 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-emerald-900/10">
+                                    <div className="relative z-10">
+                                        <div className="flex items-center gap-2">
+                                            <p className="font-black text-white text-lg">{apt.customerName}</p>
+                                            <span className="text-[10px] bg-emerald-500 text-white px-2 py-0.5 rounded-full uppercase font-bold border border-emerald-400/50">
+                                                Checked In
+                                            </span>
+                                        </div>
+                                        <p className="text-emerald-200 text-sm mt-0.5 flex items-center gap-2">
+                                            <Clock className="w-3 h-3" />
+                                            {apt.appointmentStartTime?.slice(0, 5)} ({apt.totalDurationMinutes} min)
+                                        </p>
+                                        {apt.assignedStaffId && (
+                                            <p className="text-emerald-300/70 text-xs mt-1">
+                                                Assigned to: {barber.staff.find(s => (s.staffId || s.id) === apt.assignedStaffId)?.name || 'Staff'}
+                                            </p>
+                                        )}
+                                        {!apt.assignedStaffId && (
+                                            <p className="text-amber-400 text-xs mt-1 font-bold">Unassigned - waiting for stylist</p>
+                                        )}
+                                    </div>
+                                    {(!apt.assignedStaffId || apt.assignedStaffId === (barber.currentUser?.staffId || barber.currentUser?.id)) && (
+                                      <button
+                                        onClick={() => handleStartAppointment(apt)}
+                                        className="w-full sm:w-auto bg-white text-emerald-900 hover:bg-emerald-50 border-2 border-transparent hover:border-emerald-200 px-6 py-3 rounded-xl font-black text-sm shadow-xl flex items-center justify-center gap-2 relative z-10"
+                                      >
+                                        Start Service <ArrowRightIcon className="w-4 h-4" />
+                                      </button>
+                                    )}
                                 </div>
                             ))}
                         </div>
