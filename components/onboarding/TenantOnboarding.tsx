@@ -58,6 +58,7 @@ export const TenantOnboarding: React.FC<TenantOnboardingProps> = ({ onSuccess, o
     storePhone: ''
   });
   const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
   const [error, setError] = useState('');
@@ -373,13 +374,26 @@ export const TenantOnboarding: React.FC<TenantOnboardingProps> = ({ onSuccess, o
 
               <div className="space-y-2">
                 <label className="text-xs font-bold uppercase tracking-widest text-slate-500 ml-1">Confirm Password *</label>
-                <input
-                  type="password"
-                  value={formData.confirmPassword}
-                  onChange={(e) => updateField('confirmPassword', e.target.value)}
-                  placeholder="Confirm password"
-                  className="w-full bg-slate-800/50 border border-slate-700 focus:border-indigo-500 rounded-2xl py-3 px-4 outline-none text-white transition-all placeholder:text-slate-600"
-                />
+                <div className="relative">
+                  <input
+                    type={showConfirmPassword ? 'text' : 'password'}
+                    value={formData.confirmPassword}
+                    onChange={(e) => updateField('confirmPassword', e.target.value)}
+                    placeholder="Confirm password"
+                    className="w-full bg-slate-800/50 border border-slate-700 focus:border-indigo-500 rounded-2xl py-3 px-4 pr-12 outline-none text-white transition-all placeholder:text-slate-600"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                    className="absolute inset-y-0 right-0 pr-4 flex items-center"
+                  >
+                    {showConfirmPassword ? (
+                      <EyeOff className="h-5 w-5 text-slate-500 hover:text-slate-300" />
+                    ) : (
+                      <Eye className="h-5 w-5 text-slate-500 hover:text-slate-300" />
+                    )}
+                  </button>
+                </div>
                 {formData.password && formData.confirmPassword && formData.password !== formData.confirmPassword && (
                   <p className="text-xs text-red-400 flex items-center gap-1">
                     <AlertCircle className="w-3 h-3" /> Passwords do not match
