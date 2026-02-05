@@ -48,10 +48,10 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
   const [contactUpdateValue, setContactUpdateValue] = useState('');
   const [pendingCompletion, setPendingCompletion] = useState(false);
 
-  // Guest Info State (inline fields)
-  const [guestName, setGuestName] = useState('');
-  const [guestPhone, setGuestPhone] = useState('');
-  const [guestEmail, setGuestEmail] = useState('');
+  // Guest Info State (inline fields) - initialize from client data if available
+  const [guestName, setGuestName] = useState(client.isGuest && client.name && !client.name.startsWith('Guest_') && !client.name.startsWith('Walk-in') ? client.name : '');
+  const [guestPhone, setGuestPhone] = useState(client.isGuest && client.phone ? client.phone : '');
+  const [guestEmail, setGuestEmail] = useState(client.isGuest && client.email ? client.email : '');
 
   // Cancel Session State
   const [showCancelConfirm, setShowCancelConfirm] = useState(false);
@@ -74,6 +74,25 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
     [PaymentMethod.ONLINE]: session.splitPayments?.[PaymentMethod.ONLINE] || 0,
     [PaymentMethod.NO_SHOW]: 0,
   });
+
+  // Save guest info to session when fields change (debounced)
+  useEffect(() => {
+    if (!client.isGuest) return;
+    const timer = setTimeout(() => {
+      const hasChanges = guestName.trim() || guestPhone.trim() || guestEmail.trim();
+      if (hasChanges) {
+        const cleanPhone = guestPhone.replace(/\D/g, '');
+        const updatedClient: Client = {
+          ...client,
+          name: guestName.trim() || client.name,
+          phone: cleanPhone || client.phone || '',
+          email: guestEmail.trim() || client.email || '',
+        };
+        onUpdateSession({ ...session, client: updatedClient });
+      }
+    }, 1500); // 1.5s debounce to avoid excessive saves
+    return () => clearTimeout(timer);
+  }, [guestName, guestPhone, guestEmail]);
 
   // Fetch services from API based on store - requires businessId for tenant isolation
   useEffect(() => {
