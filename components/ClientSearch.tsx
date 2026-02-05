@@ -1,9 +1,9 @@
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate } from 'react-router-dom';
+
 import { Client, ActiveSession, SessionService, SessionType, ClientGender, ClientCategory } from '../types';
 import { MOCK_CLIENTS, formatCurrency } from '../constants';
-import { Search, UserPlus, Phone, Mail, X, Calendar, Clock, FileText, ChevronRight, History as HistoryIcon, StickyNote, Play, Smartphone, Globe, Footprints, User, Baby, Users, Save, Check, AlertCircle, Scissors, ExternalLink, Loader2 } from 'lucide-react';
+import { Search, UserPlus, Phone, Mail, X, Calendar, Clock, FileText, ChevronRight, History as HistoryIcon, StickyNote, Play, Smartphone, Globe, Footprints, User, Baby, Users, Save, Check, AlertCircle, Scissors, ExternalLink, Loader2, Hash, DollarSign, MapPin, ArrowLeft, Star } from 'lucide-react';
 
 interface ClientSearchProps {
   onSelectClient: (client: Client, type: SessionType) => void;
@@ -27,12 +27,14 @@ const maskEmail = (email: string): string => {
 
 export const ClientSearch: React.FC<ClientSearchProps> = ({ onSelectClient, history, businessId }) => {
   const { t } = useTranslation(['session', 'common']);
-  const navigate = useNavigate();
   const [query, setQuery] = useState('');
   const [viewingClient, setViewingClient] = useState<Client | null>(null);
   const [sessionType, setSessionType] = useState<SessionType>(SessionType.WALK_IN);
   const [apiResults, setApiResults] = useState<Client[]>([]);
   const [searchingApi, setSearchingApi] = useState(false);
+  const [fullProfile, setFullProfile] = useState<any>(null);
+  const [fullProfileHistory, setFullProfileHistory] = useState<any[]>([]);
+  const [loadingProfile, setLoadingProfile] = useState(false);
 
   // Search API for clients when query changes (debounced)
   useEffect(() => {
@@ -58,6 +60,7 @@ export const ClientSearch: React.FC<ClientSearchProps> = ({ onSelectClient, hist
             category: row.category,
             notes: row.notes,
             isVip: row.is_vip,
+            customerCode: row.customer_code || row.customerCode,
           }));
           setApiResults(clients);
         }
@@ -235,6 +238,48 @@ export const ClientSearch: React.FC<ClientSearchProps> = ({ onSelectClient, hist
       return { totalVisits, totalSpend, lastVisit };
   };
 
+  const fetchFullProfile = async (phone: string) => {
+    setLoadingProfile(true);
+    try {
+      const params = businessId ? `?businessId=${businessId}` : '';
+      const [profileRes, historyRes] = await Promise.all([
+        fetch(`/api/clients/${encodeURIComponent(phone)}`),
+        fetch(`/api/clients/${encodeURIComponent(phone)}/history${params}`)
+      ]);
+      if (profileRes.ok) {
+        const pData = await profileRes.json();
+        const raw = pData.data || pData;
+        setFullProfile({
+          clientName: raw.client_name || raw.clientName || '',
+          clientPhone: raw.client_phone || raw.clientPhone || '',
+          clientEmail: raw.client_email || raw.clientEmail || '',
+          customerCode: raw.customer_code || raw.customerCode || '',
+          place: raw.place || '',
+          gender: raw.gender || '',
+          category: raw.category || '',
+          dateOfBirth: raw.date_of_birth || raw.dateOfBirth || '',
+          totalVisits: parseInt(raw.total_visits || raw.totalVisits) || 0,
+          totalSpent: parseFloat(raw.total_spent || raw.totalSpent) || 0,
+          avgTicket: parseFloat(raw.avg_ticket || raw.avgTicket) || 0,
+          lastVisitDate: raw.last_visit_date || raw.lastVisitDate || '',
+          firstVisitDate: raw.first_visit_date || raw.firstVisitDate || '',
+          isVip: raw.is_vip || raw.isVip || false,
+          loyaltyPoints: parseInt(raw.loyalty_points || raw.loyaltyPoints) || 0,
+          registrationSource: raw.registration_source || raw.registrationSource || '',
+          status: raw.status || 'active',
+        });
+      }
+      if (historyRes.ok) {
+        const hData = await historyRes.json();
+        setFullProfileHistory(hData.visits || []);
+      }
+    } catch (err) {
+      console.error('Error fetching full profile:', err);
+    } finally {
+      setLoadingProfile(false);
+    }
+  };
+
   return (
     <div className="w-full max-w-2xl mx-auto p-2 sm:p-4">
       {/* Search Bar */}
@@ -278,7 +323,14 @@ export const ClientSearch: React.FC<ClientSearchProps> = ({ onSelectClient, hist
             className="w-full p-4 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-xl flex items-center justify-between transition-all group"
           >
             <div className="text-left">
-              <p className="font-bold text-lg group-hover:text-indigo-400">{client.name}</p>
+              <div className="flex items-center gap-2">
+                <p className="font-bold text-lg group-hover:text-indigo-400">{client.name}</p>
+                {client.customerCode && (
+                  <span className="bg-indigo-500/20 text-indigo-300 text-[10px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider border border-indigo-500/20">
+                    {client.customerCode}
+                  </span>
+                )}
+              </div>
               <div className="flex gap-4 text-sm text-slate-400">
                 <span className="flex items-center gap-1"><Phone className="w-3 h-3" /> {maskPhone(client.phone)}</span>
                 {client.email && client.email !== 'None' && <span className="flex items-center gap-1"><Mail className="w-3 h-3" /> {maskEmail(client.email)}</span>}
@@ -468,6 +520,11 @@ export const ClientSearch: React.FC<ClientSearchProps> = ({ onSelectClient, hist
               <div>
                 <div className="flex items-center gap-2 mb-1">
                    <h3 className="text-2xl font-bold text-white">{viewingClient.name}</h3>
+                   {viewingClient.customerCode && (
+                     <span className="bg-indigo-500/20 text-indigo-300 text-[10px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider border border-indigo-500/20">
+                       {viewingClient.customerCode}
+                     </span>
+                   )}
                    {viewingClient.category === ClientCategory.CHILD && <span className="bg-blue-500/20 text-blue-300 text-[10px] font-bold px-2 py-0.5 rounded-full uppercase border border-blue-500/20">{t('common:clientCategory.child')}</span>}
                    {viewingClient.gender && <span className="bg-slate-700 text-slate-300 text-[10px] font-bold px-2 py-0.5 rounded-full uppercase">{viewingClient.gender === ClientGender.MALE ? t('common:gender.male') : viewingClient.gender === ClientGender.FEMALE ? t('common:gender.female') : t('common:gender.other')}</span>}
                 </div>
@@ -524,13 +581,11 @@ export const ClientSearch: React.FC<ClientSearchProps> = ({ onSelectClient, hist
 
                  {viewingClient.phone ? (
                    <button
-                     onClick={() => {
-                       setViewingClient(null);
-                       navigate(`/client/${encodeURIComponent(viewingClient.phone)}`);
-                     }}
+                     onClick={() => fetchFullProfile(viewingClient.phone)}
+                     disabled={loadingProfile}
                      className="w-full bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white font-bold py-3 rounded-xl flex items-center justify-center gap-2 border border-slate-700 transition-all"
                    >
-                     <ExternalLink className="w-4 h-4" /> {t('clientProfile.viewFullProfile')}
+                     {loadingProfile ? <Loader2 className="w-4 h-4 animate-spin" /> : <ExternalLink className="w-4 h-4" />} {t('clientProfile.viewFullProfile')}
                    </button>
                  ) : (
                    <div className="w-full bg-slate-800/50 text-slate-500 font-bold py-3 rounded-xl flex items-center justify-center gap-2 border border-slate-700/50 cursor-not-allowed">
@@ -609,6 +664,146 @@ export const ClientSearch: React.FC<ClientSearchProps> = ({ onSelectClient, hist
                     )}
                   </div>
                </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Full Profile Modal */}
+      {fullProfile && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="bg-slate-900 w-full max-w-lg rounded-3xl shadow-2xl border border-slate-700 max-h-[90vh] flex flex-col overflow-hidden">
+            {/* Header */}
+            <div className="p-6 border-b border-slate-800 bg-gradient-to-r from-indigo-600 to-purple-600">
+              <div className="flex justify-between items-start">
+                <div>
+                  <div className="flex items-center gap-2 mb-2">
+                    <h3 className="text-2xl font-bold text-white">{fullProfile.clientName || 'Unknown'}</h3>
+                    {fullProfile.customerCode && (
+                      <span className="bg-white/20 text-white text-[10px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider flex items-center gap-1">
+                        <Hash className="w-3 h-3" />
+                        {fullProfile.customerCode}
+                      </span>
+                    )}
+                    {fullProfile.isVip && (
+                      <span className="bg-yellow-400/20 text-yellow-300 text-[10px] font-bold px-2 py-0.5 rounded-full uppercase border border-yellow-400/30">
+                        <Star className="w-3 h-3 inline mr-0.5" />VIP
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex flex-col gap-1 text-sm text-white/70">
+                    <span className="flex items-center gap-2"><Phone className="w-3 h-3" /> {fullProfile.clientPhone}</span>
+                    {fullProfile.clientEmail && <span className="flex items-center gap-2"><Mail className="w-3 h-3" /> {fullProfile.clientEmail}</span>}
+                    {fullProfile.place && <span className="flex items-center gap-2"><MapPin className="w-3 h-3" /> {fullProfile.place}</span>}
+                  </div>
+                </div>
+                <button
+                  onClick={() => setFullProfile(null)}
+                  className="p-2 bg-white/20 hover:bg-white/30 rounded-full text-white transition-colors"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+            </div>
+
+            {/* Stats */}
+            <div className="grid grid-cols-4 gap-2 p-4 border-b border-slate-800">
+              <div className="bg-slate-800 p-3 rounded-xl text-center border border-slate-700">
+                <p className="text-[9px] uppercase font-bold text-slate-500 mb-1">Visits</p>
+                <p className="text-lg font-black text-white">{fullProfile.totalVisits}</p>
+              </div>
+              <div className="bg-slate-800 p-3 rounded-xl text-center border border-slate-700">
+                <p className="text-[9px] uppercase font-bold text-slate-500 mb-1">Spent</p>
+                <p className="text-lg font-black text-indigo-400">{formatCurrency(fullProfile.totalSpent)}</p>
+              </div>
+              <div className="bg-slate-800 p-3 rounded-xl text-center border border-slate-700">
+                <p className="text-[9px] uppercase font-bold text-slate-500 mb-1">Avg</p>
+                <p className="text-lg font-black text-emerald-400">{formatCurrency(fullProfile.avgTicket)}</p>
+              </div>
+              <div className="bg-slate-800 p-3 rounded-xl text-center border border-slate-700">
+                <p className="text-[9px] uppercase font-bold text-slate-500 mb-1">Points</p>
+                <p className="text-lg font-black text-yellow-400">{fullProfile.loyaltyPoints}</p>
+              </div>
+            </div>
+
+            {/* Details & History */}
+            <div className="overflow-y-auto p-6 space-y-5">
+              {/* Info Row */}
+              <div className="flex flex-wrap gap-2">
+                {fullProfile.gender && (
+                  <span className="bg-slate-800 text-slate-300 text-[10px] font-bold px-2 py-1 rounded-full uppercase border border-slate-700">{fullProfile.gender}</span>
+                )}
+                {fullProfile.category && (
+                  <span className="bg-slate-800 text-slate-300 text-[10px] font-bold px-2 py-1 rounded-full uppercase border border-slate-700">{fullProfile.category}</span>
+                )}
+                {fullProfile.registrationSource && (
+                  <span className="bg-slate-800 text-slate-300 text-[10px] font-bold px-2 py-1 rounded-full uppercase border border-slate-700">Via {fullProfile.registrationSource}</span>
+                )}
+                {fullProfile.dateOfBirth && (
+                  <span className="bg-slate-800 text-slate-300 text-[10px] font-bold px-2 py-1 rounded-full border border-slate-700 flex items-center gap-1">
+                    <Calendar className="w-3 h-3" /> {new Date(fullProfile.dateOfBirth).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
+                  </span>
+                )}
+                <span className={`text-[10px] font-bold px-2 py-1 rounded-full uppercase ${fullProfile.status === 'active' ? 'bg-green-500/20 text-green-300 border border-green-500/20' : 'bg-red-500/20 text-red-300 border border-red-500/20'}`}>
+                  {fullProfile.status}
+                </span>
+              </div>
+
+              {/* Visit Dates */}
+              <div className="grid grid-cols-2 gap-3">
+                {fullProfile.firstVisitDate && (
+                  <div className="bg-slate-800/50 border border-slate-700/50 rounded-xl p-3">
+                    <p className="text-[9px] uppercase font-bold text-slate-500 mb-1">First Visit</p>
+                    <p className="text-sm font-bold text-slate-300">{new Date(fullProfile.firstVisitDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</p>
+                  </div>
+                )}
+                {fullProfile.lastVisitDate && (
+                  <div className="bg-slate-800/50 border border-slate-700/50 rounded-xl p-3">
+                    <p className="text-[9px] uppercase font-bold text-slate-500 mb-1">Last Visit</p>
+                    <p className="text-sm font-bold text-slate-300">{new Date(fullProfile.lastVisitDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</p>
+                  </div>
+                )}
+              </div>
+
+              {/* Service History */}
+              <div>
+                <h4 className="flex items-center gap-2 font-bold text-slate-300 mb-3 uppercase text-xs tracking-wider">
+                  <HistoryIcon className="w-4 h-4" /> Service History
+                </h4>
+                <div className="space-y-3">
+                  {fullProfileHistory.length === 0 ? (
+                    <p className="text-center text-slate-500 py-6 italic text-sm">No service history yet</p>
+                  ) : (
+                    fullProfileHistory.map((visit: any, idx: number) => (
+                      <div key={idx} className="bg-slate-800/50 border border-slate-800 rounded-xl p-3">
+                        <div className="flex justify-between items-center mb-1">
+                          <span className="text-xs font-bold text-slate-300 flex items-center gap-1.5">
+                            <Calendar className="w-3 h-3 text-indigo-400" />
+                            {new Date(visit.visit_date || visit.visitDate || visit.start_time).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
+                          </span>
+                          <span className="text-xs font-mono text-indigo-400">
+                            {formatCurrency(parseFloat(visit.total_spent || visit.totalSpent || visit.total_amount || 0))}
+                          </span>
+                        </div>
+                        {(visit.services_list || visit.servicesList || visit.staff_name) && (
+                          <p className="text-xs text-slate-400 mt-1">
+                            {visit.services_list || visit.servicesList}
+                            {visit.staff_name && <span className="text-slate-500"> &middot; {visit.staff_name}</span>}
+                          </p>
+                        )}
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+
+              {/* Back button */}
+              <button
+                onClick={() => setFullProfile(null)}
+                className="w-full bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white font-bold py-3 rounded-xl flex items-center justify-center gap-2 border border-slate-700 transition-all"
+              >
+                <ArrowLeft className="w-4 h-4" /> Back
+              </button>
             </div>
           </div>
         </div>

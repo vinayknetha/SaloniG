@@ -55,7 +55,37 @@ const ClientProfilePage: React.FC = () => {
         return;
       }
       const profileData = await profileRes.json();
-      setProfile(profileData);
+      const raw = profileData.data || profileData;
+      // Map snake_case DB columns to camelCase for the ClientProfile interface
+      setProfile({
+        ...raw,
+        profileId: raw.profileId || raw.profile_id,
+        clientPhone: raw.clientPhone || raw.client_phone,
+        clientName: raw.clientName || raw.client_name,
+        clientEmail: raw.clientEmail || raw.client_email,
+        customerCode: raw.customerCode || raw.customer_code,
+        dateOfBirth: raw.dateOfBirth || raw.date_of_birth,
+        profilePhotoUrl: raw.profilePhotoUrl || raw.profile_photo_url,
+        businessId: raw.businessId || raw.business_id,
+        primaryStoreId: raw.primaryStoreId || raw.primary_store_id,
+        preferredStaffId: raw.preferredStaffId || raw.preferred_staff_id,
+        preferredStaffName: raw.preferredStaffName || raw.preferred_staff_name,
+        preferredCommunication: raw.preferredCommunication || raw.preferred_communication,
+        marketingOptIn: raw.marketingOptIn ?? raw.marketing_opt_in,
+        stylePreferences: raw.stylePreferences || raw.style_preferences,
+        totalVisits: parseInt(raw.totalVisits || raw.total_visits) || 0,
+        totalSpent: parseFloat(raw.totalSpent || raw.total_spent) || 0,
+        avgTicket: parseFloat(raw.avgTicket || raw.avg_ticket) || 0,
+        firstVisitDate: raw.firstVisitDate || raw.first_visit_date,
+        lastVisitDate: raw.lastVisitDate || raw.last_visit_date,
+        daysSinceLastVisit: raw.daysSinceLastVisit ?? raw.days_since_last_visit,
+        isVip: raw.isVip ?? raw.is_vip ?? false,
+        vipSince: raw.vipSince || raw.vip_since,
+        status: raw.status || 'active',
+        createdAt: raw.createdAt || raw.created_at,
+        updatedAt: raw.updatedAt || raw.updated_at,
+        tags: raw.tags || [],
+      });
 
       // Fetch notes, photos, history, and tags in parallel
       const businessQuery = businessId ? `?businessId=${businessId}` : '';
