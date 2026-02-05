@@ -133,34 +133,30 @@ export const AppointmentsDashboard: React.FC<Props> = ({ stores, staff, currentU
     );
   };
 
-  const openAssignModal = async (appointment: Appointment) => {
-    setSelectedStaffId(appointment.preferredStaffId || '');
-    setAssignModal({ open: true, appointment });
-
-    // Fetch staff for this store from API
+  const fetchClockedInStaff = async (storeId: string) => {
     setLoadingStoreStaff(true);
     try {
-      const res = await fetch(`/api/staff/availability?storeId=${appointment.storeId}&date=${appointment.appointmentDate}`);
+      // Fetch only clocked-in (logged-in) staff for this store
+      const res = await fetch(`/api/store-operations/clocked-in-staff/${storeId}`);
       if (res.ok) {
         const data = await res.json();
         setStoreStaffList(data || []);
       } else {
-        // Fallback to stores staff endpoint
-        const fallbackRes = await fetch(`/api/stores/${appointment.storeId}/staff`);
-        if (fallbackRes.ok) {
-          const fallbackData = await fallbackRes.json();
-          setStoreStaffList(fallbackData.data || []);
-        } else {
-          throw new Error('Failed to load staff');
-        }
+        throw new Error('Failed to load staff');
       }
     } catch (error) {
-      console.error('Failed to fetch store staff:', error);
+      console.error('Failed to fetch clocked-in staff:', error);
       setStoreStaffList([]);
       toast.error('Unable to load staff list', 'Please try again or select from available options.');
     } finally {
       setLoadingStoreStaff(false);
     }
+  };
+
+  const openAssignModal = async (appointment: Appointment) => {
+    setSelectedStaffId(appointment.preferredStaffId || '');
+    setAssignModal({ open: true, appointment });
+    await fetchClockedInStaff(appointment.storeId);
   };
 
   const confirmWithAssignment = async () => {
@@ -181,30 +177,7 @@ export const AppointmentsDashboard: React.FC<Props> = ({ stores, staff, currentU
   const openAssignCheckedInModal = async (appointment: Appointment) => {
     setSelectedStaffId(appointment.preferredStaffId || '');
     setStartModal({ open: true, appointment });
-
-    // Fetch staff for this store from API
-    setLoadingStoreStaff(true);
-    try {
-      const res = await fetch(`/api/staff/availability?storeId=${appointment.storeId}&date=${appointment.appointmentDate}`);
-      if (res.ok) {
-        const data = await res.json();
-        setStoreStaffList(data || []);
-      } else {
-        // Fallback to stores staff endpoint
-        const fallbackRes = await fetch(`/api/stores/${appointment.storeId}/staff`);
-        if (fallbackRes.ok) {
-          const fallbackData = await fallbackRes.json();
-          setStoreStaffList(fallbackData.data || []);
-        } else {
-          throw new Error('Failed to load staff');
-        }
-      }
-    } catch (error) {
-      console.error('Failed to fetch store staff:', error);
-      setStoreStaffList([]);
-    } finally {
-      setLoadingStoreStaff(false);
-    }
+    await fetchClockedInStaff(appointment.storeId);
   };
 
   const confirmAssignment = async () => {
