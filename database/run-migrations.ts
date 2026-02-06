@@ -74,17 +74,21 @@ async function runMigrations() {
 
       const sql = readFileSync(join(migrationsDir, file), 'utf-8');
 
+      // Use a single client to ensure BEGIN/COMMIT run on the same connection
+      const client = await pool.connect();
       try {
-        await pool.query('BEGIN');
-        await pool.query(sql);
-        await pool.query('INSERT INTO _migrations (filename) VALUES ($1)', [file]);
-        await pool.query('COMMIT');
+        await client.query('BEGIN');
+        await client.query(sql);
+        await client.query('INSERT INTO _migrations (filename) VALUES ($1)', [file]);
+        await client.query('COMMIT');
         console.log(`✅ Applied ${file}`);
         migrationsRun++;
       } catch (error: any) {
-        await pool.query('ROLLBACK');
+        await client.query('ROLLBACK');
         console.error(`❌ Failed to apply ${file}:`, error.message);
         throw error;
+      } finally {
+        client.release();
       }
     }
 
