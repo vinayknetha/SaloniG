@@ -324,6 +324,32 @@ pool.query('SELECT 1').then(async () => {
   } catch (checkErr: any) {
     console.error('Schema check error:', checkErr.message);
   }
+
+  // Self-healing: ensure rewards columns exist (migration 043)
+  try {
+    const rewardsCols = await pool.query(`
+      SELECT column_name FROM information_schema.columns
+      WHERE table_name = 'loyalty_settings' AND column_name = 'points_per_visit'
+    `);
+    if (rewardsCols.rows.length === 0) {
+      console.log('⚠ Missing rewards columns detected. Applying fixes...');
+      await pool.query(`
+        ALTER TABLE loyalty_settings
+        ADD COLUMN IF NOT EXISTS points_per_visit INTEGER DEFAULT 10,
+        ADD COLUMN IF NOT EXISTS earn_mode VARCHAR(20) DEFAULT 'per_visit',
+        ADD COLUMN IF NOT EXISTS reminder_interval_days INTEGER DEFAULT 25,
+        ADD COLUMN IF NOT EXISTS reminder_enabled BOOLEAN DEFAULT FALSE,
+        ADD COLUMN IF NOT EXISTS reminder_message_template TEXT
+      `);
+      await pool.query(`
+        ALTER TABLE client_profiles
+        ADD COLUMN IF NOT EXISTS last_reminder_sent_at TIMESTAMP
+      `);
+      console.log('✓ Rewards schema fixes applied');
+    }
+  } catch (rewardsErr: any) {
+    console.error('Rewards schema check error:', rewardsErr.message);
+  }
 }).catch((err) => {
   console.error('✗ Database connection failed:', err.message);
 });
