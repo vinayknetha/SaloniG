@@ -481,7 +481,11 @@ app.post('/api/auth/register', writeLimiter, validate(registerSchema), async (re
       storeCity: req.body.storeCity,
       storeState: req.body.storeState,
       storePincode: req.body.storePincode,
-      storePhone: req.body.storePhone
+      storePhone: req.body.storePhone,
+      subscriptionChoice: req.body.subscriptionChoice,
+      numberOfStores: req.body.numberOfStores,
+      numberOfEmployees: req.body.numberOfEmployees,
+      seatCapacity: req.body.seatCapacity
     });
 
     if (!result.success) {
@@ -492,7 +496,7 @@ app.post('/api/auth/register', writeLimiter, validate(registerSchema), async (re
       userId: result.userId,
       businessId: result.businessId,
       storeId: result.storeId
-    }, 'Registration successful. Please check your email to verify your account.');
+    }, 'Registration submitted successfully. Your application is pending approval.');
   } catch (error) {
     console.error('Registration error:', error);
     sendInternalError(res, 'Registration failed');
@@ -1283,6 +1287,10 @@ app.get('/api/tenants', async (req, res) => {
         be.primary_phone as "contactPhone",
         be.status,
         be.created_at as "joinedAt",
+        be.subscription_type as "subscriptionType",
+        be.trial_ends_at as "trialEndsAt",
+        be.planned_stores as "plannedStores",
+        be.planned_employees as "plannedEmployees",
         u.display_name as "ownerName",
         u.email as "ownerEmail",
         (SELECT COUNT(*) FROM stores WHERE business_id = be.business_id AND is_deleted = false) as "storeCount",
@@ -1341,12 +1349,26 @@ app.get('/api/tenants/:id', async (req, res) => {
         be.suspension_reason as "suspensionReason",
         be.suspended_at as "suspendedAt",
         be.created_at as "joinedAt",
+        be.subscription_type as "subscriptionType",
+        be.trial_started_at as "trialStartedAt",
+        be.trial_ends_at as "trialEndsAt",
+        be.planned_stores as "plannedStores",
+        be.planned_employees as "plannedEmployees",
+        be.planned_seat_capacity as "plannedSeatCapacity",
+        be.registration_pricing as "registrationPricing",
+        be.approved_at as "approvedAt",
+        be.rejected_at as "rejectedAt",
+        be.rejection_reason as "rejectionReason",
         u.user_id as "ownerId",
         u.display_name as "ownerName",
         u.email as "ownerEmail",
-        u.phone as "ownerPhone"
+        u.phone as "ownerPhone",
+        approver.display_name as "approvedByName",
+        (SELECT COUNT(*) FROM stores WHERE business_id = be.business_id AND is_deleted = false) as "storeCount",
+        (SELECT COUNT(*) FROM staff WHERE business_id = be.business_id AND is_deleted = false) as "staffCount"
       FROM business_entities be
       LEFT JOIN users u ON be.owner_user_id = u.user_id
+      LEFT JOIN users approver ON be.approved_by = approver.user_id
       WHERE be.business_id = $1 AND be.is_deleted = false
     `, [id]);
 
@@ -1354,7 +1376,63 @@ app.get('/api/tenants/:id', async (req, res) => {
       return sendNotFound(res, 'Tenant not found');
     }
 
-    sendSuccess(res, result.rows[0]);
+    const tenant = result.rows[0];
+
+    // Use stored registration pricing if available, otherwise calculate (for older records)
+    let pricing = tenant.registrationPricing;
+
+    // Check if stored pricing has all required fields (older records may have partial data)
+    const requiredPricingFields = ['pricePerStore', 'storesCost', 'includedEmployees', 'includedEmployeesPerStore', 'estimatedMonthly'];
+    const isPricingComplete = pricing && typeof pricing === 'object' &&
+      requiredPricingFields.every((field: string) => pricing[field] !== undefined && pricing[field] !== null);
+
+    if (!isPricingComplete) {
+      // Calculate pricing for records that don't have stored pricing or have incomplete data
+      const pricingResult = await pool.query(`
+        SELECT config_key, config_value FROM pricing_config WHERE is_active = true
+      `);
+      const pricingConfig: Record<string, number> = {};
+      pricingResult.rows.forEach((row: { config_key: string; config_value: number }) => {
+        pricingConfig[row.config_key] = parseFloat(String(row.config_value));
+      });
+
+      const pricePerStore = pricingConfig['price_per_store'] || 5000;
+      const includedEmployeesPerStore = pricingConfig['included_employees_per_store'] || 5;
+      const pricePerExtraEmployee = pricingConfig['price_per_extra_employee'] || 500;
+
+      const plannedStores = tenant.plannedStores || 1;
+      const plannedEmployees = tenant.plannedEmployees || 0;
+      const plannedSeatCapacity = tenant.plannedSeatCapacity || 0;
+
+      const storesCost = plannedStores * pricePerStore;
+      const includedEmployees = plannedStores * includedEmployeesPerStore;
+      const extraEmployees = Math.max(0, plannedEmployees - includedEmployees);
+      const extraEmployeesCost = extraEmployees * pricePerExtraEmployee;
+      const estimatedMonthly = storesCost + extraEmployeesCost;
+
+      pricing = {
+        pricePerStore,
+        includedEmployeesPerStore,
+        pricePerExtraEmployee,
+        plannedStores,
+        plannedEmployees,
+        plannedSeatCapacity,
+        storesCost,
+        includedEmployees,
+        extraEmployees,
+        extraEmployeesCost,
+        estimatedMonthly,
+        isCalculated: true // Flag to indicate this was calculated, not stored
+      };
+    }
+
+    // Remove registrationPricing from response (already included as pricing)
+    const { registrationPricing, ...tenantData } = tenant;
+
+    sendSuccess(res, {
+      ...tenantData,
+      pricing
+    });
   } catch (error) {
     console.error('Error fetching tenant:', error);
     sendInternalError(res, 'Failed to fetch tenant');
@@ -1689,6 +1767,162 @@ app.put('/api/tenants/:id', writeLimiter, validate(updateTenantSchema), async (r
   } catch (error) {
     console.error('Error updating tenant:', error);
     sendInternalError(res, 'Failed to update tenant');
+  }
+});
+
+// ============================================================================
+// TENANT APPROVAL WORKFLOW (SuperAdmin)
+// ============================================================================
+
+// Approve a pending tenant
+app.post('/api/tenants/:id/approve', writeLimiter, async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { approvedBy } = req.body;
+
+    if (!isValidUUID(id)) {
+      return sendBadRequest(res, 'Invalid tenant ID');
+    }
+
+    // Check if tenant exists and is pending
+    const tenantCheck = await pool.query(
+      'SELECT status FROM business_entities WHERE business_id = $1 AND is_deleted = false',
+      [id]
+    );
+
+    if (tenantCheck.rows.length === 0) {
+      return sendNotFound(res, 'Tenant not found');
+    }
+
+    if (tenantCheck.rows[0].status !== 'pending_approval') {
+      return sendBadRequest(res, 'Tenant is not pending approval');
+    }
+
+    // Approve the tenant
+    await pool.query(`
+      UPDATE business_entities
+      SET status = 'active',
+          approved_at = CURRENT_TIMESTAMP,
+          approved_by = $2,
+          updated_at = CURRENT_TIMESTAMP
+      WHERE business_id = $1
+    `, [id, approvedBy || null]);
+
+    // Also activate the owner user account
+    await pool.query(`
+      UPDATE users
+      SET status = 'active'
+      WHERE business_id = $1 AND user_type = 'owner'
+    `, [id]);
+
+    sendSuccess(res, { id, status: 'active' }, 'Tenant approved successfully');
+  } catch (error) {
+    console.error('Error approving tenant:', error);
+    sendInternalError(res, 'Failed to approve tenant');
+  }
+});
+
+// Reject a pending tenant
+app.post('/api/tenants/:id/reject', writeLimiter, async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { rejectedBy, reason } = req.body;
+
+    if (!isValidUUID(id)) {
+      return sendBadRequest(res, 'Invalid tenant ID');
+    }
+
+    // Check if tenant exists and is pending
+    const tenantCheck = await pool.query(
+      'SELECT status FROM business_entities WHERE business_id = $1 AND is_deleted = false',
+      [id]
+    );
+
+    if (tenantCheck.rows.length === 0) {
+      return sendNotFound(res, 'Tenant not found');
+    }
+
+    if (tenantCheck.rows[0].status !== 'pending_approval') {
+      return sendBadRequest(res, 'Tenant is not pending approval');
+    }
+
+    // Reject the tenant
+    await pool.query(`
+      UPDATE business_entities
+      SET status = 'rejected',
+          rejected_at = CURRENT_TIMESTAMP,
+          rejected_by = $2,
+          rejection_reason = $3,
+          updated_at = CURRENT_TIMESTAMP
+      WHERE business_id = $1
+    `, [id, rejectedBy || null, reason || null]);
+
+    // Also deactivate the owner user account
+    await pool.query(`
+      UPDATE users
+      SET status = 'inactive'
+      WHERE business_id = $1 AND user_type = 'owner'
+    `, [id]);
+
+    sendSuccess(res, { id, status: 'rejected' }, 'Tenant rejected');
+  } catch (error) {
+    console.error('Error rejecting tenant:', error);
+    sendInternalError(res, 'Failed to reject tenant');
+  }
+});
+
+// Extend free trial for a tenant
+app.post('/api/tenants/:id/extend-trial', writeLimiter, async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { days } = req.body;
+
+    if (!isValidUUID(id)) {
+      return sendBadRequest(res, 'Invalid tenant ID');
+    }
+
+    const daysToAdd = parseInt(days) || 7;
+    if (daysToAdd < 1 || daysToAdd > 365) {
+      return sendBadRequest(res, 'Days must be between 1 and 365');
+    }
+
+    // Check if tenant exists and is on free trial
+    const tenantCheck = await pool.query(
+      `SELECT subscription_type, trial_ends_at FROM business_entities WHERE business_id = $1 AND is_deleted = false`,
+      [id]
+    );
+
+    if (tenantCheck.rows.length === 0) {
+      return sendNotFound(res, 'Tenant not found');
+    }
+
+    if (tenantCheck.rows[0].subscription_type !== 'free_trial') {
+      return sendBadRequest(res, 'Tenant is not on free trial');
+    }
+
+    // Calculate new trial end date (extend from current end or from now if expired)
+    const currentEnd = tenantCheck.rows[0].trial_ends_at
+      ? new Date(tenantCheck.rows[0].trial_ends_at)
+      : new Date();
+    const baseDate = currentEnd > new Date() ? currentEnd : new Date();
+    const newEndDate = new Date(baseDate.getTime() + daysToAdd * 24 * 60 * 60 * 1000);
+
+    // Update trial end date
+    await pool.query(`
+      UPDATE business_entities
+      SET trial_ends_at = $2,
+          updated_at = CURRENT_TIMESTAMP
+      WHERE business_id = $1
+    `, [id, newEndDate]);
+
+    sendSuccess(res, {
+      id,
+      trialEndsAt: newEndDate.toISOString(),
+      daysAdded: daysToAdd
+    }, `Trial extended by ${daysToAdd} days`);
+  } catch (error) {
+    console.error('Error extending trial:', error);
+    sendInternalError(res, 'Failed to extend trial');
   }
 });
 
@@ -2282,9 +2516,9 @@ app.get('/api/stores', async (req, res) => {
     const conditions: string[] = [];
     const params: any[] = [];
 
-    // Exclude stores from suspended businesses unless includeAll=true (for admin use)
+    // Only show stores from approved (active) businesses unless includeAll=true (for admin use)
     if (includeAll !== 'true') {
-      conditions.push(`be.status != 'suspended'`);
+      conditions.push(`be.status = 'active'`);
     }
 
     if (businessId) {

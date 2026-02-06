@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Building2, Plus, Search, Users, MapPin, Loader2, X, Eye, EyeOff, CheckCircle, AlertCircle } from 'lucide-react';
+import { Building2, Plus, Search, Users, MapPin, Loader2, X, Eye, EyeOff, CheckCircle, AlertCircle, Clock, XCircle, Check, Calendar, CreditCard, Gift, Mail, Phone, User, Store, Briefcase } from 'lucide-react';
 
 interface Tenant {
   id: string;
@@ -14,6 +14,47 @@ interface Tenant {
   ownerEmail?: string;
   storeCount: number;
   staffCount: number;
+  subscriptionType?: string;
+  trialEndsAt?: string;
+  plannedStores?: number;
+  plannedEmployees?: number;
+}
+
+interface TenantDetail extends Tenant {
+  businessType?: string;
+  registrationNumber?: string;
+  gstin?: string;
+  panNumber?: string;
+  addressLine1?: string;
+  addressLine2?: string;
+  city?: string;
+  state?: string;
+  pincode?: string;
+  ownerPhone?: string;
+  ownerId?: string;
+  trialStartedAt?: string;
+  approvedAt?: string;
+  approvedByName?: string;
+  rejectedAt?: string;
+  rejectionReason?: string;
+  suspensionReason?: string;
+  suspendedAt?: string;
+  plannedSeatCapacity?: number;
+  pricing?: {
+    pricePerStore: number;
+    includedEmployeesPerStore: number;
+    pricePerExtraEmployee: number;
+    plannedStores: number;
+    plannedEmployees: number;
+    plannedSeatCapacity: number;
+    storesCost: number;
+    includedEmployees: number;
+    extraEmployees: number;
+    extraEmployeesCost: number;
+    estimatedMonthly: number;
+    calculatedAt?: string;
+    isCalculated?: boolean;
+  };
 }
 
 interface CreateTenantForm {
@@ -71,6 +112,24 @@ export const TenantManagement: React.FC = () => {
     storePincode: '',
     storePhone: ''
   });
+
+  // Approval workflow state
+  const [approvingId, setApprovingId] = useState<string | null>(null);
+  const [rejectingId, setRejectingId] = useState<string | null>(null);
+  const [showRejectModal, setShowRejectModal] = useState(false);
+  const [rejectTenantId, setRejectTenantId] = useState<string | null>(null);
+  const [rejectReason, setRejectReason] = useState('');
+
+  // Trial extension state
+  const [showExtendTrialModal, setShowExtendTrialModal] = useState(false);
+  const [extendTrialTenantId, setExtendTrialTenantId] = useState<string | null>(null);
+  const [extendTrialDays, setExtendTrialDays] = useState('7');
+  const [extendingTrial, setExtendingTrial] = useState(false);
+
+  // Tenant detail state
+  const [showDetailModal, setShowDetailModal] = useState(false);
+  const [selectedTenant, setSelectedTenant] = useState<TenantDetail | null>(null);
+  const [loadingDetail, setLoadingDetail] = useState(false);
 
   useEffect(() => {
     fetchTenants();
@@ -163,14 +222,137 @@ export const TenantManagement: React.FC = () => {
     resetForm();
   };
 
+  const handleApproveTenant = async (tenantId: string) => {
+    setApprovingId(tenantId);
+    try {
+      const response = await fetch(`/api/tenants/${tenantId}/approve`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({})
+      });
+
+      if (response.ok) {
+        fetchTenants();
+      }
+    } catch (error) {
+      console.error('Failed to approve tenant:', error);
+    } finally {
+      setApprovingId(null);
+    }
+  };
+
+  const handleRejectTenant = async () => {
+    if (!rejectTenantId) return;
+
+    setRejectingId(rejectTenantId);
+    try {
+      const response = await fetch(`/api/tenants/${rejectTenantId}/reject`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reason: rejectReason })
+      });
+
+      if (response.ok) {
+        setShowRejectModal(false);
+        setRejectTenantId(null);
+        setRejectReason('');
+        fetchTenants();
+      }
+    } catch (error) {
+      console.error('Failed to reject tenant:', error);
+    } finally {
+      setRejectingId(null);
+    }
+  };
+
+  const openRejectModal = (tenantId: string) => {
+    setRejectTenantId(tenantId);
+    setRejectReason('');
+    setShowRejectModal(true);
+  };
+
+  const openExtendTrialModal = (tenantId: string) => {
+    setExtendTrialTenantId(tenantId);
+    setExtendTrialDays('7');
+    setShowExtendTrialModal(true);
+  };
+
+  const handleExtendTrial = async () => {
+    if (!extendTrialTenantId) return;
+
+    setExtendingTrial(true);
+    try {
+      const response = await fetch(`/api/tenants/${extendTrialTenantId}/extend-trial`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ days: parseInt(extendTrialDays) })
+      });
+
+      if (response.ok) {
+        setShowExtendTrialModal(false);
+        setExtendTrialTenantId(null);
+        fetchTenants();
+      }
+    } catch (error) {
+      console.error('Failed to extend trial:', error);
+    } finally {
+      setExtendingTrial(false);
+    }
+  };
+
+  const fetchTenantDetail = async (tenantId: string) => {
+    setLoadingDetail(true);
+    setShowDetailModal(true);
+    try {
+      const response = await fetch(`/api/tenants/${tenantId}`);
+      if (response.ok) {
+        const result = await response.json();
+        setSelectedTenant(result.data);
+      }
+    } catch (error) {
+      console.error('Failed to fetch tenant details:', error);
+    } finally {
+      setLoadingDetail(false);
+    }
+  };
+
+  const closeDetailModal = () => {
+    setShowDetailModal(false);
+    setSelectedTenant(null);
+  };
+
+  const getTrialStatus = (tenant: Tenant) => {
+    if (tenant.subscriptionType !== 'free_trial' || !tenant.trialEndsAt) return null;
+    const daysLeft = Math.ceil((new Date(tenant.trialEndsAt).getTime() - Date.now()) / (1000 * 60 * 60 * 24));
+    if (daysLeft < 0) return { text: 'Expired', color: 'text-red-400', urgent: true };
+    if (daysLeft <= 3) return { text: `${daysLeft}d left`, color: 'text-amber-400', urgent: true };
+    return { text: `${daysLeft}d left`, color: 'text-green-400', urgent: false };
+  };
+
+  const pendingCount = tenants.filter(t => t.status === 'pending_approval').length;
+
   const getStatusBadge = (status: string) => {
     const colors: Record<string, string> = {
       active: 'bg-green-500/10 text-green-400 border-green-500/20',
       inactive: 'bg-slate-500/10 text-slate-400 border-slate-500/20',
       suspended: 'bg-red-500/10 text-red-400 border-red-500/20',
-      trial: 'bg-amber-500/10 text-amber-400 border-amber-500/20'
+      trial: 'bg-amber-500/10 text-amber-400 border-amber-500/20',
+      pending_approval: 'bg-amber-500/10 text-amber-400 border-amber-500/20',
+      rejected: 'bg-red-500/10 text-red-400 border-red-500/20'
     };
     return colors[status] || colors.inactive;
+  };
+
+  const getStatusLabel = (status: string) => {
+    const labels: Record<string, string> = {
+      pending_approval: 'PENDING',
+      active: 'ACTIVE',
+      inactive: 'INACTIVE',
+      suspended: 'SUSPENDED',
+      rejected: 'REJECTED',
+      trial: 'TRIAL'
+    };
+    return labels[status] || status.toUpperCase();
   };
 
   return (
@@ -208,11 +390,24 @@ export const TenantManagement: React.FC = () => {
           className="bg-slate-800 border border-slate-700 rounded-xl py-2.5 px-4 text-white focus:border-indigo-500 outline-none"
         >
           <option value="">All Status</option>
+          <option value="pending_approval">Pending Approval {pendingCount > 0 ? `(${pendingCount})` : ''}</option>
           <option value="active">Active</option>
           <option value="inactive">Inactive</option>
           <option value="suspended">Suspended</option>
+          <option value="rejected">Rejected</option>
           <option value="trial">Trial</option>
         </select>
+
+        {/* Pending Approval Badge */}
+        {pendingCount > 0 && statusFilter !== 'pending_approval' && (
+          <button
+            onClick={() => setStatusFilter('pending_approval')}
+            className="flex items-center gap-2 bg-amber-500/10 text-amber-400 border border-amber-500/20 px-4 py-2.5 rounded-xl font-bold text-sm hover:bg-amber-500/20 transition-colors"
+          >
+            <Clock className="w-4 h-4" />
+            {pendingCount} Pending Approval
+          </button>
+        )}
       </div>
 
       {/* Tenants Table */}
@@ -235,14 +430,20 @@ export const TenantManagement: React.FC = () => {
                   <th className="px-6 py-4 text-left">Business</th>
                   <th className="px-6 py-4 text-left">Owner</th>
                   <th className="px-6 py-4 text-left">Status</th>
+                  <th className="px-6 py-4 text-left">Plan</th>
                   <th className="px-6 py-4 text-center">Stores</th>
                   <th className="px-6 py-4 text-center">Staff</th>
                   <th className="px-6 py-4 text-left">Joined</th>
+                  <th className="px-6 py-4 text-center">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800">
                 {tenants.map(tenant => (
-                  <tr key={tenant.id} className="hover:bg-slate-800/50 transition-colors">
+                  <tr
+                    key={tenant.id}
+                    className="hover:bg-slate-800/50 transition-colors cursor-pointer"
+                    onClick={() => fetchTenantDetail(tenant.id)}
+                  >
                     <td className="px-6 py-4">
                       <div className="flex items-center gap-3">
                         <div className="w-10 h-10 rounded-xl bg-slate-800 flex items-center justify-center font-bold text-indigo-400 border border-slate-700">
@@ -269,8 +470,30 @@ export const TenantManagement: React.FC = () => {
                     </td>
                     <td className="px-6 py-4">
                       <span className={`px-2 py-1 rounded-md text-[10px] font-black uppercase tracking-wider border ${getStatusBadge(tenant.status)}`}>
-                        {tenant.status}
+                        {getStatusLabel(tenant.status)}
                       </span>
+                    </td>
+                    <td className="px-6 py-4">
+                      {tenant.subscriptionType === 'free_trial' ? (
+                        <div className="flex flex-col gap-1">
+                          <span className="flex items-center gap-1.5 text-xs font-bold text-green-400">
+                            <Gift className="w-3.5 h-3.5" />
+                            Free Trial
+                          </span>
+                          {getTrialStatus(tenant) && (
+                            <span className={`text-[10px] font-bold ${getTrialStatus(tenant)?.color}`}>
+                              {getTrialStatus(tenant)?.text}
+                            </span>
+                          )}
+                        </div>
+                      ) : tenant.subscriptionType === 'paid_subscription' ? (
+                        <span className="flex items-center gap-1.5 text-xs font-bold text-indigo-400">
+                          <CreditCard className="w-3.5 h-3.5" />
+                          Paid
+                        </span>
+                      ) : (
+                        <span className="text-slate-500 text-xs">-</span>
+                      )}
                     </td>
                     <td className="px-6 py-4 text-center">
                       <div className="flex items-center justify-center gap-1 text-slate-300">
@@ -286,6 +509,49 @@ export const TenantManagement: React.FC = () => {
                     </td>
                     <td className="px-6 py-4 text-slate-500 text-sm">
                       {new Date(tenant.joinedAt).toLocaleDateString()}
+                    </td>
+                    <td className="px-6 py-4" onClick={(e) => e.stopPropagation()}>
+                      <div className="flex items-center justify-center gap-2">
+                        {tenant.status === 'pending_approval' ? (
+                          <>
+                            <button
+                              onClick={() => handleApproveTenant(tenant.id)}
+                              disabled={approvingId === tenant.id}
+                              className="p-2 bg-green-500/10 hover:bg-green-500/20 text-green-400 rounded-lg transition-colors disabled:opacity-50"
+                              title="Approve"
+                            >
+                              {approvingId === tenant.id ? (
+                                <Loader2 className="w-4 h-4 animate-spin" />
+                              ) : (
+                                <Check className="w-4 h-4" />
+                              )}
+                            </button>
+                            <button
+                              onClick={() => openRejectModal(tenant.id)}
+                              className="p-2 bg-red-500/10 hover:bg-red-500/20 text-red-400 rounded-lg transition-colors"
+                              title="Reject"
+                            >
+                              <XCircle className="w-4 h-4" />
+                            </button>
+                          </>
+                        ) : tenant.subscriptionType === 'free_trial' && tenant.status === 'active' ? (
+                          <button
+                            onClick={() => openExtendTrialModal(tenant.id)}
+                            className="p-2 bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-400 rounded-lg transition-colors"
+                            title="Extend Trial"
+                          >
+                            <Calendar className="w-4 h-4" />
+                          </button>
+                        ) : (
+                          <button
+                            onClick={() => fetchTenantDetail(tenant.id)}
+                            className="p-2 bg-slate-700/50 hover:bg-slate-700 text-slate-400 rounded-lg transition-colors"
+                            title="View Details"
+                          >
+                            <Eye className="w-4 h-4" />
+                          </button>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -526,6 +792,536 @@ export const TenantManagement: React.FC = () => {
                 </button>
               </div>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* Reject Confirmation Modal */}
+      {showRejectModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm">
+          <div className="bg-slate-900 w-full max-w-md rounded-2xl shadow-2xl border border-slate-700">
+            <div className="p-6 border-b border-slate-800">
+              <h3 className="text-lg font-bold text-white flex items-center gap-2">
+                <XCircle className="w-5 h-5 text-red-400" />
+                Reject Tenant Application
+              </h3>
+            </div>
+
+            <div className="p-6 space-y-4">
+              <p className="text-slate-400 text-sm">
+                Are you sure you want to reject this tenant application? The business owner will not be able to access the platform.
+              </p>
+
+              <div className="space-y-2">
+                <label className="text-xs font-bold text-slate-500 uppercase">Rejection Reason (Optional)</label>
+                <textarea
+                  value={rejectReason}
+                  onChange={(e) => setRejectReason(e.target.value)}
+                  placeholder="Provide a reason for rejection..."
+                  className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 text-white placeholder:text-slate-600 focus:border-red-500 outline-none resize-none h-24"
+                />
+              </div>
+            </div>
+
+            <div className="p-6 border-t border-slate-800 flex justify-end gap-3">
+              <button
+                onClick={() => {
+                  setShowRejectModal(false);
+                  setRejectTenantId(null);
+                  setRejectReason('');
+                }}
+                className="px-5 py-2.5 bg-slate-800 hover:bg-slate-700 text-white font-bold rounded-xl transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleRejectTenant}
+                disabled={rejectingId !== null}
+                className="px-5 py-2.5 bg-red-600 hover:bg-red-500 disabled:opacity-50 text-white font-bold rounded-xl transition-colors flex items-center gap-2"
+              >
+                {rejectingId ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    Rejecting...
+                  </>
+                ) : (
+                  <>
+                    <XCircle className="w-4 h-4" />
+                    Reject Application
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Extend Trial Modal */}
+      {showExtendTrialModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm">
+          <div className="bg-slate-900 w-full max-w-md rounded-2xl shadow-2xl border border-slate-700">
+            <div className="p-6 border-b border-slate-800">
+              <h3 className="text-lg font-bold text-white flex items-center gap-2">
+                <Calendar className="w-5 h-5 text-indigo-400" />
+                Extend Free Trial
+              </h3>
+            </div>
+
+            <div className="p-6 space-y-4">
+              <p className="text-slate-400 text-sm">
+                Add more days to this tenant's free trial period.
+              </p>
+
+              <div className="space-y-2">
+                <label className="text-xs font-bold text-slate-500 uppercase">Days to Add</label>
+                <div className="grid grid-cols-4 gap-2">
+                  {['7', '14', '30', '60'].map(days => (
+                    <button
+                      key={days}
+                      type="button"
+                      onClick={() => setExtendTrialDays(days)}
+                      className={`py-3 rounded-xl font-bold text-sm transition-all ${
+                        extendTrialDays === days
+                          ? 'bg-indigo-600 text-white'
+                          : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                      }`}
+                    >
+                      {days}
+                    </button>
+                  ))}
+                </div>
+                <p className="text-xs text-slate-500 mt-2">
+                  Or enter custom days:
+                </p>
+                <input
+                  type="number"
+                  min="1"
+                  max="365"
+                  value={extendTrialDays}
+                  onChange={(e) => setExtendTrialDays(e.target.value)}
+                  className="w-full bg-slate-800 border border-slate-700 rounded-xl py-2.5 px-4 text-white focus:border-indigo-500 outline-none"
+                />
+              </div>
+            </div>
+
+            <div className="p-6 border-t border-slate-800 flex justify-end gap-3">
+              <button
+                onClick={() => {
+                  setShowExtendTrialModal(false);
+                  setExtendTrialTenantId(null);
+                }}
+                className="px-5 py-2.5 bg-slate-800 hover:bg-slate-700 text-white font-bold rounded-xl transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleExtendTrial}
+                disabled={extendingTrial || !extendTrialDays}
+                className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white font-bold rounded-xl transition-colors flex items-center gap-2"
+              >
+                {extendingTrial ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    Extending...
+                  </>
+                ) : (
+                  <>
+                    <Calendar className="w-4 h-4" />
+                    Extend by {extendTrialDays} Days
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Tenant Detail Modal */}
+      {showDetailModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm">
+          <div className="bg-slate-900 w-full max-w-3xl max-h-[90vh] rounded-3xl shadow-2xl border border-slate-700 overflow-hidden">
+            <div className="p-6 border-b border-slate-800 flex justify-between items-center">
+              <h3 className="text-xl font-bold text-white flex items-center gap-3">
+                <Building2 className="w-6 h-6 text-indigo-400" />
+                Tenant Registration Details
+              </h3>
+              <button onClick={closeDetailModal} className="text-slate-500 hover:text-white">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-6 overflow-y-auto max-h-[calc(90vh-140px)]">
+              {loadingDetail ? (
+                <div className="py-12 text-center">
+                  <Loader2 className="w-8 h-8 text-indigo-500 animate-spin mx-auto mb-2" />
+                  <p className="text-slate-400">Loading tenant details...</p>
+                </div>
+              ) : selectedTenant ? (
+                <div className="space-y-6">
+                  {/* Header with Status */}
+                  <div className="flex items-start justify-between">
+                    <div className="flex items-center gap-4">
+                      <div className="w-16 h-16 rounded-2xl bg-slate-800 flex items-center justify-center font-bold text-2xl text-indigo-400 border border-slate-700">
+                        {selectedTenant.name.substring(0, 2).toUpperCase()}
+                      </div>
+                      <div>
+                        <h4 className="text-xl font-bold text-white">{selectedTenant.name}</h4>
+                        {selectedTenant.tradingName && (
+                          <p className="text-slate-400 text-sm">Trading as: {selectedTenant.tradingName}</p>
+                        )}
+                        <p className="text-slate-500 text-sm capitalize">{selectedTenant.industryType?.replace('_', ' ')}</p>
+                      </div>
+                    </div>
+                    <span className={`px-3 py-1.5 rounded-lg text-xs font-black uppercase tracking-wider border ${getStatusBadge(selectedTenant.status)}`}>
+                      {getStatusLabel(selectedTenant.status)}
+                    </span>
+                  </div>
+
+                  {/* Business Information */}
+                  <div className="bg-slate-800/50 rounded-2xl p-5 border border-slate-700">
+                    <h5 className="text-sm font-bold text-slate-400 uppercase tracking-wider mb-4 flex items-center gap-2">
+                      <Briefcase className="w-4 h-4" />
+                      Business Information
+                    </h5>
+                    <div className="grid grid-cols-2 gap-4">
+                      <div>
+                        <p className="text-xs text-slate-500 uppercase font-bold">Business Name</p>
+                        <p className="text-white">{selectedTenant.name}</p>
+                      </div>
+                      {selectedTenant.tradingName && (
+                        <div>
+                          <p className="text-xs text-slate-500 uppercase font-bold">Trading Name</p>
+                          <p className="text-white">{selectedTenant.tradingName}</p>
+                        </div>
+                      )}
+                      <div>
+                        <p className="text-xs text-slate-500 uppercase font-bold">Industry Type</p>
+                        <p className="text-white capitalize">{selectedTenant.industryType?.replace('_', ' ')}</p>
+                      </div>
+                      <div>
+                        <p className="text-xs text-slate-500 uppercase font-bold">Business Type</p>
+                        <p className="text-white capitalize">{selectedTenant.businessType?.replace('_', ' ') || '-'}</p>
+                      </div>
+                      <div>
+                        <p className="text-xs text-slate-500 uppercase font-bold">Contact Email</p>
+                        <p className="text-white flex items-center gap-2">
+                          <Mail className="w-3.5 h-3.5 text-slate-500" />
+                          {selectedTenant.contactEmail || '-'}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-xs text-slate-500 uppercase font-bold">Contact Phone</p>
+                        <p className="text-white flex items-center gap-2">
+                          <Phone className="w-3.5 h-3.5 text-slate-500" />
+                          {selectedTenant.contactPhone || '-'}
+                        </p>
+                      </div>
+                      {(selectedTenant.addressLine1 || selectedTenant.city || selectedTenant.state) && (
+                        <div className="col-span-2">
+                          <p className="text-xs text-slate-500 uppercase font-bold">Address</p>
+                          <p className="text-white flex items-start gap-2">
+                            <MapPin className="w-3.5 h-3.5 text-slate-500 mt-0.5" />
+                            <span>
+                              {[selectedTenant.addressLine1, selectedTenant.addressLine2, selectedTenant.city, selectedTenant.state, selectedTenant.pincode]
+                                .filter(Boolean)
+                                .join(', ') || '-'}
+                            </span>
+                          </p>
+                        </div>
+                      )}
+                      {selectedTenant.gstin && (
+                        <div>
+                          <p className="text-xs text-slate-500 uppercase font-bold">GSTIN</p>
+                          <p className="text-white font-mono">{selectedTenant.gstin}</p>
+                        </div>
+                      )}
+                      {selectedTenant.panNumber && (
+                        <div>
+                          <p className="text-xs text-slate-500 uppercase font-bold">PAN</p>
+                          <p className="text-white font-mono">{selectedTenant.panNumber}</p>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Owner Information */}
+                  <div className="bg-slate-800/50 rounded-2xl p-5 border border-slate-700">
+                    <h5 className="text-sm font-bold text-slate-400 uppercase tracking-wider mb-4 flex items-center gap-2">
+                      <User className="w-4 h-4" />
+                      Owner Information
+                    </h5>
+                    <div className="grid grid-cols-2 gap-4">
+                      <div>
+                        <p className="text-xs text-slate-500 uppercase font-bold">Owner Name</p>
+                        <p className="text-white">{selectedTenant.ownerName || '-'}</p>
+                      </div>
+                      <div>
+                        <p className="text-xs text-slate-500 uppercase font-bold">Email</p>
+                        <p className="text-white flex items-center gap-2">
+                          <Mail className="w-3.5 h-3.5 text-slate-500" />
+                          {selectedTenant.ownerEmail || '-'}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-xs text-slate-500 uppercase font-bold">Phone</p>
+                        <p className="text-white flex items-center gap-2">
+                          <Phone className="w-3.5 h-3.5 text-slate-500" />
+                          {selectedTenant.ownerPhone || '-'}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Registration Selections - What Customer Entered */}
+                  <div className="bg-indigo-500/10 rounded-2xl p-5 border border-indigo-500/20">
+                    <h5 className="text-sm font-bold text-indigo-400 uppercase tracking-wider mb-4 flex items-center gap-2">
+                      <Briefcase className="w-4 h-4" />
+                      Registration Selections (Customer Input)
+                    </h5>
+                    <div className="grid grid-cols-3 gap-4 mb-4">
+                      <div className="bg-slate-900/50 rounded-xl p-4 text-center border border-slate-700">
+                        <Store className="w-6 h-6 text-indigo-400 mx-auto mb-2" />
+                        <p className="text-2xl font-bold text-white">{selectedTenant.plannedStores || 1}</p>
+                        <p className="text-xs text-slate-500 uppercase font-bold">Stores</p>
+                      </div>
+                      <div className="bg-slate-900/50 rounded-xl p-4 text-center border border-slate-700">
+                        <Users className="w-6 h-6 text-green-400 mx-auto mb-2" />
+                        <p className="text-2xl font-bold text-white">{selectedTenant.plannedEmployees || 0}</p>
+                        <p className="text-xs text-slate-500 uppercase font-bold">Employees</p>
+                      </div>
+                      <div className="bg-slate-900/50 rounded-xl p-4 text-center border border-slate-700">
+                        <MapPin className="w-6 h-6 text-amber-400 mx-auto mb-2" />
+                        <p className="text-2xl font-bold text-white">{selectedTenant.plannedSeatCapacity || 0}</p>
+                        <p className="text-xs text-slate-500 uppercase font-bold">Seats</p>
+                      </div>
+                    </div>
+
+                    {/* Pricing Shown to Customer */}
+                    {selectedTenant.pricing && (
+                      <div className="bg-slate-900/50 rounded-xl p-4 border border-slate-700">
+                        <div className="flex items-center justify-between mb-3">
+                          <p className="text-xs text-slate-500 uppercase font-bold">Pricing Shown to Customer at Registration</p>
+                          {selectedTenant.pricing.isCalculated && (
+                            <span className="text-[10px] bg-amber-500/20 text-amber-400 px-2 py-0.5 rounded font-bold">ESTIMATED</span>
+                          )}
+                        </div>
+                        <div className="space-y-2 text-sm">
+                          <div className="flex justify-between text-slate-400">
+                            <span>Stores ({selectedTenant.pricing.plannedStores || selectedTenant.plannedStores || 1} × ₹{(selectedTenant.pricing.pricePerStore ?? 0).toLocaleString()})</span>
+                            <span>₹{(selectedTenant.pricing.storesCost ?? 0).toLocaleString()}</span>
+                          </div>
+                          <div className="flex justify-between text-slate-500 text-xs pl-4">
+                            <span>Included Employees: {selectedTenant.pricing.includedEmployees ?? 0} ({selectedTenant.pricing.includedEmployeesPerStore ?? 0}/store)</span>
+                            <span className="text-green-400">FREE</span>
+                          </div>
+                          {(selectedTenant.pricing.extraEmployees || 0) > 0 && (
+                            <div className="flex justify-between text-slate-400">
+                              <span>Extra Employees ({selectedTenant.pricing.extraEmployees} × ₹{(selectedTenant.pricing.pricePerExtraEmployee ?? 0).toLocaleString()})</span>
+                              <span>₹{(selectedTenant.pricing.extraEmployeesCost ?? 0).toLocaleString()}</span>
+                            </div>
+                          )}
+                          {(selectedTenant.pricing.extraEmployees || 0) === 0 && (selectedTenant.pricing.plannedEmployees || selectedTenant.plannedEmployees || 0) > 0 && (
+                            <div className="flex justify-between text-slate-500 text-xs pl-4">
+                              <span>All {selectedTenant.pricing.plannedEmployees || selectedTenant.plannedEmployees} employees included in store pricing</span>
+                              <span className="text-green-400">₹0</span>
+                            </div>
+                          )}
+                          <div className="border-t border-slate-700 pt-2 mt-2 flex justify-between font-bold text-lg">
+                            <span className="text-white">Total Monthly</span>
+                            <span className="text-indigo-400">₹{(selectedTenant.pricing.estimatedMonthly ?? 0).toLocaleString()}/mo</span>
+                          </div>
+                        </div>
+                        {selectedTenant.pricing.calculatedAt && (
+                          <p className="text-[10px] text-slate-600 mt-2">
+                            Calculated on: {new Date(selectedTenant.pricing.calculatedAt).toLocaleDateString()}
+                          </p>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Subscription Choice */}
+                  <div className="bg-slate-800/50 rounded-2xl p-5 border border-slate-700">
+                    <h5 className="text-sm font-bold text-slate-400 uppercase tracking-wider mb-4 flex items-center gap-2">
+                      <CreditCard className="w-4 h-4" />
+                      Subscription Choice
+                    </h5>
+                    <div className="grid grid-cols-2 gap-4">
+                      <div className="col-span-2">
+                        <p className="text-xs text-slate-500 uppercase font-bold">Selected Plan</p>
+                        <div className="mt-2">
+                          {selectedTenant.subscriptionType === 'free_trial' ? (
+                            <div className="flex items-center gap-3 bg-green-500/10 border border-green-500/20 rounded-xl p-3">
+                              <Gift className="w-8 h-8 text-green-400" />
+                              <div>
+                                <p className="text-green-400 font-bold text-lg">Free Trial</p>
+                                <p className="text-green-400/60 text-sm">14-day trial period</p>
+                              </div>
+                            </div>
+                          ) : selectedTenant.subscriptionType === 'paid_subscription' ? (
+                            <div className="flex items-center gap-3 bg-indigo-500/10 border border-indigo-500/20 rounded-xl p-3">
+                              <CreditCard className="w-8 h-8 text-indigo-400" />
+                              <div>
+                                <p className="text-indigo-400 font-bold text-lg">Paid Subscription</p>
+                                <p className="text-indigo-400/60 text-sm">Payment setup required</p>
+                              </div>
+                            </div>
+                          ) : (
+                            <span className="text-slate-400">-</span>
+                          )}
+                        </div>
+                      </div>
+                      {selectedTenant.subscriptionType === 'free_trial' && (
+                        <>
+                          <div>
+                            <p className="text-xs text-slate-500 uppercase font-bold">Trial Started</p>
+                            <p className="text-white">
+                              {selectedTenant.trialStartedAt
+                                ? new Date(selectedTenant.trialStartedAt).toLocaleDateString()
+                                : '-'}
+                            </p>
+                          </div>
+                          <div>
+                            <p className="text-xs text-slate-500 uppercase font-bold">Trial Ends</p>
+                            <p className={`font-bold ${
+                              selectedTenant.trialEndsAt && new Date(selectedTenant.trialEndsAt) < new Date()
+                                ? 'text-red-400'
+                                : 'text-white'
+                            }`}>
+                              {selectedTenant.trialEndsAt
+                                ? new Date(selectedTenant.trialEndsAt).toLocaleDateString()
+                                : '-'}
+                              {selectedTenant.trialEndsAt && getTrialStatus(selectedTenant as Tenant) && (
+                                <span className={`ml-2 text-xs ${getTrialStatus(selectedTenant as Tenant)?.color}`}>
+                                  ({getTrialStatus(selectedTenant as Tenant)?.text})
+                                </span>
+                              )}
+                            </p>
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Statistics */}
+                  <div className="bg-slate-800/50 rounded-2xl p-5 border border-slate-700">
+                    <h5 className="text-sm font-bold text-slate-400 uppercase tracking-wider mb-4 flex items-center gap-2">
+                      <Building2 className="w-4 h-4" />
+                      Current Statistics
+                    </h5>
+                    <div className="grid grid-cols-3 gap-4">
+                      <div className="bg-slate-900/50 rounded-xl p-4 text-center border border-slate-700">
+                        <Store className="w-6 h-6 text-indigo-400 mx-auto mb-2" />
+                        <p className="text-2xl font-bold text-white">{selectedTenant.storeCount || 0}</p>
+                        <p className="text-xs text-slate-500 uppercase font-bold">Stores</p>
+                      </div>
+                      <div className="bg-slate-900/50 rounded-xl p-4 text-center border border-slate-700">
+                        <Users className="w-6 h-6 text-green-400 mx-auto mb-2" />
+                        <p className="text-2xl font-bold text-white">{selectedTenant.staffCount || 0}</p>
+                        <p className="text-xs text-slate-500 uppercase font-bold">Staff</p>
+                      </div>
+                      <div className="bg-slate-900/50 rounded-xl p-4 text-center border border-slate-700">
+                        <Calendar className="w-6 h-6 text-amber-400 mx-auto mb-2" />
+                        <p className="text-lg font-bold text-white">
+                          {new Date(selectedTenant.joinedAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
+                        </p>
+                        <p className="text-xs text-slate-500 uppercase font-bold">Joined</p>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Approval Information (if applicable) */}
+                  {(selectedTenant.approvedAt || selectedTenant.rejectedAt) && (
+                    <div className="bg-slate-800/50 rounded-2xl p-5 border border-slate-700">
+                      <h5 className="text-sm font-bold text-slate-400 uppercase tracking-wider mb-4 flex items-center gap-2">
+                        {selectedTenant.approvedAt ? (
+                          <CheckCircle className="w-4 h-4 text-green-400" />
+                        ) : (
+                          <XCircle className="w-4 h-4 text-red-400" />
+                        )}
+                        Approval Status
+                      </h5>
+                      <div className="grid grid-cols-2 gap-4">
+                        {selectedTenant.approvedAt && (
+                          <>
+                            <div>
+                              <p className="text-xs text-slate-500 uppercase font-bold">Approved On</p>
+                              <p className="text-green-400">
+                                {new Date(selectedTenant.approvedAt).toLocaleDateString('en-IN', {
+                                  day: 'numeric',
+                                  month: 'short',
+                                  year: 'numeric',
+                                  hour: '2-digit',
+                                  minute: '2-digit'
+                                })}
+                              </p>
+                            </div>
+                            {selectedTenant.approvedByName && (
+                              <div>
+                                <p className="text-xs text-slate-500 uppercase font-bold">Approved By</p>
+                                <p className="text-white">{selectedTenant.approvedByName}</p>
+                              </div>
+                            )}
+                          </>
+                        )}
+                        {selectedTenant.rejectedAt && (
+                          <>
+                            <div>
+                              <p className="text-xs text-slate-500 uppercase font-bold">Rejected On</p>
+                              <p className="text-red-400">
+                                {new Date(selectedTenant.rejectedAt).toLocaleDateString('en-IN', {
+                                  day: 'numeric',
+                                  month: 'short',
+                                  year: 'numeric',
+                                  hour: '2-digit',
+                                  minute: '2-digit'
+                                })}
+                              </p>
+                            </div>
+                            {selectedTenant.rejectionReason && (
+                              <div className="col-span-2">
+                                <p className="text-xs text-slate-500 uppercase font-bold">Rejection Reason</p>
+                                <p className="text-red-400">{selectedTenant.rejectionReason}</p>
+                              </div>
+                            )}
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Suspension Info */}
+                  {selectedTenant.status === 'suspended' && selectedTenant.suspensionReason && (
+                    <div className="bg-red-500/10 rounded-2xl p-5 border border-red-500/20">
+                      <h5 className="text-sm font-bold text-red-400 uppercase tracking-wider mb-2 flex items-center gap-2">
+                        <AlertCircle className="w-4 h-4" />
+                        Suspension Details
+                      </h5>
+                      <p className="text-red-300">{selectedTenant.suspensionReason}</p>
+                      {selectedTenant.suspendedAt && (
+                        <p className="text-red-400/60 text-sm mt-2">
+                          Suspended on: {new Date(selectedTenant.suspendedAt).toLocaleDateString()}
+                        </p>
+                      )}
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div className="py-12 text-center">
+                  <AlertCircle className="w-12 h-12 text-slate-600 mx-auto mb-3" />
+                  <p className="text-slate-400">Failed to load tenant details</p>
+                </div>
+              )}
+            </div>
+
+            <div className="p-6 border-t border-slate-800 flex justify-end">
+              <button
+                onClick={closeDetailModal}
+                className="px-6 py-2.5 bg-slate-800 hover:bg-slate-700 text-white font-bold rounded-xl transition-colors"
+              >
+                Close
+              </button>
+            </div>
           </div>
         </div>
       )}

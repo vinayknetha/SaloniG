@@ -34,6 +34,9 @@ interface FormData {
   storeState: string;
   storePincode: string;
   storePhone: string;
+
+  // Subscription choice
+  subscriptionChoice: 'free_trial' | 'paid_subscription';
 }
 
 const INDUSTRY_OPTIONS = [
@@ -70,7 +73,8 @@ export const TenantOnboarding: React.FC<TenantOnboardingProps> = ({ onSuccess, o
     storeCity: '',
     storeState: '',
     storePincode: '',
-    storePhone: ''
+    storePhone: '',
+    subscriptionChoice: 'free_trial'
   });
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
@@ -131,14 +135,7 @@ export const TenantOnboarding: React.FC<TenantOnboardingProps> = ({ onSuccess, o
   // Calculate estimated monthly price
   const calculatePrice = () => {
     const storeCount = parseInt(formData.numberOfStores) || 1;
-    const employeeRange = formData.numberOfEmployees;
-
-    // Parse employee count from range
-    let employeeCount = 0;
-    if (employeeRange === '1-5') employeeCount = 5;
-    else if (employeeRange === '6-15') employeeCount = 15;
-    else if (employeeRange === '16-30') employeeCount = 30;
-    else if (employeeRange === '30+') employeeCount = 40;
+    const employeeCount = parseInt(formData.numberOfEmployees) || 0;
 
     const includedEmployees = storeCount * pricing.includedEmployeesPerStore;
     const extraEmployees = Math.max(0, employeeCount - includedEmployees);
@@ -240,7 +237,14 @@ export const TenantOnboarding: React.FC<TenantOnboardingProps> = ({ onSuccess, o
         setIsSuccess(true);
       } else {
         const data = await response.json();
-        setError(data.message || 'Registration failed');
+        // Show detailed validation errors if available
+        if (data.details && Array.isArray(data.details)) {
+          const errorMessages = data.details.map((d: any) => `${d.field}: ${d.message}`).join(', ');
+          setError(errorMessages || data.message || 'Registration failed');
+        } else {
+          setError(data.message || 'Registration failed');
+        }
+        console.error('Registration error:', data);
       }
     } catch (err) {
       setError('Unable to connect to server');
@@ -257,16 +261,21 @@ export const TenantOnboarding: React.FC<TenantOnboardingProps> = ({ onSuccess, o
             <div className="w-16 h-16 bg-green-500/10 rounded-full flex items-center justify-center mx-auto mb-6">
               <CheckCircle className="w-8 h-8 text-green-400" />
             </div>
-            <h2 className="text-2xl font-bold text-white mb-4">Welcome to SalonMate!</h2>
-            <p className="text-slate-400 mb-6">
+            <h2 className="text-2xl font-bold text-white mb-4">Application Submitted!</h2>
+            <p className="text-slate-400 mb-4">
               Your business <span className="text-white font-medium">{formData.businessName}</span> has been registered successfully.
-              You can now login with your email and password.
             </p>
+            <div className="bg-amber-500/10 border border-amber-500/20 rounded-xl p-4 mb-6">
+              <p className="text-amber-400 text-sm flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 flex-shrink-0" />
+                Your application is pending approval. You'll be notified once it's approved and you can start using SalonMate.
+              </p>
+            </div>
             <button
               onClick={onSuccess}
               className="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-bold py-3 rounded-2xl transition-colors"
             >
-              Go to Login
+              Back to Home
             </button>
           </div>
         </div>
@@ -349,48 +358,44 @@ export const TenantOnboarding: React.FC<TenantOnboardingProps> = ({ onSuccess, o
 
               <div className="space-y-2">
                 <label className="text-xs font-bold uppercase tracking-widest text-slate-500 ml-1">Total seat/chair capacity</label>
-                <div className="grid grid-cols-4 gap-3">
-                  {['1-5', '6-10', '11-20', '20+'].map(option => (
-                    <button
-                      key={option}
-                      type="button"
-                      onClick={() => updateField('seatCapacity', option)}
-                      className={`py-4 px-3 rounded-xl text-sm font-bold transition-all flex flex-col items-center gap-1 ${
-                        formData.seatCapacity === option
-                          ? 'bg-indigo-600 text-white border border-indigo-500'
-                          : 'bg-slate-800/50 text-slate-300 border border-slate-700 hover:border-slate-600'
-                      }`}
-                    >
-                      <Armchair className="w-5 h-5" />
-                      {option}
-                    </button>
-                  ))}
+                <div className="relative">
+                  <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
+                    <Armchair className="h-5 w-5 text-slate-500" />
+                  </div>
+                  <input
+                    type="number"
+                    min="1"
+                    max="999"
+                    value={formData.seatCapacity}
+                    onChange={(e) => updateField('seatCapacity', e.target.value.replace(/\D/g, '').slice(0, 3))}
+                    placeholder="Enter number of seats/chairs"
+                    className="w-full bg-slate-800/50 border border-slate-700 focus:border-indigo-500 rounded-xl py-4 pl-12 pr-4 outline-none text-white transition-all placeholder:text-slate-600"
+                  />
                 </div>
+                <p className="text-xs text-slate-500 ml-1">Total seats/chairs across all stores</p>
               </div>
 
               <div className="space-y-2">
                 <label className="text-xs font-bold uppercase tracking-widest text-slate-500 ml-1">How many employees?</label>
-                <div className="grid grid-cols-4 gap-3">
-                  {['1-5', '6-15', '16-30', '30+'].map(option => (
-                    <button
-                      key={option}
-                      type="button"
-                      onClick={() => updateField('numberOfEmployees', option)}
-                      className={`py-4 px-3 rounded-xl text-sm font-bold transition-all flex flex-col items-center gap-1 ${
-                        formData.numberOfEmployees === option
-                          ? 'bg-indigo-600 text-white border border-indigo-500'
-                          : 'bg-slate-800/50 text-slate-300 border border-slate-700 hover:border-slate-600'
-                      }`}
-                    >
-                      <Users className="w-5 h-5" />
-                      {option}
-                    </button>
-                  ))}
+                <div className="relative">
+                  <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
+                    <Users className="h-5 w-5 text-slate-500" />
+                  </div>
+                  <input
+                    type="number"
+                    min="1"
+                    max="999"
+                    value={formData.numberOfEmployees}
+                    onChange={(e) => updateField('numberOfEmployees', e.target.value.replace(/\D/g, '').slice(0, 3))}
+                    placeholder="Enter number of employees"
+                    className="w-full bg-slate-800/50 border border-slate-700 focus:border-indigo-500 rounded-xl py-4 pl-12 pr-4 outline-none text-white transition-all placeholder:text-slate-600"
+                  />
                 </div>
+                <p className="text-xs text-slate-500 ml-1">Total employees across all stores</p>
               </div>
 
               {/* Pricing Card */}
-              {formData.numberOfEmployees && (
+              {parseInt(formData.numberOfEmployees) > 0 && (
                 <div className="mt-6 bg-gradient-to-br from-indigo-900/50 to-purple-900/30 border border-indigo-500/30 rounded-2xl p-5">
                   <div className="flex items-center justify-between mb-4">
                     <h3 className="text-white font-bold">Estimated Monthly Cost</h3>
@@ -411,7 +416,14 @@ export const TenantOnboarding: React.FC<TenantOnboardingProps> = ({ onSuccess, o
 
                     <div className="flex justify-between items-center text-sm">
                       <span className="text-slate-400">
-                        Included: {calculatePrice().includedEmployees} employees
+                        Your employees: {formData.numberOfEmployees}
+                      </span>
+                      <span className="text-slate-300 font-medium">{formData.numberOfEmployees} total</span>
+                    </div>
+
+                    <div className="flex justify-between items-center text-sm">
+                      <span className="text-slate-400">
+                        Included free: {Math.min(parseInt(formData.numberOfEmployees) || 0, calculatePrice().includedEmployees)} of {calculatePrice().includedEmployees}
                       </span>
                       <span className="text-green-400 font-medium">Free</span>
                     </div>
@@ -677,6 +689,82 @@ export const TenantOnboarding: React.FC<TenantOnboardingProps> = ({ onSuccess, o
                     className="w-full bg-slate-800/50 border border-slate-700 focus:border-indigo-500 rounded-2xl py-3 px-4 outline-none text-white transition-all placeholder:text-slate-600"
                   />
                 </div>
+              </div>
+            </div>
+          )}
+
+          {/* Subscription Choice - shown on store step */}
+          {currentStep === 'store' && (
+            <div className="mt-6 space-y-4">
+              <div className="border-t border-slate-700 pt-6">
+                <h3 className="text-sm font-bold text-slate-400 uppercase tracking-wider mb-4">Choose Your Plan</h3>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  {/* Free Trial Option */}
+                  <button
+                    type="button"
+                    onClick={() => updateField('subscriptionChoice', 'free_trial')}
+                    className={`p-4 rounded-2xl border-2 text-left transition-all ${
+                      formData.subscriptionChoice === 'free_trial'
+                        ? 'border-green-500 bg-green-500/10'
+                        : 'border-slate-700 bg-slate-800/50 hover:border-slate-600'
+                    }`}
+                  >
+                    <div className="flex items-center gap-3 mb-2">
+                      <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center ${
+                        formData.subscriptionChoice === 'free_trial'
+                          ? 'border-green-500 bg-green-500'
+                          : 'border-slate-500'
+                      }`}>
+                        {formData.subscriptionChoice === 'free_trial' && (
+                          <CheckCircle className="w-3 h-3 text-white" />
+                        )}
+                      </div>
+                      <span className="font-bold text-white">Free Trial</span>
+                      <span className="px-2 py-0.5 bg-green-500/20 text-green-400 text-xs font-bold rounded-full">
+                        {pricing.trialDays} Days
+                      </span>
+                    </div>
+                    <p className="text-slate-400 text-sm pl-8">
+                      Try all features free for {pricing.trialDays} days. No credit card required.
+                    </p>
+                  </button>
+
+                  {/* Paid Subscription Option */}
+                  <button
+                    type="button"
+                    onClick={() => updateField('subscriptionChoice', 'paid_subscription')}
+                    className={`p-4 rounded-2xl border-2 text-left transition-all ${
+                      formData.subscriptionChoice === 'paid_subscription'
+                        ? 'border-indigo-500 bg-indigo-500/10'
+                        : 'border-slate-700 bg-slate-800/50 hover:border-slate-600'
+                    }`}
+                  >
+                    <div className="flex items-center gap-3 mb-2">
+                      <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center ${
+                        formData.subscriptionChoice === 'paid_subscription'
+                          ? 'border-indigo-500 bg-indigo-500'
+                          : 'border-slate-500'
+                      }`}>
+                        {formData.subscriptionChoice === 'paid_subscription' && (
+                          <CheckCircle className="w-3 h-3 text-white" />
+                        )}
+                      </div>
+                      <span className="font-bold text-white">Paid Subscription</span>
+                    </div>
+                    <p className="text-slate-400 text-sm pl-8">
+                      Start with full access. Pay {formatCurrency(pricing.pricePerStore)}/month per store.
+                    </p>
+                  </button>
+                </div>
+
+                {formData.subscriptionChoice === 'paid_subscription' && (
+                  <div className="mt-4 bg-indigo-500/10 border border-indigo-500/20 rounded-xl p-4">
+                    <p className="text-indigo-300 text-sm">
+                      Our team will contact you for payment setup after your registration is approved.
+                    </p>
+                  </div>
+                )}
               </div>
             </div>
           )}

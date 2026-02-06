@@ -172,6 +172,10 @@ export class AuthService {
     storeState?: string;
     storePincode?: string;
     storePhone?: string;
+    subscriptionChoice?: 'free_trial' | 'paid_subscription';
+    numberOfStores?: string;
+    numberOfEmployees?: string;
+    seatCapacity?: string;
   }): Promise<{ success: boolean; userId?: string; businessId?: string; storeId?: string; error?: string }> {
     const client = await this.pool.connect();
 
@@ -196,13 +200,79 @@ export class AuthService {
       const verificationToken = this.generateToken();
       const verificationExpiry = new Date(Date.now() + EMAIL_VERIFICATION_EXPIRY_HOURS * 60 * 60 * 1000);
 
-      // Create business entity
+      // Get all pricing config values
+      const pricingResult = await client.query(
+        `SELECT config_key, config_value FROM pricing_config WHERE is_active = true`
+      );
+      const pricingConfig: Record<string, number> = {};
+      pricingResult.rows.forEach((row: { config_key: string; config_value: number }) => {
+        pricingConfig[row.config_key] = parseFloat(String(row.config_value));
+      });
+
+      const trialDays = pricingConfig['trial_days'] || 14;
+      const pricePerStore = pricingConfig['price_per_store'] || 5000;
+      const includedEmployeesPerStore = pricingConfig['included_employees_per_store'] || 5;
+      const pricePerExtraEmployee = pricingConfig['price_per_extra_employee'] || 500;
+
+      // Calculate trial end date
+      const subscriptionType = data.subscriptionChoice || 'free_trial';
+      const trialStartedAt = subscriptionType === 'free_trial' ? new Date() : null;
+      const trialEndsAt = subscriptionType === 'free_trial'
+        ? new Date(Date.now() + trialDays * 24 * 60 * 60 * 1000)
+        : null;
+
+      // Calculate pricing shown to customer (store it for admin reference)
+      const plannedStores = parseInt(data.numberOfStores || '1') || 1;
+      const plannedEmployees = parseInt(data.numberOfEmployees || '5') || 5;
+      const plannedSeatCapacity = parseInt(data.seatCapacity || '0') || 0;
+
+      // Pricing calculation:
+      // - Each store costs pricePerStore
+      // - Each store includes includedEmployeesPerStore employees
+      // - Extra employees beyond included cost pricePerExtraEmployee each
+      const storesCost = plannedStores * pricePerStore;
+      const includedEmployees = plannedStores * includedEmployeesPerStore;
+      const extraEmployees = Math.max(0, plannedEmployees - includedEmployees);
+      const extraEmployeesCost = extraEmployees * pricePerExtraEmployee;
+      const estimatedMonthly = storesCost + extraEmployeesCost;
+
+      const registrationPricing = {
+        pricePerStore,
+        includedEmployeesPerStore,
+        pricePerExtraEmployee,
+        plannedStores,
+        plannedEmployees,
+        plannedSeatCapacity,
+        storesCost,
+        includedEmployees,
+        extraEmployees,
+        extraEmployeesCost,
+        estimatedMonthly,
+        calculatedAt: new Date().toISOString()
+      };
+
+      // Create business entity with pending_approval status (requires SuperAdmin approval)
       const businessResult = await client.query(`
         INSERT INTO business_entities (
-          business_name, trading_name, industry_type, primary_email, status
-        ) VALUES ($1, $2, $3, $4, 'active')
+          business_name, trading_name, industry_type, primary_email, primary_phone, status,
+          subscription_type, trial_started_at, trial_ends_at, planned_stores, planned_employees, planned_seat_capacity,
+          registration_pricing
+        ) VALUES ($1, $2, $3, $4, $5, 'pending_approval', $6, $7, $8, $9, $10, $11, $12)
         RETURNING business_id
-      `, [data.businessName, data.tradingName || null, data.industryType || 'salon', data.email]);
+      `, [
+        data.businessName,
+        data.tradingName || null,
+        data.industryType || 'salon',
+        data.email,
+        data.phone || null,
+        subscriptionType,
+        trialStartedAt,
+        trialEndsAt,
+        plannedStores,
+        plannedEmployees,
+        plannedSeatCapacity,
+        JSON.stringify(registrationPricing)
+      ]);
 
       const businessId = businessResult.rows[0].business_id;
 

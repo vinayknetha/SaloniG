@@ -41,7 +41,13 @@ export const registerSchema = z.object({
   storeCity: z.string().max(100).optional(),
   storeState: z.string().max(100).optional(),
   storePincode: z.string().max(10).optional(),
-  storePhone: optionalPhoneSchema
+  storePhone: optionalPhoneSchema,
+
+  // Setup info
+  numberOfStores: z.string().optional(),
+  numberOfEmployees: z.string().optional(),
+  seatCapacity: z.string().optional(),
+  subscriptionChoice: z.enum(['free_trial', 'paid_subscription']).default('free_trial')
 }).refine(data => data.password === data.confirmPassword, {
   message: 'Passwords do not match',
   path: ['confirmPassword']
