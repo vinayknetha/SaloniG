@@ -299,6 +299,19 @@ pool.query('SELECT 1').then(async () => {
           ALTER TABLE business_entities
           ADD COLUMN IF NOT EXISTS registration_pricing JSONB
         `);
+        // Migration 043 - rewards system v2
+        await client.query(`
+          ALTER TABLE loyalty_settings
+          ADD COLUMN IF NOT EXISTS points_per_visit INTEGER DEFAULT 10,
+          ADD COLUMN IF NOT EXISTS earn_mode VARCHAR(20) DEFAULT 'per_visit',
+          ADD COLUMN IF NOT EXISTS reminder_interval_days INTEGER DEFAULT 25,
+          ADD COLUMN IF NOT EXISTS reminder_enabled BOOLEAN DEFAULT FALSE,
+          ADD COLUMN IF NOT EXISTS reminder_message_template TEXT
+        `);
+        await client.query(`
+          ALTER TABLE client_profiles
+          ADD COLUMN IF NOT EXISTS last_reminder_sent_at TIMESTAMP
+        `);
         await client.query('COMMIT');
         console.log('✓ Schema fixes applied successfully');
       } catch (schemaErr: any) {
