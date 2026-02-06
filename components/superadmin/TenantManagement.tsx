@@ -977,11 +977,11 @@ export const TenantManagement: React.FC = () => {
                     </span>
                   </div>
 
-                  {/* Business Information */}
+                  {/* Business & Owner Information */}
                   <div className="bg-slate-800/50 rounded-2xl p-5 border border-slate-700">
                     <h5 className="text-sm font-bold text-slate-400 uppercase tracking-wider mb-4 flex items-center gap-2">
                       <Briefcase className="w-4 h-4" />
-                      Business Information
+                      Business & Owner Information
                     </h5>
                     <div className="grid grid-cols-2 gap-4">
                       <div>
@@ -1003,17 +1003,24 @@ export const TenantManagement: React.FC = () => {
                         <p className="text-white capitalize">{selectedTenant.businessType?.replace('_', ' ') || '-'}</p>
                       </div>
                       <div>
-                        <p className="text-xs text-slate-500 uppercase font-bold">Contact Email</p>
+                        <p className="text-xs text-slate-500 uppercase font-bold">Owner Name</p>
                         <p className="text-white flex items-center gap-2">
-                          <Mail className="w-3.5 h-3.5 text-slate-500" />
-                          {selectedTenant.contactEmail || '-'}
+                          <User className="w-3.5 h-3.5 text-slate-500" />
+                          {selectedTenant.ownerName || '-'}
                         </p>
                       </div>
                       <div>
-                        <p className="text-xs text-slate-500 uppercase font-bold">Contact Phone</p>
+                        <p className="text-xs text-slate-500 uppercase font-bold">Email</p>
+                        <p className="text-white flex items-center gap-2">
+                          <Mail className="w-3.5 h-3.5 text-slate-500" />
+                          {selectedTenant.ownerEmail || selectedTenant.contactEmail || '-'}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-xs text-slate-500 uppercase font-bold">Phone</p>
                         <p className="text-white flex items-center gap-2">
                           <Phone className="w-3.5 h-3.5 text-slate-500" />
-                          {selectedTenant.contactPhone || '-'}
+                          {selectedTenant.ownerPhone || '-'}
                         </p>
                       </div>
                       {(selectedTenant.addressLine1 || selectedTenant.city || selectedTenant.state) && (
@@ -1041,34 +1048,6 @@ export const TenantManagement: React.FC = () => {
                           <p className="text-white font-mono">{selectedTenant.panNumber}</p>
                         </div>
                       )}
-                    </div>
-                  </div>
-
-                  {/* Owner Information */}
-                  <div className="bg-slate-800/50 rounded-2xl p-5 border border-slate-700">
-                    <h5 className="text-sm font-bold text-slate-400 uppercase tracking-wider mb-4 flex items-center gap-2">
-                      <User className="w-4 h-4" />
-                      Owner Information
-                    </h5>
-                    <div className="grid grid-cols-2 gap-4">
-                      <div>
-                        <p className="text-xs text-slate-500 uppercase font-bold">Owner Name</p>
-                        <p className="text-white">{selectedTenant.ownerName || '-'}</p>
-                      </div>
-                      <div>
-                        <p className="text-xs text-slate-500 uppercase font-bold">Email</p>
-                        <p className="text-white flex items-center gap-2">
-                          <Mail className="w-3.5 h-3.5 text-slate-500" />
-                          {selectedTenant.ownerEmail || '-'}
-                        </p>
-                      </div>
-                      <div>
-                        <p className="text-xs text-slate-500 uppercase font-bold">Phone</p>
-                        <p className="text-white flex items-center gap-2">
-                          <Phone className="w-3.5 h-3.5 text-slate-500" />
-                          {selectedTenant.ownerPhone || '-'}
-                        </p>
-                      </div>
                     </div>
                   </div>
 
