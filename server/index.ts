@@ -3597,7 +3597,7 @@ app.get('/api/clients/:phone/history', async (req, res) => {
 
     let query = `
       SELECT
-        session_id as "sessionId",
+        id as "sessionId",
         client_name as "clientName",
         services,
         start_time as "startTime",
