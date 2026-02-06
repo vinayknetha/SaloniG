@@ -262,6 +262,68 @@ export const CustomerKiosk: React.FC<CustomerKioskProps> = ({
     setAppointmentNumber('');
   };
 
+  // Reference for the Continue button's click handler on phone step
+  const phoneSubmitRef = useRef<(() => void) | null>(null);
+
+  // Keyboard input handler for all steps
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      handleInteraction();
+
+      if (step === 'welcome') {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          setStep('phone');
+          resetInactivityTimer();
+        }
+      } else if (step === 'phone') {
+        // Digit keys 0-9
+        if (/^[0-9]$/.test(e.key)) {
+          e.preventDefault();
+          handleNumpadPress(e.key);
+        }
+        // Backspace
+        else if (e.key === 'Backspace') {
+          e.preventDefault();
+          handleNumpadPress('backspace');
+        }
+        // Delete or Escape = clear
+        else if (e.key === 'Delete' || e.key === 'Escape') {
+          e.preventDefault();
+          handleNumpadPress('clear');
+        }
+        // Enter = submit if phone is 10 digits
+        else if (e.key === 'Enter' && customerData.phone.length === 10) {
+          e.preventDefault();
+          phoneSubmitRef.current?.();
+        }
+      } else if (step === 'name') {
+        if (e.key === 'Enter' && customerData.name.trim()) {
+          e.preventDefault();
+          goToNextStep();
+        }
+      } else if (step === 'place') {
+        if (e.key === 'Enter' && customerData.place.trim()) {
+          e.preventDefault();
+          goToNextStep();
+        }
+      } else if (step === 'dob') {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          goToNextStep();
+        }
+      } else if (step === 'confirm') {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          submitRegistration();
+        }
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [step, customerData.phone, customerData.name, customerData.place]);
+
   // Numpad handler
   const handleNumpadPress = (value: string) => {
     handleInteraction();
@@ -432,13 +494,15 @@ export const CustomerKiosk: React.FC<CustomerKioskProps> = ({
             if (customerData.phone.length === 10) {
               const existingFound = await checkPhoneExists(customerData.phone);
               if (existingFound) {
-                // Skip registration - go directly to success for existing customer
                 setStep('success');
               } else {
-                // New customer - continue with registration
                 goToNextStep();
               }
             }
+          }}
+          ref={(el) => {
+            // Store the click handler so keyboard Enter can trigger it
+            phoneSubmitRef.current = el ? () => el.click() : null;
           }}
           disabled={customerData.phone.length !== 10 || isLoading}
           className="flex-1 py-4 bg-indigo-600 hover:bg-indigo-500 disabled:bg-slate-700 disabled:opacity-50 text-white text-xl font-bold rounded-xl transition-colors flex items-center justify-center gap-2"
