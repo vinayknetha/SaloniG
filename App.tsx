@@ -818,7 +818,7 @@ const App: React.FC = () => {
     }));
 
     // Save auth for session persistence (only if we have valid identifiers)
-    if (staffId && employee.businessId) {
+    if (staffId) {
       const storeName = barber.stores.find(s => s.id === assignedStoreId || s.storeId === assignedStoreId)?.name || employee.storeName || '';
       // Build full roles array including activeRole and any additional roles from employee
       const fullRoles: string[] = [activeRole];
