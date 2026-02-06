@@ -40,7 +40,9 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
     total: number;
     paymentMethod: string;
     date: string;
-    rewardsDiscount?: number;
+    pointsEarned?: number;
+    previousPoints?: number;
+    totalPointsBalance?: number;
   } | null>(null);
   const [pendingFinalClient, setPendingFinalClient] = useState<typeof client | null>(null);
 
@@ -57,23 +59,16 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
   // Cancel Session State
   const [showCancelConfirm, setShowCancelConfirm] = useState(false);
 
-  // Rewards State
-  const [showRewards, setShowRewards] = useState(false);
-  const [rewardsCode, setRewardsCode] = useState('');
+  // Rewards State (display only - no redemption)
   const [rewardsCustomer, setRewardsCustomer] = useState<{
     name: string;
     phone: string;
     points: number;
     pointValue: number;
-    minRedemption: number;
-    maxPercentage: number;
     customerCode?: string;
   } | null>(null);
-  const [rewardsDiscount, setRewardsDiscount] = useState(0);
-  const [rewardsApplied, setRewardsApplied] = useState(false);
-  const [rewardsError, setRewardsError] = useState<string | null>(null);
   const [rewardsLoading, setRewardsLoading] = useState(false);
-  const [pointsToRedeem, setPointsToRedeem] = useState(0);
+  const [pointsPerVisit, setPointsPerVisit] = useState(10);
 
   // Bill Posting Confirmation State
   const [showBillPostConfirm, setShowBillPostConfirm] = useState(false);
@@ -163,7 +158,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
   // Fix: Explicitly type reduce callback parameters and cast Object.values to number array to resolve unknown type errors
   const serviceTotal: number = session.services.reduce((acc: number, s: SessionService) => acc + (s.status === ServiceStatus.NO_SHOW ? 0 : s.price), 0);
   // Fix: Ensure serviceTotal and tipAmount are explicitly treated as numbers for the addition operation
-  const finalTotal: number = (serviceTotal as number) + (tipAmount as number) - rewardsDiscount;
+  const finalTotal: number = (serviceTotal as number) + (tipAmount as number);
   // Fix: Cast Object.values to number[] to ensure reduce operation is valid on number types
   const totalPaid: number = (Object.values(payments) as number[]).reduce((a: number, b: number) => a + b, 0);
   const balanceRemaining: number = finalTotal - totalPaid;
@@ -329,104 +324,37 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
     onUpdateSession({ ...session, splitPayments: newPayments });
   };
 
-  // --- Rewards Lookup & Redemption ---
-
-  const lookupRewardsCustomer = async (code: string) => {
-    if (!code || code.length < 4 || !businessId) return;
-    setRewardsLoading(true);
-    setRewardsError(null);
-    try {
-      // Lookup customer by code
-      const lookupRes = await fetch(`/api/customers/code/${encodeURIComponent(code)}?businessId=${businessId}`);
-      const lookupData = await lookupRes.json();
-      if (!lookupData.found) {
-        setRewardsError('Customer not found');
-        setRewardsCustomer(null);
-        return;
-      }
-      const phone = lookupData.customer.clientPhone;
-      // Fetch loyalty balance
-      const balRes = await fetch(`/api/loyalty/${encodeURIComponent(phone)}/balance?businessId=${businessId}`);
-      const balData = await balRes.json();
-      setRewardsCustomer({
-        name: lookupData.customer.clientName || 'Unknown',
-        phone,
-        points: balData.currentPoints || 0,
-        pointValue: balData.pointValue || 1,
-        minRedemption: balData.minRedemption || 10,
-        maxPercentage: 50,
-        customerCode: lookupData.customer.customerCode || code
-      });
-      setPointsToRedeem(0);
-    } catch (err) {
-      setRewardsError('Failed to look up customer');
-    } finally {
-      setRewardsLoading(false);
-    }
-  };
+  // --- Rewards Auto-Lookup (display only) ---
 
   const lookupRewardsByPhone = async (phone: string) => {
     if (!phone || !businessId) return;
     setRewardsLoading(true);
-    setRewardsError(null);
     try {
-      // Fetch balance and profile (for customer code) in parallel
-      const [balRes, profileRes] = await Promise.all([
+      const [balRes, profileRes, settingsRes] = await Promise.all([
         fetch(`/api/loyalty/${encodeURIComponent(phone)}/balance?businessId=${businessId}`),
-        fetch(`/api/clients/${encodeURIComponent(phone)}?businessId=${businessId}`)
+        fetch(`/api/clients/${encodeURIComponent(phone)}?businessId=${businessId}`),
+        fetch(`/api/settings/loyalty?businessId=${businessId}`)
       ]);
       const balData = await balRes.json();
       const profileData = profileRes.ok ? await profileRes.json() : null;
+      const settingsData = settingsRes.ok ? await settingsRes.json() : null;
       const raw = profileData?.data || profileData;
       const customerCode = raw?.customerCode || raw?.customer_code || client.customerCode || '';
+
+      const settings = settingsData?.data || settingsData;
+      if (settings?.pointsPerVisit) {
+        setPointsPerVisit(settings.pointsPerVisit);
+      }
 
       setRewardsCustomer({
         name: client.name || 'Customer',
         phone,
         points: balData.currentPoints || 0,
         pointValue: balData.pointValue || 1,
-        minRedemption: balData.minRedemption || 10,
-        maxPercentage: 50,
         customerCode
       });
-      if (balData.currentPoints > 0) {
-        setShowRewards(true);
-      }
     } catch (err) {
       // Silently fail for auto-lookup
-    } finally {
-      setRewardsLoading(false);
-    }
-  };
-
-  const applyRewardsDiscount = async () => {
-    if (!rewardsCustomer || pointsToRedeem <= 0 || !businessId) return;
-    setRewardsLoading(true);
-    setRewardsError(null);
-    try {
-      const billBeforeRewards = serviceTotal + tipAmount;
-      const res = await fetch(`/api/loyalty/${encodeURIComponent(rewardsCustomer.phone)}/redeem`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          businessId,
-          storeId: storeId || '',
-          pointsToRedeem: pointsToRedeem,
-          billAmount: billBeforeRewards,
-          referenceId: session.id,
-          createdBy: null
-        })
-      });
-      const data = await res.json();
-      if (data.success) {
-        setRewardsDiscount(data.discount);
-        setRewardsApplied(true);
-        setRewardsCustomer(prev => prev ? { ...prev, points: data.newBalance } : null);
-      } else {
-        setRewardsError(data.error || 'Failed to redeem points');
-      }
-    } catch (err) {
-      setRewardsError('Failed to apply rewards');
     } finally {
       setRewardsLoading(false);
     }
@@ -455,11 +383,16 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
       text += `\nTip: ₹${tipAmount}`;
     }
 
-    if (rewardsDiscount > 0) {
-      text += `\nRewards Discount: -₹${rewardsDiscount}`;
+    text += `\n\nTOTAL PAID: ₹${finalTotal.toFixed(0)}`;
+
+    // Add rewards info for non-guest clients
+    if (client.phone && !client.isGuest && pointsPerVisit > 0) {
+      text += `\n\nRewards: You earned ${pointsPerVisit} points!`;
+      const totalBal = (rewardsCustomer?.points || 0) + pointsPerVisit;
+      text += `\nTotal Balance: ${totalBal} points`;
     }
 
-    text += `\n\nTOTAL PAID: ₹${finalTotal.toFixed(0)}\n\nThank you for visiting!`;
+    text += `\n\nThank you for visiting!`;
     return encodeURIComponent(text);
   };
 
@@ -545,6 +478,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
       .map(([method, amount]) => `${method}: ₹${(amount as number).toFixed(0)}`)
       .join(', ') || 'Cash';
 
+    const isRewardsEligible = !!(finalClient.phone && !finalClient.isGuest && pointsPerVisit > 0);
     setReceiptData({
       clientName: finalClient.name,
       services: completedServices,
@@ -555,7 +489,9 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
         dateStyle: 'medium',
         timeStyle: 'short'
       }),
-      rewardsDiscount: rewardsDiscount > 0 ? rewardsDiscount : undefined
+      pointsEarned: isRewardsEligible ? pointsPerVisit : undefined,
+      previousPoints: isRewardsEligible ? (rewardsCustomer?.points || 0) : undefined,
+      totalPointsBalance: isRewardsEligible ? (rewardsCustomer?.points || 0) + pointsPerVisit : undefined
     });
     
     // Store client for when receipt is closed, then show receipt
@@ -845,145 +781,6 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
         </div>
       )}
 
-      {/* Rewards Section - only show if client has phone or allow manual code lookup */}
-      {hasServices && (
-        <div className="bg-slate-800 p-4 sm:p-6 rounded-2xl border border-slate-700">
-          <button
-            onClick={() => setShowRewards(!showRewards)}
-            className="flex items-center justify-between w-full"
-          >
-            <div className="flex items-center gap-2">
-              <Star className="w-4 h-4 sm:w-5 sm:h-5 text-amber-500" />
-              <h3 className="text-lg sm:text-xl font-bold">Apply Rewards</h3>
-              {rewardsCustomer && !rewardsApplied && rewardsCustomer.points > 0 && (
-                <span className="text-xs bg-amber-500/20 text-amber-300 px-2 py-0.5 rounded-full font-bold">
-                  {rewardsCustomer.points} pts
-                </span>
-              )}
-              {rewardsApplied && (
-                <span className="text-xs bg-green-500/20 text-green-400 px-2 py-0.5 rounded-full font-bold">
-                  -₹{rewardsDiscount}
-                </span>
-              )}
-            </div>
-            <svg className={`w-5 h-5 text-slate-400 transition-transform ${showRewards ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-            </svg>
-          </button>
-
-          {showRewards && (
-            <div className="mt-4 space-y-3">
-              {rewardsError && (
-                <div className="text-xs text-red-400 bg-red-500/10 border border-red-500/20 rounded-lg px-3 py-2">
-                  {rewardsError}
-                </div>
-              )}
-
-              {/* Manual code input - only for guests or when no phone auto-resolved */}
-              {!rewardsApplied && !rewardsCustomer && (!client.phone || client.isGuest) && (
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    maxLength={6}
-                    placeholder="Customer code"
-                    value={rewardsCode}
-                    onChange={(e) => setRewardsCode(e.target.value.toUpperCase())}
-                    className="flex-1 bg-slate-900 border border-slate-700 rounded-xl py-2 px-3 text-white placeholder-slate-600 text-sm font-mono tracking-widest focus:border-amber-500 outline-none"
-                  />
-                  <button
-                    onClick={() => lookupRewardsCustomer(rewardsCode)}
-                    disabled={rewardsLoading || rewardsCode.length < 4}
-                    className="px-4 py-2 bg-amber-600 text-white rounded-xl text-sm font-bold hover:bg-amber-500 disabled:opacity-50 disabled:cursor-not-allowed"
-                  >
-                    {rewardsLoading ? '...' : 'Lookup'}
-                  </button>
-                </div>
-              )}
-
-              {/* Loading state for phone-based auto-lookup */}
-              {!rewardsApplied && !rewardsCustomer && client.phone && !client.isGuest && rewardsLoading && (
-                <div className="flex items-center gap-2 text-slate-400 text-sm py-2">
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Looking up rewards...</span>
-                </div>
-              )}
-
-              {/* No rewards found for this phone */}
-              {!rewardsApplied && !rewardsCustomer && client.phone && !client.isGuest && !rewardsLoading && (
-                <div className="text-xs text-slate-400 py-1">
-                  No reward points found for this customer
-                </div>
-              )}
-
-              {rewardsCustomer && !rewardsApplied && (
-                <div className="space-y-3">
-                  <div className="bg-slate-900/50 rounded-xl p-3 border border-slate-700/50">
-                    <div className="flex items-center justify-between mb-1">
-                      <span className="text-sm font-medium text-white">{rewardsCustomer.name}</span>
-                      <span className="text-xs text-slate-400">{rewardsCustomer.phone}</span>
-                    </div>
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <span className="text-2xl font-black text-amber-400">{rewardsCustomer.points}</span>
-                        <span className="text-xs text-slate-400 ml-1">points</span>
-                      </div>
-                      <div className="text-right">
-                        <span className="text-sm text-green-400 font-bold">= ₹{Math.floor(rewardsCustomer.points * rewardsCustomer.pointValue)}</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  {rewardsCustomer.points >= rewardsCustomer.minRedemption ? (
-                    <div className="space-y-2">
-                      <label className="text-xs text-slate-400 font-medium">Points to redeem</label>
-                      <div className="flex gap-2">
-                        <input
-                          type="number"
-                          min={rewardsCustomer.minRedemption}
-                          max={Math.min(
-                            rewardsCustomer.points,
-                            Math.floor(((serviceTotal + tipAmount) * 50 / 100) / rewardsCustomer.pointValue)
-                          )}
-                          value={pointsToRedeem || ''}
-                          onChange={(e) => setPointsToRedeem(parseInt(e.target.value) || 0)}
-                          placeholder={`Min ${rewardsCustomer.minRedemption}`}
-                          className="flex-1 bg-slate-900 border border-slate-700 rounded-xl py-2 px-3 text-white font-mono text-sm focus:border-amber-500 outline-none"
-                        />
-                        <button
-                          onClick={applyRewardsDiscount}
-                          disabled={rewardsLoading || pointsToRedeem < rewardsCustomer.minRedemption}
-                          className="px-4 py-2 bg-green-600 text-white rounded-xl text-sm font-bold hover:bg-green-500 disabled:opacity-50 disabled:cursor-not-allowed"
-                        >
-                          {rewardsLoading ? '...' : 'Apply'}
-                        </button>
-                      </div>
-                      <p className="text-[10px] text-slate-500">
-                        = ₹{Math.floor(pointsToRedeem * rewardsCustomer.pointValue)} discount
-                        {' | '}Max {Math.floor(((serviceTotal + tipAmount) * 50 / 100) / rewardsCustomer.pointValue)} pts (50% of bill)
-                      </p>
-                    </div>
-                  ) : (
-                    <p className="text-xs text-slate-400">
-                      Min {rewardsCustomer.minRedemption} points needed to redeem
-                    </p>
-                  )}
-                </div>
-              )}
-
-              {rewardsApplied && (
-                <div className="bg-green-500/10 border border-green-500/30 rounded-xl p-3 flex items-center gap-2">
-                  <CheckCircle2 className="w-5 h-5 text-green-500" />
-                  <div>
-                    <span className="text-sm font-bold text-green-400">Rewards applied: -₹{rewardsDiscount}</span>
-                    <p className="text-[10px] text-slate-400">Deducted from bill total</p>
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
-        </div>
-      )}
-
       {/* Payment Section */}
       {hasServices && (
         <div className="bg-slate-800 p-4 sm:p-6 rounded-2xl border border-slate-700">
@@ -1044,12 +841,6 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
 
           {/* Totals & Status */}
           <div className="space-y-3 pt-6 border-t border-slate-700">
-            {rewardsDiscount > 0 && (
-              <div className="flex justify-between items-center text-green-400 text-sm sm:text-base">
-                <span className="flex items-center gap-1"><Star className="w-3.5 h-3.5" /> Rewards Discount</span>
-                <span className="font-mono text-lg">-{formatCurrency(rewardsDiscount)}</span>
-              </div>
-            )}
             <div className="flex justify-between items-center text-slate-400 text-sm sm:text-base">
               <span>{t('common:payment.billAmount')}</span>
               <span className="font-mono text-lg">{formatCurrency(finalTotal)}</span>
@@ -1362,12 +1153,6 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
                     <span className="text-slate-800 font-medium">₹{receiptData.tip}</span>
                   </div>
                 )}
-                {receiptData.rewardsDiscount && receiptData.rewardsDiscount > 0 && (
-                  <div className="flex justify-between text-sm mt-2 pt-2 border-t border-slate-200">
-                    <span className="text-green-600">Rewards Discount</span>
-                    <span className="text-green-600 font-medium">-₹{receiptData.rewardsDiscount}</span>
-                  </div>
-                )}
               </div>
 
               {/* Total */}
@@ -1380,6 +1165,29 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
                   Payment: {receiptData.paymentMethod}
                 </div>
               </div>
+
+              {/* Points Earned */}
+              {receiptData.pointsEarned && receiptData.pointsEarned > 0 && (
+                <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 mb-4">
+                  <div className="flex items-center justify-center gap-2 mb-1">
+                    <Star className="w-5 h-5 text-amber-500" />
+                    <span className="text-amber-700 font-bold">Rewards Earned!</span>
+                  </div>
+                  <div className="text-center">
+                    <span className="text-2xl font-black text-amber-600">+{receiptData.pointsEarned}</span>
+                    <span className="text-amber-600 text-sm ml-1">points earned this visit</span>
+                  </div>
+                  {receiptData.totalPointsBalance !== undefined && receiptData.previousPoints !== undefined && receiptData.previousPoints > 0 ? (
+                    <p className="text-center text-xs text-amber-500 mt-1">
+                      Past {receiptData.previousPoints} + {receiptData.pointsEarned} earned = <span className="font-bold">Total {receiptData.totalPointsBalance} points</span>
+                    </p>
+                  ) : receiptData.totalPointsBalance !== undefined ? (
+                    <p className="text-center text-xs text-amber-500 mt-1">
+                      Total balance: <span className="font-bold">{receiptData.totalPointsBalance} points</span>
+                    </p>
+                  ) : null}
+                </div>
+              )}
 
               {/* Thank You Message */}
               <div className="text-center py-3">
