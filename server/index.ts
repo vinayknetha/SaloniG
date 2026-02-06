@@ -235,9 +235,81 @@ const pool = new Pool({
   ssl: process.env.DATABASE_URL?.includes('neon.tech') ? { rejectUnauthorized: false } : undefined,
 });
 
-// Test database connection
-pool.query('SELECT 1').then(() => {
+// Test database connection and ensure schema is up to date
+pool.query('SELECT 1').then(async () => {
   console.log('✓ Database connected successfully');
+
+  // Self-healing: ensure critical columns exist (fixes broken migration history)
+  try {
+    const cols = await pool.query(`
+      SELECT column_name FROM information_schema.columns
+      WHERE table_name = 'business_entities' AND column_name = 'subscription_type'
+    `);
+    if (cols.rows.length === 0) {
+      console.log('⚠ Missing schema columns detected. Applying fixes...');
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        // Migration 038 - pricing_config
+        await client.query(`
+          CREATE TABLE IF NOT EXISTS pricing_config (
+            config_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+            config_key VARCHAR(100) UNIQUE NOT NULL,
+            config_value DECIMAL(12, 2) NOT NULL,
+            description TEXT,
+            is_active BOOLEAN DEFAULT TRUE,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+          )
+        `);
+        await client.query(`
+          INSERT INTO pricing_config (config_key, config_value, description) VALUES
+            ('price_per_store', 5000.00, 'Monthly price per store in INR'),
+            ('included_employees_per_store', 5, 'Number of employees included per store'),
+            ('price_per_extra_employee', 500.00, 'Monthly price per additional employee in INR'),
+            ('trial_days', 14, 'Number of free trial days')
+          ON CONFLICT (config_key) DO NOTHING
+        `);
+        // Migration 039 - tenant approval
+        await client.query(`
+          ALTER TABLE business_entities
+          ADD COLUMN IF NOT EXISTS approved_at TIMESTAMP,
+          ADD COLUMN IF NOT EXISTS approved_by UUID,
+          ADD COLUMN IF NOT EXISTS rejection_reason TEXT,
+          ADD COLUMN IF NOT EXISTS rejected_at TIMESTAMP,
+          ADD COLUMN IF NOT EXISTS rejected_by UUID
+        `);
+        // Migration 040 - subscription choice
+        await client.query(`
+          ALTER TABLE business_entities
+          ADD COLUMN IF NOT EXISTS subscription_type VARCHAR(50) DEFAULT 'free_trial',
+          ADD COLUMN IF NOT EXISTS trial_started_at TIMESTAMP,
+          ADD COLUMN IF NOT EXISTS trial_ends_at TIMESTAMP,
+          ADD COLUMN IF NOT EXISTS planned_stores INTEGER DEFAULT 1,
+          ADD COLUMN IF NOT EXISTS planned_employees INTEGER DEFAULT 5
+        `);
+        // Migration 041 - seat capacity
+        await client.query(`
+          ALTER TABLE business_entities
+          ADD COLUMN IF NOT EXISTS planned_seat_capacity INTEGER DEFAULT 0
+        `);
+        // Migration 042 - registration pricing
+        await client.query(`
+          ALTER TABLE business_entities
+          ADD COLUMN IF NOT EXISTS registration_pricing JSONB
+        `);
+        await client.query('COMMIT');
+        console.log('✓ Schema fixes applied successfully');
+      } catch (schemaErr: any) {
+        await client.query('ROLLBACK');
+        console.error('✗ Schema fix failed:', schemaErr.message);
+      } finally {
+        client.release();
+      }
+    }
+  } catch (checkErr: any) {
+    console.error('Schema check error:', checkErr.message);
+  }
 }).catch((err) => {
   console.error('✗ Database connection failed:', err.message);
 });
