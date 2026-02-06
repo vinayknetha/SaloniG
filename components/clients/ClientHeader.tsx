@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import {
   User, Phone, Mail, Calendar, Star, Crown, Edit2, Save, X,
-  Camera, Tag, DollarSign, Clock, TrendingUp, Heart, Shield, AlertTriangle, Hash
+  Camera, Tag, DollarSign, Clock, TrendingUp, Heart, Shield, AlertTriangle, Hash, Gift
 } from 'lucide-react';
 import { ClientProfile, ClientTag } from '../../types';
 
@@ -226,7 +226,7 @@ const ClientHeader: React.FC<ClientHeaderProps> = ({
       </div>
 
       {/* Stats Grid */}
-      <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-4 p-6">
+      <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-4 p-6">
         <div className="text-center">
           <div className="text-2xl font-bold text-gray-900">{profile.totalVisits}</div>
           <div className="text-sm text-gray-500 flex items-center justify-center gap-1">
@@ -264,6 +264,14 @@ const ClientHeader: React.FC<ClientHeaderProps> = ({
           <div className="text-sm text-gray-500 flex items-center justify-center gap-1">
             <Clock className="w-3.5 h-3.5" />
             Last Visit
+          </div>
+        </div>
+
+        <div className="text-center">
+          <div className="text-2xl font-bold text-amber-600">{profile.loyaltyPoints ?? 0}</div>
+          <div className="text-sm text-gray-500 flex items-center justify-center gap-1">
+            <Gift className="w-3.5 h-3.5" />
+            Reward Pts
           </div>
         </div>
 

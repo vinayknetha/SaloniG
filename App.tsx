@@ -15,6 +15,7 @@ import { AppointmentsDashboard } from './components/AppointmentsDashboard';
 import { StoreOpenDashboard } from './components/StoreOpenDashboard';
 import { SuperAdminDashboard } from './components/SuperAdminDashboard';
 import { NotificationSettings } from './components/NotificationSettings';
+import { RewardsSettings } from './components/RewardsSettings';
 import { StoreStatusWidget } from './components/StoreStatusWidget';
 import { LiveTrackingMap } from './components/LiveTrackingMap';
 import { FirstArrivalStoreOpen } from './components/FirstArrivalStoreOpen';
@@ -309,6 +310,7 @@ const App: React.FC = () => {
   const [selectedClient, setSelectedClient] = useState<Client | null>(null);
   const [showCompletionMessage, setShowCompletionMessage] = useState(false);
   const [viewMode, setViewMode] = useState<ViewMode>('dashboard');
+  const [settingsTab, setSettingsTab] = useState<'notifications' | 'rewards'>('notifications');
   const [serviceTabMode, setServiceTabMode] = useState<ServiceTabMode>('catalog');
   const [selectedEmployeeForView, setSelectedEmployeeForView] = useState<Employee | null>(null);
   const [selectedStoreIdForMap, setSelectedStoreIdForMap] = useState<string | undefined>(undefined);
@@ -1722,6 +1724,22 @@ const App: React.FC = () => {
         console.error('Failed to save session to database');
       }
 
+      // Auto-award loyalty points for non-guest clients
+      if (client?.phone && !client?.isGuest && response.ok && barber.currentUser?.businessId) {
+        fetch(`/api/loyalty/${encodeURIComponent(client.phone)}/earn`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            businessId: barber.currentUser.businessId,
+            storeId: barber.currentUser.storeId || '',
+            billAmount: completedSession.totalAmount || 0,
+            referenceType: 'service',
+            referenceId: completedSession.id,
+            createdBy: barber.currentUser.staffId || barber.currentUser.id
+          })
+        }).catch(err => console.error('Loyalty earn failed:', err));
+      }
+
       // Delete active session from server and clear localStorage
       const staffIdToDelete = barber.currentUser?.staffId || barber.currentUser?.id;
       if (staffIdToDelete) {
@@ -2570,7 +2588,36 @@ const App: React.FC = () => {
                 onImpersonate={handleImpersonate}
              />
         ) : viewMode === 'settings' && isOwner ? (
-             <NotificationSettings />
+             <div className="min-h-screen bg-slate-950">
+               {/* Settings Tab Switcher */}
+               <div className="bg-slate-900 border-b border-slate-800 sticky top-0 z-20">
+                 <div className="max-w-3xl mx-auto px-4">
+                   <div className="flex gap-1 py-2">
+                     <button
+                       onClick={() => setSettingsTab('notifications')}
+                       className={`px-4 py-2 rounded-lg text-sm font-medium transition-all ${
+                         settingsTab === 'notifications'
+                           ? 'bg-indigo-600 text-white'
+                           : 'text-slate-400 hover:text-white hover:bg-slate-800'
+                       }`}
+                     >
+                       Notifications
+                     </button>
+                     <button
+                       onClick={() => setSettingsTab('rewards')}
+                       className={`px-4 py-2 rounded-lg text-sm font-medium transition-all ${
+                         settingsTab === 'rewards'
+                           ? 'bg-amber-600 text-white'
+                           : 'text-slate-400 hover:text-white hover:bg-slate-800'
+                       }`}
+                     >
+                       Rewards
+                     </button>
+                   </div>
+                 </div>
+               </div>
+               {settingsTab === 'notifications' ? <NotificationSettings /> : <RewardsSettings />}
+             </div>
         ) : viewMode === 'liveTracking' && isOwner ? (
              <LiveTrackingMap
                 stores={barber.stores}

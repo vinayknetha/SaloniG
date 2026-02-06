@@ -69,6 +69,7 @@ export interface Client {
   notes?: string;
   isGuest?: boolean;  // Flag for guest check-ins
   customerCode?: string;  // Unique 6-char alphanumeric registration code
+  loyaltyPoints?: number;
 }
 
 export interface SessionService extends Service {
@@ -439,6 +440,9 @@ export interface ClientProfile {
   firstVisitDate?: string;
   lastVisitDate?: string;
   daysSinceLastVisit?: number;
+
+  loyaltyPoints?: number;
+  lifetimePoints?: number;
 
   isVip: boolean;
   vipSince?: string;

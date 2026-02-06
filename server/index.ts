@@ -114,6 +114,7 @@ import { NotificationService } from './services/notificationService.js';
 import { RecurringAppointmentService } from './services/recurringAppointmentService.js';
 import { LocationTrackingService } from './services/locationTrackingService.js';
 import { StoreClosingService } from './services/storeClosingService.js';
+import { LoyaltyReminderService } from './services/loyaltyReminderService.js';
 import { AuthService } from './services/authService.js';
 import { EmailService } from './services/emailService.js';
 import { PasscodeService } from './services/passcodeService.js';
@@ -320,6 +321,7 @@ const notificationService = new NotificationService(pool);
 const recurringService = new RecurringAppointmentService(pool);
 const locationTrackingService = new LocationTrackingService(pool);
 const storeClosingService = new StoreClosingService(pool, notificationService);
+const loyaltyReminderService = new LoyaltyReminderService(pool, notificationService);
 const authService = new AuthService(pool);
 const emailService = new EmailService();
 const passcodeService = new PasscodeService(pool);
@@ -8515,6 +8517,152 @@ app.patch('/api/settings/notifications/toggle/:setting', writeLimiter, async (re
 });
 
 // ==========================================
+// LOYALTY SETTINGS ENDPOINTS
+// ==========================================
+
+// Get loyalty/rewards settings
+app.get('/api/settings/loyalty', async (req, res) => {
+  try {
+    const { businessId } = req.query;
+
+    let result = await pool.query(`
+      SELECT
+        setting_id as "settingId",
+        business_id as "businessId",
+        is_enabled as "isEnabled",
+        points_per_rupee as "pointsPerRupee",
+        COALESCE(points_per_visit, 10) as "pointsPerVisit",
+        COALESCE(earn_mode, 'per_visit') as "earnMode",
+        COALESCE(redemption_value, 1.0) as "redemptionValue",
+        COALESCE(min_redemption_points, 10) as "minRedemptionPoints",
+        COALESCE(max_redemption_percentage, 50) as "maxRedemptionPercentage",
+        COALESCE(points_expiry_days, 365) as "pointsExpiryDays",
+        COALESCE(reminder_enabled, FALSE) as "reminderEnabled",
+        COALESCE(reminder_interval_days, 25) as "reminderIntervalDays",
+        reminder_message_template as "reminderMessageTemplate",
+        updated_at as "updatedAt"
+      FROM loyalty_settings
+      ${businessId ? 'WHERE business_id = $1' : ''}
+      LIMIT 1
+    `, businessId ? [businessId] : []);
+
+    if (result.rows.length === 0) {
+      // Create default settings
+      const insertParams = businessId ? [businessId] : [];
+      result = await pool.query(`
+        INSERT INTO loyalty_settings (business_id, is_enabled, points_per_visit, earn_mode, redemption_value, min_redemption_points, max_redemption_percentage, points_expiry_days, reminder_enabled, reminder_interval_days)
+        VALUES (${businessId ? '$1' : 'NULL'}, FALSE, 10, 'per_visit', 1.0, 10, 50, 365, FALSE, 25)
+        RETURNING
+          setting_id as "settingId",
+          business_id as "businessId",
+          is_enabled as "isEnabled",
+          points_per_rupee as "pointsPerRupee",
+          points_per_visit as "pointsPerVisit",
+          earn_mode as "earnMode",
+          redemption_value as "redemptionValue",
+          min_redemption_points as "minRedemptionPoints",
+          max_redemption_percentage as "maxRedemptionPercentage",
+          points_expiry_days as "pointsExpiryDays",
+          reminder_enabled as "reminderEnabled",
+          reminder_interval_days as "reminderIntervalDays",
+          reminder_message_template as "reminderMessageTemplate",
+          updated_at as "updatedAt"
+      `, insertParams);
+    }
+
+    sendSuccess(res, result.rows[0]);
+  } catch (error: any) {
+    console.error('Error fetching loyalty settings:', error);
+    sendInternalError(res, 'Failed to fetch loyalty settings');
+  }
+});
+
+// Update loyalty/rewards settings
+app.put('/api/settings/loyalty', writeLimiter, async (req, res) => {
+  try {
+    const { businessId } = req.body;
+
+    const updates: string[] = [];
+    const params: any[] = [];
+    let paramIndex = 1;
+
+    const fieldMap: Record<string, string> = {
+      isEnabled: 'is_enabled',
+      pointsPerRupee: 'points_per_rupee',
+      pointsPerVisit: 'points_per_visit',
+      earnMode: 'earn_mode',
+      redemptionValue: 'redemption_value',
+      minRedemptionPoints: 'min_redemption_points',
+      maxRedemptionPercentage: 'max_redemption_percentage',
+      pointsExpiryDays: 'points_expiry_days',
+      reminderEnabled: 'reminder_enabled',
+      reminderIntervalDays: 'reminder_interval_days',
+      reminderMessageTemplate: 'reminder_message_template'
+    };
+
+    for (const [key, dbColumn] of Object.entries(fieldMap)) {
+      const value = req.body[key];
+      if (value !== undefined) {
+        updates.push(`${dbColumn} = $${paramIndex}`);
+        params.push(value);
+        paramIndex++;
+      }
+    }
+
+    updates.push('updated_at = CURRENT_TIMESTAMP');
+
+    if (updates.length <= 1) {
+      return sendBadRequest(res, 'No settings to update');
+    }
+
+    // Ensure a settings row exists (upsert)
+    if (businessId) {
+      await pool.query(`
+        INSERT INTO loyalty_settings (business_id)
+        VALUES ($1)
+        ON CONFLICT (business_id) DO NOTHING
+      `, [businessId]);
+    } else {
+      await pool.query(`
+        INSERT INTO loyalty_settings (business_id)
+        SELECT NULL WHERE NOT EXISTS (SELECT 1 FROM loyalty_settings)
+      `);
+    }
+
+    const whereClause = businessId
+      ? `WHERE business_id = $${paramIndex}`
+      : '';
+    if (businessId) {
+      params.push(businessId);
+    }
+
+    const result = await pool.query(`
+      UPDATE loyalty_settings
+      SET ${updates.join(', ')}
+      ${whereClause}
+      RETURNING
+        setting_id as "settingId",
+        is_enabled as "isEnabled",
+        points_per_rupee as "pointsPerRupee",
+        points_per_visit as "pointsPerVisit",
+        earn_mode as "earnMode",
+        redemption_value as "redemptionValue",
+        min_redemption_points as "minRedemptionPoints",
+        max_redemption_percentage as "maxRedemptionPercentage",
+        points_expiry_days as "pointsExpiryDays",
+        reminder_enabled as "reminderEnabled",
+        reminder_interval_days as "reminderIntervalDays",
+        updated_at as "updatedAt"
+    `, params);
+
+    sendSuccess(res, result.rows[0], 'Loyalty settings updated');
+  } catch (error: any) {
+    console.error('Error updating loyalty settings:', error);
+    sendInternalError(res, 'Failed to update loyalty settings');
+  }
+});
+
+// ==========================================
 // LOCATION TRACKING ENDPOINTS
 // ==========================================
 
@@ -12083,7 +12231,7 @@ app.post('/api/loyalty/:phone/earn', async (req, res) => {
 
     // Get loyalty settings
     const settings = await pool.query(
-      'SELECT is_enabled, points_per_rupee, require_min_bill_for_earn, points_expiry_days FROM loyalty_settings WHERE business_id = $1',
+      'SELECT is_enabled, points_per_rupee, COALESCE(points_per_visit, 10) as points_per_visit, COALESCE(earn_mode, \'per_visit\') as earn_mode, require_min_bill_for_earn, points_expiry_days FROM loyalty_settings WHERE business_id = $1',
       [businessId]
     );
 
@@ -12091,15 +12239,17 @@ app.post('/api/loyalty/:phone/earn', async (req, res) => {
       return res.json({ success: true, pointsEarned: 0, message: 'Loyalty program not enabled' });
     }
 
-    const { points_per_rupee, require_min_bill_for_earn, points_expiry_days } = settings.rows[0];
+    const { points_per_rupee, points_per_visit, earn_mode, require_min_bill_for_earn, points_expiry_days } = settings.rows[0];
 
     // Check minimum bill requirement
     if (billAmount < (require_min_bill_for_earn || 0)) {
       return res.json({ success: true, pointsEarned: 0, message: 'Bill amount below minimum' });
     }
 
-    // Calculate points
-    const pointsEarned = Math.floor(billAmount * points_per_rupee);
+    // Calculate points based on earn mode
+    const pointsEarned = earn_mode === 'per_visit'
+      ? (points_per_visit || 10)
+      : Math.floor(billAmount * points_per_rupee);
 
     if (pointsEarned <= 0) {
       return res.json({ success: true, pointsEarned: 0 });
@@ -12350,5 +12500,20 @@ app.listen(port, '0.0.0.0', () => {
     console.error('[Startup Cleanup] Error:', error);
   });
 
-  console.log('Cron jobs initialized: store closing reminders, scheduled notifications, midnight cleanup');
+  // Run daily at 10 AM to send loyalty reward reminders
+  cron.schedule('0 10 * * *', async () => {
+    try {
+      const result = await loyaltyReminderService.processRecurringReminders();
+      if (result.remindersSent > 0) {
+        console.log(`[Loyalty Reminder Cron] Sent ${result.remindersSent} reminders (processed ${result.processed} clients)`);
+      }
+      if (result.errors.length > 0) {
+        console.error(`[Loyalty Reminder Cron] ${result.errors.length} errors:`, result.errors.slice(0, 5));
+      }
+    } catch (error) {
+      console.error('[Loyalty Reminder Cron] Error:', error);
+    }
+  });
+
+  console.log('Cron jobs initialized: store closing reminders, scheduled notifications, midnight cleanup, loyalty reminders');
 });
