@@ -3,7 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft, User, Phone, Mail, Calendar, Star, AlertTriangle,
   Edit2, Save, X, Camera, Tag, Clock, DollarSign, Heart,
-  MessageSquare, Image, History, Settings, Sparkles
+  MessageSquare, Image, History, Settings, Sparkles, Gift
 } from 'lucide-react';
 import { ClientProfile, ClientTag, ClientNote, ServicePhoto, ClientVisitHistory } from '../../types';
 import ClientHeader from './ClientHeader';
@@ -11,9 +11,10 @@ import ClientServiceHistory from './ClientServiceHistory';
 import ClientNotesSection from './ClientNotesSection';
 import ClientPhotoGallery from './ClientPhotoGallery';
 import ClientPreferencesPanel from './ClientPreferencesPanel';
+import ClientRewardsTab from './ClientRewardsTab';
 import { useAuth } from '../../src/contexts/AuthContext';
 
-type TabType = 'history' | 'notes' | 'photos' | 'preferences';
+type TabType = 'history' | 'notes' | 'photos' | 'rewards' | 'preferences';
 
 const ClientProfilePage: React.FC = () => {
   const { phone } = useParams<{ phone: string }>();
@@ -79,6 +80,8 @@ const ClientProfilePage: React.FC = () => {
         firstVisitDate: raw.firstVisitDate || raw.first_visit_date,
         lastVisitDate: raw.lastVisitDate || raw.last_visit_date,
         daysSinceLastVisit: raw.daysSinceLastVisit ?? raw.days_since_last_visit,
+        loyaltyPoints: parseInt(raw.loyaltyPoints || raw.loyalty_points) || 0,
+        lifetimePoints: parseInt(raw.lifetimePoints || raw.lifetime_points) || 0,
         isVip: raw.isVip ?? raw.is_vip ?? false,
         vipSince: raw.vipSince || raw.vip_since,
         status: raw.status || 'active',
@@ -297,6 +300,7 @@ const ClientProfilePage: React.FC = () => {
     { id: 'history' as TabType, label: 'Visit History', icon: History, count: history.length },
     { id: 'notes' as TabType, label: 'Notes', icon: MessageSquare, count: notes.length },
     { id: 'photos' as TabType, label: 'Photos', icon: Image, count: photos.length },
+    { id: 'rewards' as TabType, label: 'Rewards', icon: Gift, count: profile.loyaltyPoints || 0 },
     { id: 'preferences' as TabType, label: 'Preferences', icon: Settings }
   ];
 
@@ -382,6 +386,13 @@ const ClientProfilePage: React.FC = () => {
                 photos={photos}
                 onAdd={handleAddPhoto}
                 onDelete={handleDeletePhoto}
+              />
+            )}
+            {activeTab === 'rewards' && (
+              <ClientRewardsTab
+                clientPhone={profile.clientPhone}
+                currentPoints={profile.loyaltyPoints || 0}
+                lifetimePoints={profile.lifetimePoints || 0}
               />
             )}
             {activeTab === 'preferences' && (
