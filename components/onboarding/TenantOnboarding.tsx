@@ -177,6 +177,10 @@ export const TenantOnboarding: React.FC<TenantOnboardingProps> = ({ onSuccess, o
       setError('Please fix password requirements');
       return false;
     }
+    if (!formData.phone.trim() || formData.phone.length !== 10) {
+      setError('Please enter a valid 10-digit phone number');
+      return false;
+    }
     if (formData.password !== formData.confirmPassword) {
       setError('Passwords do not match');
       return false;
@@ -185,8 +189,13 @@ export const TenantOnboarding: React.FC<TenantOnboardingProps> = ({ onSuccess, o
   };
 
   const validateSetupStep = (): boolean => {
-    if (!formData.numberOfStores || parseInt(formData.numberOfStores) < 1) {
+    const storeCount = parseInt(formData.numberOfStores);
+    if (!formData.numberOfStores || storeCount < 1) {
       setError('Please enter at least 1 store');
+      return false;
+    }
+    if (storeCount > 50) {
+      setError('Maximum 50 stores allowed');
       return false;
     }
     return true;
@@ -337,22 +346,22 @@ export const TenantOnboarding: React.FC<TenantOnboardingProps> = ({ onSuccess, o
 
               <div className="space-y-2">
                 <label className="text-xs font-bold uppercase tracking-widest text-slate-500 ml-1">How many stores do you have? *</label>
-                <div className="grid grid-cols-4 gap-3">
-                  {['1', '2-3', '4-5', '6+'].map(option => (
-                    <button
-                      key={option}
-                      type="button"
-                      onClick={() => updateField('numberOfStores', option === '6+' ? '6' : option.split('-')[0])}
-                      className={`py-4 px-3 rounded-xl text-sm font-bold transition-all flex flex-col items-center gap-1 ${
-                        (formData.numberOfStores === option.split('-')[0] || (option === '6+' && parseInt(formData.numberOfStores) >= 6))
-                          ? 'bg-indigo-600 text-white border border-indigo-500'
-                          : 'bg-slate-800/50 text-slate-300 border border-slate-700 hover:border-slate-600'
-                      }`}
-                    >
-                      <Store className="w-5 h-5" />
-                      {option}
-                    </button>
-                  ))}
+                <div className="relative">
+                  <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
+                    <Store className="h-5 w-5 text-slate-500" />
+                  </div>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={formData.numberOfStores}
+                    onChange={(e) => {
+                      const val = e.target.value.replace(/\D/g, '').slice(0, 2);
+                      const num = parseInt(val);
+                      if (val === '' || num <= 50) updateField('numberOfStores', val);
+                    }}
+                    placeholder="Enter number of stores"
+                    className="w-full bg-slate-800\50 border border-slate-700 focus:border-indigo-500 rounded-xl py-4 pl-12 pr-4 outline-none text-white transition-all placeholder:text-slate-600"
+                  />
                 </div>
               </div>
 
@@ -540,7 +549,7 @@ export const TenantOnboarding: React.FC<TenantOnboardingProps> = ({ onSuccess, o
               </div>
 
               <div className="space-y-2">
-                <label className="text-xs font-bold uppercase tracking-widest text-slate-500 ml-1">Phone (Optional)</label>
+                <label className="text-xs font-bold uppercase tracking-widest text-slate-500 ml-1">Phone *</label>
                 <input
                   type="tel"
                   value={formData.phone}
