@@ -57,8 +57,8 @@ export const TenantOnboarding: React.FC<TenantOnboardingProps> = ({ onSuccess, o
   const [currentStep, setCurrentStep] = useState<Step>('setup');
   const [formData, setFormData] = useState<FormData>({
     numberOfStores: '1',
-    seatCapacity: '',
-    numberOfEmployees: '',
+    seatCapacity: '1',
+    numberOfEmployees: '1',
     businessName: '',
     tradingName: '',
     industryType: 'salon',
@@ -196,6 +196,24 @@ export const TenantOnboarding: React.FC<TenantOnboardingProps> = ({ onSuccess, o
     }
     if (storeCount > 50) {
       setError('Maximum 50 stores allowed');
+      return false;
+    }
+    const seats = parseInt(formData.seatCapacity);
+    if (!formData.seatCapacity || seats < 1) {
+      setError('Please enter total seat/chair capacity');
+      return false;
+    }
+    if (seats > 500) {
+      setError('Maximum 500 seats allowed');
+      return false;
+    }
+    const employees = parseInt(formData.numberOfEmployees);
+    if (!formData.numberOfEmployees || employees < 1) {
+      setError('Please enter number of employees');
+      return false;
+    }
+    if (employees > 500) {
+      setError('Maximum 500 employees allowed');
       return false;
     }
     return true;
@@ -366,17 +384,20 @@ export const TenantOnboarding: React.FC<TenantOnboardingProps> = ({ onSuccess, o
               </div>
 
               <div className="space-y-2">
-                <label className="text-xs font-bold uppercase tracking-widest text-slate-500 ml-1">Total seat/chair capacity</label>
+                <label className="text-xs font-bold uppercase tracking-widest text-slate-500 ml-1">Total seat/chair capacity *</label>
                 <div className="relative">
                   <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
                     <Armchair className="h-5 w-5 text-slate-500" />
                   </div>
                   <input
-                    type="number"
-                    min="1"
-                    max="999"
+                    type="text"
+                    inputMode="numeric"
                     value={formData.seatCapacity}
-                    onChange={(e) => updateField('seatCapacity', e.target.value.replace(/\D/g, '').slice(0, 3))}
+                    onChange={(e) => {
+                      const val = e.target.value.replace(/\D/g, '').slice(0, 3);
+                      const num = parseInt(val);
+                      if (val === '' || num <= 500) updateField('seatCapacity', val);
+                    }}
                     placeholder="Enter number of seats/chairs"
                     className="w-full bg-slate-800/50 border border-slate-700 focus:border-indigo-500 rounded-xl py-4 pl-12 pr-4 outline-none text-white transition-all placeholder:text-slate-600"
                   />
@@ -385,17 +406,20 @@ export const TenantOnboarding: React.FC<TenantOnboardingProps> = ({ onSuccess, o
               </div>
 
               <div className="space-y-2">
-                <label className="text-xs font-bold uppercase tracking-widest text-slate-500 ml-1">How many employees?</label>
+                <label className="text-xs font-bold uppercase tracking-widest text-slate-500 ml-1">How many employees? *</label>
                 <div className="relative">
                   <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
                     <Users className="h-5 w-5 text-slate-500" />
                   </div>
                   <input
-                    type="number"
-                    min="1"
-                    max="999"
+                    type="text"
+                    inputMode="numeric"
                     value={formData.numberOfEmployees}
-                    onChange={(e) => updateField('numberOfEmployees', e.target.value.replace(/\D/g, '').slice(0, 3))}
+                    onChange={(e) => {
+                      const val = e.target.value.replace(/\D/g, '').slice(0, 3);
+                      const num = parseInt(val);
+                      if (val === '' || num <= 500) updateField('numberOfEmployees', val);
+                    }}
                     placeholder="Enter number of employees"
                     className="w-full bg-slate-800/50 border border-slate-700 focus:border-indigo-500 rounded-xl py-4 pl-12 pr-4 outline-none text-white transition-all placeholder:text-slate-600"
                   />
