@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { Tenant, Employee, Store, ActiveSession } from '../types';
 import { formatCurrency } from '../constants';
-import { Building2, Users, IndianRupee, MapPin, Search, LayoutDashboard, Settings, UserCog, Save, Loader2, MessageSquare } from 'lucide-react';
+import { Building2, Users, IndianRupee, MapPin, Search, LayoutDashboard, Settings, UserCog, Save, Loader2, MessageSquare, BookOpen } from 'lucide-react';
 import { TenantManagement } from './superadmin/TenantManagement';
 import { UserBrowser } from './superadmin/UserBrowser';
 import { TicketManagement } from './superadmin/TicketManagement';
+import { KnowledgeBaseAdmin } from './superadmin/KnowledgeBaseAdmin';
 
 interface PricingConfigItem {
   configId: string;
@@ -24,7 +25,7 @@ interface SuperAdminDashboardProps {
   currentUserId?: string;
 }
 
-type TabType = 'overview' | 'tenants' | 'users' | 'tickets' | 'settings';
+type TabType = 'overview' | 'tenants' | 'users' | 'tickets' | 'kb' | 'settings';
 
 export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
   tenants, allStaff, allStores, globalHistory, onImpersonate, currentUserId
@@ -151,6 +152,17 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
           Tickets
         </button>
         <button
+          onClick={() => setActiveTab('kb')}
+          className={`px-4 py-2 rounded-lg font-bold text-sm flex items-center gap-2 transition-all ${
+            activeTab === 'kb'
+              ? 'bg-indigo-600 text-white'
+              : 'text-slate-400 hover:text-white hover:bg-slate-800'
+          }`}
+        >
+          <BookOpen className="w-4 h-4" />
+          KB
+        </button>
+        <button
           onClick={() => setActiveTab('settings')}
           className={`px-4 py-2 rounded-lg font-bold text-sm flex items-center gap-2 transition-all ${
             activeTab === 'settings'
@@ -172,6 +184,8 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
         />
       ) : activeTab === 'tickets' ? (
         <TicketManagement userId={currentUserId} />
+      ) : activeTab === 'kb' ? (
+        <KnowledgeBaseAdmin />
       ) : activeTab === 'settings' ? (
         <div className="space-y-6">
           {/* Pricing Configuration */}
