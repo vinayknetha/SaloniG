@@ -350,6 +350,52 @@ pool.query('SELECT 1').then(async () => {
   } catch (rewardsErr: any) {
     console.error('Rewards schema check error:', rewardsErr.message);
   }
+
+  // Self-healing: ensure support_tickets table exists (migration 044)
+  try {
+    const ticketsTable = await pool.query(`
+      SELECT table_name FROM information_schema.tables
+      WHERE table_name = 'support_tickets'
+    `);
+    if (ticketsTable.rows.length === 0) {
+      console.log('⚠ Missing support_tickets table detected. Creating...');
+      await pool.query(`
+        CREATE TABLE IF NOT EXISTS support_tickets (
+          ticket_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+          business_id UUID NOT NULL,
+          created_by_user_id UUID NOT NULL,
+          subject VARCHAR(255) NOT NULL,
+          description TEXT NOT NULL,
+          priority VARCHAR(20) DEFAULT 'medium',
+          status VARCHAR(20) DEFAULT 'open',
+          category VARCHAR(50),
+          created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+          updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+          resolved_at TIMESTAMP WITH TIME ZONE,
+          closed_at TIMESTAMP WITH TIME ZONE,
+          last_reply_at TIMESTAMP WITH TIME ZONE,
+          last_reply_by VARCHAR(50)
+        )
+      `);
+      await pool.query(`
+        CREATE TABLE IF NOT EXISTS support_ticket_replies (
+          reply_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+          ticket_id UUID NOT NULL REFERENCES support_tickets(ticket_id) ON DELETE CASCADE,
+          user_id UUID NOT NULL,
+          message TEXT NOT NULL,
+          created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+        )
+      `);
+      await pool.query(`CREATE INDEX IF NOT EXISTS idx_support_tickets_business_id ON support_tickets(business_id)`);
+      await pool.query(`CREATE INDEX IF NOT EXISTS idx_support_tickets_status ON support_tickets(status)`);
+      await pool.query(`CREATE INDEX IF NOT EXISTS idx_support_tickets_priority ON support_tickets(priority)`);
+      await pool.query(`CREATE INDEX IF NOT EXISTS idx_support_tickets_created_at ON support_tickets(created_at DESC)`);
+      await pool.query(`CREATE INDEX IF NOT EXISTS idx_support_ticket_replies_ticket_id ON support_ticket_replies(ticket_id)`);
+      console.log('✓ Support tickets schema created');
+    }
+  } catch (ticketsErr: any) {
+    console.error('Support tickets schema check error:', ticketsErr.message);
+  }
 }).catch((err) => {
   console.error('✗ Database connection failed:', err.message);
 });
@@ -2617,6 +2663,492 @@ app.get('/api/superadmin/global-stores', async (req, res) => {
   } catch (error) {
     console.error('Error fetching global stores:', error);
     sendInternalError(res, 'Failed to fetch global stores');
+  }
+});
+
+// ==========================================
+// SUPPORT TICKET ENDPOINTS (Owner)
+// ==========================================
+
+// Minimal test
+app.get('/api/help-desk/ping', async (req, res) => {
+  res.json({ ok: true });
+});
+
+// Create a support ticket
+app.post('/api/support/tickets', writeLimiter, async (req, res) => {
+  try {
+    const { businessId, userId, subject, description, priority, category } = req.body;
+
+    if (!businessId || !userId) {
+      return sendBadRequest(res, 'Business ID and User ID are required');
+    }
+    if (!subject || !description) {
+      return sendBadRequest(res, 'Subject and description are required');
+    }
+
+    const validPriorities = ['low', 'medium', 'high', 'urgent'];
+    const ticketPriority = validPriorities.includes(priority) ? priority : 'medium';
+
+    const result = await pool.query(`
+      INSERT INTO support_tickets (business_id, created_by_user_id, subject, description, priority, category)
+      VALUES ($1, $2, $3, $4, $5, $6)
+      RETURNING
+        ticket_id as "ticketId",
+        business_id as "businessId",
+        created_by_user_id as "createdByUserId",
+        subject,
+        description,
+        priority,
+        status,
+        category,
+        created_at as "createdAt",
+        updated_at as "updatedAt"
+    `, [businessId, userId, subject.trim(), description.trim(), ticketPriority, category?.trim() || null]);
+
+    sendCreated(res, result.rows[0], 'Support ticket created');
+  } catch (error: any) {
+    console.error('Error creating support ticket:', error);
+    sendInternalError(res, 'Failed to create support ticket');
+  }
+});
+
+// List tickets for a business
+app.get('/api/support/tickets', async (req, res) => {
+  try {
+    const { businessId } = req.query;
+
+    if (!businessId || !isValidUUID(businessId as string)) {
+      return sendBadRequest(res, 'Valid business ID is required');
+    }
+
+    const result = await pool.query(`
+      SELECT
+        t.ticket_id as "ticketId",
+        t.subject,
+        t.description,
+        t.priority,
+        t.status,
+        t.category,
+        t.created_at as "createdAt",
+        t.updated_at as "updatedAt",
+        t.resolved_at as "resolvedAt",
+        t.closed_at as "closedAt",
+        t.last_reply_at as "lastReplyAt",
+        t.last_reply_by as "lastReplyBy",
+        (SELECT COUNT(*) FROM support_ticket_replies r WHERE r.ticket_id = t.ticket_id)::int as "replyCount"
+      FROM support_tickets t
+      WHERE t.business_id = $1
+      ORDER BY t.created_at DESC
+    `, [businessId]);
+
+    sendSuccess(res, result.rows);
+  } catch (error: any) {
+    console.error('Error listing support tickets:', error);
+    sendInternalError(res, 'Failed to list support tickets');
+  }
+});
+
+// Get a single ticket with replies (owner - verify business ownership)
+app.get('/api/support/tickets/:ticketId', async (req, res) => {
+  try {
+    const { ticketId } = req.params;
+    const { businessId } = req.query;
+
+    if (!isValidUUID(ticketId)) {
+      return sendBadRequest(res, 'Invalid ticket ID');
+    }
+    if (!businessId || !isValidUUID(businessId as string)) {
+      return sendBadRequest(res, 'Valid business ID is required');
+    }
+
+    const ticketResult = await pool.query(`
+      SELECT
+        t.ticket_id as "ticketId",
+        t.business_id as "businessId",
+        t.created_by_user_id as "createdByUserId",
+        t.subject,
+        t.description,
+        t.priority,
+        t.status,
+        t.category,
+        t.created_at as "createdAt",
+        t.updated_at as "updatedAt",
+        t.resolved_at as "resolvedAt",
+        t.closed_at as "closedAt",
+        t.last_reply_at as "lastReplyAt",
+        t.last_reply_by as "lastReplyBy"
+      FROM support_tickets t
+      WHERE t.ticket_id = $1 AND t.business_id = $2
+    `, [ticketId, businessId]);
+
+    if (ticketResult.rows.length === 0) {
+      return sendBadRequest(res, 'Ticket not found');
+    }
+
+    const repliesResult = await pool.query(`
+      SELECT
+        r.reply_id as "replyId",
+        r.ticket_id as "ticketId",
+        r.user_id as "userId",
+        r.message,
+        r.created_at as "createdAt",
+        u.display_name as "userName",
+        u.user_type as "userType"
+      FROM support_ticket_replies r
+      LEFT JOIN users u ON u.user_id = r.user_id
+      WHERE r.ticket_id = $1
+      ORDER BY r.created_at ASC
+    `, [ticketId]);
+
+    sendSuccess(res, { ...ticketResult.rows[0], replies: repliesResult.rows });
+  } catch (error: any) {
+    console.error('Error getting support ticket:', error);
+    sendInternalError(res, 'Failed to get support ticket');
+  }
+});
+
+// Add a reply to a ticket (owner)
+app.post('/api/support/tickets/:ticketId/replies', writeLimiter, async (req, res) => {
+  try {
+    const { ticketId } = req.params;
+    const { businessId, userId, message } = req.body;
+
+    if (!isValidUUID(ticketId)) {
+      return sendBadRequest(res, 'Invalid ticket ID');
+    }
+    if (!businessId || !userId || !message?.trim()) {
+      return sendBadRequest(res, 'Business ID, User ID, and message are required');
+    }
+
+    // Verify ticket belongs to this business and is not closed
+    const ticketCheck = await pool.query(
+      `SELECT status FROM support_tickets WHERE ticket_id = $1 AND business_id = $2`,
+      [ticketId, businessId]
+    );
+
+    if (ticketCheck.rows.length === 0) {
+      return sendBadRequest(res, 'Ticket not found');
+    }
+    if (ticketCheck.rows[0].status === 'closed') {
+      return sendBadRequest(res, 'Cannot reply to a closed ticket');
+    }
+
+    const replyResult = await pool.query(`
+      INSERT INTO support_ticket_replies (ticket_id, user_id, message)
+      VALUES ($1, $2, $3)
+      RETURNING
+        reply_id as "replyId",
+        ticket_id as "ticketId",
+        user_id as "userId",
+        message,
+        created_at as "createdAt"
+    `, [ticketId, userId, message.trim()]);
+
+    // Update ticket metadata
+    await pool.query(`
+      UPDATE support_tickets
+      SET last_reply_at = CURRENT_TIMESTAMP, last_reply_by = 'owner', updated_at = CURRENT_TIMESTAMP
+      WHERE ticket_id = $1
+    `, [ticketId]);
+
+    sendCreated(res, replyResult.rows[0], 'Reply added');
+  } catch (error: any) {
+    console.error('Error adding ticket reply:', error);
+    sendInternalError(res, 'Failed to add reply');
+  }
+});
+
+// Owner: update ticket status (resolve/close own tickets)
+app.patch('/api/support/tickets/:ticketId', writeLimiter, async (req, res) => {
+  try {
+    const { ticketId } = req.params;
+    const { businessId, status } = req.body;
+
+    if (!isValidUUID(ticketId)) {
+      return sendBadRequest(res, 'Invalid ticket ID');
+    }
+    if (!businessId) {
+      return sendBadRequest(res, 'Business ID is required');
+    }
+
+    // Owners can only resolve or close their own tickets
+    const allowedStatuses = ['resolved', 'closed'];
+    if (!allowedStatuses.includes(status)) {
+      return sendBadRequest(res, 'Owners can only resolve or close tickets');
+    }
+
+    const ticketCheck = await pool.query(
+      `SELECT status FROM support_tickets WHERE ticket_id = $1 AND business_id = $2`,
+      [ticketId, businessId]
+    );
+
+    if (ticketCheck.rows.length === 0) {
+      return sendBadRequest(res, 'Ticket not found');
+    }
+
+    const updates: string[] = ['status = $2', 'updated_at = CURRENT_TIMESTAMP'];
+    const params: any[] = [ticketId, status];
+
+    if (status === 'resolved') {
+      updates.push('resolved_at = CURRENT_TIMESTAMP');
+    }
+    if (status === 'closed') {
+      updates.push('closed_at = CURRENT_TIMESTAMP');
+    }
+
+    const result = await pool.query(`
+      UPDATE support_tickets
+      SET ${updates.join(', ')}
+      WHERE ticket_id = $1
+      RETURNING
+        ticket_id as "ticketId",
+        status,
+        resolved_at as "resolvedAt",
+        closed_at as "closedAt",
+        updated_at as "updatedAt"
+    `, params);
+
+    sendSuccess(res, result.rows[0], 'Ticket updated');
+  } catch (error: any) {
+    console.error('Error updating ticket:', error);
+    sendInternalError(res, 'Failed to update ticket');
+  }
+});
+
+// ==========================================
+// SUPPORT TICKET ENDPOINTS (SuperAdmin)
+// ==========================================
+
+// List ALL tickets with filters
+app.get('/api/superadmin/tickets', async (req, res) => {
+  try {
+    const { status, priority } = req.query;
+
+    let whereClause = 'WHERE 1=1';
+    const params: any[] = [];
+
+    if (status) {
+      params.push(status);
+      whereClause += ` AND t.status = $${params.length}`;
+    }
+    if (priority) {
+      params.push(priority);
+      whereClause += ` AND t.priority = $${params.length}`;
+    }
+
+    const result = await pool.query(`
+      SELECT
+        t.ticket_id as "ticketId",
+        t.business_id as "businessId",
+        t.subject,
+        t.description,
+        t.priority,
+        t.status,
+        t.category,
+        t.created_at as "createdAt",
+        t.updated_at as "updatedAt",
+        t.resolved_at as "resolvedAt",
+        t.closed_at as "closedAt",
+        t.last_reply_at as "lastReplyAt",
+        t.last_reply_by as "lastReplyBy",
+        be.business_name as "businessName",
+        u.display_name as "createdByName",
+        (SELECT COUNT(*) FROM support_ticket_replies r WHERE r.ticket_id = t.ticket_id)::int as "replyCount"
+      FROM support_tickets t
+      LEFT JOIN business_entities be ON be.business_id = t.business_id
+      LEFT JOIN users u ON u.user_id = t.created_by_user_id
+      ${whereClause}
+      ORDER BY
+        CASE t.priority
+          WHEN 'urgent' THEN 1
+          WHEN 'high' THEN 2
+          WHEN 'medium' THEN 3
+          WHEN 'low' THEN 4
+        END,
+        t.created_at DESC
+    `, params);
+
+    sendSuccess(res, result.rows);
+  } catch (error: any) {
+    console.error('Error listing all support tickets:', error);
+    sendInternalError(res, 'Failed to list tickets');
+  }
+});
+
+// Get a single ticket with replies (superadmin - no business check)
+app.get('/api/superadmin/tickets/:ticketId', async (req, res) => {
+  try {
+    const { ticketId } = req.params;
+
+    if (!isValidUUID(ticketId)) {
+      return sendBadRequest(res, 'Invalid ticket ID');
+    }
+
+    const ticketResult = await pool.query(`
+      SELECT
+        t.ticket_id as "ticketId",
+        t.business_id as "businessId",
+        t.created_by_user_id as "createdByUserId",
+        t.subject,
+        t.description,
+        t.priority,
+        t.status,
+        t.category,
+        t.created_at as "createdAt",
+        t.updated_at as "updatedAt",
+        t.resolved_at as "resolvedAt",
+        t.closed_at as "closedAt",
+        t.last_reply_at as "lastReplyAt",
+        t.last_reply_by as "lastReplyBy",
+        be.business_name as "businessName",
+        u.display_name as "createdByName"
+      FROM support_tickets t
+      LEFT JOIN business_entities be ON be.business_id = t.business_id
+      LEFT JOIN users u ON u.user_id = t.created_by_user_id
+      WHERE t.ticket_id = $1
+    `, [ticketId]);
+
+    if (ticketResult.rows.length === 0) {
+      return sendBadRequest(res, 'Ticket not found');
+    }
+
+    const repliesResult = await pool.query(`
+      SELECT
+        r.reply_id as "replyId",
+        r.ticket_id as "ticketId",
+        r.user_id as "userId",
+        r.message,
+        r.created_at as "createdAt",
+        u.display_name as "userName",
+        u.user_type as "userType"
+      FROM support_ticket_replies r
+      LEFT JOIN users u ON u.user_id = r.user_id
+      WHERE r.ticket_id = $1
+      ORDER BY r.created_at ASC
+    `, [ticketId]);
+
+    sendSuccess(res, { ...ticketResult.rows[0], replies: repliesResult.rows });
+  } catch (error: any) {
+    console.error('Error getting support ticket (admin):', error);
+    sendInternalError(res, 'Failed to get ticket');
+  }
+});
+
+// SuperAdmin reply to a ticket
+app.post('/api/superadmin/tickets/:ticketId/replies', writeLimiter, async (req, res) => {
+  try {
+    const { ticketId } = req.params;
+    const { userId, message } = req.body;
+
+    if (!isValidUUID(ticketId)) {
+      return sendBadRequest(res, 'Invalid ticket ID');
+    }
+    if (!userId || !message?.trim()) {
+      return sendBadRequest(res, 'User ID and message are required');
+    }
+
+    // Verify ticket exists
+    const ticketCheck = await pool.query(
+      `SELECT status FROM support_tickets WHERE ticket_id = $1`,
+      [ticketId]
+    );
+
+    if (ticketCheck.rows.length === 0) {
+      return sendBadRequest(res, 'Ticket not found');
+    }
+
+    const replyResult = await pool.query(`
+      INSERT INTO support_ticket_replies (ticket_id, user_id, message)
+      VALUES ($1, $2, $3)
+      RETURNING
+        reply_id as "replyId",
+        ticket_id as "ticketId",
+        user_id as "userId",
+        message,
+        created_at as "createdAt"
+    `, [ticketId, userId, message.trim()]);
+
+    // Update ticket metadata
+    await pool.query(`
+      UPDATE support_tickets
+      SET last_reply_at = CURRENT_TIMESTAMP, last_reply_by = 'support', updated_at = CURRENT_TIMESTAMP
+      WHERE ticket_id = $1
+    `, [ticketId]);
+
+    sendCreated(res, replyResult.rows[0], 'Reply added');
+  } catch (error: any) {
+    console.error('Error adding admin ticket reply:', error);
+    sendInternalError(res, 'Failed to add reply');
+  }
+});
+
+// SuperAdmin update ticket status/priority
+app.patch('/api/superadmin/tickets/:ticketId', writeLimiter, async (req, res) => {
+  try {
+    const { ticketId } = req.params;
+    const { status, priority } = req.body;
+
+    if (!isValidUUID(ticketId)) {
+      return sendBadRequest(res, 'Invalid ticket ID');
+    }
+
+    const updates: string[] = ['updated_at = CURRENT_TIMESTAMP'];
+    const params: any[] = [ticketId];
+    let paramIndex = 2;
+
+    if (status) {
+      const validStatuses = ['open', 'in_progress', 'waiting_response', 'resolved', 'closed'];
+      if (!validStatuses.includes(status)) {
+        return sendBadRequest(res, 'Invalid status');
+      }
+      updates.push(`status = $${paramIndex}`);
+      params.push(status);
+      paramIndex++;
+
+      if (status === 'resolved') {
+        updates.push('resolved_at = CURRENT_TIMESTAMP');
+      }
+      if (status === 'closed') {
+        updates.push('closed_at = CURRENT_TIMESTAMP');
+      }
+    }
+
+    if (priority) {
+      const validPriorities = ['low', 'medium', 'high', 'urgent'];
+      if (!validPriorities.includes(priority)) {
+        return sendBadRequest(res, 'Invalid priority');
+      }
+      updates.push(`priority = $${paramIndex}`);
+      params.push(priority);
+      paramIndex++;
+    }
+
+    if (updates.length <= 1) {
+      return sendBadRequest(res, 'No updates provided');
+    }
+
+    const result = await pool.query(`
+      UPDATE support_tickets
+      SET ${updates.join(', ')}
+      WHERE ticket_id = $1
+      RETURNING
+        ticket_id as "ticketId",
+        status,
+        priority,
+        resolved_at as "resolvedAt",
+        closed_at as "closedAt",
+        updated_at as "updatedAt"
+    `, params);
+
+    if (result.rows.length === 0) {
+      return sendBadRequest(res, 'Ticket not found');
+    }
+
+    sendSuccess(res, result.rows[0], 'Ticket updated');
+  } catch (error: any) {
+    console.error('Error updating ticket (admin):', error);
+    sendInternalError(res, 'Failed to update ticket');
   }
 });
 

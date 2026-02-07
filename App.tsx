@@ -16,6 +16,7 @@ import { StoreOpenDashboard } from './components/StoreOpenDashboard';
 import { SuperAdminDashboard } from './components/SuperAdminDashboard';
 import { NotificationSettings } from './components/NotificationSettings';
 import { RewardsSettings } from './components/RewardsSettings';
+import { SupportSettings } from './components/SupportSettings';
 import { StoreStatusWidget } from './components/StoreStatusWidget';
 import { LiveTrackingMap } from './components/LiveTrackingMap';
 import { FirstArrivalStoreOpen } from './components/FirstArrivalStoreOpen';
@@ -310,7 +311,7 @@ const App: React.FC = () => {
   const [selectedClient, setSelectedClient] = useState<Client | null>(null);
   const [showCompletionMessage, setShowCompletionMessage] = useState(false);
   const [viewMode, setViewMode] = useState<ViewMode>('dashboard');
-  const [settingsTab, setSettingsTab] = useState<'notifications' | 'rewards'>('notifications');
+  const [settingsTab, setSettingsTab] = useState<'notifications' | 'rewards' | 'support'>('notifications');
   const [serviceTabMode, setServiceTabMode] = useState<ServiceTabMode>('catalog');
   const [selectedEmployeeForView, setSelectedEmployeeForView] = useState<Employee | null>(null);
   const [selectedStoreIdForMap, setSelectedStoreIdForMap] = useState<string | undefined>(undefined);
@@ -2586,6 +2587,7 @@ const App: React.FC = () => {
                 allStores={barber.stores}
                 globalHistory={barber.history}
                 onImpersonate={handleImpersonate}
+                currentUserId={barber.currentUser?.id}
              />
         ) : viewMode === 'settings' && isOwner ? (
              <div className="min-h-screen bg-slate-950">
@@ -2613,10 +2615,20 @@ const App: React.FC = () => {
                      >
                        Rewards
                      </button>
+                     <button
+                       onClick={() => setSettingsTab('support')}
+                       className={`px-4 py-2 rounded-lg text-sm font-medium transition-all ${
+                         settingsTab === 'support'
+                           ? 'bg-green-600 text-white'
+                           : 'text-slate-400 hover:text-white hover:bg-slate-800'
+                       }`}
+                     >
+                       Support
+                     </button>
                    </div>
                  </div>
                </div>
-               {settingsTab === 'notifications' ? <NotificationSettings /> : <RewardsSettings />}
+               {settingsTab === 'notifications' ? <NotificationSettings /> : settingsTab === 'rewards' ? <RewardsSettings /> : <SupportSettings businessId={barber.currentUser?.businessId} userId={barber.currentUser?.id} />}
              </div>
         ) : viewMode === 'liveTracking' && isOwner ? (
              <LiveTrackingMap
