@@ -443,6 +443,117 @@ pool.query('SELECT 1').then(async () => {
   } catch (ticketsErr: any) {
     console.error('Support tickets schema check error:', ticketsErr.message);
   }
+
+  // Self-healing: Knowledge Base tables (migration 046)
+  try {
+    const kbCheck = await pool.query(`
+      SELECT EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'kb_categories') as exists
+    `);
+    if (!kbCheck.rows[0].exists) {
+      console.log('⚠ Missing Knowledge Base tables. Creating...');
+      await pool.query(`
+        CREATE TABLE IF NOT EXISTS kb_categories (
+          category_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+          name VARCHAR(200) NOT NULL,
+          slug VARCHAR(200) NOT NULL UNIQUE,
+          description TEXT,
+          icon VARCHAR(50) DEFAULT 'HelpCircle',
+          sort_order INT DEFAULT 0,
+          is_visible BOOLEAN DEFAULT TRUE,
+          created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+          updated_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
+        )
+      `);
+      await pool.query(`
+        CREATE TABLE IF NOT EXISTS kb_folders (
+          folder_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+          category_id UUID NOT NULL REFERENCES kb_categories(category_id) ON DELETE CASCADE,
+          name VARCHAR(200) NOT NULL,
+          slug VARCHAR(200) NOT NULL UNIQUE,
+          description TEXT,
+          sort_order INT DEFAULT 0,
+          is_visible BOOLEAN DEFAULT TRUE,
+          created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+          updated_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
+        )
+      `);
+      await pool.query(`
+        CREATE TABLE IF NOT EXISTS kb_articles (
+          article_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+          folder_id UUID NOT NULL REFERENCES kb_folders(folder_id) ON DELETE CASCADE,
+          title VARCHAR(500) NOT NULL,
+          slug VARCHAR(500) NOT NULL UNIQUE,
+          content TEXT NOT NULL DEFAULT '',
+          excerpt TEXT,
+          author_name VARCHAR(200) DEFAULT 'SalonMate Support',
+          status VARCHAR(20) DEFAULT 'draft',
+          view_count INT DEFAULT 0,
+          helpful_yes INT DEFAULT 0,
+          helpful_no INT DEFAULT 0,
+          tags TEXT[],
+          video_url TEXT,
+          created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+          updated_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+          published_at TIMESTAMPTZ
+        )
+      `);
+      await pool.query(`CREATE INDEX IF NOT EXISTS idx_kb_articles_folder_id ON kb_articles(folder_id)`);
+      await pool.query(`CREATE INDEX IF NOT EXISTS idx_kb_articles_status ON kb_articles(status)`);
+      await pool.query(`CREATE INDEX IF NOT EXISTS idx_kb_articles_slug ON kb_articles(slug)`);
+      await pool.query(`CREATE INDEX IF NOT EXISTS idx_kb_folders_category_id ON kb_folders(category_id)`);
+      await pool.query(`CREATE INDEX IF NOT EXISTS idx_kb_folders_slug ON kb_folders(slug)`);
+      await pool.query(`CREATE INDEX IF NOT EXISTS idx_kb_categories_slug ON kb_categories(slug)`);
+      await pool.query(`CREATE INDEX IF NOT EXISTS idx_kb_articles_fts ON kb_articles USING GIN (to_tsvector('english', coalesce(title, '') || ' ' || coalesce(content, '')))`);
+      console.log('✓ Knowledge Base tables created');
+    }
+
+    // Seed KB data if empty
+    const kbArticleCount = await pool.query(`SELECT COUNT(*) FROM kb_articles`);
+    if (parseInt(kbArticleCount.rows[0].count) === 0) {
+      console.log('⚠ No KB articles found. Seeding starter content...');
+      // Insert categories
+      await pool.query(`
+        INSERT INTO kb_categories (name, slug, description, icon, sort_order) VALUES
+          ('Getting Started', 'getting-started', 'New to SalonMate? Start here to learn the basics.', 'Rocket', 0),
+          ('Appointments & Scheduling', 'appointments-scheduling', 'Manage bookings, recurring appointments, and your calendar.', 'Calendar', 1),
+          ('Billing & Payments', 'billing-payments', 'Understand invoicing, payment methods, and cash management.', 'CreditCard', 2),
+          ('Staff & Store Management', 'staff-store-management', 'Manage employees, stores, roles, and permissions.', 'Users', 3),
+          ('Loyalty & Rewards', 'loyalty-rewards', 'Set up and manage your customer loyalty program.', 'Star', 4)
+        ON CONFLICT (slug) DO NOTHING
+      `);
+      // Insert folders
+      await pool.query(`
+        INSERT INTO kb_folders (category_id, name, slug, description, sort_order) VALUES
+          ((SELECT category_id FROM kb_categories WHERE slug = 'getting-started'), 'Quick Start Guide', 'quick-start-guide', 'Essential steps to get up and running', 0),
+          ((SELECT category_id FROM kb_categories WHERE slug = 'getting-started'), 'Account Setup', 'account-setup', 'Configure your account and profile', 1),
+          ((SELECT category_id FROM kb_categories WHERE slug = 'appointments-scheduling'), 'Managing Appointments', 'managing-appointments', 'Create, edit, and track appointments', 0),
+          ((SELECT category_id FROM kb_categories WHERE slug = 'appointments-scheduling'), 'Recurring Appointments', 'recurring-appointments', 'Set up and manage recurring bookings', 1),
+          ((SELECT category_id FROM kb_categories WHERE slug = 'billing-payments'), 'Payment Methods', 'payment-methods', 'Supported payment types and configuration', 0),
+          ((SELECT category_id FROM kb_categories WHERE slug = 'billing-payments'), 'Cash Management', 'cash-management', 'Track cash flow, advances, and daily operations', 1),
+          ((SELECT category_id FROM kb_categories WHERE slug = 'staff-store-management'), 'Staff Roles & Permissions', 'staff-roles-permissions', 'Understand user roles and what they can do', 0),
+          ((SELECT category_id FROM kb_categories WHERE slug = 'loyalty-rewards'), 'Setting Up Rewards', 'setting-up-rewards', 'Configure your loyalty program', 0)
+        ON CONFLICT (slug) DO NOTHING
+      `);
+      // Insert a welcome article
+      await pool.query(`
+        INSERT INTO kb_articles (folder_id, title, slug, content, excerpt, status, tags, published_at) VALUES
+        (
+          (SELECT folder_id FROM kb_folders WHERE slug = 'quick-start-guide'),
+          'Welcome to SalonMate',
+          'welcome-to-salonmate',
+          '## Welcome to SalonMate!\n\nSalonMate is an all-in-one salon management platform.\n\n### What you can do:\n- **Manage Appointments** — Book, reschedule, and track visits\n- **Track Staff** — Clock-in/out, roles, and locations\n- **Handle Payments** — Multiple payment methods and cash flow\n- **Loyalty Program** — Reward regular customers\n- **Store Operations** — Open/close stores, manage daily ops\n\nBrowse our help center to learn more!',
+          'Get started with SalonMate — your all-in-one salon management platform.',
+          'published',
+          ARRAY['getting-started', 'welcome'],
+          CURRENT_TIMESTAMP
+        )
+        ON CONFLICT (slug) DO NOTHING
+      `);
+      console.log('✓ Knowledge Base seed data inserted');
+    }
+  } catch (kbErr: any) {
+    console.error('Knowledge Base schema check error:', kbErr.message);
+  }
 }).catch((err) => {
   console.error('✗ Database connection failed:', err.message);
 });
@@ -13380,6 +13491,504 @@ app.get('/api/loyalty/:phone/history', async (req, res) => {
   } catch (error) {
     console.error('Error fetching loyalty history:', error);
     res.status(500).json({ error: 'Failed to fetch history' });
+  }
+});
+
+// ==========================================
+// KNOWLEDGE BASE (HELP CENTER) PUBLIC API
+// ==========================================
+
+// List visible categories with folder/article counts
+app.get('/api/kb/categories', async (req, res) => {
+  try {
+    const result = await pool.query(`
+      SELECT c.category_id, c.name, c.slug, c.description, c.icon, c.sort_order,
+        (SELECT COUNT(*) FROM kb_folders f WHERE f.category_id = c.category_id AND f.is_visible = true) as folder_count,
+        (SELECT COUNT(*) FROM kb_articles a
+          JOIN kb_folders f ON a.folder_id = f.folder_id
+          WHERE f.category_id = c.category_id AND a.status = 'published' AND f.is_visible = true) as article_count
+      FROM kb_categories c
+      WHERE c.is_visible = true
+      ORDER BY c.sort_order, c.name
+    `);
+    return sendSuccess(res, result.rows);
+  } catch (error: any) {
+    console.error('Error fetching KB categories:', error);
+    return sendInternalError(res);
+  }
+});
+
+// Single category with its folders
+app.get('/api/kb/categories/:slug', async (req, res) => {
+  try {
+    const { slug } = req.params;
+    const catResult = await pool.query(
+      `SELECT category_id, name, slug, description, icon FROM kb_categories WHERE slug = $1 AND is_visible = true`,
+      [slug]
+    );
+    if (catResult.rows.length === 0) return sendNotFound(res, 'Category');
+
+    const category = catResult.rows[0];
+    const folders = await pool.query(`
+      SELECT f.folder_id, f.name, f.slug, f.description, f.sort_order,
+        (SELECT COUNT(*) FROM kb_articles a WHERE a.folder_id = f.folder_id AND a.status = 'published') as article_count
+      FROM kb_folders f
+      WHERE f.category_id = $1 AND f.is_visible = true
+      ORDER BY f.sort_order, f.name
+    `, [category.category_id]);
+
+    return sendSuccess(res, { ...category, folders: folders.rows });
+  } catch (error: any) {
+    console.error('Error fetching KB category:', error);
+    return sendInternalError(res);
+  }
+});
+
+// Single folder with published articles
+app.get('/api/kb/folders/:slug', async (req, res) => {
+  try {
+    const { slug } = req.params;
+    const folderResult = await pool.query(`
+      SELECT f.folder_id, f.name, f.slug, f.description,
+        c.category_id, c.name as category_name, c.slug as category_slug
+      FROM kb_folders f
+      JOIN kb_categories c ON f.category_id = c.category_id
+      WHERE f.slug = $1 AND f.is_visible = true
+    `, [slug]);
+    if (folderResult.rows.length === 0) return sendNotFound(res, 'Folder');
+
+    const folder = folderResult.rows[0];
+    const articles = await pool.query(`
+      SELECT article_id, title, slug, excerpt, view_count, published_at, tags
+      FROM kb_articles
+      WHERE folder_id = $1 AND status = 'published'
+      ORDER BY published_at DESC
+    `, [folder.folder_id]);
+
+    return sendSuccess(res, { ...folder, articles: articles.rows });
+  } catch (error: any) {
+    console.error('Error fetching KB folder:', error);
+    return sendInternalError(res);
+  }
+});
+
+// Full article (increments view_count)
+app.get('/api/kb/articles/:slug', async (req, res) => {
+  try {
+    const { slug } = req.params;
+    const result = await pool.query(`
+      UPDATE kb_articles SET view_count = view_count + 1, updated_at = updated_at
+      WHERE slug = $1 AND status = 'published'
+      RETURNING article_id, title, slug, content, excerpt, author_name, view_count,
+        helpful_yes, helpful_no, tags, video_url, published_at, folder_id
+    `, [slug]);
+    if (result.rows.length === 0) return sendNotFound(res, 'Article');
+
+    const article = result.rows[0];
+    // Get breadcrumb info
+    const breadcrumb = await pool.query(`
+      SELECT f.name as folder_name, f.slug as folder_slug,
+        c.name as category_name, c.slug as category_slug
+      FROM kb_folders f
+      JOIN kb_categories c ON f.category_id = c.category_id
+      WHERE f.folder_id = $1
+    `, [article.folder_id]);
+
+    return sendSuccess(res, {
+      ...article,
+      ...(breadcrumb.rows[0] || {})
+    });
+  } catch (error: any) {
+    console.error('Error fetching KB article:', error);
+    return sendInternalError(res);
+  }
+});
+
+// Full-text search
+app.get('/api/kb/search', async (req, res) => {
+  try {
+    const q = (req.query.q as string || '').trim();
+    if (!q || q.length < 2) return sendBadRequest(res, 'Search query must be at least 2 characters');
+
+    // Convert query to tsquery format: split words and join with &
+    const tsQuery = q.split(/\s+/).filter(Boolean).map(w => w + ':*').join(' & ');
+
+    const result = await pool.query(`
+      SELECT a.article_id, a.title, a.slug, a.excerpt, a.view_count, a.published_at, a.tags,
+        f.name as folder_name, f.slug as folder_slug,
+        c.name as category_name, c.slug as category_slug,
+        ts_headline('english', a.content, to_tsquery('english', $1), 'StartSel=<mark>, StopSel=</mark>, MaxWords=60, MinWords=20') as snippet,
+        ts_rank(to_tsvector('english', coalesce(a.title, '') || ' ' || coalesce(a.content, '')), to_tsquery('english', $1)) as rank
+      FROM kb_articles a
+      JOIN kb_folders f ON a.folder_id = f.folder_id
+      JOIN kb_categories c ON f.category_id = c.category_id
+      WHERE a.status = 'published'
+        AND f.is_visible = true
+        AND c.is_visible = true
+        AND to_tsvector('english', coalesce(a.title, '') || ' ' || coalesce(a.content, '')) @@ to_tsquery('english', $1)
+      ORDER BY rank DESC
+      LIMIT 20
+    `, [tsQuery]);
+
+    return sendSuccess(res, result.rows);
+  } catch (error: any) {
+    console.error('Error searching KB:', error);
+    return sendInternalError(res);
+  }
+});
+
+// Article feedback (helpful yes/no)
+app.post('/api/kb/articles/:articleId/feedback', async (req, res) => {
+  try {
+    const { articleId } = req.params;
+    const { vote } = req.body;
+    if (!isValidUUID(articleId)) return sendBadRequest(res, 'Invalid article ID');
+    if (vote !== 'yes' && vote !== 'no') return sendBadRequest(res, 'Vote must be "yes" or "no"');
+
+    const column = vote === 'yes' ? 'helpful_yes' : 'helpful_no';
+    const result = await pool.query(
+      `UPDATE kb_articles SET ${column} = ${column} + 1 WHERE article_id = $1 AND status = 'published' RETURNING helpful_yes, helpful_no`,
+      [articleId]
+    );
+    if (result.rows.length === 0) return sendNotFound(res, 'Article');
+
+    return sendSuccess(res, result.rows[0], 'Thank you for your feedback!');
+  } catch (error: any) {
+    console.error('Error submitting KB feedback:', error);
+    return sendInternalError(res);
+  }
+});
+
+// Popular articles (top 10 most viewed)
+app.get('/api/kb/popular', async (req, res) => {
+  try {
+    const result = await pool.query(`
+      SELECT a.article_id, a.title, a.slug, a.excerpt, a.view_count, a.published_at,
+        f.name as folder_name, f.slug as folder_slug,
+        c.name as category_name, c.slug as category_slug
+      FROM kb_articles a
+      JOIN kb_folders f ON a.folder_id = f.folder_id
+      JOIN kb_categories c ON f.category_id = c.category_id
+      WHERE a.status = 'published' AND f.is_visible = true AND c.is_visible = true
+      ORDER BY a.view_count DESC
+      LIMIT 10
+    `);
+    return sendSuccess(res, result.rows);
+  } catch (error: any) {
+    console.error('Error fetching popular KB articles:', error);
+    return sendInternalError(res);
+  }
+});
+
+// ==========================================
+// KNOWLEDGE BASE ADMIN API (SuperAdmin)
+// ==========================================
+
+// List all articles (including drafts) with pagination
+app.get('/api/superadmin/kb/articles', async (req, res) => {
+  try {
+    const pagination = parsePaginationParams(req.query);
+    const { status, search } = req.query;
+
+    let whereClause = 'WHERE 1=1';
+    const params: any[] = [];
+
+    if (status && (status === 'published' || status === 'draft')) {
+      params.push(status);
+      whereClause += ` AND a.status = $${params.length}`;
+    }
+    if (search) {
+      params.push(`%${search}%`);
+      whereClause += ` AND (a.title ILIKE $${params.length} OR a.excerpt ILIKE $${params.length})`;
+    }
+
+    const countResult = await pool.query(
+      `SELECT COUNT(*) FROM kb_articles a ${whereClause}`,
+      params
+    );
+    const total = parseInt(countResult.rows[0].count);
+
+    const orderBy = buildOrderByClause(pagination, 'kb_articles', 'updated_at');
+    const result = await pool.query(`
+      SELECT a.article_id, a.title, a.slug, a.excerpt, a.status, a.view_count,
+        a.helpful_yes, a.helpful_no, a.tags, a.created_at, a.updated_at, a.published_at,
+        f.name as folder_name, f.slug as folder_slug,
+        c.name as category_name, c.slug as category_slug
+      FROM kb_articles a
+      JOIN kb_folders f ON a.folder_id = f.folder_id
+      JOIN kb_categories c ON f.category_id = c.category_id
+      ${whereClause}
+      ORDER BY a.updated_at DESC
+      LIMIT $${params.length + 1} OFFSET $${params.length + 2}
+    `, [...params, pagination.limit, pagination.offset]);
+
+    return sendSuccess(res, result.rows, undefined, { limit: pagination.limit, offset: pagination.offset, total });
+  } catch (error: any) {
+    console.error('Error fetching admin KB articles:', error);
+    return sendInternalError(res);
+  }
+});
+
+// Create article
+app.post('/api/superadmin/kb/articles', writeLimiter, async (req, res) => {
+  try {
+    const { title, folderId, content, excerpt, tags, videoUrl, status } = req.body;
+    if (!title || !folderId) return sendBadRequest(res, 'Title and folderId are required');
+    if (!isValidUUID(folderId)) return sendBadRequest(res, 'Invalid folder ID');
+
+    // Generate slug from title
+    const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') + '-' + Date.now().toString(36);
+    const articleStatus = status === 'published' ? 'published' : 'draft';
+    const publishedAt = articleStatus === 'published' ? new Date().toISOString() : null;
+    const autoExcerpt = excerpt || (content || '').replace(/[#*_`>\[\]()!|]/g, '').substring(0, 200);
+
+    const result = await pool.query(`
+      INSERT INTO kb_articles (folder_id, title, slug, content, excerpt, tags, video_url, status, published_at)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+      RETURNING *
+    `, [folderId, title, slug, content || '', autoExcerpt, tags || [], videoUrl || null, articleStatus, publishedAt]);
+
+    return sendCreated(res, result.rows[0]);
+  } catch (error: any) {
+    console.error('Error creating KB article:', error);
+    return sendInternalError(res);
+  }
+});
+
+// Update article
+app.patch('/api/superadmin/kb/articles/:articleId', writeLimiter, async (req, res) => {
+  try {
+    const { articleId } = req.params;
+    if (!isValidUUID(articleId)) return sendBadRequest(res, 'Invalid article ID');
+
+    const { title, folderId, content, excerpt, tags, videoUrl, status } = req.body;
+    const fields: string[] = [];
+    const params: any[] = [];
+
+    if (title !== undefined) { params.push(title); fields.push(`title = $${params.length}`); }
+    if (folderId !== undefined) {
+      if (!isValidUUID(folderId)) return sendBadRequest(res, 'Invalid folder ID');
+      params.push(folderId); fields.push(`folder_id = $${params.length}`);
+    }
+    if (content !== undefined) { params.push(content); fields.push(`content = $${params.length}`); }
+    if (excerpt !== undefined) { params.push(excerpt); fields.push(`excerpt = $${params.length}`); }
+    if (tags !== undefined) { params.push(tags); fields.push(`tags = $${params.length}`); }
+    if (videoUrl !== undefined) { params.push(videoUrl || null); fields.push(`video_url = $${params.length}`); }
+    if (status !== undefined) {
+      params.push(status);
+      fields.push(`status = $${params.length}`);
+      if (status === 'published') {
+        fields.push(`published_at = COALESCE(published_at, CURRENT_TIMESTAMP)`);
+      }
+    }
+
+    if (fields.length === 0) return sendBadRequest(res, 'No fields to update');
+
+    fields.push('updated_at = CURRENT_TIMESTAMP');
+    params.push(articleId);
+
+    const result = await pool.query(
+      `UPDATE kb_articles SET ${fields.join(', ')} WHERE article_id = $${params.length} RETURNING *`,
+      params
+    );
+    if (result.rows.length === 0) return sendNotFound(res, 'Article');
+
+    return sendSuccess(res, result.rows[0]);
+  } catch (error: any) {
+    console.error('Error updating KB article:', error);
+    return sendInternalError(res);
+  }
+});
+
+// Delete article
+app.delete('/api/superadmin/kb/articles/:articleId', writeLimiter, async (req, res) => {
+  try {
+    const { articleId } = req.params;
+    if (!isValidUUID(articleId)) return sendBadRequest(res, 'Invalid article ID');
+
+    const result = await pool.query('DELETE FROM kb_articles WHERE article_id = $1 RETURNING article_id', [articleId]);
+    if (result.rows.length === 0) return sendNotFound(res, 'Article');
+
+    return sendSuccess(res, { deleted: true });
+  } catch (error: any) {
+    console.error('Error deleting KB article:', error);
+    return sendInternalError(res);
+  }
+});
+
+// Create category
+app.post('/api/superadmin/kb/categories', writeLimiter, async (req, res) => {
+  try {
+    const { name, description, icon, sortOrder } = req.body;
+    if (!name) return sendBadRequest(res, 'Name is required');
+
+    const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    const result = await pool.query(`
+      INSERT INTO kb_categories (name, slug, description, icon, sort_order)
+      VALUES ($1, $2, $3, $4, $5)
+      RETURNING *
+    `, [name, slug, description || '', icon || 'HelpCircle', sortOrder || 0]);
+
+    return sendCreated(res, result.rows[0]);
+  } catch (error: any) {
+    if (error.code === '23505') return sendBadRequest(res, 'A category with this name already exists');
+    console.error('Error creating KB category:', error);
+    return sendInternalError(res);
+  }
+});
+
+// Update category
+app.patch('/api/superadmin/kb/categories/:categoryId', writeLimiter, async (req, res) => {
+  try {
+    const { categoryId } = req.params;
+    if (!isValidUUID(categoryId)) return sendBadRequest(res, 'Invalid category ID');
+
+    const { name, description, icon, sortOrder, isVisible } = req.body;
+    const fields: string[] = [];
+    const params: any[] = [];
+
+    if (name !== undefined) { params.push(name); fields.push(`name = $${params.length}`); }
+    if (description !== undefined) { params.push(description); fields.push(`description = $${params.length}`); }
+    if (icon !== undefined) { params.push(icon); fields.push(`icon = $${params.length}`); }
+    if (sortOrder !== undefined) { params.push(sortOrder); fields.push(`sort_order = $${params.length}`); }
+    if (isVisible !== undefined) { params.push(isVisible); fields.push(`is_visible = $${params.length}`); }
+
+    if (fields.length === 0) return sendBadRequest(res, 'No fields to update');
+
+    fields.push('updated_at = CURRENT_TIMESTAMP');
+    params.push(categoryId);
+
+    const result = await pool.query(
+      `UPDATE kb_categories SET ${fields.join(', ')} WHERE category_id = $${params.length} RETURNING *`,
+      params
+    );
+    if (result.rows.length === 0) return sendNotFound(res, 'Category');
+
+    return sendSuccess(res, result.rows[0]);
+  } catch (error: any) {
+    console.error('Error updating KB category:', error);
+    return sendInternalError(res);
+  }
+});
+
+// Delete category (cascades to folders and articles)
+app.delete('/api/superadmin/kb/categories/:categoryId', writeLimiter, async (req, res) => {
+  try {
+    const { categoryId } = req.params;
+    if (!isValidUUID(categoryId)) return sendBadRequest(res, 'Invalid category ID');
+
+    const result = await pool.query('DELETE FROM kb_categories WHERE category_id = $1 RETURNING category_id', [categoryId]);
+    if (result.rows.length === 0) return sendNotFound(res, 'Category');
+
+    return sendSuccess(res, { deleted: true });
+  } catch (error: any) {
+    console.error('Error deleting KB category:', error);
+    return sendInternalError(res);
+  }
+});
+
+// List all categories with folders (admin view, includes hidden)
+app.get('/api/superadmin/kb/categories', async (req, res) => {
+  try {
+    const categories = await pool.query(`
+      SELECT c.category_id, c.name, c.slug, c.description, c.icon, c.sort_order, c.is_visible,
+        (SELECT COUNT(*) FROM kb_folders f WHERE f.category_id = c.category_id) as folder_count,
+        (SELECT COUNT(*) FROM kb_articles a JOIN kb_folders f ON a.folder_id = f.folder_id WHERE f.category_id = c.category_id) as article_count
+      FROM kb_categories c
+      ORDER BY c.sort_order, c.name
+    `);
+
+    // For each category, get folders
+    const result = [];
+    for (const cat of categories.rows) {
+      const folders = await pool.query(`
+        SELECT f.folder_id, f.name, f.slug, f.description, f.sort_order, f.is_visible,
+          (SELECT COUNT(*) FROM kb_articles a WHERE a.folder_id = f.folder_id) as article_count
+        FROM kb_folders f
+        WHERE f.category_id = $1
+        ORDER BY f.sort_order, f.name
+      `, [cat.category_id]);
+      result.push({ ...cat, folders: folders.rows });
+    }
+
+    return sendSuccess(res, result);
+  } catch (error: any) {
+    console.error('Error fetching admin KB categories:', error);
+    return sendInternalError(res);
+  }
+});
+
+// Create folder
+app.post('/api/superadmin/kb/folders', writeLimiter, async (req, res) => {
+  try {
+    const { categoryId, name, description, sortOrder } = req.body;
+    if (!name || !categoryId) return sendBadRequest(res, 'Name and categoryId are required');
+    if (!isValidUUID(categoryId)) return sendBadRequest(res, 'Invalid category ID');
+
+    const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') + '-' + Date.now().toString(36);
+    const result = await pool.query(`
+      INSERT INTO kb_folders (category_id, name, slug, description, sort_order)
+      VALUES ($1, $2, $3, $4, $5)
+      RETURNING *
+    `, [categoryId, name, slug, description || '', sortOrder || 0]);
+
+    return sendCreated(res, result.rows[0]);
+  } catch (error: any) {
+    console.error('Error creating KB folder:', error);
+    return sendInternalError(res);
+  }
+});
+
+// Update folder
+app.patch('/api/superadmin/kb/folders/:folderId', writeLimiter, async (req, res) => {
+  try {
+    const { folderId } = req.params;
+    if (!isValidUUID(folderId)) return sendBadRequest(res, 'Invalid folder ID');
+
+    const { name, description, sortOrder, isVisible, categoryId } = req.body;
+    const fields: string[] = [];
+    const params: any[] = [];
+
+    if (name !== undefined) { params.push(name); fields.push(`name = $${params.length}`); }
+    if (description !== undefined) { params.push(description); fields.push(`description = $${params.length}`); }
+    if (sortOrder !== undefined) { params.push(sortOrder); fields.push(`sort_order = $${params.length}`); }
+    if (isVisible !== undefined) { params.push(isVisible); fields.push(`is_visible = $${params.length}`); }
+    if (categoryId !== undefined) {
+      if (!isValidUUID(categoryId)) return sendBadRequest(res, 'Invalid category ID');
+      params.push(categoryId); fields.push(`category_id = $${params.length}`);
+    }
+
+    if (fields.length === 0) return sendBadRequest(res, 'No fields to update');
+
+    fields.push('updated_at = CURRENT_TIMESTAMP');
+    params.push(folderId);
+
+    const result = await pool.query(
+      `UPDATE kb_folders SET ${fields.join(', ')} WHERE folder_id = $${params.length} RETURNING *`,
+      params
+    );
+    if (result.rows.length === 0) return sendNotFound(res, 'Folder');
+
+    return sendSuccess(res, result.rows[0]);
+  } catch (error: any) {
+    console.error('Error updating KB folder:', error);
+    return sendInternalError(res);
+  }
+});
+
+// Delete folder (cascades to articles)
+app.delete('/api/superadmin/kb/folders/:folderId', writeLimiter, async (req, res) => {
+  try {
+    const { folderId } = req.params;
+    if (!isValidUUID(folderId)) return sendBadRequest(res, 'Invalid folder ID');
+
+    const result = await pool.query('DELETE FROM kb_folders WHERE folder_id = $1 RETURNING folder_id', [folderId]);
+    if (result.rows.length === 0) return sendNotFound(res, 'Folder');
+
+    return sendSuccess(res, { deleted: true });
+  } catch (error: any) {
+    console.error('Error deleting KB folder:', error);
+    return sendInternalError(res);
   }
 });
 
