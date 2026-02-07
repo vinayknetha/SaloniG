@@ -1,9 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { Tenant, Employee, Store, ActiveSession } from '../types';
 import { formatCurrency } from '../constants';
-import { Building2, Users, IndianRupee, MapPin, Search, LayoutDashboard, Settings, UserCog, Save, Loader2 } from 'lucide-react';
+import { Building2, Users, IndianRupee, MapPin, Search, LayoutDashboard, Settings, UserCog, Save, Loader2, MessageSquare } from 'lucide-react';
 import { TenantManagement } from './superadmin/TenantManagement';
 import { UserBrowser } from './superadmin/UserBrowser';
+import { TicketManagement } from './superadmin/TicketManagement';
 
 interface PricingConfigItem {
   configId: string;
@@ -20,12 +21,13 @@ interface SuperAdminDashboardProps {
   allStores: Store[];
   globalHistory: ActiveSession[];
   onImpersonate?: (userId: string, mode: 'view_only' | 'full_access') => void;
+  currentUserId?: string;
 }
 
-type TabType = 'overview' | 'tenants' | 'users' | 'settings';
+type TabType = 'overview' | 'tenants' | 'users' | 'tickets' | 'settings';
 
 export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
-  tenants, allStaff, allStores, globalHistory, onImpersonate
+  tenants, allStaff, allStores, globalHistory, onImpersonate, currentUserId
 }) => {
   const [activeTab, setActiveTab] = useState<TabType>('overview');
   const [searchTerm, setSearchTerm] = useState('');
@@ -138,6 +140,17 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
           Users
         </button>
         <button
+          onClick={() => setActiveTab('tickets')}
+          className={`px-4 py-2 rounded-lg font-bold text-sm flex items-center gap-2 transition-all ${
+            activeTab === 'tickets'
+              ? 'bg-indigo-600 text-white'
+              : 'text-slate-400 hover:text-white hover:bg-slate-800'
+          }`}
+        >
+          <MessageSquare className="w-4 h-4" />
+          Tickets
+        </button>
+        <button
           onClick={() => setActiveTab('settings')}
           className={`px-4 py-2 rounded-lg font-bold text-sm flex items-center gap-2 transition-all ${
             activeTab === 'settings'
@@ -157,6 +170,8 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
           tenants={tenants.map(t => ({ id: t.id, name: t.name }))}
           onImpersonate={onImpersonate || (() => {})}
         />
+      ) : activeTab === 'tickets' ? (
+        <TicketManagement userId={currentUserId} />
       ) : activeTab === 'settings' ? (
         <div className="space-y-6">
           {/* Pricing Configuration */}
