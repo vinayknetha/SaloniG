@@ -6196,11 +6196,26 @@ app.post('/api/staff', async (req, res) => {
     const staffId = staffResult.rows[0].id;
     
     if (primaryStoreId) {
-      await pool.query(
-        `INSERT INTO staff_store_assignments (staff_id, store_id, assignment_type, status)
-         VALUES ($1, $2, 'primary', 'active')`,
-        [staffId, primaryStoreId]
-      );
+      // Resolve store_id - could be UUID or store code
+      let resolvedStoreId = primaryStoreId;
+      const isUUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(primaryStoreId);
+      if (!isUUID) {
+        // Look up by store code
+        const storeResult = await pool.query('SELECT store_id FROM stores WHERE store_code = $1', [primaryStoreId]);
+        if (storeResult.rows.length > 0) {
+          resolvedStoreId = storeResult.rows[0].store_id;
+        } else {
+          console.warn(`[Staff Create] Store not found for code: ${primaryStoreId}`);
+        }
+      }
+      
+      if (resolvedStoreId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(resolvedStoreId)) {
+        await pool.query(
+          `INSERT INTO staff_store_assignments (staff_id, store_id, assignment_type, status)
+           VALUES ($1, $2, 'primary', 'active')`,
+          [staffId, resolvedStoreId]
+        );
+      }
     }
     
     res.json({ id: staffId, employeeCode: staffResult.rows[0].employeeCode, success: true });
@@ -6276,21 +6291,37 @@ app.put('/api/staff/:id', async (req, res) => {
     );
     
     if (primaryStoreId) {
-      await pool.query(
-        `UPDATE staff_store_assignments SET status = 'inactive' WHERE staff_id = $1 AND assignment_type = 'primary'`,
-        [id]
-      );
-      await pool.query(
-        `INSERT INTO staff_store_assignments (staff_id, store_id, assignment_type, status)
-         VALUES ($1, $2, 'primary', 'active')
-         ON CONFLICT (staff_id, store_id) DO UPDATE SET assignment_type = 'primary', status = 'active'`,
-        [id, primaryStoreId]
-      );
+      // Resolve store_id - could be UUID or store code
+      let resolvedStoreId = primaryStoreId;
+      const isUUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(primaryStoreId);
+      if (!isUUID) {
+        // Look up by store code
+        const storeResult = await pool.query('SELECT store_id FROM stores WHERE store_code = $1', [primaryStoreId]);
+        if (storeResult.rows.length > 0) {
+          resolvedStoreId = storeResult.rows[0].store_id;
+        } else {
+          console.warn(`[Staff Update] Store not found for code: ${primaryStoreId}`);
+        }
+      }
+      
+      if (resolvedStoreId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(resolvedStoreId)) {
+        await pool.query(
+          `UPDATE staff_store_assignments SET status = 'inactive' WHERE staff_id = $1 AND assignment_type = 'primary'`,
+          [id]
+        );
+        await pool.query(
+          `INSERT INTO staff_store_assignments (staff_id, store_id, assignment_type, status)
+           VALUES ($1, $2, 'primary', 'active')
+           ON CONFLICT (staff_id, store_id) DO UPDATE SET assignment_type = 'primary', status = 'active'`,
+          [id, resolvedStoreId]
+        );
+      }
     }
     
     res.json({ id, success: true });
-  } catch (error) {
+  } catch (error: any) {
     console.error('Error updating staff:', error);
+    console.error('[Staff Update] Error details - code:', error?.code, 'constraint:', error?.constraint, 'detail:', error?.detail, 'message:', error?.message);
     res.status(500).json({ error: 'Failed to update staff' });
   }
 });
