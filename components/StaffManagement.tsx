@@ -195,6 +195,14 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({ staff, stores,
   const [inviteLoading, setInviteLoading] = useState(false);
   const [copiedUrl, setCopiedUrl] = useState<string | null>(null);
 
+  // Real-time validation state
+  const [emailError, setEmailError] = useState<string | null>(null);
+  const [phoneError, setPhoneError] = useState<string | null>(null);
+  const [isValidatingEmail, setIsValidatingEmail] = useState(false);
+  const [isValidatingPhone, setIsValidatingPhone] = useState(false);
+  const emailValidationTimeout = useRef<NodeJS.Timeout | null>(null);
+  const phoneValidationTimeout = useRef<NodeJS.Timeout | null>(null);
+
   // File upload state
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [uploadingResume, setUploadingResume] = useState(false);
@@ -541,8 +549,110 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({ staff, stores,
     }
   }, [initialSelectedEmployee]);
 
+  // Real-time email validation with debounce
+  const validateEmail = (email: string) => {
+    if (emailValidationTimeout.current) {
+      clearTimeout(emailValidationTimeout.current);
+    }
+
+    if (!email || email.trim() === '') {
+      setEmailError(null);
+      setIsValidatingEmail(false);
+      return;
+    }
+
+    // Basic email format validation
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!emailRegex.test(email)) {
+      setEmailError('Please enter a valid email address');
+      setIsValidatingEmail(false);
+      return;
+    }
+
+    // Skip validation if editing and email hasn't changed
+    if (editingEmployee && editingEmployee.email === email) {
+      setEmailError(null);
+      setIsValidatingEmail(false);
+      return;
+    }
+
+    setIsValidatingEmail(true);
+    emailValidationTimeout.current = setTimeout(async () => {
+      try {
+        const response = await fetch(`/api/users/check-exists?email=${encodeURIComponent(email)}&businessId=${currentUser?.businessId || ''}`);
+        const data = await response.json();
+        if (data.emailExists) {
+          setEmailError(data.hasStaffRecord ? 'This email is already registered as staff' : 'This email is already in use');
+        } else {
+          setEmailError(null);
+        }
+      } catch (error) {
+        console.error('Error validating email:', error);
+      } finally {
+        setIsValidatingEmail(false);
+      }
+    }, 500);
+  };
+
+  // Real-time phone validation with debounce
+  const validatePhone = (phone: string) => {
+    if (phoneValidationTimeout.current) {
+      clearTimeout(phoneValidationTimeout.current);
+    }
+
+    if (!phone || phone.trim() === '') {
+      setPhoneError(null);
+      setIsValidatingPhone(false);
+      return;
+    }
+
+    // Skip validation if editing and phone hasn't changed
+    if (editingEmployee && editingEmployee.phone === phone) {
+      setPhoneError(null);
+      setIsValidatingPhone(false);
+      return;
+    }
+
+    setIsValidatingPhone(true);
+    phoneValidationTimeout.current = setTimeout(async () => {
+      try {
+        const response = await fetch(`/api/users/check-exists?phone=${encodeURIComponent(phone)}&businessId=${currentUser?.businessId || ''}`);
+        const data = await response.json();
+        if (data.phoneExists) {
+          setPhoneError(data.hasStaffRecord ? 'This phone number is already registered as staff' : 'This phone number is already in use');
+        } else {
+          setPhoneError(null);
+        }
+      } catch (error) {
+        console.error('Error validating phone:', error);
+      } finally {
+        setIsValidatingPhone(false);
+      }
+    }, 500);
+  };
+
+  // Clear validation errors when form is closed or reset
+  useEffect(() => {
+    if (!isAddMode) {
+      setEmailError(null);
+      setPhoneError(null);
+    }
+  }, [isAddMode]);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+
+    // Prevent submission if there are validation errors
+    if (emailError || phoneError) {
+      toast.error('Validation Error', 'Please fix the errors before submitting');
+      return;
+    }
+
+    // Prevent submission while validation is in progress
+    if (isValidatingEmail || isValidatingPhone) {
+      toast.info('Please Wait', 'Validating form fields...');
+      return;
+    }
 
     // For editing existing employee, use the normal flow
     if (editingEmployee) {
@@ -866,23 +976,49 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({ staff, stores,
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
                 <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Email</label>
-                <input
-                  type="email"
-                  value={formData.email}
-                  onChange={e => setFormData({...formData, email: e.target.value})}
-                  className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none"
-                  placeholder="rajesh@salonmate.in"
-                />
+                <div className="relative">
+                  <input
+                    type="email"
+                    value={formData.email}
+                    onChange={e => {
+                      setFormData({...formData, email: e.target.value});
+                      validateEmail(e.target.value);
+                    }}
+                    className={`w-full bg-slate-800 border rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none ${emailError ? 'border-red-500' : 'border-slate-700'}`}
+                    placeholder="rajesh@salonmate.in"
+                  />
+                  {isValidatingEmail && (
+                    <div className="absolute right-3 top-1/2 -translate-y-1/2">
+                      <div className="w-4 h-4 border-2 border-slate-500 border-t-indigo-500 rounded-full animate-spin" />
+                    </div>
+                  )}
+                </div>
+                {emailError && (
+                  <p className="text-red-400 text-xs mt-1 ml-1">{emailError}</p>
+                )}
               </div>
               <div>
                 <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Phone</label>
-                <input
-                  type="tel"
-                  value={formData.phone}
-                  onChange={e => setFormData({...formData, phone: e.target.value})}
-                  className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none"
-                  placeholder="+91 98765 43210"
-                />
+                <div className="relative">
+                  <input
+                    type="tel"
+                    value={formData.phone}
+                    onChange={e => {
+                      setFormData({...formData, phone: e.target.value});
+                      validatePhone(e.target.value);
+                    }}
+                    className={`w-full bg-slate-800 border rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none ${phoneError ? 'border-red-500' : 'border-slate-700'}`}
+                    placeholder="+91 98765 43210"
+                  />
+                  {isValidatingPhone && (
+                    <div className="absolute right-3 top-1/2 -translate-y-1/2">
+                      <div className="w-4 h-4 border-2 border-slate-500 border-t-indigo-500 rounded-full animate-spin" />
+                    </div>
+                  )}
+                </div>
+                {phoneError && (
+                  <p className="text-red-400 text-xs mt-1 ml-1">{phoneError}</p>
+                )}
               </div>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

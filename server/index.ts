@@ -5753,6 +5753,75 @@ app.get('/api/users', async (req, res) => {
   }
 });
 
+// Check if email or phone already exists (for real-time validation)
+app.get('/api/users/check-exists', async (req, res) => {
+  try {
+    const { email, phone, businessId } = req.query;
+
+    if (!email && !phone) {
+      return res.json({ exists: false });
+    }
+
+    const conditions: string[] = [];
+    const params: any[] = [];
+    let paramIndex = 1;
+
+    if (email) {
+      conditions.push(`u.email = $${paramIndex}`);
+      params.push(email);
+      paramIndex++;
+    }
+
+    if (phone) {
+      conditions.push(`u.phone = $${paramIndex}`);
+      params.push(phone);
+      paramIndex++;
+    }
+
+    // Check if user exists with this email/phone AND has a staff record in the same business
+    let query = `
+      SELECT u.user_id, u.email, u.phone,
+             EXISTS(SELECT 1 FROM staff s WHERE s.user_id = u.user_id ${businessId ? `AND s.business_id = $${paramIndex}` : ''} AND s.is_deleted = false) as has_staff_record
+      FROM users u
+      WHERE (${conditions.join(' OR ')})
+    `;
+
+    if (businessId) {
+      params.push(businessId);
+    }
+
+    const result = await pool.query(query, params);
+
+    if (result.rows.length === 0) {
+      return res.json({ exists: false, emailExists: false, phoneExists: false });
+    }
+
+    const row = result.rows[0];
+    const emailExists = email && result.rows.some(r => r.email === email);
+    const phoneExists = phone && result.rows.some(r => r.phone === phone);
+    const hasStaffRecord = result.rows.some(r => r.has_staff_record);
+
+    res.json({
+      exists: emailExists || phoneExists,
+      emailExists,
+      phoneExists,
+      hasStaffRecord,
+      message: emailExists && hasStaffRecord
+        ? 'This email is already registered as staff'
+        : phoneExists && hasStaffRecord
+          ? 'This phone number is already registered as staff'
+          : emailExists
+            ? 'This email is already in use'
+            : phoneExists
+              ? 'This phone number is already in use'
+              : null
+    });
+  } catch (error) {
+    console.error('Error checking user exists:', error);
+    res.status(500).json({ error: 'Failed to check user' });
+  }
+});
+
 app.get('/api/staff', async (req, res) => {
   try {
     const { storeId, businessId } = req.query;
@@ -6050,6 +6119,7 @@ app.post('/api/staff', async (req, res) => {
         const existingStaff = await pool.query(
           'SELECT staff_id, is_deleted, employee_code FROM staff WHERE user_id = $1 AND business_id = $2', [userId, businessId]
         );
+        console.log(`[Staff Create] Existing staff check: ${existingStaff.rows.length > 0 ? 'FOUND' : 'NOT FOUND'}`);
         if (existingStaff.rows.length > 0) {
           const existingRecord = existingStaff.rows[0];
           if (existingRecord.is_deleted) {
@@ -6091,6 +6161,7 @@ app.post('/api/staff', async (req, res) => {
       console.log(`[Staff Create] User created (no email) with id: ${userId}`);
     }
 
+    console.log(`[Staff Create] About to create staff record with userId: ${userId}, businessId: ${businessId}`);
     const staffResult = await pool.query(
       `INSERT INTO staff (
         user_id, business_id, employee_code, designation, department, employment_type, hire_date,
@@ -6135,6 +6206,7 @@ app.post('/api/staff', async (req, res) => {
     res.json({ id: staffId, employeeCode: staffResult.rows[0].employeeCode, success: true });
   } catch (error: any) {
     console.error('Error creating staff:', error);
+    console.error('[Staff Create] Error details - code:', error?.code, 'constraint:', error?.constraint, 'detail:', error?.detail);
     if (error?.constraint === 'users_email_key' || error?.code === '23505' && error?.detail?.includes('email')) {
       return res.status(400).json({ error: 'A user with this email already exists' });
     }
