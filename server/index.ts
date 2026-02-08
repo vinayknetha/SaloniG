@@ -6256,6 +6256,25 @@ app.put('/api/staff/:id', async (req, res) => {
     }
     const userId = staffCheck.rows[0].user_id;
     
+    // Resolve reportsTo - could be user_id or staff_id
+    let resolvedReportsTo = reportsTo || null;
+    if (reportsTo) {
+      // Check if it's a valid staff_id first
+      const staffCheck = await pool.query('SELECT staff_id FROM staff WHERE staff_id = $1', [reportsTo]);
+      if (staffCheck.rows.length === 0) {
+        // Not a staff_id, try looking up by user_id
+        const staffByUser = await pool.query('SELECT staff_id FROM staff WHERE user_id = $1', [reportsTo]);
+        if (staffByUser.rows.length > 0) {
+          resolvedReportsTo = staffByUser.rows[0].staff_id;
+          console.log(`[Staff Update] Resolved reportsTo from user_id ${reportsTo} to staff_id ${resolvedReportsTo}`);
+        } else {
+          // Neither valid - set to null to avoid FK violation
+          console.warn(`[Staff Update] reportsTo ${reportsTo} is not a valid staff_id or user_id, setting to null`);
+          resolvedReportsTo = null;
+        }
+      }
+    }
+    
     await pool.query(
       `UPDATE users SET first_name = $1, last_name = $2, display_name = $3, email = $4, phone = $5,
        profile_photo_url = $6, business_id = COALESCE(business_id, $7), updated_at = CURRENT_TIMESTAMP WHERE user_id = $8`,
@@ -6277,7 +6296,7 @@ app.put('/api/staff/:id', async (req, res) => {
       [
         designation || null, department || 'hair', employmentType || 'full_time',
         hireDate || null, confirmationDate || null, probationEndDate || null, terminationDate || null,
-        terminationReason || null, reportsTo || null, defaultShiftStart || '09:00',
+        terminationReason || null, resolvedReportsTo, defaultShiftStart || '09:00',
         defaultShiftEnd || '18:00', weeklyOffDays ? JSON.stringify(weeklyOffDays) : null,
         specializations ? JSON.stringify(specializations) : null, skillLevel || 'intermediate',
         certifications ? JSON.stringify(certifications) : null, payType || 'monthly',
