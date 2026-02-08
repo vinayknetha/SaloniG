@@ -6305,16 +6305,33 @@ app.put('/api/staff/:id', async (req, res) => {
       }
       
       if (resolvedStoreId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(resolvedStoreId)) {
+        // Deactivate any existing primary assignments
         await pool.query(
           `UPDATE staff_store_assignments SET status = 'inactive' WHERE staff_id = $1 AND assignment_type = 'primary'`,
           [id]
         );
-        await pool.query(
-          `INSERT INTO staff_store_assignments (staff_id, store_id, assignment_type, status)
-           VALUES ($1, $2, 'primary', 'active')
-           ON CONFLICT (staff_id, store_id) DO UPDATE SET assignment_type = 'primary', status = 'active'`,
+        
+        // Check if assignment already exists for this store
+        const existingAssignment = await pool.query(
+          `SELECT assignment_id FROM staff_store_assignments WHERE staff_id = $1 AND store_id = $2`,
           [id, resolvedStoreId]
         );
+        
+        if (existingAssignment.rows.length > 0) {
+          // Update existing assignment
+          await pool.query(
+            `UPDATE staff_store_assignments SET assignment_type = 'primary', status = 'active', updated_at = CURRENT_TIMESTAMP 
+             WHERE staff_id = $1 AND store_id = $2`,
+            [id, resolvedStoreId]
+          );
+        } else {
+          // Insert new assignment
+          await pool.query(
+            `INSERT INTO staff_store_assignments (staff_id, store_id, assignment_type, status)
+             VALUES ($1, $2, 'primary', 'active')`,
+            [id, resolvedStoreId]
+          );
+        }
       }
     }
     
