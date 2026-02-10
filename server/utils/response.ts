@@ -7,6 +7,7 @@ export interface PaginationInfo {
   limit: number;
   offset: number;
   total: number;
+  hasMore?: boolean;
 }
 
 /**
