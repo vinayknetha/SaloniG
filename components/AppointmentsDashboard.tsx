@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import { Calendar, Clock, User, Phone, CheckCircle, XCircle, AlertCircle, RefreshCw, Filter, ChevronDown, Scissors, MapPin } from 'lucide-react';
+import { Calendar, Clock, User, Phone, CheckCircle, XCircle, AlertCircle, RefreshCw, Scissors, MapPin, FileText } from 'lucide-react';
 import { Store, Employee } from '../types';
 import { STATUS_COLORS, STATUS_LABELS, BOOKING_SOURCE_LABELS, getStatusColor } from '../constants/status';
 import { useToast } from '../src/contexts/ToastContext';
+import { ReceiptModal } from './ReceiptModal';
 
 interface Appointment {
   appointmentId: string;
@@ -45,11 +46,15 @@ export const AppointmentsDashboard: React.FC<Props> = ({ stores, staff, currentU
     ? currentUser.storeId 
     : '';
   
-  const [selectedStore, setSelectedStore] = useState<string>(managerStoreId || 'all');
-  const [statusFilter, setStatusFilter] = useState<string>('all');
-  const [showFilters, setShowFilters] = useState(false);
+  const [expandedSections, setExpandedSections] = useState<{ [key: string]: boolean }>({
+    online: true,
+    kiosk: true,
+    completed: true,
+    all: false
+  });
   const [assignModal, setAssignModal] = useState<{ open: boolean; appointment: Appointment | null }>({ open: false, appointment: null });
   const [startModal, setStartModal] = useState<{ open: boolean; appointment: Appointment | null }>({ open: false, appointment: null });
+  const [receiptModal, setReceiptModal] = useState<{ open: boolean; appointment: Appointment | null }>({ open: false, appointment: null });
   const [selectedStaffId, setSelectedStaffId] = useState<string>('');
   const [storeStaffList, setStoreStaffList] = useState<any[]>([]);
   const [loadingStoreStaff, setLoadingStoreStaff] = useState(false);
@@ -73,9 +78,6 @@ export const AppointmentsDashboard: React.FC<Props> = ({ stores, staff, currentU
       if (managerStoreId) {
         url += `&storeId=${managerStoreId}`;
       }
-      if (statusFilter !== 'all') {
-        url += `&status=${statusFilter}`;
-      }
 
       const res = await fetch(url);
       if (!res.ok) {
@@ -94,7 +96,7 @@ export const AppointmentsDashboard: React.FC<Props> = ({ stores, staff, currentU
 
   useEffect(() => {
     fetchAppointments();
-  }, [selectedDate, selectedStore, statusFilter]);
+  }, [selectedDate]);
 
   const updateStatus = async (appointmentId: string, newStatus: string, assignedStaffId?: string) => {
     console.log('Updating appointment:', { appointmentId, newStatus, assignedStaffId });
@@ -244,12 +246,179 @@ export const AppointmentsDashboard: React.FC<Props> = ({ stores, staff, currentU
     return phone.slice(0, 3) + '****' + phone.slice(-2);
   };
 
-  const todayStr = new Date().toISOString().split('T')[0];
-  const isToday = selectedDate === todayStr;
+  // Section 1: Online Appointments - Need Confirmation/Assignment
+  const onlineAppointments = appointments
+    .filter(a => a.bookingSource === 'online' && ['pending', 'confirmed', 'checked_in'].includes(a.status))
+    .sort((a, b) => {
+      if (a.status === 'pending' && b.status !== 'pending') return -1;
+      if (a.status !== 'pending' && b.status === 'pending') return 1;
+      const timeA = new Date(`${a.appointmentDate}T${a.appointmentStartTime}`).getTime();
+      const timeB = new Date(`${b.appointmentDate}T${b.appointmentStartTime}`).getTime();
+      return timeB - timeA;
+    });
 
-  const pendingCount = appointments.filter(a => a.status === 'pending').length;
-  const confirmedCount = appointments.filter(a => a.status === 'confirmed').length;
-  const checkedInCount = appointments.filter(a => a.status === 'checked_in').length;
+  // Section 2: Kiosk Checked-In - Ready for Service
+  const kioskCheckedIn = appointments
+    .filter(a => a.bookingSource === 'kiosk' && a.status === 'checked_in')
+    .sort((a, b) => {
+      const timeA = new Date(`${a.appointmentDate}T${a.appointmentStartTime}`).getTime();
+      const timeB = new Date(`${b.appointmentDate}T${b.appointmentStartTime}`).getTime();
+      return timeB - timeA;
+    });
+
+  // Section 3: Completed & Paid
+  const completedPayments = appointments
+    .filter(a => a.status === 'completed')
+    .sort((a, b) => {
+      const timeA = new Date(`${a.appointmentDate}T${a.appointmentStartTime}`).getTime();
+      const timeB = new Date(`${b.appointmentDate}T${b.appointmentStartTime}`).getTime();
+      return timeB - timeA;
+    });
+
+  // All appointments sorted
+  const allAppointmentsSorted = [...appointments].sort((a, b) => {
+    const timeA = new Date(`${a.appointmentDate}T${a.appointmentStartTime}`).getTime();
+    const timeB = new Date(`${b.appointmentDate}T${b.appointmentStartTime}`).getTime();
+    return timeB - timeA;
+  });
+
+  // Helper to render an appointment section
+  const renderSection = (sectionKey: string, title: string, subtitle: string, aptsToShow: Appointment[]) => {
+    const isExpanded = expandedSections[sectionKey] ?? true;
+    const toggleExpanded = () => {
+      setExpandedSections(prev => ({ ...prev, [sectionKey]: !prev[sectionKey] }));
+    };
+
+    return (
+      <div key={sectionKey} className="border border-slate-700 rounded-xl overflow-hidden bg-slate-900/50">
+        <button
+          onClick={toggleExpanded}
+          className="w-full bg-gradient-to-r from-slate-800 to-slate-700/50 hover:from-slate-700 hover:to-slate-600/50 px-4 py-3 flex items-center justify-between transition-colors"
+        >
+          <div className="flex items-center gap-3">
+            <span className="text-lg">{title}</span>
+            <span className="text-xs text-slate-400">{subtitle}</span>
+            <span className={`px-3 py-1 rounded-full text-sm font-bold ${
+              aptsToShow.length === 0 
+                ? 'bg-slate-800 text-slate-500'
+                : 'bg-indigo-600/80 text-indigo-100'
+            }`}>
+              {aptsToShow.length}
+            </span>
+          </div>
+          <span className={`transition-transform ${isExpanded ? 'rotate-180' : ''}`}>▼</span>
+        </button>
+
+        {isExpanded && aptsToShow.length > 0 && (
+          <div className="space-y-2 p-3">
+            {aptsToShow.map((apt, index) => {
+              const statusStyle = STATUS_COLORS[apt.status] || STATUS_COLORS.pending;
+              const preferredStaff = getStaffName(apt.preferredStaffId);
+              const assignedStaff = getStaffName(apt.assignedStaffId);
+              
+              return (
+                <div
+                  key={apt.appointmentId}
+                  className="bg-slate-800/50 border border-slate-700 rounded-lg px-3 py-2 hover:border-slate-600 transition-colors flex items-center justify-between gap-2 text-sm"
+                >
+                  <div className="flex items-center gap-2 flex-1 min-w-0">
+                    <div className="flex items-center gap-1 flex-shrink-0 bg-slate-700/50 px-2 py-0.5 rounded text-xs">
+                      <span className="font-bold text-indigo-300">#{index + 1}</span>
+                      <span className="text-slate-500">•</span>
+                      <span className="text-slate-400">{formatTime(apt.appointmentStartTime)}</span>
+                    </div>
+
+                    <span className={`px-2 py-0.5 rounded text-xs font-medium ${statusStyle.bg} ${statusStyle.text} border ${statusStyle.border} flex-shrink-0`}>
+                      {STATUS_LABELS[apt.status] || apt.status}
+                    </span>
+                    
+                    <div className="flex items-center gap-1 min-w-0">
+                      <User className="w-3.5 h-3.5 text-slate-500 flex-shrink-0" />
+                      <span className="text-white font-medium truncate text-xs">{apt.customerName}</span>
+                    </div>
+
+                    <div className="hidden sm:flex items-center gap-1 text-slate-400 flex-shrink-0">
+                      <Phone className="w-3 h-3" />
+                      <span className="text-xs">{maskPhone(apt.customerPhone)}</span>
+                    </div>
+
+                    {assignedStaff && (
+                      <div className="hidden md:flex items-center gap-1 text-slate-400 text-xs flex-shrink-0">
+                        <Scissors className="w-3 h-3" />
+                        <span>{assignedStaff}</span>
+                      </div>
+                    )}
+
+                    {apt.estimatedAmount > 0 && (
+                      <div className="text-xs text-emerald-400 font-medium flex-shrink-0">
+                        ₹{apt.estimatedAmount.toLocaleString('en-IN')}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Right Actions - Compact */}
+                  <div className="flex items-center gap-1 flex-shrink-0">
+                    {apt.status === 'pending' && (
+                      <>
+                        <button
+                          onClick={() => openAssignModal(apt)}
+                          className="px-1.5 py-0.5 bg-blue-500/30 text-blue-300 rounded text-xs font-medium hover:bg-blue-500/40 transition-colors"
+                        >
+                          Confirm
+                        </button>
+                        <button
+                          onClick={() => updateStatus(apt.appointmentId, 'cancelled')}
+                          className="px-1.5 py-0.5 bg-red-500/30 text-red-300 rounded text-xs font-medium hover:bg-red-500/40 transition-colors"
+                        >
+                          Cancel
+                        </button>
+                      </>
+                    )}
+                    {apt.status === 'confirmed' && (
+                      <button
+                        onClick={() => updateStatus(apt.appointmentId, 'checked_in')}
+                        className="px-1.5 py-0.5 bg-indigo-500/30 text-indigo-300 rounded text-xs font-medium hover:bg-indigo-500/40 transition-colors"
+                      >
+                        Checkin
+                      </button>
+                    )}
+                    {apt.status === 'checked_in' && !apt.assignedStaffId && (
+                      <button
+                        onClick={() => openAssignCheckedInModal(apt)}
+                        className="px-1.5 py-0.5 bg-purple-500/30 text-purple-300 rounded text-xs font-medium hover:bg-purple-500/40 transition-colors"
+                      >
+                        Assign
+                      </button>
+                    )}
+                    {apt.status === 'checked_in' && apt.assignedStaffId && (
+                      <span className="px-1.5 py-0.5 bg-green-500/30 text-green-300 rounded text-xs font-medium">
+                        ✓ Assigned
+                      </span>
+                    )}
+                    {apt.status === 'completed' && (
+                      <button
+                        onClick={() => setReceiptModal({ open: true, appointment: apt })}
+                        className="px-1.5 py-0.5 bg-emerald-500/30 text-emerald-300 rounded text-xs font-medium hover:bg-emerald-500/40 transition-colors flex items-center gap-1"
+                      >
+                        <FileText className="w-3 h-3" />
+                        Receipt
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {isExpanded && aptsToShow.length === 0 && (
+          <div className="px-4 py-6 text-center text-slate-500">
+            <p className="text-sm">No appointments in this section</p>
+          </div>
+        )}
+      </div>
+    );
+  };
 
   return (
     <div className="space-y-6">
@@ -260,7 +429,7 @@ export const AppointmentsDashboard: React.FC<Props> = ({ stores, staff, currentU
             Appointments
           </h2>
           <p className="text-slate-400 mt-1">
-            {isToday ? "Today's" : selectedDate} bookings
+            {selectedDate} bookings
           </p>
         </div>
 
@@ -272,78 +441,11 @@ export const AppointmentsDashboard: React.FC<Props> = ({ stores, staff, currentU
             className="bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-white focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
           />
           <button
-            onClick={() => setShowFilters(!showFilters)}
-            className={`flex items-center gap-2 px-4 py-2 rounded-lg border transition-colors ${
-              showFilters ? 'bg-indigo-500/20 border-indigo-500/50 text-indigo-300' : 'bg-slate-800 border-slate-700 text-slate-300 hover:border-slate-600'
-            }`}
-          >
-            <Filter className="w-4 h-4" />
-            Filters
-            <ChevronDown className={`w-4 h-4 transition-transform ${showFilters ? 'rotate-180' : ''}`} />
-          </button>
-          <button
             onClick={fetchAppointments}
             className="p-2 bg-slate-800 border border-slate-700 rounded-lg text-slate-300 hover:bg-slate-700 transition-colors"
           >
             <RefreshCw className={`w-5 h-5 ${loading ? 'animate-spin' : ''}`} />
           </button>
-        </div>
-      </div>
-
-      {showFilters && (
-        <div className="bg-slate-800/50 border border-slate-700 rounded-xl p-4 flex flex-wrap gap-4">
-          <div>
-            <label className="block text-xs text-slate-400 mb-1">Store</label>
-            <select
-              value={selectedStore}
-              onChange={(e) => setSelectedStore(e.target.value)}
-              className="bg-slate-800 border border-slate-600 rounded-lg px-3 py-2 text-white focus:ring-2 focus:ring-indigo-500"
-            >
-              {managerStores.length > 1 && <option value="all">All My Stores</option>}
-              {managerStores.map(store => (
-                <option key={store.storeId || store.id} value={store.storeId || store.id}>
-                  {store.name}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label className="block text-xs text-slate-400 mb-1">Status</label>
-            <select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              className="bg-slate-800 border border-slate-600 rounded-lg px-3 py-2 text-white focus:ring-2 focus:ring-indigo-500"
-            >
-              <option value="all">All Status</option>
-              {Object.entries(STATUS_LABELS).map(([value, label]) => (
-                <option key={value} value={value}>{label}</option>
-              ))}
-            </select>
-          </div>
-        </div>
-      )}
-
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="bg-amber-500/10 border border-amber-500/30 rounded-xl p-4">
-          <div className="flex items-center justify-between">
-            <span className="text-amber-400 text-sm font-medium">Pending</span>
-            <AlertCircle className="w-5 h-5 text-amber-400" />
-          </div>
-          <p className="text-3xl font-bold text-white mt-2">{pendingCount}</p>
-        </div>
-        <div className="bg-blue-500/10 border border-blue-500/30 rounded-xl p-4">
-          <div className="flex items-center justify-between">
-            <span className="text-blue-400 text-sm font-medium">Confirmed</span>
-            <CheckCircle className="w-5 h-5 text-blue-400" />
-          </div>
-          <p className="text-3xl font-bold text-white mt-2">{confirmedCount}</p>
-        </div>
-        <div className="bg-indigo-500/10 border border-indigo-500/30 rounded-xl p-4">
-          <div className="flex items-center justify-between">
-            <span className="text-indigo-400 text-sm font-medium">Checked In</span>
-            <User className="w-5 h-5 text-indigo-400" />
-          </div>
-          <p className="text-3xl font-bold text-white mt-2">{checkedInCount}</p>
         </div>
       </div>
 
@@ -370,125 +472,11 @@ export const AppointmentsDashboard: React.FC<Props> = ({ stores, staff, currentU
           <p className="text-slate-400">No appointments found for the selected filters.</p>
         </div>
       ) : (
-        <div className="space-y-3">
-          {appointments.map(apt => {
-            const statusStyle = STATUS_COLORS[apt.status] || STATUS_COLORS.pending;
-            const preferredStaff = getStaffName(apt.preferredStaffId);
-            const assignedStaff = getStaffName(apt.assignedStaffId);
-            
-            return (
-              <div
-                key={apt.appointmentId}
-                className="bg-slate-800/50 border border-slate-700 rounded-xl p-4 hover:border-slate-600 transition-colors"
-              >
-                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-                  <div className="flex-1 space-y-2">
-                    <div className="flex items-center gap-3 flex-wrap">
-                      <span className={`px-2 py-0.5 rounded text-xs font-medium ${statusStyle.bg} ${statusStyle.text} border ${statusStyle.border}`}>
-                        {STATUS_LABELS[apt.status] || apt.status}
-                      </span>
-                      <span className="text-xs text-slate-500 font-mono">{apt.appointmentNumber}</span>
-                      <span className="text-xs text-slate-500 bg-slate-700/50 px-2 py-0.5 rounded">
-                        {BOOKING_SOURCE_LABELS[apt.bookingSource] || apt.bookingSource}
-                      </span>
-                    </div>
-
-                    <div className="flex items-center gap-4 flex-wrap">
-                      <div className="flex items-center gap-2">
-                        <User className="w-4 h-4 text-slate-500" />
-                        <span className="text-white font-medium">{apt.customerName}</span>
-                      </div>
-                      <div className="flex items-center gap-2 text-slate-400">
-                        <Phone className="w-4 h-4" />
-                        <span className="text-sm">{maskPhone(apt.customerPhone)}</span>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-4 text-sm text-slate-400 flex-wrap">
-                      <div className="flex items-center gap-1">
-                        <Clock className="w-4 h-4" />
-                        <span>{formatTime(apt.appointmentStartTime)}</span>
-                        <span className="text-slate-600">({apt.totalDurationMinutes} min)</span>
-                      </div>
-                      <div className="flex items-center gap-1">
-                        <MapPin className="w-4 h-4" />
-                        <span>{getStoreName(apt.storeId)}</span>
-                      </div>
-                      {(preferredStaff || assignedStaff) && (
-                        <div className="flex items-center gap-1">
-                          <Scissors className="w-4 h-4" />
-                          <span>{assignedStaff || preferredStaff}</span>
-                          {preferredStaff && !assignedStaff && (
-                            <span className="text-xs text-slate-500">(requested)</span>
-                          )}
-                        </div>
-                      )}
-                    </div>
-
-                    {apt.estimatedAmount > 0 && (
-                      <div className="text-sm text-emerald-400 font-medium">
-                        ₹{apt.estimatedAmount.toLocaleString('en-IN')}
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="flex items-center gap-2 flex-shrink-0">
-                    {apt.status === 'pending' && (
-                      <>
-                        <button
-                          onClick={() => openAssignModal(apt)}
-                          className="px-3 py-2 bg-blue-500/20 text-blue-400 rounded-lg hover:bg-blue-500/30 transition-colors text-sm font-medium flex items-center gap-1"
-                        >
-                          <CheckCircle className="w-4 h-4" />
-                          Confirm
-                        </button>
-                        <button
-                          onClick={() => updateStatus(apt.appointmentId, 'cancelled')}
-                          className="px-3 py-2 bg-red-500/20 text-red-400 rounded-lg hover:bg-red-500/30 transition-colors text-sm font-medium flex items-center gap-1"
-                        >
-                          <XCircle className="w-4 h-4" />
-                          Cancel
-                        </button>
-                      </>
-                    )}
-                    {apt.status === 'confirmed' && (
-                      <button
-                        onClick={() => updateStatus(apt.appointmentId, 'checked_in')}
-                        className="px-3 py-2 bg-indigo-500/20 text-indigo-400 rounded-lg hover:bg-indigo-500/30 transition-colors text-sm font-medium flex items-center gap-1"
-                      >
-                        <User className="w-4 h-4" />
-                        Check In
-                      </button>
-                    )}
-                    {apt.status === 'checked_in' && !apt.assignedStaffId && (
-                      <button
-                        onClick={() => openAssignCheckedInModal(apt)}
-                        className="px-3 py-2 bg-purple-500/20 text-purple-400 rounded-lg hover:bg-purple-500/30 transition-colors text-sm font-medium flex items-center gap-1"
-                      >
-                        <User className="w-4 h-4" />
-                        Assign
-                      </button>
-                    )}
-                    {apt.status === 'checked_in' && apt.assignedStaffId && (
-                      <span className="px-3 py-2 bg-green-500/20 text-green-400 rounded-lg text-sm font-medium flex items-center gap-1">
-                        <CheckCircle className="w-4 h-4" />
-                        Assigned to {getStaffName(apt.assignedStaffId)}
-                      </span>
-                    )}
-                    {apt.status === 'in_progress' && (
-                      <button
-                        onClick={() => updateStatus(apt.appointmentId, 'completed')}
-                        className="px-3 py-2 bg-green-500/20 text-green-400 rounded-lg hover:bg-green-500/30 transition-colors text-sm font-medium flex items-center gap-1"
-                      >
-                        <CheckCircle className="w-4 h-4" />
-                        Complete
-                      </button>
-                    )}
-                  </div>
-                </div>
-              </div>
-            );
-          })}
+        <div className="space-y-4">
+          {renderSection('online', '📱 Online Appointments', 'Confirm and assign staff', onlineAppointments)}
+          {renderSection('kiosk', '🏬 Kiosk Checked-In', 'Customers ready for service', kioskCheckedIn)}
+          {renderSection('completed', '✅ Completed & Paid', 'Finished transactions', completedPayments)}
+          {renderSection('all', '👥 All Customers', 'Complete view (Online & Offline)', allAppointmentsSorted)}
         </div>
       )}
 
@@ -645,6 +633,15 @@ export const AppointmentsDashboard: React.FC<Props> = ({ stores, staff, currentU
             </div>
           </div>
         </div>
+      )}
+
+      {receiptModal.open && receiptModal.appointment && (
+        <ReceiptModal
+          appointment={receiptModal.appointment}
+          store={stores.find(s => s.storeId === receiptModal.appointment?.storeId || s.id === receiptModal.appointment?.storeId) || null}
+          onClose={() => setReceiptModal({ open: false, appointment: null })}
+          staff={Object.fromEntries(staff.map(s => [s.employeeId || s.id, s.displayName || s.name || '']))}
+        />
       )}
     </div>
   );

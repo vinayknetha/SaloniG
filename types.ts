@@ -527,3 +527,27 @@ export interface ClientVisitHistory {
 
   createdAt: string;
 }
+export interface Receipt {
+  receiptId: string;
+  appointmentId: string;
+  storeId: string;
+  customerId?: string;
+  customerName: string;
+  customerPhone?: string;
+  staffId?: string;
+  staffName?: string;
+  receiptNumber: string;
+  receiptDate: string;
+  serviceDescription?: string;
+  amount: number;
+  paymentMethod?: string;
+  rewardsPoints?: number;
+  notes?: string;
+  isPrinted: boolean;
+  printedAt?: string;
+  printedBy?: string;
+  isDownloaded: boolean;
+  downloadedAt?: string;
+  createdAt: string;
+  updatedAt: string;
+}
