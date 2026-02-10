@@ -95,6 +95,7 @@ export interface ActiveSession {
   storeName?: string;    // Store name for multi-store display
   employeeId?: string;   // Barber who performed service
   employeeName?: string; // Snapshot of barber name
+  appointmentId?: string; // Link back to appointment if started from appointment
 }
 
 export type EmploymentType = 'full_time' | 'part_time' | 'contract' | 'freelance' | 'intern' | 'trainee';
