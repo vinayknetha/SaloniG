@@ -31,24 +31,36 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ appointment, store, 
         const staffName = appointment.assignedStaffId ? staff[appointment.assignedStaffId] || 'Staff' : undefined;
         const rewardsPoints = Math.floor(appointment.estimatedAmount / 100) * 10;
 
-        await fetch('/api/receipts', {
+        const payload = {
+          appointmentId: appointment.appointmentId,
+          storeId: appointment.storeId,
+          customerName: appointment.customerName,
+          customerPhone: appointment.customerPhone,
+          staffId: appointment.assignedStaffId,
+          staffName: staffName,
+          receiptNumber: appointment.appointmentNumber,
+          amount: appointment.estimatedAmount,
+          paymentMethod: 'CASH',
+          rewardsPoints: rewardsPoints,
+        };
+
+        console.log('[ReceiptModal] Saving receipt to database:', payload);
+
+        const response = await fetch('/api/receipts', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            appointmentId: appointment.appointmentId,
-            storeId: appointment.storeId,
-            customerName: appointment.customerName,
-            customerPhone: appointment.customerPhone,
-            staffId: appointment.assignedStaffId,
-            staffName: staffName,
-            receiptNumber: appointment.appointmentNumber,
-            amount: appointment.estimatedAmount,
-            paymentMethod: 'CASH',
-            rewardsPoints: rewardsPoints,
-          }),
+          body: JSON.stringify(payload),
         });
+
+        const result = await response.json();
+        
+        if (!response.ok) {
+          console.error('[ReceiptModal] Failed to save receipt:', response.status, result);
+        } else {
+          console.log('[ReceiptModal] Receipt saved successfully:', result);
+        }
       } catch (error) {
-        console.error('Error saving receipt to database:', error);
+        console.error('[ReceiptModal] Error saving receipt to database:', error);
         // Don't show error to user - receipt can still be displayed and printed
       }
     };
