@@ -22,12 +22,33 @@ interface ReceiptModalProps {
 }
 
 export const ReceiptModal: React.FC<ReceiptModalProps> = ({ appointment, store, onClose, staff }) => {
+  const [receiptData, setReceiptData] = React.useState<any>(null);
+  const [loading, setLoading] = React.useState(true);
+
   if (!appointment || !store) return null;
 
-  // Save receipt to database when modal opens
+  // Fetch or create receipt from database when modal opens
   useEffect(() => {
-    const saveReceipt = async () => {
+    const fetchOrCreateReceipt = async () => {
+      setLoading(true);
       try {
+        // First, try to fetch existing receipt
+        const fetchResponse = await fetch(`/api/receipts/appointment/${appointment.appointmentId}`);
+        if (fetchResponse.ok) {
+          const result = await fetchResponse.json();
+          const receipts = Array.isArray(result) ? result : (result.data || []);
+          
+          if (receipts.length > 0) {
+            // Use existing receipt from database
+            const receipt = receipts[0];
+            console.log('[ReceiptModal] Using existing receipt from database:', receipt);
+            setReceiptData(receipt);
+            setLoading(false);
+            return;
+          }
+        }
+
+        // If no receipt found, create a new one
         const staffName = appointment.assignedStaffId ? staff[appointment.assignedStaffId] || 'Staff' : undefined;
         const rewardsPoints = Math.floor(appointment.estimatedAmount / 100) * 10;
 
@@ -44,28 +65,30 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ appointment, store, 
           rewardsPoints: rewardsPoints,
         };
 
-        console.log('[ReceiptModal] Saving receipt to database:', payload);
+        console.log('[ReceiptModal] Creating new receipt:', payload);
 
-        const response = await fetch('/api/receipts', {
+        const createResponse = await fetch('/api/receipts', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload),
         });
 
-        const result = await response.json();
+        const result = await createResponse.json();
         
-        if (!response.ok) {
-          console.error('[ReceiptModal] Failed to save receipt:', response.status, result);
+        if (!createResponse.ok) {
+          console.error('[ReceiptModal] Failed to create receipt:', createResponse.status, result);
         } else {
-          console.log('[ReceiptModal] Receipt saved successfully:', result);
+          console.log('[ReceiptModal] Receipt created successfully:', result);
+          setReceiptData(result.data || result);
         }
       } catch (error) {
-        console.error('[ReceiptModal] Error saving receipt to database:', error);
-        // Don't show error to user - receipt can still be displayed and printed
+        console.error('[ReceiptModal] Error handling receipt:', error);
+      } finally {
+        setLoading(false);
       }
     };
 
-    saveReceipt();
+    fetchOrCreateReceipt();
   }, [appointment?.appointmentId]);
 
   // Parse date and time with better error handling
@@ -102,10 +125,28 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ appointment, store, 
 
   const dateStr = startTime.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
   const timeStr = startTime.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
-  const staffName = appointment.assignedStaffId ? staff[appointment.assignedStaffId] || 'Staff Member' : 'N/A';
   
-  // Calculate rewards (10 points per ₹100, or as applicable)
-  const rewardsPoints = Math.floor(appointment.estimatedAmount / 100) * 10;
+  // Use data from database receipt if available, otherwise fallback to calculated values
+  const staffName = receiptData?.staff_name || 
+    (appointment.assignedStaffId ? staff[appointment.assignedStaffId] || 'Staff Member' : 'N/A');
+  
+  const rewardsPoints = receiptData?.rewards_points || 
+    Math.floor(appointment.estimatedAmount / 100) * 10;
+  
+  const receiptAmount = receiptData?.amount || appointment.estimatedAmount;
+  const paymentMethod = receiptData?.payment_method || 'CASH';
+
+  // Show loading state while fetching receipt data
+  if (loading) {
+    return (
+      <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+        <div className="bg-white rounded-xl p-8">
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-purple-600 mx-auto"></div>
+          <p className="text-slate-600 mt-4">Loading receipt...</p>
+        </div>
+      </div>
+    );
+  }
 
   const handlePrint = () => {
     // Create a temporary print stylesheet
@@ -313,7 +354,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ appointment, store, 
             <p className="text-sm font-semibold text-slate-600 uppercase tracking-wide mb-3 print:text-xs print:mb-1">Services</p>
             <div className="flex items-center justify-between">
               <p className="text-slate-800 font-medium print:text-sm">1. Salon Service</p>
-              <p className="text-slate-800 font-medium print:text-sm">₹{appointment.estimatedAmount}</p>
+              <p className="text-slate-800 font-medium print:text-sm">₹{receiptAmount}</p>
             </div>
             {staffName && staffName !== 'N/A' && (
               <p className="text-xs text-slate-500 pl-4 print:text-xs print:pl-2">Service by: {staffName}</p>
@@ -324,10 +365,10 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ appointment, store, 
           <div className="bg-slate-100 rounded-lg p-4 space-y-2 print:bg-white print:border print:border-slate-300 print:rounded-none print:p-3 print:space-y-1">
             <div className="flex items-center justify-between">
               <p className="text-slate-700 font-semibold print:text-sm">TOTAL PAID</p>
-              <p className="text-3xl font-bold text-purple-600 print:text-2xl print:font-bold">₹{appointment.estimatedAmount}</p>
+              <p className="text-3xl font-bold text-purple-600 print:text-2xl print:font-bold">₹{receiptAmount}</p>
             </div>
             <div className="text-sm text-slate-600 print:text-xs">
-              <p>Payment: CASH • ₹{appointment.estimatedAmount}</p>
+              <p>Payment: {paymentMethod} • ₹{receiptAmount}</p>
             </div>
           </div>
 
