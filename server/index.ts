@@ -592,21 +592,6 @@ const validateBusinessId = async (businessId: string, res: express.Response): Pr
 };
 
 // ============================================================================
-// DEBUG TEST ENDPOINT
-// ============================================================================
-app.get('/api/test-db', async (req, res) => {
-  console.error('[DEBUG] /api/test-db called');
-  try {
-    const result = await pool.query('SELECT COUNT(*) FROM stores');
-    console.error('[DEBUG] DB query result:', result.rows);
-    res.json({ success: true, count: result.rows[0].count });
-  } catch (error: any) {
-    console.error('[DEBUG] DB test error:', error.message);
-    console.error('[DEBUG] Full error:', error);
-    res.status(500).json({ success: false, error: error.message });
-  }
-});
-
 // ============================================================================
 // AUTHENTICATION
 // ============================================================================
@@ -3651,7 +3636,6 @@ app.get('/api/superadmin/tickets/:ticketId/activity', async (req, res) => {
 });
 
 app.get('/api/stores', async (req, res) => {
-  console.error('[DEBUG] GET /api/stores called');
   try {
     const pagination = parsePaginationParams(req.query);
     const { isActive, businessId, includeAll } = req.query;
@@ -3710,8 +3694,6 @@ app.get('/api/stores', async (req, res) => {
 
     sendSuccess(res, rows, undefined, { limit: pagination.limit, offset: pagination.offset, total });
   } catch (error: any) {
-    console.error('[DEBUG] STORES ERROR:', error?.message || error);
-    console.error('[DEBUG] Full error:', error);
     sendInternalError(res, 'Failed to fetch stores');
   }
 });
@@ -13341,9 +13323,7 @@ app.post('/api/kiosk/register', async (req, res) => {
 });
 
 // Kiosk check-in - adds customer to the waiting queue (bookings tab)
-console.log('[DEBUG] Registering /api/kiosk/checkin route');
 app.post('/api/kiosk/checkin', async (req, res) => {
-  console.log('[DEBUG] /api/kiosk/checkin called');
   try {
     const {
       businessId, storeId, customerPhone, customerName,
