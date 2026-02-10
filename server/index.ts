@@ -3716,6 +3716,38 @@ app.get('/api/stores', async (req, res) => {
   }
 });
 
+// GET business info by ID
+app.get('/api/businesses/:businessId', async (req, res) => {
+  try {
+    const { businessId } = req.params;
+
+    if (!isValidUUID(businessId)) {
+      return sendError(res, 400, 'INVALID_ID', 'Invalid business ID');
+    }
+
+    const result = await pool.query(
+      'SELECT business_id, business_name, trading_name, gstin, primary_phone, primary_email, logo_url FROM business_entities WHERE business_id = $1 AND is_deleted = FALSE',
+      [businessId]
+    );
+
+    if (result.rows.length === 0) {
+      return sendNotFound(res, 'Business');
+    }
+
+    sendSuccess(res, {
+      id: result.rows[0].business_id,
+      name: result.rows[0].business_name,
+      tradingName: result.rows[0].trading_name,
+      gstin: result.rows[0].gstin,
+      phone: result.rows[0].primary_phone,
+      email: result.rows[0].primary_email,
+      logoUrl: result.rows[0].logo_url
+    });
+  } catch (error: any) {
+    sendInternalError(res, 'Failed to fetch business info');
+  }
+});
+
 app.post('/api/stores', writeLimiter, validate(createStoreSchema), async (req, res) => {
   try {
     const { name, address, phone, isActive, managerName, latitude, longitude, city, state, pincode, businessId } = req.body;
@@ -5399,7 +5431,7 @@ app.post('/api/appointments', async (req, res) => {
 app.patch('/api/appointments/:id/status', async (req, res) => {
   try {
     const { id } = req.params;
-    const { status, assignedStaffId, businessId } = req.body;
+    const { status, assignedStaffId, businessId, cancellationReason, cancelledBy } = req.body;
 
     if (!businessId) {
       return res.status(400).json({ error: 'businessId is required' });
@@ -5407,7 +5439,8 @@ app.patch('/api/appointments/:id/status', async (req, res) => {
 
     // Verify appointment belongs to a store of this business
     const appointmentCheck = await pool.query(`
-      SELECT a.appointment_id FROM appointments a
+      SELECT a.appointment_id, a.store_id
+      FROM appointments a
       JOIN stores s ON a.store_id = s.store_id
       WHERE a.appointment_id = $1 AND s.business_id = $2
     `, [id, businessId]);
@@ -5423,6 +5456,17 @@ app.patch('/api/appointments/:id/status', async (req, res) => {
       params.push(assignedStaffId);
       query += `, assigned_staff_id = $${params.length}`;
     }
+    if (status === 'cancelled') {
+      query += ', cancelled_at = CURRENT_TIMESTAMP';
+      if (cancellationReason) {
+        params.push(cancellationReason);
+        query += `, cancellation_reason = $${params.length}`;
+      }
+      if (cancelledBy) {
+        params.push(cancelledBy);
+        query += `, cancelled_by = $${params.length}`;
+      }
+    }
     if (status === 'confirmed') {
       query += ', confirmed_at = CURRENT_TIMESTAMP, confirmation_status = \'confirmed\'';
     }
@@ -5434,6 +5478,27 @@ app.patch('/api/appointments/:id/status', async (req, res) => {
 
     if (result.rows.length === 0) {
       return res.status(404).json({ error: 'Appointment not found' });
+    }
+
+    if (status === 'cancelled' && cancellationReason === 'left_without_service') {
+      const storeId = appointmentCheck.rows[0]?.store_id;
+      await pool.query(
+        `INSERT INTO audit_logs (
+           user_id, business_id, store_id,
+           action_type, entity_type, entity_id,
+           description, status
+         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+        [
+          cancelledBy || null,
+          businessId,
+          storeId || null,
+          'left_without_service',
+          'appointment',
+          id,
+          'Appointment marked left without service',
+          'success'
+        ]
+      );
     }
 
     res.json({ success: true });

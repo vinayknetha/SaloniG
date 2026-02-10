@@ -13,9 +13,12 @@ interface ActiveSessionViewProps {
   onCancelSession?: () => void; // Optional callback to cancel/abort the session
   storeId?: string; // Optional store ID to filter services
   businessId?: string; // Business ID for multi-tenancy
+  businessName?: string; // Business display name for receipts
+  storeName?: string; // Store display name for receipts
+  storeAddress?: string; // Store address for receipts
 }
 
-export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, client, onUpdateSession, onCompleteSession, onCancelSession, storeId, businessId }) => {
+export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, client, onUpdateSession, onCompleteSession, onCancelSession, storeId, businessId, businessName, storeName, storeAddress }) => {
   const { t } = useTranslation(['session', 'common']);
   const [totalElapsed, setTotalElapsed] = useState(0);
   const [showAddService, setShowAddService] = useState(false);
@@ -369,9 +372,19 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
 
   // --- Invoice/Receipt Logic ---
 
+  const receiptBusinessName = businessName || '';
+  const receiptStoreName = storeName || session.storeName || '';
+
   const generateInvoiceText = () => {
     const date = new Date().toLocaleDateString();
-    let text = `PAYMENT RECEIPT - SalonMate\nDate: ${date}\nClient: ${client.name}\n\nServices:\n`;
+    let text = 'PAYMENT RECEIPT\n';
+    if (receiptBusinessName) {
+      text += `Business: ${receiptBusinessName}\n`;
+    }
+    if (receiptStoreName) {
+      text += `Store: ${receiptStoreName}\n`;
+    }
+    text += `Date: ${date}\nClient: ${client.name}\n\nServices:\n`;
 
     session.services.forEach(s => {
       if (s.status !== ServiceStatus.NO_SHOW) {
@@ -1115,14 +1128,22 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
       {/* Receipt Modal */}
       {showReceiptModal && receiptData && (
         <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-[90] p-4">
-          <div className="bg-white rounded-2xl w-full max-w-sm shadow-2xl overflow-hidden">
+          <div className="bg-white rounded-2xl w-full max-w-sm shadow-2xl overflow-hidden relative">
             {/* Receipt Header */}
             <div className="bg-gradient-to-r from-indigo-600 to-violet-600 p-6 text-center">
               <div className="w-16 h-16 bg-white/20 rounded-full flex items-center justify-center mx-auto mb-3">
                 <Receipt className="w-8 h-8 text-white" />
               </div>
               <h2 className="text-2xl font-black text-white">Payment Receipt</h2>
-              <p className="text-indigo-200 text-sm mt-1">SalonMate</p>
+              {receiptBusinessName && (
+                <p className="text-indigo-100 text-sm mt-1 font-semibold">{receiptBusinessName}</p>
+              )}
+              {receiptStoreName && (
+                <p className="text-indigo-200 text-xs">{receiptStoreName}</p>
+              )}
+              {storeAddress && (
+                <p className="text-indigo-200/70 text-[11px] mt-1">{storeAddress}</p>
+              )}
             </div>
 
             {/* Receipt Body */}
@@ -1143,7 +1164,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
                 <h4 className="text-xs font-bold text-slate-400 uppercase mb-3">Services</h4>
                 {receiptData.services.map((service, idx) => (
                   <div key={idx} className="flex justify-between text-sm mb-2">
-                    <span className="text-slate-700">{service.name}</span>
+                    <span className="text-slate-700">{idx + 1}. {service.name} <span className="text-slate-500">X1</span></span>
                     <span className="text-slate-800 font-medium">₹{service.price}</span>
                   </div>
                 ))}
@@ -1198,6 +1219,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
 
             {/* Close Button */}
             <div className="p-4 bg-slate-50 border-t border-slate-200">
+              <p className="text-center text-indigo-600 text-xs font-semibold mb-3 tracking-widest">Salon Mate</p>
               <button
                 onClick={handleCloseReceipt}
                 className="w-full py-3 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl font-bold transition-colors flex items-center justify-center gap-2"
