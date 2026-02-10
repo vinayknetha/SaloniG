@@ -289,7 +289,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ appointment, store, 
 
   return (
     <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-xl shadow-2xl max-w-2xl w-full overflow-hidden">
+      <div className="bg-white rounded-xl shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-hidden flex flex-col">
         {/* Minimal inline print style - main print logic is in handlePrint */}
         <style>{`
           @media print {
@@ -324,8 +324,8 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ appointment, store, 
           </div>
         </div>
 
-        {/* Receipt Content */}
-        <div className="p-8 space-y-6 receipt-container receipt-print-container bg-white print:p-4 print:space-y-3">
+        {/* Receipt Content - Scrollable */}
+        <div className="flex-1 overflow-y-auto p-8 space-y-6 receipt-container receipt-print-container bg-white print:p-4 print:space-y-3">
           {/* Salon Header */}
           <div className="text-center space-y-1 pb-4 border-b-2 border-slate-200 print:pb-2">
             <div className="text-3xl mb-2 print:text-2xl print:mb-1">💰</div>
