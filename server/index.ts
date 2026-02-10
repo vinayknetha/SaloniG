@@ -11,7 +11,7 @@ import multer from 'multer';
 
 // Middleware imports
 import { corsConfig } from './middleware/corsConfig.js';
-import { apiLimiter, writeLimiter } from './middleware/rateLimiter.js';
+import { apiLimiter, writeLimiter, authLimiter } from './middleware/rateLimiter.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 import { validate } from './middleware/validation.js';
 
@@ -597,7 +597,7 @@ const validateBusinessId = async (businessId: string, res: express.Response): Pr
 // ============================================================================
 
 // Login endpoint - database-backed authentication
-app.post('/api/auth/login', writeLimiter, validate(loginSchema), async (req, res) => {
+app.post('/api/auth/login', authLimiter, validate(loginSchema), async (req, res) => {
   try {
     const { email, password } = req.body;
     const ipAddress = req.ip || req.socket.remoteAddress;
@@ -806,7 +806,7 @@ app.post('/api/auth/register', writeLimiter, validate(registerSchema), async (re
 });
 
 // Forgot password endpoint
-app.post('/api/auth/forgot-password', writeLimiter, validate(forgotPasswordSchema), async (req, res) => {
+app.post('/api/auth/forgot-password', authLimiter, validate(forgotPasswordSchema), async (req, res) => {
   try {
     const { email } = req.body;
     const result = await authService.generatePasswordResetToken(email);
@@ -826,7 +826,7 @@ app.post('/api/auth/forgot-password', writeLimiter, validate(forgotPasswordSchem
 });
 
 // Reset password endpoint
-app.post('/api/auth/reset-password', writeLimiter, validate(resetPasswordSchema), async (req, res) => {
+app.post('/api/auth/reset-password', authLimiter, validate(resetPasswordSchema), async (req, res) => {
   try {
     const { token, password } = req.body;
     const result = await authService.resetPassword(token, password);
@@ -925,7 +925,7 @@ app.post('/api/auth/passcode/setup', writeLimiter, validate(setupPasscodeSchema)
 });
 
 // Quick login with passcode
-app.post('/api/auth/passcode/verify', writeLimiter, validate(verifyPasscodeSchema), async (req, res) => {
+app.post('/api/auth/passcode/verify', authLimiter, validate(verifyPasscodeSchema), async (req, res) => {
   try {
     const { userId, passcode, deviceFingerprint } = req.body;
     const ipAddress = req.ip || req.socket.remoteAddress;
