@@ -266,15 +266,6 @@ export const AppointmentsDashboard: React.FC<Props> = ({ stores, staff, currentU
       return timeB - timeA;
     });
 
-  // Section 3: Completed & Paid
-  const completedPayments = appointments
-    .filter(a => a.status === 'completed')
-    .sort((a, b) => {
-      const timeA = new Date(`${a.appointmentDate}T${a.appointmentStartTime}`).getTime();
-      const timeB = new Date(`${b.appointmentDate}T${b.appointmentStartTime}`).getTime();
-      return timeB - timeA;
-    });
-
   // All appointments sorted
   const allAppointmentsSorted = [...appointments].sort((a, b) => {
     const timeA = new Date(`${a.appointmentDate}T${a.appointmentStartTime}`).getTime();
@@ -475,7 +466,6 @@ export const AppointmentsDashboard: React.FC<Props> = ({ stores, staff, currentU
         <div className="space-y-4">
           {renderSection('online', '📱 Online Appointments', 'Confirm and assign staff', onlineAppointments)}
           {renderSection('kiosk', '🏬 Kiosk Checked-In', 'Customers ready for service', kioskCheckedIn)}
-          {renderSection('completed', '✅ Completed & Paid', 'Finished transactions', completedPayments)}
           {renderSection('all', '👥 All Customers', 'Complete view (Online & Offline)', allAppointmentsSorted)}
         </div>
       )}
