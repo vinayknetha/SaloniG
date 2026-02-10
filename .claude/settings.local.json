@@ -57,7 +57,20 @@
       "Bash(npm ls:*)",
       "Bash(start http://localhost:5173)",
       "Bash(dir:*)",
-      "Bash(nslookup:*)"
+      "Bash(nslookup:*)",
+      "Bash(start:*)",
+      "Bash(powershell:*)",
+      "Bash(git -C \"C:\\\\Users\\\\vinay\\\\source\\\\SaloniG\" pull origin main)",
+      "Bash(git -C \"C:\\\\Users\\\\vinay\\\\source\\\\SaloniG\" diff --cached --stat)",
+      "Bash(git -C \"C:\\\\Users\\\\vinay\\\\source\\\\SaloniG\" commit -m \"$\\(cat <<''EOF''\nfix: Fix pricing display, seat capacity input, and registration data flow\n\n- Fix incomplete pricing display in SuperAdmin tenant details by adding\n  completeness validation - recalculates when stored pricing has missing fields\n- Add defensive fallbacks \\(nullish coalescing\\) in pricing display to prevent\n  bare currency symbols when values are undefined\n- Replace seat capacity range buttons with numeric input field matching\n  the employees input style for accurate data capture\n- Store owner phone as business primary_phone during registration so it\n  shows in SuperAdmin contact details\n- Add migrations for tenant approval, subscription choice, seat capacity,\n  and registration pricing storage\n\nCo-Authored-By: Claude Opus 4.6 <noreply@anthropic.com>\nEOF\n\\)\")",
+      "Bash(git -C \"C:\\\\Users\\\\vinay\\\\source\\\\SaloniG\" status)",
+      "Bash(git -C \"C:\\\\Users\\\\vinay\\\\source\\\\SaloniG\" push origin main)",
+      "Bash(psql:*)",
+      "Bash(git -C \"C:\\\\Users\\\\vinay\\\\source\\\\SaloniG\" diff components/CustomerKiosk.tsx)",
+      "Bash(git -C \"C:\\\\Users\\\\vinay\\\\source\\\\SaloniG\" log --oneline -5)",
+      "Bash(git status:*)",
+      "WebFetch(domain:salonify.freshdesk.com)",
+      "Bash(cmd /c \"taskkill /F /IM node.exe\")"
     ]
   }
 }

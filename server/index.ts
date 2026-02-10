@@ -14196,6 +14196,172 @@ app.delete('/api/superadmin/kb/folders/:folderId', writeLimiter, async (req, res
   }
 });
 
+// ============================================================================
+// RECEIPTS ENDPOINTS
+// ============================================================================
+
+// Save/Create receipt
+app.post('/api/receipts', writeLimiter, async (req, res) => {
+  try {
+    const { appointmentId, storeId, customerName, customerPhone, staffId, staffName, receiptNumber, amount, paymentMethod, rewardsPoints, notes } = req.body;
+
+    if (!appointmentId || !storeId || !customerName || !receiptNumber || amount === undefined) {
+      return sendError(res, 400, 'MISSING_FIELDS', 'Missing required fields');
+    }
+
+    const result = await pool.query(
+      `INSERT INTO receipts (
+        appointment_id, store_id, customer_name, customer_phone, staff_id, staff_name,
+        receipt_number, amount, payment_method, rewards_points, notes
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+      RETURNING *`,
+      [appointmentId, storeId, customerName, customerPhone || null, staffId || null, staffName || null, receiptNumber, amount, paymentMethod || null, rewardsPoints || 0, notes || null]
+    );
+
+    return sendCreated(res, result.rows[0], 'Receipt saved successfully');
+  } catch (error: any) {
+    console.error('Error creating receipt:', error);
+    return sendInternalError(res);
+  }
+});
+
+// Get receipt by ID
+app.get('/api/receipts/:receiptId', async (req, res) => {
+  try {
+    const { receiptId } = req.params;
+
+    if (!receiptId) {
+      return sendError(res, 400, 'MISSING_RECEIPT_ID', 'Receipt ID required');
+    }
+
+    const result = await pool.query(
+      'SELECT * FROM receipts WHERE receipt_id = $1',
+      [receiptId]
+    );
+
+    if (result.rows.length === 0) {
+      return sendNotFound(res, 'Receipt');
+    }
+
+    return sendSuccess(res, result.rows[0]);
+  } catch (error: any) {
+    console.error('Error fetching receipt:', error);
+    return sendInternalError(res);
+  }
+});
+
+// Get receipts by appointment ID
+app.get('/api/receipts/appointment/:appointmentId', async (req, res) => {
+  try {
+    const { appointmentId } = req.params;
+
+    if (!appointmentId) {
+      return sendError(res, 400, 'MISSING_APPOINTMENT_ID', 'Appointment ID required');
+    }
+
+    const result = await pool.query(
+      'SELECT * FROM receipts WHERE appointment_id = $1 ORDER BY receipt_date DESC',
+      [appointmentId]
+    );
+
+    return sendSuccess(res, result.rows, `Found ${result.rows.length} receipts`);
+  } catch (error: any) {
+    console.error('Error fetching receipts:', error);
+    return sendInternalError(res);
+  }
+});
+
+// Get receipts by store (paginated)
+app.get('/api/receipts/store/:storeId', async (req, res) => {
+  try {
+    const { storeId } = req.params;
+    const limit = Math.min(parseInt(req.query.limit as string) || 20, 100);
+    const offset = parseInt(req.query.offset as string) || 0;
+
+    if (!storeId) {
+      return sendError(res, 400, 'MISSING_STORE_ID', 'Store ID required');
+    }
+
+    // Get total count
+    const countResult = await pool.query(
+      'SELECT COUNT(*) as count FROM receipts WHERE store_id = $1',
+      [storeId]
+    );
+    const total = parseInt(countResult.rows[0].count, 10);
+
+    // Get paginated receipts
+    const result = await pool.query(
+      'SELECT * FROM receipts WHERE store_id = $1 ORDER BY receipt_date DESC LIMIT $2 OFFSET $3',
+      [storeId, limit, offset]
+    );
+
+    return sendSuccess(res, result.rows, `Retrieved ${result.rows.length} of ${total} receipts`, {
+      total,
+      limit,
+      offset,
+      hasMore: offset + limit < total,
+    });
+  } catch (error: any) {
+    console.error('Error fetching store receipts:', error);
+    return sendInternalError(res);
+  }
+});
+
+// Update receipt (mark as printed/downloaded)
+app.patch('/api/receipts/:receiptId', writeLimiter, async (req, res) => {
+  try {
+    const { receiptId } = req.params;
+    const { isPrinted, isDownloaded, printedBy } = req.body;
+
+    if (!receiptId) {
+      return sendError(res, 400, 'MISSING_RECEIPT_ID', 'Receipt ID required');
+    }
+
+    const updates = [];
+    const values = [];
+    let paramCount = 1;
+
+    if (isPrinted !== undefined) {
+      const printedAt = isPrinted ? new Date().toISOString() : null;
+      updates.push(`is_printed = $${paramCount++}`, `printed_at = $${paramCount++}`);
+      values.push(isPrinted, printedAt);
+    }
+
+    if (isDownloaded !== undefined) {
+      const downloadedAt = isDownloaded ? new Date().toISOString() : null;
+      updates.push(`is_downloaded = $${paramCount++}`, `downloaded_at = $${paramCount++}`);
+      values.push(isDownloaded, downloadedAt);
+    }
+
+    if (printedBy !== undefined) {
+      updates.push(`printed_by = $${paramCount++}`);
+      values.push(printedBy || null);
+    }
+
+    if (updates.length === 0) {
+      return sendError(res, 400, 'NO_UPDATES', 'No fields to update');
+    }
+
+    updates.push(`updated_at = $${paramCount++}`);
+    values.push(new Date().toISOString());
+    values.push(receiptId);
+
+    const result = await pool.query(
+      `UPDATE receipts SET ${updates.join(', ')} WHERE receipt_id = $${paramCount} RETURNING *`,
+      values
+    );
+
+    if (result.rows.length === 0) {
+      return sendNotFound(res, 'Receipt');
+    }
+
+    return sendSuccess(res, result.rows[0], 'Receipt updated successfully');
+  } catch (error: any) {
+    console.error('Error updating receipt:', error);
+    return sendInternalError(res);
+  }
+});
+
 // Health check endpoint that doesn't require database
 app.get('/health', (req, res) => {
   res.status(200).json({
