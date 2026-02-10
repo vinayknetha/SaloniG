@@ -2,6 +2,7 @@ import React, { ReactElement } from 'react';
 import { render, RenderOptions } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ToastProvider } from '../../src/contexts/ToastContext';
+import { LanguageProvider } from '../../src/i18n/LanguageContext';
 
 /**
  * Custom render function that wraps components with necessary providers
@@ -12,9 +13,11 @@ const customRender = (
 ) => {
   const AllProviders = ({ children }: { children: React.ReactNode }) => {
     return (
-      <ToastProvider>
-        {children}
-      </ToastProvider>
+      <LanguageProvider>
+        <ToastProvider>
+          {children}
+        </ToastProvider>
+      </LanguageProvider>
     );
   };
 
