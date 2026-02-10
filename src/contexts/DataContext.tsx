@@ -394,7 +394,8 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
           storeId: session.storeId,
           employeeId: session.employeeId,
           employeeName: session.employeeName,
-          splitPayments: session.splitPayments
+          splitPayments: session.splitPayments,
+          appointmentId: session.appointmentId // Link to appointment
         })
       });
       if (!res.ok) throw new Error('Failed to save session');

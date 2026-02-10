@@ -4210,7 +4210,7 @@ app.get('/api/service-history', async (req, res) => {
 
 app.post('/api/service-history', async (req, res) => {
   try {
-    const { clientId, clientName, clientPhone, clientEmail, services, startTime, endTime, totalAmount, tipAmount, paymentMethod, sessionType, storeId, employeeId, employeeName, splitPayments, businessId } = req.body;
+    const { clientId, clientName, clientPhone, clientEmail, services, startTime, endTime, totalAmount, tipAmount, paymentMethod, sessionType, storeId, employeeId, employeeName, splitPayments, businessId, appointmentId } = req.body;
 
     if (!businessId) {
       return res.status(400).json({ error: 'businessId is required' });
@@ -4231,6 +4231,23 @@ app.post('/api/service-history', async (req, res) => {
        RETURNING id`,
       [sessionId, clientId, clientName, clientPhone, clientEmail, JSON.stringify(services), new Date(startTime), endTime ? new Date(endTime) : null, totalAmount, tipAmount || 0, paymentMethod, sessionType, storeId, employeeId, employeeName, splitPayments ? JSON.stringify(splitPayments) : null]
     );
+
+    // If appointmentId is provided, update the appointment status to completed
+    if (appointmentId && isValidUUID(appointmentId)) {
+      try {
+        await pool.query(
+          `UPDATE appointments 
+           SET status = 'completed', 
+               updated_at = CURRENT_TIMESTAMP
+           WHERE appointment_id = $1 AND business_id = $2`,
+          [appointmentId, businessId]
+        );
+        console.log(`[Service Complete] Updated appointment ${appointmentId} status to completed`);
+      } catch (aptError) {
+        console.error(`[Service Complete] Failed to update appointment ${appointmentId}:`, aptError);
+        // Don't fail the service creation if appointment update fails
+      }
+    }
 
     res.json({ id: result.rows[0].id, success: true });
   } catch (error) {

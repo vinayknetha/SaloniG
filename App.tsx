@@ -1740,7 +1740,8 @@ const App: React.FC = () => {
           employeeId: barber.currentUser?.id || '',
           employeeName: barber.currentUser?.name || '',
           splitPayments: completedSession.splitPayments || null,
-          businessId: barber.currentUser?.businessId
+          businessId: barber.currentUser?.businessId,
+          appointmentId: completedSession.appointmentId // Link to appointment
         })
       });
       
