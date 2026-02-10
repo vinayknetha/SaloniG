@@ -298,9 +298,9 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ appointment, store, 
         `}</style>
 
         {/* Header with close and action buttons */}
-        <div className="sticky top-0 bg-gradient-to-r from-purple-600 to-purple-500 px-6 py-4 flex items-center justify-between no-print">
-          <h2 className="text-xl font-bold text-white">Payment Receipt</h2>
-          <div className="flex items-center gap-2">
+        <div className="sticky top-0 bg-gradient-to-r from-purple-600 to-purple-500 px-4 py-3 flex items-center justify-between no-print">
+          <h2 className="text-lg font-bold text-white">Payment Receipt</h2>
+          <div className="flex items-center gap-1.5">
             <button
               onClick={handlePrint}
               className="p-2 hover:bg-purple-700 rounded-lg transition-colors text-white"
@@ -325,95 +325,95 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ appointment, store, 
         </div>
 
         {/* Receipt Content - Scrollable */}
-        <div className="flex-1 overflow-y-auto p-8 space-y-6 receipt-container receipt-print-container bg-white print:p-4 print:space-y-3">
+        <div className="flex-1 overflow-y-auto p-4 space-y-3 receipt-container receipt-print-container bg-white print:p-4 print:space-y-3">
           {/* Salon Header */}
-          <div className="text-center space-y-1 pb-4 border-b-2 border-slate-200 print:pb-2">
-            <div className="text-3xl mb-2 print:text-2xl print:mb-1">💰</div>
-            <h1 className="text-3xl font-bold text-slate-800 print:text-xl print:font-bold">Payment Receipt</h1>
-            <h2 className="text-xl font-semibold text-slate-700 print:text-sm print:font-semibold">LIKE ME THE BEAUTY SALON</h2>
-            <p className="text-slate-600 font-medium print:text-xs">{store.name}</p>
-            <p className="text-sm text-slate-500 print:text-xs">{store.address || store.city}</p>
+          <div className="text-center space-y-0.5 pb-2 border-b-2 border-slate-200 print:pb-2">
+            <div className="text-2xl mb-1 print:text-2xl print:mb-1">💰</div>
+            <h1 className="text-xl font-bold text-slate-800 print:text-xl print:font-bold">Payment Receipt</h1>
+            <h2 className="text-base font-semibold text-slate-700 print:text-sm print:font-semibold">LIKE ME THE BEAUTY SALON</h2>
+            <p className="text-sm text-slate-600 font-medium print:text-xs">{store.name}</p>
+            <p className="text-xs text-slate-500 print:text-xs">{store.address || store.city}</p>
           </div>
 
           {/* Date and Client */}
-          <div className="grid grid-cols-2 gap-6 py-4 print:gap-3 print:py-2">
+          <div className="grid grid-cols-2 gap-4 py-2 print:gap-3 print:py-2">
             <div>
-              <p className="text-slate-500 text-sm font-medium mb-1 print:text-xs print:mb-0.5">Date</p>
-              <p className="text-slate-800 font-medium text-lg print:text-sm print:font-medium">
+              <p className="text-slate-500 text-xs font-medium mb-0.5 print:text-xs print:mb-0.5">Date</p>
+              <p className="text-slate-800 font-medium text-sm print:text-sm print:font-medium">
                 {dateStr}, {timeStr}
               </p>
             </div>
             <div>
-              <p className="text-slate-500 text-sm font-medium mb-1 print:text-xs print:mb-0.5">Client</p>
-              <p className="text-slate-800 font-medium text-lg print:text-sm print:font-medium">{appointment.customerName}</p>
+              <p className="text-slate-500 text-xs font-medium mb-0.5 print:text-xs print:mb-0.5">Client</p>
+              <p className="text-slate-800 font-medium text-sm print:text-sm print:font-medium">{appointment.customerName}</p>
             </div>
           </div>
 
           {/* Services */}
-          <div className="space-y-3 py-4 border-t border-b border-dashed border-slate-300 print:space-y-2 print:py-2">
-            <p className="text-sm font-semibold text-slate-600 uppercase tracking-wide mb-3 print:text-xs print:mb-1">Services</p>
+          <div className="space-y-1 py-2 border-t border-b border-dashed border-slate-300 print:space-y-2 print:py-2">
+            <p className="text-xs font-semibold text-slate-600 uppercase tracking-wide mb-1 print:text-xs print:mb-1">Services</p>
             <div className="flex items-center justify-between">
-              <p className="text-slate-800 font-medium print:text-sm">1. Salon Service</p>
-              <p className="text-slate-800 font-medium print:text-sm">₹{receiptAmount}</p>
+              <p className="text-slate-800 font-medium text-sm print:text-sm">1. Salon Service</p>
+              <p className="text-slate-800 font-medium text-sm print:text-sm">₹{receiptAmount}</p>
             </div>
             {staffName && staffName !== 'N/A' && (
-              <p className="text-xs text-slate-500 pl-4 print:text-xs print:pl-2">Service by: {staffName}</p>
+              <p className="text-xs text-slate-500 pl-3 print:text-xs print:pl-2">Service by: {staffName}</p>
             )}
           </div>
 
           {/* Total Paid Section */}
-          <div className="bg-slate-100 rounded-lg p-4 space-y-2 print:bg-white print:border print:border-slate-300 print:rounded-none print:p-3 print:space-y-1">
+          <div className="bg-slate-100 rounded-lg p-3 space-y-1 print:bg-white print:border print:border-slate-300 print:rounded-none print:p-3 print:space-y-1">
             <div className="flex items-center justify-between">
-              <p className="text-slate-700 font-semibold print:text-sm">TOTAL PAID</p>
-              <p className="text-3xl font-bold text-purple-600 print:text-2xl print:font-bold">₹{receiptAmount}</p>
+              <p className="text-slate-700 font-semibold text-sm print:text-sm">TOTAL PAID</p>
+              <p className="text-2xl font-bold text-purple-600 print:text-2xl print:font-bold">₹{receiptAmount}</p>
             </div>
-            <div className="text-sm text-slate-600 print:text-xs">
+            <div className="text-xs text-slate-600 print:text-xs">
               <p>Payment: {paymentMethod} • ₹{receiptAmount}</p>
             </div>
           </div>
 
           {/* Rewards Section */}
           {rewardsPoints > 0 && (
-            <div className="border-2 border-amber-300 rounded-lg p-4 bg-amber-50 space-y-2 print:border print:border-amber-300 print:rounded-none print:p-3 print:bg-white print:space-y-1">
+            <div className="border-2 border-amber-300 rounded-lg p-3 bg-amber-50 space-y-1 print:border print:border-amber-300 print:rounded-none print:p-3 print:bg-white print:space-y-1">
               <div className="flex items-center gap-2">
-                <span className="text-2xl print:text-lg">⭐</span>
-                <p className="text-amber-900 font-semibold print:text-xs">Rewards Earned!</p>
+                <span className="text-xl print:text-lg">⭐</span>
+                <p className="text-amber-900 font-semibold text-sm print:text-xs">Rewards Earned!</p>
               </div>
-              <p className="text-2xl font-bold text-amber-700 print:text-sm print:font-bold">+{rewardsPoints} points earned this visit</p>
-              <p className="text-sm text-amber-700 print:text-xs">Total balance: {rewardsPoints} points</p>
+              <p className="text-lg font-bold text-amber-700 print:text-sm print:font-bold">+{rewardsPoints} points earned this visit</p>
+              <p className="text-xs text-amber-700 print:text-xs">Total balance: {rewardsPoints} points</p>
             </div>
           )}
 
           {/* Thank You Message */}
-          <div className="text-center space-y-2 py-6 print:py-2 print:space-y-1">
-            <p className="text-2xl font-bold text-slate-700 print:text-base print:font-bold">Thank you for visiting!</p>
-            <p className="text-slate-500 print:text-xs">We hope to see you again soon</p>
+          <div className="text-center space-y-1 py-3 print:py-2 print:space-y-1">
+            <p className="text-lg font-bold text-slate-700 print:text-base print:font-bold">Thank you for visiting!</p>
+            <p className="text-xs text-slate-500 print:text-xs">We hope to see you again soon</p>
           </div>
 
           {/* Footer */}
-          <div className="text-center pt-4 border-t border-slate-200 print:pt-2 print:border-t print:border-slate-300">
-            <p className="text-lg font-bold text-purple-600 print:text-sm print:font-bold">Salon Mate</p>
-            <p className="text-xs text-slate-500 mt-1 print:text-xs print:mt-0.5">Your beauty appointment companion</p>
+          <div className="text-center pt-2 border-t border-slate-200 print:pt-2 print:border-t print:border-slate-300">
+            <p className="text-base font-bold text-purple-600 print:text-sm print:font-bold">Salon Mate</p>
+            <p className="text-xs text-slate-500 mt-0.5 print:text-xs print:mt-0.5">Your beauty appointment companion</p>
           </div>
 
           {/* Reference Number */}
-          <div className="text-center text-xs text-slate-400 pt-4 print:pt-2 print:text-xs">
+          <div className="text-center text-xs text-slate-400 pt-2 print:pt-2 print:text-xs">
             <p>Receipt #{appointment.appointmentNumber}</p>
             <p>{new Date().toLocaleString()}</p>
           </div>
         </div>
 
         {/* Action Buttons - Mobile */}
-        <div className="sticky bottom-0 bg-slate-50 border-t border-slate-200 px-6 py-4 flex gap-3 no-print">
+        <div className="sticky bottom-0 bg-slate-50 border-t border-slate-200 px-4 py-3 flex gap-2 no-print">
           <button
             onClick={onClose}
-            className="flex-1 px-4 py-2 bg-slate-200 text-slate-700 rounded-lg font-medium hover:bg-slate-300 transition-colors"
+            className="flex-1 px-3 py-2 bg-slate-200 text-slate-700 rounded-lg text-sm font-medium hover:bg-slate-300 transition-colors"
           >
             Close
           </button>
           <button
             onClick={handlePrint}
-            className="flex-1 px-4 py-2 bg-purple-600 text-white rounded-lg font-medium hover:bg-purple-700 transition-colors flex items-center justify-center gap-2"
+            className="flex-1 px-3 py-2 bg-purple-600 text-white rounded-lg text-sm font-medium hover:bg-purple-700 transition-colors flex items-center justify-center gap-2"
           >
             <Printer className="w-4 h-4" />
             Print
