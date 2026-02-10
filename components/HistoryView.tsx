@@ -4,7 +4,8 @@ import { ActiveSession, PaymentMethod } from '../types';
 import { formatDuration } from '../utils/time';
 import { isSameDay } from '../utils/date';
 import { formatCurrency } from '../constants';
-import { Calendar, Clock, User, Banknote, IndianRupee, CreditCard, Heart, ChevronRight, ChevronLeft, TrendingUp, Loader2, Search, ArrowUpDown, ArrowDown, ArrowUp, LogIn, LogOut, Coffee, MapPin, Building2 } from 'lucide-react';
+import { Calendar, Clock, User, Banknote, IndianRupee, CreditCard, Heart, ChevronRight, ChevronLeft, TrendingUp, Loader2, Search, ArrowUpDown, ArrowDown, ArrowUp, LogIn, LogOut, Coffee, MapPin, Building2, FileText } from 'lucide-react';
+import { ReceiptModal } from './ReceiptModal';
 
 interface ClockRecord {
   clockId: string;
@@ -38,6 +39,8 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ history: localHistory,
   const [selectedDate, setSelectedDate] = useState(new Date());
   const [searchQuery, setSearchQuery] = useState('');
   const [sortOrder, setSortOrder] = useState<'newest' | 'oldest'>('newest');
+  const [receiptModal, setReceiptModal] = useState<{ open: boolean; session: ActiveSession | null; receipt: any | null }>({ open: false, session: null, receipt: null });
+  const [stores, setStores] = useState<any[]>([]);
 
   useEffect(() => {
     const fetchData = async () => {
@@ -79,6 +82,45 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ history: localHistory,
 
     fetchData();
   }, [employeeId, localHistory]);
+
+  // Fetch stores for receipt modal
+  useEffect(() => {
+    const fetchStores = async () => {
+      try {
+        const response = await fetch('/api/stores');
+        if (response.ok) {
+          const result = await response.json();
+          setStores(Array.isArray(result) ? result : (result.data || []));
+        }
+      } catch (error) {
+        console.error('Error fetching stores:', error);
+      }
+    };
+    fetchStores();
+  }, []);
+
+  // Handle receipt button click
+  const handleReceiptClick = async (session: ActiveSession) => {
+    try {
+      // Try to fetch receipt from receipts table using session id as appointment_id
+      const response = await fetch(`/api/receipts/appointment/${session.id}`);
+      if (response.ok) {
+        const result = await response.json();
+        const receipts = Array.isArray(result) ? result : (result.data || []);
+        if (receipts.length > 0) {
+          // Use the first receipt found
+          setReceiptModal({ open: true, session, receipt: receipts[0] });
+          return;
+        }
+      }
+      // If no receipt found, open modal anyway and it will create one
+      setReceiptModal({ open: true, session, receipt: null });
+    } catch (error) {
+      console.error('Error fetching receipt:', error);
+      // Open modal anyway
+      setReceiptModal({ open: true, session, receipt: null });
+    }
+  };
 
   const handlePrevDay = () => {
     const prev = new Date(selectedDate);
@@ -489,19 +531,49 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ history: localHistory,
                 </div>
               ) : null}
 
-              <div className="mt-3 pt-3 border-t border-slate-700/50 flex flex-wrap gap-2">
-                {Object.entries(session.splitPayments || {}).map(([method, amount]) => (
-                  (amount as number) > 0 && (
-                    <span key={method} className="text-[10px] uppercase font-black bg-slate-900/50 px-2 py-1 rounded-md text-slate-500 border border-slate-700/50">
-                      {method}: {formatCurrency(amount as number)}
-                    </span>
-                  )
-                ))}
+              <div className="mt-3 pt-3 border-t border-slate-700/50 flex flex-wrap gap-2 items-center justify-between">
+                <div className="flex flex-wrap gap-2">
+                  {Object.entries(session.splitPayments || {}).map(([method, amount]) => (
+                    (amount as number) > 0 && (
+                      <span key={method} className="text-[10px] uppercase font-black bg-slate-900/50 px-2 py-1 rounded-md text-slate-500 border border-slate-700/50">
+                        {method}: {formatCurrency(amount as number)}
+                      </span>
+                    )
+                  ))}
+                </div>
+                {/* Receipt Button */}
+                <button
+                  onClick={() => handleReceiptClick(session)}
+                  className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 hover:border-emerald-500/50 rounded-lg text-xs font-bold text-emerald-400 transition-all"
+                >
+                  <FileText className="w-3 h-3" />
+                  <span>Receipt</span>
+                </button>
               </div>
             </div>
           );
         })}
       </div>
+
+      {/* Receipt Modal */}
+      {receiptModal.open && receiptModal.session && (
+        <ReceiptModal
+          appointment={{
+            appointmentId: receiptModal.session.id,
+            appointmentNumber: `SESSION-${receiptModal.session.id.slice(-8)}`,
+            customerName: receiptModal.session.client?.name || 'Guest',
+            customerPhone: receiptModal.session.client?.phone || '',
+            storeId: receiptModal.session.storeId || '',
+            appointmentDate: new Date(receiptModal.session.endTime || receiptModal.session.startTime).toISOString().split('T')[0],
+            appointmentStartTime: new Date(receiptModal.session.startTime).toTimeString().slice(0, 5),
+            estimatedAmount: receiptModal.session.totalAmount,
+            assignedStaffId: receiptModal.session.employeeId,
+          }}
+          store={stores.find(s => s.storeId === receiptModal.session?.storeId) || null}
+          onClose={() => setReceiptModal({ open: false, session: null, receipt: null })}
+          staff={{ [receiptModal.session.employeeId || '']: receiptModal.session.employeeName || 'Staff' }}
+        />
+      )}
     </div>
   );
 };
