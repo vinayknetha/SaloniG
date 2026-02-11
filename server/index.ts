@@ -4612,7 +4612,7 @@ app.post('/api/clients', async (req, res) => {
         medical_notes, is_vip, business_id, primary_store_id, created_by,
         customer_code, registration_source
       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, 'staff')
-      ON CONFLICT (client_phone) DO UPDATE SET
+      ON CONFLICT (client_phone, business_id) DO UPDATE SET
         client_name = COALESCE(EXCLUDED.client_name, client_profiles.client_name),
         client_email = COALESCE(EXCLUDED.client_email, client_profiles.client_email),
         gender = COALESCE(EXCLUDED.gender, client_profiles.gender),
