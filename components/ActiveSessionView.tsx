@@ -46,6 +46,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
     pointsEarned?: number;
     previousPoints?: number;
     totalPointsBalance?: number;
+    customerCode?: string;
   } | null>(null);
   const [pendingFinalClient, setPendingFinalClient] = useState<typeof client | null>(null);
 
@@ -463,7 +464,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
   };
 
   // Actually complete the session after confirmation
-  const handleConfirmBillPost = () => {
+  const handleConfirmBillPost = async () => {
     setShowBillPostConfirm(false);
 
     // For guest clients, build updated client from inline fields
@@ -479,6 +480,30 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
         email: guestEmail.trim() || '',
         isGuest: !guestName.trim() && !cleanPhone  // Still guest if no info provided
       };
+    }
+
+    // Auto-create client profile and get customerCode if phone is provided
+    let customerCode: string | undefined;
+    if (finalClient.phone && businessId) {
+      try {
+        const profileRes = await fetch('/api/clients', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            clientPhone: finalClient.phone,
+            clientName: finalClient.name,
+            clientEmail: finalClient.email || '',
+            businessId,
+            primaryStoreId: storeId,
+          }),
+        });
+        if (profileRes.ok) {
+          const profileData = await profileRes.json();
+          customerCode = profileData.data?.customer_code;
+        }
+      } catch (e) {
+        console.error('Auto-create client profile failed:', e);
+      }
     }
 
     // Generate receipt data for display
@@ -505,7 +530,8 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
       }),
       pointsEarned: isRewardsEligible ? pointsPerVisit : undefined,
       previousPoints: isRewardsEligible ? (rewardsCustomer?.points || 0) : undefined,
-      totalPointsBalance: isRewardsEligible ? (rewardsCustomer?.points || 0) + pointsPerVisit : undefined
+      totalPointsBalance: isRewardsEligible ? (rewardsCustomer?.points || 0) + pointsPerVisit : undefined,
+      customerCode,
     });
     
     // Store client for when receipt is closed, then show receipt
@@ -1225,6 +1251,15 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
                 <p className="text-slate-600 font-medium">Thank you for visiting!</p>
                 <p className="text-slate-400 text-xs mt-1">We hope to see you again soon</p>
               </div>
+
+              {/* Customer Code */}
+              {receiptData.customerCode && (
+                <div className="bg-indigo-50 border border-indigo-200 rounded-xl p-4 mb-2 text-center">
+                  <p className="text-indigo-400 text-xs font-medium uppercase tracking-wide mb-1">Your Customer Code</p>
+                  <p className="text-3xl font-black text-indigo-600 tracking-[0.3em] font-mono">{receiptData.customerCode}</p>
+                  <p className="text-indigo-400 text-[10px] mt-1">Share this code on your next visit for faster check-in</p>
+                </div>
+              )}
             </div>
 
             {/* Close Button */}
