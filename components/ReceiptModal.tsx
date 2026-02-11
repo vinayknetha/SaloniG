@@ -1,5 +1,5 @@
-import React from 'react';
-import { X, Download, Printer } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Receipt, CheckCircle2, Printer, Download, Star } from 'lucide-react';
 import { Store } from '../types';
 
 interface Appointment {
@@ -20,60 +20,66 @@ interface ReceiptModalProps {
   onClose: () => void;
   staff: { [key: string]: string };
   receipt?: any; // Pre-fetched receipt data from DB
+  businessName?: string;
 }
 
-export const ReceiptModal: React.FC<ReceiptModalProps> = ({ appointment, store, onClose, staff, receipt }) => {
-  // Use the pre-fetched receipt data passed as prop (no internal fetching)
+export const ReceiptModal: React.FC<ReceiptModalProps> = ({ appointment, store, onClose, staff, receipt, businessName }) => {
   const receiptData = receipt || null;
+  const [customerCode, setCustomerCode] = useState<string>('');
 
   if (!appointment || !store) return null;
 
-  // Parse date and time with better error handling
-  let startTime: Date;
+  // Fetch customer code from client profile if phone is available
+  useEffect(() => {
+    const phone = appointment?.customerPhone;
+    if (!phone) return;
+    (async () => {
+      try {
+        const res = await fetch(`/api/clients/${encodeURIComponent(phone)}`);
+        if (res.ok) {
+          const data = await res.json();
+          const code = data?.data?.customer_code || data?.data?.customerCode || '';
+          setCustomerCode(code);
+        }
+      } catch { /* ignore */ }
+    })();
+  }, [appointment?.customerPhone]);
+
+  // Parse date and time with IST timezone
+  let dateStr: string;
   try {
-    // Try parsing as ISO format first: YYYY-MM-DD
     const dateOnly = appointment.appointmentDate?.trim() || '';
     const timeOnly = appointment.appointmentStartTime?.trim() || '00:00';
+    let startTime: Date;
     
     if (dateOnly && timeOnly) {
       startTime = new Date(`${dateOnly}T${timeOnly}:00`);
-      // If still invalid, try parsing manually
       if (isNaN(startTime.getTime())) {
-        // Try parsing as DD/MM/YYYY or MM/DD/YYYY
-        const parts = dateOnly.split(/[-\/]/);
-        if (parts.length === 3) {
-          const timeParts = timeOnly.split(':');
-          const year = parts[2].length === 4 ? parseInt(parts[2]) : parseInt(parts[0]);
-          const month = parts[2].length === 4 ? parseInt(parts[0]) : parseInt(parts[1]);
-          const day = parts[2].length === 4 ? parseInt(parts[1]) : parseInt(parts[2]);
-          const hour = parseInt(timeParts[0]) || 0;
-          const minute = parseInt(timeParts[1]) || 0;
-          startTime = new Date(year, month - 1, day, hour, minute);
-        } else {
-          startTime = new Date();
-        }
+        startTime = new Date();
       }
     } else {
       startTime = new Date();
     }
-  } catch (e) {
-    startTime = new Date();
+    
+    dateStr = startTime.toLocaleString('en-IN', {
+      dateStyle: 'medium',
+      timeStyle: 'short',
+      timeZone: 'Asia/Kolkata'
+    });
+  } catch {
+    dateStr = new Date().toLocaleString('en-IN', {
+      dateStyle: 'medium',
+      timeStyle: 'short',
+      timeZone: 'Asia/Kolkata'
+    });
   }
-
-  const dateStr = startTime.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric' });
-  const timeStr = startTime.toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' });
-  
-  // Use data from database receipt if available, otherwise fallback to calculated values
-  const staffName = receiptData?.staff_name || 
-    (appointment.assignedStaffId ? staff[appointment.assignedStaffId] || 'Staff Member' : 'N/A');
-  
-  const isGuestClient = !appointment.customerPhone || appointment.customerName?.toLowerCase() === 'guest' || appointment.customerName?.startsWith('Guest_');
-  const rewardsPoints = isGuestClient ? 0 : (receiptData?.rewards_points || 0);
   
   const receiptAmount = receiptData?.amount || appointment.estimatedAmount;
   const paymentMethod = receiptData?.payment_method || 'CASH';
+  const rewardsPoints = receiptData?.rewards_points || 0;
+  const isGuestClient = !appointment.customerPhone || appointment.customerName?.toLowerCase() === 'guest' || appointment.customerName?.startsWith('Guest_');
 
-  // Parse services from receipt data (stored as JSONB in DB)
+  // Parse services from receipt data
   const services: any[] = (() => {
     if (!receiptData?.services) return [];
     if (Array.isArray(receiptData.services)) return receiptData.services;
@@ -84,291 +90,145 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ appointment, store, 
   })();
 
   const handlePrint = () => {
-    // Create a temporary print stylesheet
     const printStyle = document.createElement('style');
     printStyle.id = 'receipt-print-style';
     printStyle.textContent = `
       @media print {
-        /* Hide everything first */
-        * {
-          display: none !important;
-        }
-        
-        /* Show receipt container and all its descendants */
-        .receipt-print-container,
-        .receipt-print-container *,
-        .bg-white .receipt-print-container *,
-        body .bg-white {
-          display: block !important;
-          visibility: visible !important;
-        }
-        
-        /* Show parent of receipt */
-        .bg-white {
-          display: block !important;
-          visibility: visible !important;
-          background: white !important;
-          border: none !important;
-          box-shadow: none !important;
-          padding: 20px !important;
-          margin: 0 !important;
-          width: 100% !important;
-          max-width: 100% !important;
-          height: auto !important;
-          border-radius: 0 !important;
-          page-break-after: avoid !important;
-        }
-        
-        /* Show outer fixed container as static for print */
-        .fixed {
-          display: block !important;
-          position: static !important;
-          background: white !important;
-          padding: 0 !important;
-          margin: 0 !important;
-          width: 100% !important;
-          height: auto !important;
-          inset: auto !important;
-        }
-        
-        /* Receipt styling */
-        .receipt-print-container {
-          display: block !important;
-          visibility: visible !important;
-          background: white !important;
-          margin: 0 !important;
-          padding: 0 !important;
-          width: 100% !important;
-          height: auto !important;
-        }
-        
-        /* Page setup */
-        @page {
-          size: A4;
-          margin: 10mm;
-          padding: 0;
-        }
-        
-        html, body {
-          margin: 0 !important;
-          padding: 0 !important;
-          background: white !important;
-          width: 100% !important;
-          height: auto !important;
-        }
+        body * { visibility: hidden !important; }
+        .receipt-print-container, .receipt-print-container * { visibility: visible !important; }
+        .receipt-print-container { position: absolute; left: 0; top: 0; width: 100%; }
+        .no-print { display: none !important; }
+        @page { size: A4; margin: 10mm; }
       }
     `;
-    
-    // Add the stylesheet to head
     document.head.appendChild(printStyle);
-    
-    // Trigger print after styles are applied
     setTimeout(() => {
       window.print();
-      
-      // Update receipt as printed in database
-      const updatePrintStatus = async () => {
-        try {
-          // First, get the receipt ID by appointment
-          const receiptsResp = await fetch(`/api/receipts/appointment/${appointment.appointmentId}`);
-          const receipts = await receiptsResp.json();
-          
-          if (receipts && Array.isArray(receipts) && receipts.length > 0) {
-            const receiptId = receipts[0].receipt_id;
-            await fetch(`/api/receipts/${receiptId}`, {
-              method: 'PATCH',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ isPrinted: true }),
-            });
-          }
-        } catch (error) {
-          console.error('Error updating print status:', error);
-        }
-      };
-      
-      // Remove the stylesheet after print dialog closes/completes
       setTimeout(() => {
         const style = document.getElementById('receipt-print-style');
-        if (style && style.parentNode) {
-          style.parentNode.removeChild(style);
-        }
-        updatePrintStatus();
+        if (style?.parentNode) style.parentNode.removeChild(style);
       }, 500);
     }, 100);
   };
 
-  const handleDownload = async () => {
-    try {
-      // First, get the receipt ID by appointment
-      const receiptsResp = await fetch(`/api/receipts/appointment/${appointment.appointmentId}`);
-      const receipts = await receiptsResp.json();
-      
-      if (receipts && Array.isArray(receipts) && receipts.length > 0) {
-        const receiptId = receipts[0].receipt_id;
-        
-        // Mark as downloaded
-        await fetch(`/api/receipts/${receiptId}`, {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ isDownloaded: true }),
-        });
-      }
-      
-      // TODO: Implement actual PDF download functionality
-      alert('PDF download coming soon! Receipt marked as downloaded.');
-    } catch (error) {
-      console.error('Error marking receipt as downloaded:', error);
-      alert('Could not mark receipt as downloaded. PDF feature coming soon!');
-    }
-  };
-
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-xl shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-hidden flex flex-col">
-        {/* Minimal inline print style - main print logic is in handlePrint */}
-        <style>{`
-          @media print {
-            .no-print { display: none !important; }
-          }
-        `}</style>
-
-        {/* Header with close and action buttons */}
-        <div className="sticky top-0 bg-gradient-to-r from-purple-600 to-purple-500 px-4 py-3 flex items-center justify-between no-print">
-          <h2 className="text-lg font-bold text-white">Payment Receipt</h2>
-          <div className="flex items-center gap-1.5">
-            <button
-              onClick={handlePrint}
-              className="p-2 hover:bg-purple-700 rounded-lg transition-colors text-white"
-              title="Print receipt"
-            >
-              <Printer className="w-5 h-5" />
-            </button>
-            <button
-              onClick={handleDownload}
-              className="p-2 hover:bg-purple-700 rounded-lg transition-colors text-white"
-              title="Download as PDF"
-            >
-              <Download className="w-5 h-5" />
-            </button>
-            <button
-              onClick={onClose}
-              className="p-2 hover:bg-purple-700 rounded-lg transition-colors text-white"
-            >
-              <X className="w-5 h-5" />
-            </button>
+    <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-[90] p-4">
+      <div className="bg-white rounded-2xl w-full max-w-sm shadow-2xl overflow-hidden relative receipt-print-container">
+        {/* Receipt Header */}
+        <div className="bg-gradient-to-r from-indigo-600 to-violet-600 p-6 text-center">
+          <div className="w-16 h-16 bg-white/20 rounded-full flex items-center justify-center mx-auto mb-3">
+            <Receipt className="w-8 h-8 text-white" />
           </div>
+          <h2 className="text-2xl font-black text-white">Payment Receipt</h2>
+          {businessName && (
+            <p className="text-indigo-100 text-sm mt-1 font-semibold">{businessName}</p>
+          )}
+          {store.name && (
+            <p className="text-indigo-200 text-xs">{store.name}</p>
+          )}
+          {(store.address || store.city) && (
+            <p className="text-indigo-200/70 text-[11px] mt-1">{store.address || store.city}</p>
+          )}
         </div>
 
-        {/* Receipt Content - Scrollable */}
-        <div className="flex-1 overflow-y-auto p-4 space-y-3 receipt-container receipt-print-container bg-white print:p-4 print:space-y-3">
-          {/* Salon Header */}
-          <div className="text-center space-y-0.5 pb-2 border-b-2 border-slate-200 print:pb-2">
-            <div className="text-2xl mb-1 print:text-2xl print:mb-1">💰</div>
-            <h1 className="text-xl font-bold text-slate-800 print:text-xl print:font-bold">Payment Receipt</h1>
-            <h2 className="text-base font-semibold text-slate-700 print:text-sm print:font-semibold">LIKE ME THE BEAUTY SALON</h2>
-            <p className="text-sm text-slate-600 font-medium print:text-xs">{store.name}</p>
-            <p className="text-xs text-slate-500 print:text-xs">{store.address || store.city}</p>
-          </div>
-
-          {/* Date and Client */}
-          <div className="grid grid-cols-2 gap-4 py-2 print:gap-3 print:py-2">
-            <div>
-              <p className="text-slate-500 text-xs font-medium mb-0.5 print:text-xs print:mb-0.5">Date</p>
-              <p className="text-slate-800 font-medium text-sm print:text-sm print:font-medium">
-                {dateStr}, {timeStr}
-              </p>
+        {/* Receipt Body */}
+        <div className="p-6 bg-white max-h-[60vh] overflow-y-auto">
+          <div className="border-b border-dashed border-slate-300 pb-4 mb-4">
+            <div className="flex justify-between text-sm mb-2">
+              <span className="text-slate-500">Date</span>
+              <span className="text-slate-800 font-medium">{dateStr}</span>
             </div>
-            <div>
-              <p className="text-slate-500 text-xs font-medium mb-0.5 print:text-xs print:mb-0.5">Client</p>
-              <p className="text-slate-800 font-medium text-sm print:text-sm print:font-medium">{appointment.customerName}</p>
+            <div className="flex justify-between text-sm">
+              <span className="text-slate-500">Client</span>
+              <span className="text-slate-800 font-bold">{appointment.customerName}</span>
             </div>
           </div>
 
           {/* Services */}
-          <div className="space-y-2 py-2 border-t border-b border-dashed border-slate-300 print:space-y-2 print:py-2">
-            <p className="text-xs font-semibold text-slate-600 uppercase tracking-wide mb-1 print:text-xs print:mb-1">Services</p>
+          <div className="border-b border-dashed border-slate-300 pb-4 mb-4">
+            <h4 className="text-xs font-bold text-slate-400 uppercase mb-3">Services</h4>
             {services.length > 0 ? services.map((svc: any, idx: number) => (
-              <div key={idx} className="mb-1">
-                <div className="flex items-center justify-between">
-                  <p className="text-slate-800 font-medium text-sm print:text-sm">{idx + 1}. {svc.name}</p>
-                  <p className="text-slate-800 font-medium text-sm print:text-sm">₹{Number(svc.price || 0).toFixed(2)}</p>
+              <div key={idx} className="mb-2">
+                <div className="flex justify-between text-sm">
+                  <span className="text-slate-700">{idx + 1}. {svc.name}</span>
+                  <span className="text-slate-800 font-medium">₹{Number(svc.price || 0).toFixed(0)}</span>
                 </div>
                 {(svc.startedAt || svc.completedAt) && (
-                  <p className="text-xs text-slate-500 pl-3 print:text-xs print:pl-2">
-                    {svc.startedAt && `Start: ${new Date(svc.startedAt).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' })}`}
+                  <p className="text-[11px] text-slate-400 pl-4 mt-0.5">
+                    {svc.startedAt && new Date(svc.startedAt).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' })}
                     {svc.startedAt && svc.completedAt && ' — '}
-                    {svc.completedAt && `End: ${new Date(svc.completedAt).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' })}`}
+                    {svc.completedAt && new Date(svc.completedAt).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' })}
                   </p>
                 )}
               </div>
             )) : (
-              <div className="flex items-center justify-between">
-                <p className="text-slate-800 font-medium text-sm print:text-sm">1. Salon Service</p>
-                <p className="text-slate-800 font-medium text-sm print:text-sm">₹{receiptAmount}</p>
+              <div className="flex justify-between text-sm">
+                <span className="text-slate-700">1. Salon Service</span>
+                <span className="text-slate-800 font-medium">₹{receiptAmount}</span>
               </div>
             )}
-            {staffName && staffName !== 'N/A' && (
-              <p className="text-xs text-slate-500 pl-3 print:text-xs print:pl-2">Service by: {staffName}</p>
-            )}
           </div>
 
-          {/* Total Paid Section */}
-          <div className="bg-slate-100 rounded-lg p-3 space-y-1 print:bg-white print:border print:border-slate-300 print:rounded-none print:p-3 print:space-y-1">
-            <div className="flex items-center justify-between">
-              <p className="text-slate-700 font-semibold text-sm print:text-sm">TOTAL PAID</p>
-              <p className="text-2xl font-bold text-purple-600 print:text-2xl print:font-bold">₹{receiptAmount}</p>
+          {/* Total */}
+          <div className="bg-slate-100 rounded-xl p-4 mb-4">
+            <div className="flex justify-between items-center">
+              <span className="text-slate-600 font-bold">TOTAL PAID</span>
+              <span className="text-2xl font-black text-indigo-600">₹{Number(receiptAmount).toFixed(0)}</span>
             </div>
-            <div className="text-xs text-slate-600 print:text-xs">
-              <p>Payment: {paymentMethod} • ₹{receiptAmount}</p>
+            <div className="text-xs text-slate-500 mt-2">
+              Payment: {paymentMethod}: ₹{Number(receiptAmount).toFixed(0)}
             </div>
           </div>
 
-          {/* Rewards Section - only for registered clients with points */}
+          {/* Points Earned */}
           {rewardsPoints > 0 && !isGuestClient && (
-            <div className="border-2 border-amber-300 rounded-lg p-3 bg-amber-50 space-y-1 print:border print:border-amber-300 print:rounded-none print:p-3 print:bg-white print:space-y-1">
-              <div className="flex items-center gap-2">
-                <span className="text-xl print:text-lg">⭐</span>
-                <p className="text-amber-900 font-semibold text-sm print:text-xs">Rewards Earned!</p>
+            <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 mb-4">
+              <div className="flex items-center justify-center gap-2 mb-1">
+                <Star className="w-5 h-5 text-amber-500" />
+                <span className="text-amber-700 font-bold">Rewards Earned!</span>
               </div>
-              <p className="text-lg font-bold text-amber-700 print:text-sm print:font-bold">+{rewardsPoints} points earned this visit</p>
-              <p className="text-xs text-amber-700 print:text-xs">Total balance: {rewardsPoints} points</p>
+              <div className="text-center">
+                <span className="text-2xl font-black text-amber-600">+{rewardsPoints}</span>
+                <span className="text-amber-600 text-sm ml-1">points earned this visit</span>
+              </div>
+            </div>
+          )}
+
+          {/* Customer Code */}
+          {customerCode && (
+            <div className="bg-indigo-50 border border-indigo-200 rounded-xl p-4 mb-4 text-center">
+              <p className="text-indigo-400 text-xs font-medium uppercase tracking-wide mb-1">Your Customer Code</p>
+              <p className="text-3xl font-black text-indigo-600 tracking-[0.3em] font-mono">{customerCode}</p>
+              <p className="text-indigo-400 text-[10px] mt-1">Share this code on your next visit for faster check-in</p>
             </div>
           )}
 
           {/* Thank You Message */}
-          <div className="text-center space-y-1 py-3 print:py-2 print:space-y-1">
-            <p className="text-lg font-bold text-slate-700 print:text-base print:font-bold">Thank you for visiting!</p>
-            <p className="text-xs text-slate-500 print:text-xs">We hope to see you again soon</p>
-          </div>
-
-          {/* Footer */}
-          <div className="text-center pt-2 border-t border-slate-200 print:pt-2 print:border-t print:border-slate-300">
-            <p className="text-base font-bold text-purple-600 print:text-sm print:font-bold">Salon Mate</p>
-            <p className="text-xs text-slate-500 mt-0.5 print:text-xs print:mt-0.5">Your beauty appointment companion</p>
-          </div>
-
-          {/* Reference Number */}
-          <div className="text-center text-xs text-slate-400 pt-2 print:pt-2 print:text-xs">
-            <p>Receipt #{appointment.appointmentNumber}</p>
-            <p>{new Date().toLocaleString()}</p>
+          <div className="text-center py-3">
+            <p className="text-slate-600 font-medium">Thank you for visiting!</p>
+            <p className="text-slate-400 text-xs mt-1">We hope to see you again soon</p>
           </div>
         </div>
 
-        {/* Action Buttons - Mobile */}
-        <div className="sticky bottom-0 bg-slate-50 border-t border-slate-200 px-4 py-3 flex gap-2 no-print">
-          <button
-            onClick={onClose}
-            className="flex-1 px-3 py-2 bg-slate-200 text-slate-700 rounded-lg text-sm font-medium hover:bg-slate-300 transition-colors"
-          >
-            Close
-          </button>
-          <button
-            onClick={handlePrint}
-            className="flex-1 px-3 py-2 bg-purple-600 text-white rounded-lg text-sm font-medium hover:bg-purple-700 transition-colors flex items-center justify-center gap-2"
-          >
-            <Printer className="w-4 h-4" />
-            Print
-          </button>
+        {/* Footer with actions */}
+        <div className="p-4 bg-slate-50 border-t border-slate-200 no-print">
+          <p className="text-center text-indigo-600 text-xs font-semibold mb-3 tracking-widest">Salon Mate</p>
+          <div className="flex gap-2">
+            <button
+              onClick={handlePrint}
+              className="flex-1 py-3 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-xl font-bold transition-colors flex items-center justify-center gap-2 text-sm"
+            >
+              <Printer className="w-4 h-4" />
+              Print
+            </button>
+            <button
+              onClick={onClose}
+              className="flex-1 py-3 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl font-bold transition-colors flex items-center justify-center gap-2 text-sm"
+            >
+              <CheckCircle2 className="w-5 h-5" />
+              Done
+            </button>
+          </div>
         </div>
       </div>
     </div>
