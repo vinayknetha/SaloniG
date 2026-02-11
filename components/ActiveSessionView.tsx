@@ -499,11 +499,15 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
         });
         if (profileRes.ok) {
           const profileData = await profileRes.json();
-          customerCode = profileData.data?.customer_code;
+          customerCode = profileData.data?.customer_code || profileData.data?.customerCode;
         }
       } catch (e) {
         console.error('Auto-create client profile failed:', e);
       }
+    }
+    // Fallback: use code from rewards lookup or client object
+    if (!customerCode) {
+      customerCode = rewardsCustomer?.customerCode || client.customerCode;
     }
 
     // Generate receipt data for display
