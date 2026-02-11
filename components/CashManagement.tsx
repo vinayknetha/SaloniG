@@ -807,6 +807,7 @@ export const CashManagement: React.FC<CashManagementProps> = ({
           onClose={() => setReceiptModal({ open: false, session: null, receipt: null, loading: false })}
           staff={{ [receiptModal.session.employeeId || '']: receiptModal.session.employeeName || 'Staff' }}
           receipt={receiptModal.receipt}
+          businessId={currentUser.businessId}
         />
       )}
 

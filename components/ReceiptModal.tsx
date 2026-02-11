@@ -21,15 +21,18 @@ interface ReceiptModalProps {
   staff: { [key: string]: string };
   receipt?: any; // Pre-fetched receipt data from DB
   businessName?: string;
+  businessId?: string;
 }
 
-export const ReceiptModal: React.FC<ReceiptModalProps> = ({ appointment, store, onClose, staff, receipt, businessName }) => {
+export const ReceiptModal: React.FC<ReceiptModalProps> = ({ appointment, store, onClose, staff, receipt, businessName, businessId }) => {
   const receiptData = receipt || null;
   const [customerCode, setCustomerCode] = useState<string>('');
+  const [loyaltyPoints, setLoyaltyPoints] = useState<number>(0);
+  const [lifetimePoints, setLifetimePoints] = useState<number>(0);
 
   if (!appointment || !store) return null;
 
-  // Fetch customer code from client profile if phone is available
+  // Fetch customer code and loyalty balance if phone is available
   useEffect(() => {
     const phone = appointment?.customerPhone;
     if (!phone) return;
@@ -40,28 +43,50 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ appointment, store, 
           const data = await res.json();
           const code = data?.data?.customer_code || data?.data?.customerCode || '';
           setCustomerCode(code);
+          // Also get businessId from profile if not passed as prop
+          const profileBusinessId = businessId || data?.data?.business_id || '';
+          // Fetch loyalty balance
+          if (profileBusinessId) {
+            try {
+              const loyaltyRes = await fetch(`/api/loyalty/${encodeURIComponent(phone)}/balance?businessId=${profileBusinessId}`);
+              if (loyaltyRes.ok) {
+                const loyaltyData = await loyaltyRes.json();
+                setLoyaltyPoints(loyaltyData.currentPoints || 0);
+                setLifetimePoints(loyaltyData.lifetimePoints || 0);
+              }
+            } catch { /* ignore */ }
+          }
         }
       } catch { /* ignore */ }
     })();
-  }, [appointment?.customerPhone]);
+  }, [appointment?.customerPhone, businessId]);
 
-  // Parse date and time with IST timezone
+  // Parse date — prefer receipt_date (actual bill completion time) over appointment fields
   let dateStr: string;
   try {
-    const dateOnly = appointment.appointmentDate?.trim() || '';
-    const timeOnly = appointment.appointmentStartTime?.trim() || '00:00';
-    let startTime: Date;
+    let displayDate: Date;
     
-    if (dateOnly && timeOnly) {
-      startTime = new Date(`${dateOnly}T${timeOnly}:00`);
-      if (isNaN(startTime.getTime())) {
-        startTime = new Date();
-      }
+    if (receiptData?.receipt_date) {
+      // Use actual receipt timestamp from DB (most accurate)
+      displayDate = new Date(receiptData.receipt_date);
+    } else if (receiptData?.created_at) {
+      displayDate = new Date(receiptData.created_at);
     } else {
-      startTime = new Date();
+      // Fallback to appointment date/time
+      const dateOnly = appointment.appointmentDate?.trim() || '';
+      const timeOnly = appointment.appointmentStartTime?.trim() || '00:00';
+      if (dateOnly && timeOnly) {
+        displayDate = new Date(`${dateOnly}T${timeOnly}:00`);
+      } else {
+        displayDate = new Date();
+      }
     }
     
-    dateStr = startTime.toLocaleString('en-IN', {
+    if (isNaN(displayDate.getTime())) {
+      displayDate = new Date();
+    }
+    
+    dateStr = displayDate.toLocaleString('en-IN', {
       dateStyle: 'medium',
       timeStyle: 'short',
       timeZone: 'Asia/Kolkata'
@@ -76,7 +101,6 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ appointment, store, 
   
   const receiptAmount = receiptData?.amount || appointment.estimatedAmount;
   const paymentMethod = receiptData?.payment_method || 'CASH';
-  const rewardsPoints = receiptData?.rewards_points || 0;
   const isGuestClient = !appointment.customerPhone || appointment.customerName?.toLowerCase() === 'guest' || appointment.customerName?.startsWith('Guest_');
 
   // Parse services from receipt data
@@ -180,17 +204,22 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ appointment, store, 
             </div>
           </div>
 
-          {/* Points Earned */}
-          {rewardsPoints > 0 && !isGuestClient && (
+          {/* Points Earned / Loyalty Balance */}
+          {loyaltyPoints > 0 && !isGuestClient && (
             <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 mb-4">
               <div className="flex items-center justify-center gap-2 mb-1">
                 <Star className="w-5 h-5 text-amber-500" />
-                <span className="text-amber-700 font-bold">Rewards Earned!</span>
+                <span className="text-amber-700 font-bold">Rewards Balance</span>
               </div>
               <div className="text-center">
-                <span className="text-2xl font-black text-amber-600">+{rewardsPoints}</span>
-                <span className="text-amber-600 text-sm ml-1">points earned this visit</span>
+                <span className="text-2xl font-black text-amber-600">{loyaltyPoints}</span>
+                <span className="text-amber-600 text-sm ml-1">points</span>
               </div>
+              {lifetimePoints > loyaltyPoints && (
+                <p className="text-center text-xs text-amber-500 mt-1">
+                  Lifetime: <span className="font-bold">{lifetimePoints} points</span>
+                </p>
+              )}
             </div>
           )}
 
