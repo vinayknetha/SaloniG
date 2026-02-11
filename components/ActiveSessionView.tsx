@@ -500,7 +500,8 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
       paymentMethod: paymentMethodDisplay,
       date: new Date().toLocaleString('en-IN', {
         dateStyle: 'medium',
-        timeStyle: 'short'
+        timeStyle: 'short',
+        timeZone: 'Asia/Kolkata'
       }),
       pointsEarned: isRewardsEligible ? pointsPerVisit : undefined,
       previousPoints: isRewardsEligible ? (rewardsCustomer?.points || 0) : undefined,
