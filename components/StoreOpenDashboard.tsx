@@ -91,8 +91,9 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
     const roles = (currentUser.roles || []).map(r => r.toLowerCase());
     const designation = currentUser.designation?.toLowerCase() || '';
     
-    // Owner or Admin roles
-    if (role === 'owner' || role === 'admin' || roles.includes('owner') || roles.includes('admin')) {
+    // Owner, Admin, or Manager roles
+    if (role === 'owner' || role === 'admin' || role === 'manager' || 
+        roles.includes('owner') || roles.includes('admin') || roles.includes('manager')) {
       return true;
     }
     // Store Manager or Store Incharge designation
@@ -379,6 +380,8 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
     const storeUuid = store.storeId || store.id;
     setActionLoading(storeUuid);
     
+    const openingCashValue = parseFloat(openingCash) || 0;
+    
     try {
       const res = await fetch('/api/store-operations/open', {
         method: 'POST',
@@ -387,7 +390,7 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
           storeId: storeUuid,
           openedBy: currentUser?.id,
           openedByName: currentUser?.name,
-          openingCash: parseFloat(openingCash) || 0,
+          openingCash: openingCashValue,
           notes,
           businessId: currentUser?.businessId
         })

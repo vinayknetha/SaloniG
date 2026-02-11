@@ -28,6 +28,7 @@ export const CashManagement: React.FC<CashManagementProps> = ({
   const [selectedDate, setSelectedDate] = useState(new Date());
   const [selectedStoreId, setSelectedStoreId] = useState<string | null>(null);
   const [history, setHistory] = useState<ActiveSession[]>([]);
+  const [openingBalance, setOpeningBalance] = useState<number>(0);
 
   // Modal States
   const [isRequestModalOpen, setIsRequestModalOpen] = useState(false);
@@ -86,6 +87,30 @@ export const CashManagement: React.FC<CashManagementProps> = ({
 
   const effectiveStoreId = (isOwner || canViewAllStores) ? selectedStoreId : (currentUser.storeId || 'st1');
   const showAggregate = (isOwner || canViewAllStores) && !selectedStoreId;
+
+  // Fetch opening balance for selected store
+  useEffect(() => {
+    const fetchOpeningBalance = async () => {
+      if (!effectiveStoreId || showAggregate) {
+        setOpeningBalance(0);
+        return;
+      }
+      
+      try {
+        const response = await fetch(`/api/store-operations/expected-balance/${effectiveStoreId}`);
+        if (response.ok) {
+          const data = await response.json();
+          setOpeningBalance(data.openingCash || 0);
+        } else {
+          setOpeningBalance(0);
+        }
+      } catch (error) {
+        console.error('Error fetching opening balance:', error);
+        setOpeningBalance(0);
+      }
+    };
+    fetchOpeningBalance();
+  }, [effectiveStoreId, selectedDate, showAggregate]);
 
   // Check if there are other approvers (managers/owners/shop_incharge) in the system besides current user
   const otherApprovers = useMemo(() => {
@@ -237,12 +262,15 @@ export const CashManagement: React.FC<CashManagementProps> = ({
         .filter(r => r.status === 'APPROVED' && r.processedAt && isSameDay(new Date(r.processedAt), selectedDate))
         .reduce((sum, r) => sum + r.amount, 0);
 
-    const drawerBalance = cashCollected + cashIn - cashOut - advancesPaid;
+    const drawerBalance = openingBalance + cashCollected + cashIn - cashOut - advancesPaid;
 
     return { totalSales, cashCollected, onlineCollected, upiCollected, tips, cashIn, cashOut, advancesPaid, drawerBalance };
   };
 
-  const totals = calculateTotals(viewSessions, viewOps, requests); 
+  const totals = useMemo(() => 
+    calculateTotals(viewSessions, viewOps, requests),
+    [viewSessions, viewOps, requests, openingBalance]
+  ); 
 
   // --- Handlers ---
 
@@ -431,7 +459,7 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                            <p className="text-indigo-300 text-xs font-bold uppercase tracking-wider mb-2">{t('labels.netCashInDrawer')}</p>
                            <h3 className="text-4xl font-black text-white mb-1">{formatCurrency(totals.drawerBalance)}</h3>
                            <p className="text-slate-400 text-xs mt-1">
-                              {t('labels.salesCashInOut', { cashIn: totals.cashIn, cashOut: totals.cashOut, advances: totals.advancesPaid })}
+                              Opening ({formatCurrency(openingBalance)}) + Sales ({formatCurrency(totals.cashCollected)}) + In ({formatCurrency(totals.cashIn)}) - Out ({formatCurrency(totals.cashOut)}) - Advances ({formatCurrency(totals.advancesPaid)})
                            </p>
                        </div>
                        <div className="bg-indigo-500/20 p-3 rounded-2xl">

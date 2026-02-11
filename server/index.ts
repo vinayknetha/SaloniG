@@ -7590,7 +7590,7 @@ app.get('/api/store-operations/status', async (req, res) => {
              CASE WHEN sdo.opened_at IS NOT NULL AND sdo.closed_at IS NULL THEN true ELSE false END as "isOpen",
              sdo.opened_at as "openedAt",
              sdo.closed_at as "closedAt",
-             sdo.total_cash_collected as "openingCash",
+             sdo.opening_cash as "openingCash",
              sdo.actual_closing_balance as "closingCash",
              sdo.opening_notes as notes,
              sdo.status,
@@ -7729,16 +7729,15 @@ app.post('/api/store-operations/open', async (req, res) => {
       }
       await pool.query(`
         UPDATE store_daily_operations
-        SET opened_at = $1, opening_notes = $2, total_cash_collected = $3, status = 'opened', updated_at = $1, opening_responsibility_accepted = true, opened_by = $6
+        SET opened_at = $1, opening_notes = $2, opening_cash = $3, status = 'opened', updated_at = $1, opening_responsibility_accepted = true, opened_by = $6
         WHERE store_id = $4 AND operation_date = $5
       `, [now, notes || '', openingCash || 0, storeId, today, openedBy || null]);
     } else {
       await pool.query(`
-        INSERT INTO store_daily_operations (store_id, business_id, operation_date, opened_at, opening_notes, total_cash_collected, status, opening_responsibility_accepted, opened_by)
+        INSERT INTO store_daily_operations (store_id, business_id, operation_date, opened_at, opening_notes, opening_cash, status, opening_responsibility_accepted, opened_by)
         VALUES ($1, $2, $3, $4, $5, $6, 'opened', true, $7)
       `, [storeId, businessId, today, now, notes || '', openingCash || 0, openedBy || null]);
     }
-    
     res.json({ success: true, message: 'Store opened successfully' });
   } catch (error) {
     console.error('Error opening store:', error);

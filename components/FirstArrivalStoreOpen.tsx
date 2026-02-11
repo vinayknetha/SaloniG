@@ -196,8 +196,10 @@ export const FirstArrivalStoreOpen: React.FC<FirstArrivalStoreOpenProps> = ({
     setIsSubmitting(true);
     setErrorMessage(null);
 
+    const parsedOpeningCash = parseFloat(openingCash) || 0;
+
     try {
-      const success = await onOpenStore(parseFloat(openingCash) || 0, notes);
+      const success = await onOpenStore(parsedOpeningCash, notes);
 
       if (success) {
         // If user wants to clock in after opening
