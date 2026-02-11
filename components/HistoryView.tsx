@@ -335,7 +335,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ history: localHistory,
                     <span className="text-xs font-bold text-green-400 uppercase">Clock In</span>
                   </div>
                   <p className="text-xl font-black text-white">
-                    {new Date(selectedDateClockRecord.clockInTime).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}
+                    {new Date(selectedDateClockRecord.clockInTime).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' })}
                   </p>
                   <p className="text-[10px] text-slate-500 mt-1">
                     via {selectedDateClockRecord.clockInMethod === 'app' ? 'App' : selectedDateClockRecord.clockInMethod || 'App'}
@@ -353,7 +353,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ history: localHistory,
                   {selectedDateClockRecord.clockOutTime ? (
                     <>
                       <p className="text-xl font-black text-white">
-                        {new Date(selectedDateClockRecord.clockOutTime).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}
+                        {new Date(selectedDateClockRecord.clockOutTime).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' })}
                       </p>
                       <div className="flex items-center gap-1 mt-1">
                         <span className={`text-[10px] px-1.5 py-0.5 rounded ${clockOutInfo.bg} ${clockOutInfo.color} font-bold`}>
@@ -479,8 +479,8 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ history: localHistory,
           const sessionTotal = (session.totalAmount || 0) + ((session.tipAmount as number) || 0);
           const duration = session.endTime && session.startTime ? session.endTime - session.startTime : 0;
           const sessionDate = new Date(session.endTime || session.startTime);
-          const time = sessionDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-          const dateStr = sessionDate.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+          const time = sessionDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' });
+          const dateStr = sessionDate.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric' });
 
           return (
             <div key={session.id} className="bg-slate-800/80 border border-slate-700 rounded-2xl p-4 sm:p-5 hover:border-slate-600 transition-colors">

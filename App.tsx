@@ -17,6 +17,7 @@ import { SuperAdminDashboard } from './components/SuperAdminDashboard';
 import { NotificationSettings } from './components/NotificationSettings';
 import { RewardsSettings } from './components/RewardsSettings';
 import { SupportSettings } from './components/SupportSettings';
+import { SystemSettings } from './components/SystemSettings';
 import { StoreStatusWidget } from './components/StoreStatusWidget';
 import { LiveTrackingMap } from './components/LiveTrackingMap';
 import { FirstArrivalStoreOpen } from './components/FirstArrivalStoreOpen';
@@ -313,7 +314,7 @@ const App: React.FC = () => {
   const [businessName, setBusinessName] = useState<string>('');
   const [showCompletionMessage, setShowCompletionMessage] = useState(false);
   const [viewMode, setViewMode] = useState<ViewMode>('dashboard');
-  const [settingsTab, setSettingsTab] = useState<'notifications' | 'rewards' | 'support'>('notifications');
+  const [settingsTab, setSettingsTab] = useState<'notifications' | 'rewards' | 'support' | 'system'>('notifications');
   const [serviceTabMode, setServiceTabMode] = useState<ServiceTabMode>('catalog');
   const [selectedEmployeeForView, setSelectedEmployeeForView] = useState<Employee | null>(null);
   const [selectedStoreIdForMap, setSelectedStoreIdForMap] = useState<string | undefined>(undefined);
@@ -2660,10 +2661,20 @@ const App: React.FC = () => {
                      >
                        Support
                      </button>
+                     <button
+                       onClick={() => setSettingsTab('system')}
+                       className={`px-4 py-2 rounded-lg text-sm font-medium transition-all ${
+                         settingsTab === 'system'
+                           ? 'bg-purple-600 text-white'
+                           : 'text-slate-400 hover:text-white hover:bg-slate-800'
+                       }`}
+                     >
+                       System
+                     </button>
                    </div>
                  </div>
                </div>
-               {settingsTab === 'notifications' ? <NotificationSettings /> : settingsTab === 'rewards' ? <RewardsSettings /> : <SupportSettings businessId={barber.currentUser?.businessId} userId={barber.currentUser?.id} />}
+               {settingsTab === 'notifications' ? <NotificationSettings /> : settingsTab === 'rewards' ? <RewardsSettings /> : settingsTab === 'support' ? <SupportSettings businessId={barber.currentUser?.businessId} userId={barber.currentUser?.id} /> : <SystemSettings stores={barber.stores} businessId={barber.currentUser?.businessId} />}
              </div>
         ) : viewMode === 'liveTracking' && isOwner ? (
              <LiveTrackingMap

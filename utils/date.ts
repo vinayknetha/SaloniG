@@ -154,3 +154,50 @@ export const getRelativeDateLabel = (date: Date | number): string => {
   const d = date instanceof Date ? date : new Date(date);
   return formatDateDisplay(d);
 };
+
+/**
+ * IST timezone constant - all stores operate in IST
+ */
+export const IST_TIMEZONE = 'Asia/Kolkata';
+
+/**
+ * Format a timestamp as IST time string (e.g., "08:30 PM")
+ */
+export const formatTimeIST = (date: number | Date, options?: { seconds?: boolean }): string => {
+  const d = date instanceof Date ? date : new Date(date);
+  return d.toLocaleTimeString('en-IN', {
+    timeZone: IST_TIMEZONE,
+    hour: '2-digit',
+    minute: '2-digit',
+    ...(options?.seconds ? { second: '2-digit' } : {}),
+    hour12: true,
+  });
+};
+
+/**
+ * Format a timestamp as IST date string (e.g., "10 Feb 2026")
+ */
+export const formatDateIST = (date: number | Date): string => {
+  const d = date instanceof Date ? date : new Date(date);
+  return d.toLocaleDateString('en-IN', {
+    timeZone: IST_TIMEZONE,
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
+};
+
+/**
+ * Format a timestamp as IST date+time string (e.g., "10 Feb, 08:30 PM")
+ */
+export const formatDateTimeIST = (date: number | Date): string => {
+  const d = date instanceof Date ? date : new Date(date);
+  return d.toLocaleString('en-IN', {
+    timeZone: IST_TIMEZONE,
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true,
+  });
+};

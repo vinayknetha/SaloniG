@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { Store } from '../types';
+import { IST_TIMEZONE } from '../utils/date';
 import {
   DoorOpen,
   DoorClosed,
@@ -213,6 +214,7 @@ export const StoreOperationsHistory: React.FC<StoreOperationsHistoryProps> = ({
   const formatTime = (dateStr: string | null) => {
     if (!dateStr) return '-';
     return new Date(dateStr).toLocaleTimeString('en-IN', {
+      timeZone: IST_TIMEZONE,
       hour: '2-digit',
       minute: '2-digit',
       hour12: true
@@ -223,6 +225,7 @@ export const StoreOperationsHistory: React.FC<StoreOperationsHistoryProps> = ({
   const formatDate = (dateStr: string) => {
     const date = new Date(dateStr);
     return date.toLocaleDateString('en-IN', {
+      timeZone: IST_TIMEZONE,
       weekday: 'short',
       day: 'numeric',
       month: 'short',

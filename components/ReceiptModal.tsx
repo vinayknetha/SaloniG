@@ -123,8 +123,8 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ appointment, store, 
     startTime = new Date();
   }
 
-  const dateStr = startTime.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
-  const timeStr = startTime.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+  const dateStr = startTime.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric' });
+  const timeStr = startTime.toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' });
   
   // Use data from database receipt if available, otherwise fallback to calculated values
   const staffName = receiptData?.staff_name || 

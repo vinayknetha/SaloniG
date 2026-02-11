@@ -1545,7 +1545,7 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff,
                        const clockInInfo = clockedInStaff.find(c => c.staffId === employee.id);
                        const isClockedIn = !!clockInInfo;
                        const clockInTimeFormatted = clockInInfo
-                          ? new Date(clockInInfo.clockInTime).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true })
+                          ? new Date(clockInInfo.clockInTime).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: 'numeric', minute: '2-digit', hour12: true })
                           : null;
 
                        return (

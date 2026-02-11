@@ -518,7 +518,7 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                       <tr><td colSpan={6} className="px-6 py-12 text-center text-slate-500 italic">{t('labels.noTransactions')}</td></tr>
                    ) : (
                       allTransactions.map(txn => {
-                        const time = new Date(txn.time).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
+                        const time = new Date(txn.time).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit', timeZone: 'Asia/Kolkata'});
                         const session = txn.type === 'session' ? txn.originalData as ActiveSession : null;
                         return (
                           <tr key={`${txn.type}-${txn.id}`} className="hover:bg-slate-800/80 transition-colors">
@@ -697,7 +697,7 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                       ) : (
                          [...viewOps].reverse().map(op => (
                             <tr key={op.id} className="hover:bg-slate-800/50">
-                               <td className="px-6 py-4 text-slate-400 font-mono">{new Date(op.date).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})}</td>
+                               <td className="px-6 py-4 text-slate-400 font-mono">{new Date(op.date).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit', timeZone: 'Asia/Kolkata'})}</td>
                                <td className="px-6 py-4 text-white font-bold">{op.category}</td>
                                <td className="px-6 py-4 text-slate-300">{op.description}</td>
                                <td className="px-6 py-4 text-slate-400 text-xs">{op.performedBy}</td>
@@ -791,7 +791,7 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                 )}
                 <div className="mt-3 pt-3 border-t border-white/20">
                    <p className="text-white/90 font-bold text-lg">
-                     {new Date(endTime).toLocaleDateString('en-IN', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' })}
+                     {new Date(endTime).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' })}
                    </p>
                 </div>
              </div>
@@ -808,14 +808,13 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                       <div className="text-center">
                          <p className="text-[10px] text-slate-500 uppercase mb-1">Start</p>
                          <p className="text-white font-bold text-sm">
-                           {new Date(startTime).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}
+                           {new Date(startTime).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' })}
                          </p>
                       </div>
                       <div className="text-center border-x border-slate-700/50">
                          <p className="text-[10px] text-slate-500 uppercase mb-1">End</p>
                          <p className="text-white font-bold text-sm">
-                           {new Date(endTime).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}
-                         </p>
+                           {new Date(endTime).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' })} </p>
                       </div>
                       <div className="text-center">
                          <p className="text-[10px] text-slate-500 uppercase mb-1">Duration</p>
@@ -975,13 +974,13 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                               <div class="header">
                                 <div class="store-name">${storeName}</div>
                                 ${storeAddress ? `<div class="store-address">${storeAddress}</div>` : ''}
-                                <div class="date">${new Date(endTime).toLocaleDateString('en-IN', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' })}</div>
+                                <div class="date">${new Date(endTime).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' })}</div>
                                 <div class="receipt-no">Receipt #${selectedReceipt.id.slice(-8).toUpperCase()}</div>
                               </div>
                               
                               <div class="time-row">
-                                <div class="time-item"><div class="time-label">Start</div><div class="time-value">${new Date(startTime).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}</div></div>
-                                <div class="time-item"><div class="time-label">End</div><div class="time-value">${new Date(endTime).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}</div></div>
+                                <div class="time-item"><div class="time-label">Start</div><div class="time-value">${new Date(startTime).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' })}</div></div>
+                                <div class="time-item"><div class="time-label">End</div><div class="time-value">${new Date(endTime).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' })}</div></div>
                                 <div class="time-item"><div class="time-label">Duration</div><div class="time-value">${durationMins} min</div></div>
                               </div>
                               
@@ -1028,7 +1027,7 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                    <button
                       onClick={async () => {
                         const shareText = `Receipt from ${storeName}\n` +
-                          `Date: ${new Date(endTime).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}\n` +
+                          `Date: ${new Date(endTime).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric' })}\n` +
                           `Customer: ${selectedReceipt.client?.name || 'Walk-in'}\n` +
                           `Services: ${selectedReceipt.services.map(s => s.name).join(', ')}\n` +
                           `Duration: ${durationMins} min\n` +

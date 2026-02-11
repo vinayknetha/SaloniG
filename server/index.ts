@@ -224,11 +224,11 @@ const uploadDocument = multer({
   limits: { fileSize: 10 * 1024 * 1024 } // 10MB limit
 });
 
-// Fix timezone handling: parse TIMESTAMP WITHOUT TIME ZONE as UTC
-// This prevents node-postgres from adding local timezone offset
+// Fix timezone handling: parse TIMESTAMP WITHOUT TIME ZONE as IST
+// All stores operate in IST - TIMESTAMP columns store IST local times
 const TIMESTAMP_OID = 1114; // TIMESTAMP WITHOUT TIME ZONE
 const TIMESTAMPTZ_OID = 1184; // TIMESTAMP WITH TIME ZONE
-types.setTypeParser(TIMESTAMP_OID, (val: string) => val ? new Date(val + 'Z') : null);
+types.setTypeParser(TIMESTAMP_OID, (val: string) => val ? new Date(val + '+05:30') : null);
 types.setTypeParser(TIMESTAMPTZ_OID, (val: string) => val ? new Date(val) : null);
 
 const pool = new Pool({
@@ -7575,8 +7575,8 @@ app.get('/api/galla/daily', async (req, res) => {
 app.get('/api/store-operations/status', async (req, res) => {
   try {
     const { businessId } = req.query;
-    // Use database's current date (respects timezone settings) instead of JS UTC date
-    const todayResult = await pool.query("SELECT CURRENT_DATE::text as today");
+    // Use IST date for store operations (all stores are IST)
+    const todayResult = await pool.query("SELECT (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date::text as today");
     const today = todayResult.rows[0].today;
 
     // Build parameterized business filter
@@ -7709,7 +7709,7 @@ app.post('/api/store-operations/open', async (req, res) => {
     const timezoneResult = await pool.query(`
       SELECT
         (CURRENT_TIMESTAMP AT TIME ZONE $1)::date::text as today,
-        CURRENT_TIMESTAMP AT TIME ZONE $1 as now
+        (CURRENT_TIMESTAMP AT TIME ZONE $1)::text as now
     `, [storeTimezone]);
     const today = timezoneResult.rows[0].today;
     const now = timezoneResult.rows[0].now;
@@ -7759,7 +7759,7 @@ app.post('/api/store-operations/close', async (req, res) => {
     const timezoneResult = await pool.query(`
       SELECT
         (CURRENT_TIMESTAMP AT TIME ZONE $1)::date::text as today,
-        CURRENT_TIMESTAMP AT TIME ZONE $1 as now
+        (CURRENT_TIMESTAMP AT TIME ZONE $1)::text as now
     `, [storeTimezone]);
     const today = timezoneResult.rows[0].today;
     const now = timezoneResult.rows[0].now;
@@ -7878,7 +7878,7 @@ app.post('/api/store-operations/force-clockout-all/:storeId', async (req, res) =
     const storeTimezone = storeResult.rows[0]?.timezone || 'Asia/Kolkata';
 
     const timezoneResult = await pool.query(`
-      SELECT CURRENT_TIMESTAMP AT TIME ZONE $1 as now
+      SELECT (CURRENT_TIMESTAMP AT TIME ZONE $1)::text as now
     `, [storeTimezone]);
     const now = timezoneResult.rows[0].now;
 
@@ -8706,7 +8706,7 @@ app.get('/api/commissions/rules', async (req, res) => {
       query += ` AND (store_id = $${params.length} OR store_id IS NULL)`;
     }
     if (activeOnly === 'true') {
-      query += ` AND is_active = true AND effective_from <= CURRENT_DATE AND (effective_to IS NULL OR effective_to >= CURRENT_DATE)`;
+      query += ` AND is_active = true AND effective_from <= (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date AND (effective_to IS NULL OR effective_to >= (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date)`;
     }
 
     query += ' ORDER BY priority DESC, created_at DESC';
@@ -9802,6 +9802,298 @@ app.patch('/api/settings/notifications/toggle/:setting', writeLimiter, async (re
   } catch (error: any) {
     console.error('Error toggling notification setting:', error);
     sendInternalError(res, 'Failed to toggle notification setting');
+  }
+});
+
+// ==========================================
+// SYSTEM SETTINGS ENDPOINTS
+// ==========================================
+
+// Get store configurations for system settings
+app.get('/api/settings/system/stores', async (req, res) => {
+  try {
+    const { businessId } = req.query;
+
+    const result = await pool.query(`
+      SELECT
+        store_id as "storeId",
+        store_name as "storeName",
+        opening_time as "openingTime",
+        closing_time as "closingTime",
+        timezone,
+        geofence_radius_meters as "geofenceRadiusMeters",
+        total_chairs as "totalChairs",
+        accepts_walkins as "acceptsWalkins",
+        accepts_online_booking as "acceptsOnlineBooking",
+        auto_close_enabled as "autoCloseEnabled",
+        auto_close_after_minutes as "autoCloseAfterMinutes",
+        latitude,
+        longitude
+      FROM stores
+      WHERE ($1::uuid IS NULL OR business_id = $1)
+        AND is_active = true
+      ORDER BY store_name
+    `, [businessId || null]);
+
+    sendSuccess(res, result.rows);
+  } catch (error: any) {
+    console.error('Error fetching store configs:', error);
+    sendInternalError(res, 'Failed to fetch store configurations');
+  }
+});
+
+// Update individual store configuration
+app.put('/api/settings/system/stores/:storeId', async (req, res) => {
+  try {
+    const { storeId } = req.params;
+    const {
+      openingTime, closingTime, timezone, geofenceRadiusMeters,
+      totalChairs, acceptsWalkins, acceptsOnlineBooking,
+      autoCloseEnabled, autoCloseAfterMinutes, businessId
+    } = req.body;
+
+    if (!isValidUUID(storeId)) {
+      return sendBadRequest(res, 'Invalid Store ID format');
+    }
+
+    // Verify store belongs to business
+    if (businessId) {
+      const check = await pool.query('SELECT store_id FROM stores WHERE store_id = $1 AND business_id = $2', [storeId, businessId]);
+      if (check.rows.length === 0) {
+        return sendNotFound(res, 'Store');
+      }
+    }
+
+    const result = await pool.query(`
+      UPDATE stores SET
+        opening_time = COALESCE($1, opening_time),
+        closing_time = COALESCE($2, closing_time),
+        timezone = COALESCE($3, timezone),
+        geofence_radius_meters = COALESCE($4, geofence_radius_meters),
+        total_chairs = COALESCE($5, total_chairs),
+        accepts_walkins = COALESCE($6, accepts_walkins),
+        accepts_online_booking = COALESCE($7, accepts_online_booking),
+        auto_close_enabled = COALESCE($8, auto_close_enabled),
+        auto_close_after_minutes = COALESCE($9, auto_close_after_minutes),
+        updated_at = CURRENT_TIMESTAMP
+      WHERE store_id = $10
+      RETURNING store_id as "storeId", store_name as "storeName"
+    `, [
+      openingTime || null, closingTime || null, timezone || null,
+      geofenceRadiusMeters ?? null, totalChairs ?? null,
+      acceptsWalkins ?? null, acceptsOnlineBooking ?? null,
+      autoCloseEnabled ?? null, autoCloseAfterMinutes ?? null,
+      storeId
+    ]);
+
+    if (result.rows.length === 0) {
+      return sendNotFound(res, 'Store');
+    }
+
+    sendSuccess(res, result.rows[0], 'Store configuration updated');
+  } catch (error: any) {
+    console.error('Error updating store config:', error);
+    sendInternalError(res, 'Failed to update store configuration');
+  }
+});
+
+// Get location tracking configuration
+app.get('/api/settings/system/tracking', async (req, res) => {
+  try {
+    const { businessId } = req.query;
+
+    const result = await pool.query(`
+      SELECT
+        geofence_radius_meters as "geofenceRadiusMeters",
+        geofence_buffer_meters as "geofenceBufferMeters",
+        location_update_interval_seconds as "locationUpdateIntervalSeconds",
+        pre_shift_tracking_enabled as "preShiftTrackingEnabled",
+        pre_shift_tracking_minutes as "preShiftTrackingMinutes",
+        stop_tracking_on_clock_out as "stopTrackingOnClockOut",
+        stop_tracking_on_store_close as "stopTrackingOnStoreClose",
+        grace_period_after_shift_minutes as "gracePeriodAfterShiftMinutes",
+        notify_on_geofence_exit as "notifyOnGeofenceExit",
+        violation_threshold_minutes as "violationThresholdMinutes",
+        max_violations_per_day as "maxViolationsPerDay",
+        track_only_during_work_hours as "trackOnlyDuringWorkHours",
+        allow_employee_to_pause as "allowEmployeeToPause",
+        is_enabled as "isEnabled"
+      FROM location_tracking_config
+      WHERE ($1::uuid IS NULL OR business_id = $1)
+      ORDER BY store_id NULLS FIRST
+      LIMIT 1
+    `, [businessId || null]);
+
+    sendSuccess(res, result.rows[0] || {});
+  } catch (error: any) {
+    console.error('Error fetching tracking config:', error);
+    sendInternalError(res, 'Failed to fetch tracking configuration');
+  }
+});
+
+// Update location tracking configuration
+app.put('/api/settings/system/tracking', async (req, res) => {
+  try {
+    const {
+      businessId, geofenceRadiusMeters, geofenceBufferMeters,
+      locationUpdateIntervalSeconds, preShiftTrackingEnabled, preShiftTrackingMinutes,
+      stopTrackingOnClockOut, stopTrackingOnStoreClose, gracePeriodAfterShiftMinutes,
+      notifyOnGeofenceExit, violationThresholdMinutes, maxViolationsPerDay,
+      trackOnlyDuringWorkHours, allowEmployeeToPause, isEnabled
+    } = req.body;
+
+    // Upsert: try update first, then insert
+    const existing = await pool.query(
+      'SELECT config_id FROM location_tracking_config WHERE business_id = $1 AND store_id IS NULL',
+      [businessId]
+    );
+
+    let result;
+    if (existing.rows.length > 0) {
+      result = await pool.query(`
+        UPDATE location_tracking_config SET
+          geofence_radius_meters = $1,
+          geofence_buffer_meters = $2,
+          location_update_interval_seconds = $3,
+          pre_shift_tracking_enabled = $4,
+          pre_shift_tracking_minutes = $5,
+          stop_tracking_on_clock_out = $6,
+          stop_tracking_on_store_close = $7,
+          grace_period_after_shift_minutes = $8,
+          notify_on_geofence_exit = $9,
+          violation_threshold_minutes = $10,
+          max_violations_per_day = $11,
+          track_only_during_work_hours = $12,
+          allow_employee_to_pause = $13,
+          is_enabled = $14,
+          updated_at = CURRENT_TIMESTAMP
+        WHERE business_id = $15 AND store_id IS NULL
+        RETURNING config_id
+      `, [
+        geofenceRadiusMeters, geofenceBufferMeters, locationUpdateIntervalSeconds,
+        preShiftTrackingEnabled, preShiftTrackingMinutes,
+        stopTrackingOnClockOut, stopTrackingOnStoreClose, gracePeriodAfterShiftMinutes,
+        notifyOnGeofenceExit, violationThresholdMinutes, maxViolationsPerDay,
+        trackOnlyDuringWorkHours, allowEmployeeToPause, isEnabled,
+        businessId
+      ]);
+    } else {
+      result = await pool.query(`
+        INSERT INTO location_tracking_config (
+          business_id,
+          geofence_radius_meters, geofence_buffer_meters, location_update_interval_seconds,
+          pre_shift_tracking_enabled, pre_shift_tracking_minutes,
+          stop_tracking_on_clock_out, stop_tracking_on_store_close, grace_period_after_shift_minutes,
+          notify_on_geofence_exit, violation_threshold_minutes, max_violations_per_day,
+          track_only_during_work_hours, allow_employee_to_pause, is_enabled
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+        RETURNING config_id
+      `, [
+        businessId,
+        geofenceRadiusMeters, geofenceBufferMeters, locationUpdateIntervalSeconds,
+        preShiftTrackingEnabled, preShiftTrackingMinutes,
+        stopTrackingOnClockOut, stopTrackingOnStoreClose, gracePeriodAfterShiftMinutes,
+        notifyOnGeofenceExit, violationThresholdMinutes, maxViolationsPerDay,
+        trackOnlyDuringWorkHours, allowEmployeeToPause, isEnabled
+      ]);
+    }
+
+    sendSuccess(res, result.rows[0], 'Tracking configuration updated');
+  } catch (error: any) {
+    console.error('Error updating tracking config:', error);
+    sendInternalError(res, 'Failed to update tracking configuration');
+  }
+});
+
+// Get cash management / closing settings
+app.get('/api/settings/system/cash', async (req, res) => {
+  try {
+    const { businessId } = req.query;
+
+    const result = await pool.query(`
+      SELECT
+        auto_approve_threshold as "autoApproveThreshold",
+        require_physical_count as "requirePhysicalCount",
+        require_closing_confirmation as "requireClosingConfirmation",
+        allow_variance_without_approval as "allowVarianceWithoutApproval",
+        escalation_threshold as "escalationThreshold",
+        notify_on_variance as "notifyOnVariance",
+        notify_on_large_variance as "notifyOnLargeVariance",
+        large_variance_threshold as "largeVarianceThreshold"
+      FROM store_closing_settings
+      WHERE business_id = $1
+      LIMIT 1
+    `, [businessId]);
+
+    sendSuccess(res, result.rows[0] || {});
+  } catch (error: any) {
+    console.error('Error fetching cash settings:', error);
+    sendInternalError(res, 'Failed to fetch cash management settings');
+  }
+});
+
+// Update cash management / closing settings
+app.put('/api/settings/system/cash', async (req, res) => {
+  try {
+    const {
+      businessId, autoApproveThreshold, requirePhysicalCount,
+      requireClosingConfirmation, allowVarianceWithoutApproval,
+      escalationThreshold, notifyOnVariance, notifyOnLargeVariance,
+      largeVarianceThreshold
+    } = req.body;
+
+    if (!businessId) {
+      return sendBadRequest(res, 'businessId is required');
+    }
+
+    // Upsert
+    const existing = await pool.query(
+      'SELECT setting_id FROM store_closing_settings WHERE business_id = $1',
+      [businessId]
+    );
+
+    let result;
+    if (existing.rows.length > 0) {
+      result = await pool.query(`
+        UPDATE store_closing_settings SET
+          auto_approve_threshold = $1,
+          require_physical_count = $2,
+          require_closing_confirmation = $3,
+          allow_variance_without_approval = $4,
+          escalation_threshold = $5,
+          notify_on_variance = $6,
+          notify_on_large_variance = $7,
+          large_variance_threshold = $8,
+          updated_at = CURRENT_TIMESTAMP
+        WHERE business_id = $9
+        RETURNING setting_id
+      `, [
+        autoApproveThreshold, requirePhysicalCount, requireClosingConfirmation,
+        allowVarianceWithoutApproval, escalationThreshold,
+        notifyOnVariance, notifyOnLargeVariance, largeVarianceThreshold,
+        businessId
+      ]);
+    } else {
+      result = await pool.query(`
+        INSERT INTO store_closing_settings (
+          business_id, auto_approve_threshold, require_physical_count,
+          require_closing_confirmation, allow_variance_without_approval,
+          escalation_threshold, notify_on_variance, notify_on_large_variance,
+          large_variance_threshold
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+        RETURNING setting_id
+      `, [
+        businessId, autoApproveThreshold, requirePhysicalCount,
+        requireClosingConfirmation, allowVarianceWithoutApproval,
+        escalationThreshold, notifyOnVariance, notifyOnLargeVariance,
+        largeVarianceThreshold
+      ]);
+    }
+
+    sendSuccess(res, result.rows[0], 'Cash management settings updated');
+  } catch (error: any) {
+    console.error('Error updating cash settings:', error);
+    sendInternalError(res, 'Failed to update cash management settings');
   }
 });
 
@@ -12044,7 +12336,7 @@ app.post('/api/clock/in', writeLimiter, async (req, res) => {
     const timezoneResult = await pool.query(`
       SELECT
         (CURRENT_TIMESTAMP AT TIME ZONE $1)::date as today,
-        CURRENT_TIMESTAMP AT TIME ZONE $1 as now
+        (CURRENT_TIMESTAMP AT TIME ZONE $1)::text as now
     `, [storeTimezone]);
 
     const today = timezoneResult.rows[0].today;
@@ -12192,7 +12484,7 @@ app.post('/api/clock/out', writeLimiter, async (req, res) => {
     const timezoneResult = await pool.query(`
       SELECT
         (CURRENT_TIMESTAMP AT TIME ZONE $1)::date as today,
-        CURRENT_TIMESTAMP AT TIME ZONE $1 as now
+        (CURRENT_TIMESTAMP AT TIME ZONE $1)::text as now
     `, [storeTimezone]);
 
     const today = timezoneResult.rows[0].today;
@@ -12423,7 +12715,7 @@ app.post('/api/clock/switch-store', writeLimiter, async (req, res) => {
       SELECT assignment_id, assignment_type
       FROM staff_store_assignments
       WHERE staff_id = $1 AND store_id = $2 AND status = 'active'
-        AND (effective_to IS NULL OR effective_to >= CURRENT_DATE)
+        AND (effective_to IS NULL OR effective_to >= (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date)
     `, [staffId, targetStoreId]);
 
     if (assignmentResult.rows.length === 0) {
@@ -13308,7 +13600,7 @@ app.post('/api/kiosk/register', async (req, res) => {
           place = COALESCE($2, place),
           client_email = COALESCE($3, client_email),
           total_visits = COALESCE(total_visits, 0) + 1,
-          last_visit_date = CURRENT_DATE,
+          last_visit_date = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date,
           updated_at = CURRENT_TIMESTAMP
         WHERE client_phone = $4 AND business_id = $5
         RETURNING customer_code
@@ -13567,7 +13859,7 @@ app.post('/api/loyalty/:phone/earn', async (req, res) => {
         loyalty_points = $1,
         lifetime_points = COALESCE(lifetime_points, 0) + $2,
         total_spent = $3,
-        last_visit_date = CURRENT_DATE,
+        last_visit_date = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date,
         total_visits = COALESCE(total_visits, 0) + 1,
         updated_at = CURRENT_TIMESTAMP
       WHERE client_phone = $4 AND business_id = $5

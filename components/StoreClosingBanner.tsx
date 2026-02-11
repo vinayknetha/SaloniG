@@ -23,13 +23,24 @@ export const StoreClosingBanner: React.FC<StoreClosingBannerProps> = ({
     const calculateMinutesRemaining = () => {
       if (!closingTime) return null;
 
+      // Use IST time explicitly (all stores are IST)
       const now = new Date();
-      const [hours, minutes] = closingTime.split(':').map(Number);
-      const closingDateTime = new Date();
-      closingDateTime.setHours(hours, minutes, 0, 0);
+      const istFormatter = new Intl.DateTimeFormat('en-US', {
+        timeZone: 'Asia/Kolkata',
+        hour: 'numeric',
+        minute: 'numeric',
+        hour12: false
+      });
+      const parts = istFormatter.formatToParts(now);
+      const currentHours = parseInt(parts.find(p => p.type === 'hour')!.value);
+      const currentMinutes = parseInt(parts.find(p => p.type === 'minute')!.value);
 
-      const diff = closingDateTime.getTime() - now.getTime();
-      return Math.ceil(diff / (1000 * 60));
+      const [closeHours, closeMinutes] = closingTime.split(':').map(Number);
+
+      const currentTotalMinutes = currentHours * 60 + currentMinutes;
+      const closeTotalMinutes = closeHours * 60 + closeMinutes;
+
+      return closeTotalMinutes - currentTotalMinutes;
     };
 
     // Initial calculation

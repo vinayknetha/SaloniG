@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { BarberStatus, BarberState, GeofenceStatus, StoreAssignment } from '../types';
 import { formatDuration } from '../utils/time';
-import { isSameDay } from '../utils/date';
+import { isSameDay, formatTimeIST } from '../utils/date';
 import { formatCurrency } from '../constants';
 import { Clock, Coffee, LogOut, Play, Calendar, CheckCircle, MapPin, AlertTriangle, Navigation } from 'lucide-react';
 import { useToast } from '../src/contexts';
@@ -232,7 +232,7 @@ export const ClockPanel: React.FC<ClockPanelProps> = ({ state, onClockIn, onCloc
           <span className="text-xl sm:text-2xl font-mono text-indigo-400 font-bold">{formatDuration(elapsed)}</span>
           {state.shiftStartTime && (
             <span className="text-[10px] text-slate-400 font-medium">
-              {t('clock.clockedInAt')} {new Date(state.shiftStartTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+              {t('clock.clockedInAt')} {formatTimeIST(state.shiftStartTime)}
             </span>
           )}
         </div>
@@ -242,7 +242,7 @@ export const ClockPanel: React.FC<ClockPanelProps> = ({ state, onClockIn, onCloc
           <span className="text-xl sm:text-2xl font-mono text-orange-400 font-bold">{formatDuration(breakElapsed)}</span>
           {state.status === BarberStatus.ON_BREAK && state.breakStartTime && (
             <span className="text-[10px] text-slate-400 font-medium">
-              {t('clock.startedAt')} {new Date(state.breakStartTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+              {t('clock.startedAt')} {formatTimeIST(state.breakStartTime)}
             </span>
           )}
         </div>
