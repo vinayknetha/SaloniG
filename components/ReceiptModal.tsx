@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React from 'react';
 import { X, Download, Printer } from 'lucide-react';
 import { Store } from '../types';
 
@@ -19,81 +19,14 @@ interface ReceiptModalProps {
   store: Store | null;
   onClose: () => void;
   staff: { [key: string]: string };
+  receipt?: any; // Pre-fetched receipt data from DB
 }
 
-export const ReceiptModal: React.FC<ReceiptModalProps> = ({ appointment, store, onClose, staff }) => {
-  const [receiptData, setReceiptData] = React.useState<any>(null);
-  const [loading, setLoading] = React.useState(true);
+export const ReceiptModal: React.FC<ReceiptModalProps> = ({ appointment, store, onClose, staff, receipt }) => {
+  // Use the pre-fetched receipt data passed as prop (no internal fetching)
+  const receiptData = receipt || null;
 
   if (!appointment || !store) return null;
-
-  // Fetch existing receipt from database when modal opens (read-only, no auto-create)
-  useEffect(() => {
-    let cancelled = false;
-
-    const fetchReceipt = async () => {
-      setLoading(true);
-      try {
-        const fetchResponse = await fetch(`/api/receipts/appointment/${appointment.appointmentId}`);
-        if (cancelled) return;
-
-        if (fetchResponse.ok) {
-          const result = await fetchResponse.json();
-          const receipts = Array.isArray(result) ? result : (result.data || []);
-          
-          if (receipts.length > 0) {
-            const receipt = receipts[0];
-            console.log('[ReceiptModal] Using existing receipt from database:', receipt);
-            setReceiptData(receipt);
-            setLoading(false);
-            return;
-          }
-        }
-
-        // No receipt found — build display data from the appointment itself (no DB save)
-        const staffName = appointment.assignedStaffId ? staff[appointment.assignedStaffId] || 'Staff' : undefined;
-
-        // Fetch actual loyalty points from DB for non-guest clients
-        let rewardsPoints = 0;
-        const isGuest = !appointment.customerPhone || appointment.customerName?.toLowerCase() === 'guest' || appointment.customerName?.startsWith('Guest_');
-        if (!isGuest && appointment.customerPhone) {
-          try {
-            const loyaltyRes = await fetch(`/api/loyalty/${encodeURIComponent(appointment.customerPhone)}/balance?businessId=`);
-            if (!cancelled && loyaltyRes.ok) {
-              const loyaltyData = await loyaltyRes.json();
-              rewardsPoints = loyaltyData.currentPoints || 0;
-            }
-          } catch (e) {
-            console.log('[ReceiptModal] Could not fetch loyalty points');
-          }
-        }
-
-        if (cancelled) return;
-
-        // Use in-memory receipt data for display (not persisted until explicit save)
-        setReceiptData({
-          appointment_id: appointment.appointmentId,
-          store_id: appointment.storeId,
-          customer_name: appointment.customerName,
-          customer_phone: appointment.customerPhone,
-          staff_id: appointment.assignedStaffId,
-          staff_name: staffName,
-          receipt_number: appointment.appointmentNumber,
-          amount: appointment.estimatedAmount,
-          payment_method: 'CASH',
-          rewards_points: rewardsPoints,
-          receipt_date: new Date().toISOString(),
-        });
-      } catch (error) {
-        console.error('[ReceiptModal] Error fetching receipt:', error);
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    };
-
-    fetchReceipt();
-    return () => { cancelled = true; };
-  }, [appointment?.appointmentId]);
 
   // Parse date and time with better error handling
   let startTime: Date;
@@ -139,18 +72,6 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ appointment, store, 
   
   const receiptAmount = receiptData?.amount || appointment.estimatedAmount;
   const paymentMethod = receiptData?.payment_method || 'CASH';
-
-  // Show loading state while fetching receipt data
-  if (loading) {
-    return (
-      <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-        <div className="bg-white rounded-xl p-8">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-purple-600 mx-auto"></div>
-          <p className="text-slate-600 mt-4">Loading receipt...</p>
-        </div>
-      </div>
-    );
-  }
 
   const handlePrint = () => {
     // Create a temporary print stylesheet

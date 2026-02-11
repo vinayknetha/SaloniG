@@ -99,7 +99,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ history: localHistory,
     fetchStores();
   }, []);
 
-  // Handle receipt button click
+  // Handle receipt button click - only opens if receipt exists in DB
   const handleReceiptClick = async (session: ActiveSession) => {
     try {
       // Try to fetch receipt from receipts table using session id as appointment_id
@@ -108,17 +108,15 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ history: localHistory,
         const result = await response.json();
         const receipts = Array.isArray(result) ? result : (result.data || []);
         if (receipts.length > 0) {
-          // Use the first receipt found
           setReceiptModal({ open: true, session, receipt: receipts[0] });
           return;
         }
       }
-      // If no receipt found, open modal anyway and it will create one
-      setReceiptModal({ open: true, session, receipt: null });
+      // No receipt found — inform user
+      alert('No receipt found for this session.');
     } catch (error) {
       console.error('Error fetching receipt:', error);
-      // Open modal anyway
-      setReceiptModal({ open: true, session, receipt: null });
+      alert('Failed to load receipt.');
     }
   };
 
@@ -556,7 +554,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ history: localHistory,
       </div>
 
       {/* Receipt Modal */}
-      {receiptModal.open && receiptModal.session && (
+      {receiptModal.open && receiptModal.session && receiptModal.receipt && (
         <ReceiptModal
           appointment={{
             appointmentId: receiptModal.session.id,
@@ -572,6 +570,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ history: localHistory,
           store={stores.find(s => s.storeId === receiptModal.session?.storeId) || null}
           onClose={() => setReceiptModal({ open: false, session: null, receipt: null })}
           staff={{ [receiptModal.session.employeeId || '']: receiptModal.session.employeeName || 'Staff' }}
+          receipt={receiptModal.receipt}
         />
       )}
     </div>

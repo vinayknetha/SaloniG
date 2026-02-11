@@ -37,9 +37,9 @@ export const CashManagement: React.FC<CashManagementProps> = ({
   const [receiptModal, setReceiptModal] = useState<{ open: boolean; session: ActiveSession | null; receipt: any | null; loading: boolean }>({ open: false, session: null, receipt: null, loading: false });
   
   // Forms
-  // Handle receipt view - fetch from DB API
+  // Handle receipt view - fetch from DB API (read-only, never creates)
   const handleViewReceipt = async (session: ActiveSession) => {
-    setReceiptModal({ open: true, session, receipt: null, loading: true });
+    setReceiptModal({ open: false, session: null, receipt: null, loading: true });
     try {
       const response = await fetch(`/api/receipts/appointment/${session.id}`);
       if (response.ok) {
@@ -50,10 +50,13 @@ export const CashManagement: React.FC<CashManagementProps> = ({
           return;
         }
       }
-      setReceiptModal(prev => ({ ...prev, loading: false }));
+      // No receipt found — inform user
+      toast.error('No receipt found', 'Receipt has not been generated for this session yet.');
+      setReceiptModal({ open: false, session: null, receipt: null, loading: false });
     } catch (error) {
       console.error('Error fetching receipt:', error);
-      setReceiptModal(prev => ({ ...prev, loading: false }));
+      toast.error('Error', 'Failed to load receipt.');
+      setReceiptModal({ open: false, session: null, receipt: null, loading: false });
     }
   };
 
@@ -787,7 +790,7 @@ export const CashManagement: React.FC<CashManagementProps> = ({
           </div>
         </div>
       )}
-      {receiptModal.open && receiptModal.session && (
+      {receiptModal.open && receiptModal.session && receiptModal.receipt && (
         <ReceiptModal
           appointment={{
             appointmentId: receiptModal.session.id,
@@ -803,6 +806,7 @@ export const CashManagement: React.FC<CashManagementProps> = ({
           store={stores.find(s => s.storeId === receiptModal.session?.storeId || s.id === receiptModal.session?.storeId) || null}
           onClose={() => setReceiptModal({ open: false, session: null, receipt: null, loading: false })}
           staff={{ [receiptModal.session.employeeId || '']: receiptModal.session.employeeName || 'Staff' }}
+          receipt={receiptModal.receipt}
         />
       )}
 
