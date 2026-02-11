@@ -150,15 +150,47 @@ export const CustomerKiosk: React.FC<CustomerKioskProps> = ({
           // Existing customer found - populate their data (handle both snake_case and camelCase)
           setIsExistingCustomer(true);
           setExistingCustomerData(client);
+          const clientName = client.client_name || client.clientName || '';
+          const clientPlace = client.place || '';
+          const clientEmail = client.client_email || client.clientEmail || '';
+          const clientDob = client.date_of_birth || client.dateOfBirth || '';
           setCustomerData(prev => ({
             ...prev,
-            name: client.client_name || client.clientName || '',
-            place: client.place || '',
-            email: client.client_email || client.clientEmail || '',
-            dob: client.date_of_birth || client.dateOfBirth || ''
+            name: clientName,
+            place: clientPlace,
+            email: clientEmail,
+            dob: clientDob
           }));
           // Use existing customer code from database
-          const code = client.customer_code || client.customerCode || '';
+          let code = client.customer_code || client.customerCode || '';
+
+          // If no customer code exists (e.g. profile from service_history only),
+          // call register endpoint to create/upsert profile and generate a code
+          if (!code) {
+            try {
+              const regResponse = await fetch('/api/kiosk/register', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  businessId,
+                  storeId,
+                  phone: client.client_phone || client.clientPhone,
+                  name: clientName,
+                  place: clientPlace || null,
+                  email: clientEmail || null,
+                  dob: clientDob || null,
+                  registrationSource: 'kiosk'
+                })
+              });
+              if (regResponse.ok) {
+                const regResult = await regResponse.json();
+                code = regResult.customerCode || '';
+              }
+            } catch (regErr) {
+              console.error('Error generating customer code for existing client:', regErr);
+            }
+          }
+
           setCustomerCode(code);
           return true;
         }
