@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Scissors, Search, Plus, Edit2, X, Save, Loader2, IndianRupee, Clock, Filter, Check, Trash2 } from 'lucide-react';
+import { Scissors, Search, Plus, Edit2, X, Save, Loader2, IndianRupee, Clock, Filter, Check, Trash2, Copy } from 'lucide-react';
 import { useToast } from '../src/contexts';
 
 interface ServiceCategory {
@@ -147,6 +147,22 @@ export const ServicesCatalog: React.FC<ServicesCatalogProps> = ({ businessId }) 
     setIsModalOpen(true);
   };
 
+  const handleOpenDuplicate = (service: Service) => {
+    setEditingService(null);
+    setFormData({
+      name: service.name,
+      description: service.description || '',
+      duration: service.duration,
+      price: service.price,
+      memberPrice: service.memberPrice || 0,
+      categoryId: service.categoryId,
+      subCategory: service.subCategory || '',
+      genderApplicable: service.genderApplicable || 'unisex',
+      status: service.status
+    });
+    setIsModalOpen(true);
+  };
+
   const handleSave = async () => {
     setSaving(true);
     try {
@@ -167,7 +183,7 @@ export const ServicesCatalog: React.FC<ServicesCatalogProps> = ({ businessId }) 
         toast.success('Success', editingService ? 'Service updated successfully!' : 'Service created successfully!');
       } else {
         const error = await response.json();
-        toast.error('Error', error.message || 'Failed to save service');
+        toast.error('Error', error.message || error.error || 'Failed to save service');
       }
     } catch (error) {
       console.error('Failed to save service:', error);
@@ -372,6 +388,13 @@ export const ServicesCatalog: React.FC<ServicesCatalogProps> = ({ businessId }) 
                             title="Edit service"
                           >
                             <Edit2 className="w-4 h-4" />
+                          </button>
+                          <button
+                            onClick={() => handleOpenDuplicate(service)}
+                            className="p-2 bg-slate-800 hover:bg-slate-700 rounded-lg text-slate-400 hover:text-white transition-colors"
+                            title="Duplicate service"
+                          >
+                            <Copy className="w-4 h-4" />
                           </button>
                           <button
                             onClick={() => handleToggleStatus(service)}

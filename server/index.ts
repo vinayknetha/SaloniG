@@ -7127,6 +7127,15 @@ app.post('/api/services', async (req, res) => {
     // Validate businessId exists and is not suspended
     if (!await validateBusinessId(businessId, res)) return;
 
+    // Check for duplicate service name within this business
+    const duplicateCheck = await pool.query(
+      `SELECT service_id FROM services WHERE LOWER(service_name) = LOWER($1) AND business_id = $2 AND is_deleted = FALSE`,
+      [name, businessId]
+    );
+    if (duplicateCheck.rows.length > 0) {
+      return res.status(409).json({ error: 'Service already exists' });
+    }
+
     // Generate service code
     const codeResult = await pool.query(`
       SELECT COUNT(*) + 1 as num FROM services WHERE business_id = $1
