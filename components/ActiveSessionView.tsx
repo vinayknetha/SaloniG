@@ -38,7 +38,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
   const [showReceiptModal, setShowReceiptModal] = useState(false);
   const [receiptData, setReceiptData] = useState<{
     clientName: string;
-    services: { name: string; price: number }[];
+    services: { name: string; price: number; startedAt?: number; completedAt?: number }[];
     tip: number;
     total: number;
     paymentMethod: string;
@@ -484,7 +484,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
     // Generate receipt data for display
     const completedServices = session.services
       .filter(s => s.status !== ServiceStatus.NO_SHOW)
-      .map(s => ({ name: s.name, price: s.price }));
+      .map(s => ({ name: s.name, price: s.price, startedAt: s.startedAt, completedAt: s.completedAt }));
 
     const paymentMethodDisplay = Object.entries(payments)
       .filter(([_, amount]) => (amount as number) > 0)
@@ -1163,9 +1163,18 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
               <div className="border-b border-dashed border-slate-300 pb-4 mb-4">
                 <h4 className="text-xs font-bold text-slate-400 uppercase mb-3">Services</h4>
                 {receiptData.services.map((service, idx) => (
-                  <div key={idx} className="flex justify-between text-sm mb-2">
-                    <span className="text-slate-700">{idx + 1}. {service.name} <span className="text-slate-500">X1</span></span>
-                    <span className="text-slate-800 font-medium">₹{service.price}</span>
+                  <div key={idx} className="mb-2">
+                    <div className="flex justify-between text-sm">
+                      <span className="text-slate-700">{idx + 1}. {service.name}</span>
+                      <span className="text-slate-800 font-medium">₹{service.price}</span>
+                    </div>
+                    {(service.startedAt || service.completedAt) && (
+                      <p className="text-[11px] text-slate-400 pl-4 mt-0.5">
+                        {service.startedAt && new Date(service.startedAt).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' })}
+                        {service.startedAt && service.completedAt && ' — '}
+                        {service.completedAt && new Date(service.completedAt).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' })}
+                      </p>
+                    )}
                   </div>
                 ))}
                 {receiptData.tip > 0 && (
