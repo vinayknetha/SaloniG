@@ -1,11 +1,12 @@
-import React, { useState, useMemo, useEffect } from 'react';
+﻿import React, { useState, useMemo, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActiveSession, Employee, Store, PaymentMethod, CashRequest, CashOp } from '../types';
 import { formatCurrency } from '../constants';
 import { isSameDay } from '../utils/date';
-import { IndianRupee, CreditCard, Banknote, Calendar, ChevronLeft, ChevronRight, TrendingUp, Wallet, Building2, User, ArrowRight, HandCoins, ArrowDownCircle, ArrowUpCircle, Plus, Check, X, AlertCircle, Lock, Eye, Receipt, Clock, Heart, Printer, Share2, Download } from 'lucide-react';
+import { Banknote, Calendar, ChevronLeft, ChevronRight, TrendingUp, Wallet, Building2, User, ArrowRight, HandCoins, ArrowDownCircle, ArrowUpCircle, Plus, Check, X, AlertCircle, Lock, Eye, Clock, Loader2 } from 'lucide-react';
 import { useToast } from '../src/contexts';
 import { useRoleBasedFiltering } from '../src/hooks/useRoleBasedFiltering';
+import { ReceiptModal } from './ReceiptModal';
 
 interface CashManagementProps {
   currentUser: Employee;
@@ -33,9 +34,29 @@ export const CashManagement: React.FC<CashManagementProps> = ({
   // Modal States
   const [isRequestModalOpen, setIsRequestModalOpen] = useState(false);
   const [isOpModalOpen, setIsOpModalOpen] = useState(false);
-  const [selectedReceipt, setSelectedReceipt] = useState<ActiveSession | null>(null);
+  const [receiptModal, setReceiptModal] = useState<{ open: boolean; session: ActiveSession | null; receipt: any | null; loading: boolean }>({ open: false, session: null, receipt: null, loading: false });
   
   // Forms
+  // Handle receipt view - fetch from DB API
+  const handleViewReceipt = async (session: ActiveSession) => {
+    setReceiptModal({ open: true, session, receipt: null, loading: true });
+    try {
+      const response = await fetch(`/api/receipts/appointment/${session.id}`);
+      if (response.ok) {
+        const result = await response.json();
+        const receipts = Array.isArray(result) ? result : (result.data || []);
+        if (receipts.length > 0) {
+          setReceiptModal({ open: true, session, receipt: receipts[0], loading: false });
+          return;
+        }
+      }
+      setReceiptModal(prev => ({ ...prev, loading: false }));
+    } catch (error) {
+      console.error('Error fetching receipt:', error);
+      setReceiptModal(prev => ({ ...prev, loading: false }));
+    }
+  };
+
   const [requestForm, setRequestForm] = useState({ amount: '', reason: '' });
   const [opForm, setOpForm] = useState({ type: 'OUT' as 'IN' | 'OUT', category: '', amount: '', description: '' });
 
@@ -549,7 +570,7 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                             <td className="px-6 py-4 text-center">
                               {txn.type === 'session' && session && (
                                 <button
-                                  onClick={() => setSelectedReceipt(session)}
+                                  onClick={() => handleViewReceipt(session)}
                                   className="p-2 rounded-lg bg-slate-700/50 hover:bg-indigo-600 text-slate-400 hover:text-white transition-colors"
                                   title={t('labels.viewReceipt', 'View Receipt')}
                                 >
@@ -757,315 +778,33 @@ export const CashManagement: React.FC<CashManagementProps> = ({
         </div>
       )}
 
-      {/* Receipt Modal */}
-      {selectedReceipt && (() => {
-        // Calculate duration
-        const startTime = selectedReceipt.startTime;
-        const endTime = selectedReceipt.endTime || Date.now();
-        const durationMs = endTime - startTime;
-        const durationMins = Math.round(durationMs / (1000 * 60));
-        
-        // Find store details
-        const receiptStore = stores.find(s => s.storeId === selectedReceipt.storeId || s.id === selectedReceipt.storeId);
-        const storeName = selectedReceipt.storeName || receiptStore?.name || 'Salon';
-        const storeAddress = receiptStore?.address || '';
-        
-        return (
-        <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="bg-slate-900 w-full max-w-md rounded-3xl shadow-2xl border border-slate-700 overflow-hidden">
-             {/* Header - Store Branding */}
-             <div className="bg-gradient-to-r from-indigo-600 to-indigo-700 p-5 text-center">
-                <div className="flex justify-end mb-2">
-                   <button onClick={() => setSelectedReceipt(null)} className="text-white/80 hover:text-white p-1">
-                      <X className="w-5 h-5" />
-                   </button>
-                </div>
-                <div className="flex justify-center mb-3">
-                   <div className="bg-white/20 p-3 rounded-2xl">
-                      <Receipt className="w-8 h-8 text-white" />
-                   </div>
-                </div>
-                <h2 className="text-2xl font-black text-white">{storeName}</h2>
-                {storeAddress && (
-                  <p className="text-indigo-200 text-sm mt-1">{storeAddress}</p>
-                )}
-                <div className="mt-3 pt-3 border-t border-white/20">
-                   <p className="text-white/90 font-bold text-lg">
-                     {new Date(endTime).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' })}
-                   </p>
-                </div>
-             </div>
-
-             {/* Content */}
-             <div className="p-5 space-y-4 max-h-[55vh] overflow-y-auto">
-                {/* Receipt Number & Timing */}
-                <div className="bg-slate-800/70 rounded-xl p-4 space-y-3">
-                   <div className="flex justify-between items-center text-sm">
-                      <span className="text-slate-500">Receipt #</span>
-                      <span className="text-white font-mono font-bold">{selectedReceipt.id.slice(-8).toUpperCase()}</span>
-                   </div>
-                   <div className="grid grid-cols-3 gap-2 pt-2 border-t border-slate-700/50">
-                      <div className="text-center">
-                         <p className="text-[10px] text-slate-500 uppercase mb-1">Start</p>
-                         <p className="text-white font-bold text-sm">
-                           {new Date(startTime).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' })}
-                         </p>
-                      </div>
-                      <div className="text-center border-x border-slate-700/50">
-                         <p className="text-[10px] text-slate-500 uppercase mb-1">End</p>
-                         <p className="text-white font-bold text-sm">
-                           {new Date(endTime).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' })} </p>
-                      </div>
-                      <div className="text-center">
-                         <p className="text-[10px] text-slate-500 uppercase mb-1">Duration</p>
-                         <p className="text-emerald-400 font-bold text-sm">{durationMins} min</p>
-                      </div>
-                   </div>
-                </div>
-
-                {/* Client & Stylist Info */}
-                <div className="flex gap-3">
-                   <div className="flex-1 bg-slate-800/50 rounded-xl p-3">
-                      <p className="text-[10px] text-slate-500 uppercase mb-1">Customer</p>
-                      <div className="flex items-center gap-2">
-                         <div className="w-8 h-8 bg-indigo-500/20 rounded-lg flex items-center justify-center text-indigo-400 font-bold text-sm">
-                            {(selectedReceipt.client?.name || 'G').charAt(0)}
-                         </div>
-                         <div>
-                            <p className="text-white font-bold text-sm">{selectedReceipt.client?.name || 'Walk-in'}</p>
-                            {selectedReceipt.client?.phone && (
-                              <p className="text-slate-500 text-xs">{selectedReceipt.client.phone}</p>
-                            )}
-                         </div>
-                      </div>
-                   </div>
-                   {selectedReceipt.employeeName && (
-                     <div className="flex-1 bg-slate-800/50 rounded-xl p-3">
-                        <p className="text-[10px] text-slate-500 uppercase mb-1">Served By</p>
-                        <div className="flex items-center gap-2">
-                           <div className="w-8 h-8 bg-emerald-500/20 rounded-lg flex items-center justify-center text-emerald-400 font-bold text-sm">
-                              {selectedReceipt.employeeName.charAt(0)}
-                           </div>
-                           <p className="text-white font-bold text-sm">{selectedReceipt.employeeName}</p>
-                        </div>
-                     </div>
-                   )}
-                </div>
-
-                {/* Services List */}
-                <div className="bg-slate-800/50 rounded-xl border border-slate-700 overflow-hidden">
-                   <div className="px-4 py-3 border-b border-slate-700/50 flex justify-between items-center">
-                      <h5 className="text-xs font-bold text-slate-500 uppercase tracking-wider">{t('labels.services', 'Services')}</h5>
-                      <span className="text-xs text-slate-500">{selectedReceipt.services.length} item(s)</span>
-                   </div>
-                   <div className="divide-y divide-slate-700/50">
-                      {selectedReceipt.services.map((service, idx) => (
-                        <div key={idx} className="flex justify-between items-center px-4 py-3">
-                           <span className="text-slate-300">{service.name}</span>
-                           <span className="text-white font-mono font-medium">{formatCurrency(service.price)}</span>
-                        </div>
-                      ))}
-                   </div>
-                   <div className="px-4 py-3 border-t border-slate-700/50 flex justify-between items-center bg-slate-800/80">
-                      <span className="text-slate-400 font-medium">Subtotal</span>
-                      <span className="text-white font-mono font-bold">{formatCurrency(selectedReceipt.totalAmount || 0)}</span>
-                   </div>
-                </div>
-
-                {/* Tip */}
-                {(selectedReceipt.tipAmount as number) > 0 && (
-                  <div className="flex justify-between items-center px-4 py-3 bg-pink-500/10 rounded-xl border border-pink-500/20">
-                     <span className="flex items-center gap-2 text-pink-400">
-                        <Heart className="w-4 h-4" /> {t('labels.tip', 'Gratuity')}
-                     </span>
-                     <span className="text-pink-400 font-mono font-bold">+{formatCurrency(selectedReceipt.tipAmount as number)}</span>
-                  </div>
-                )}
-
-                {/* Payment Breakdown */}
-                <div className="bg-slate-800/50 rounded-xl border border-slate-700 overflow-hidden">
-                   <div className="px-4 py-3 border-b border-slate-700/50">
-                      <h5 className="text-xs font-bold text-slate-500 uppercase tracking-wider">{t('labels.paymentBreakdown', 'Payment Method')}</h5>
-                   </div>
-                   <div className="divide-y divide-slate-700/50">
-                      {selectedReceipt.splitPayments?.[PaymentMethod.CASH] ? (
-                        <div className="flex justify-between items-center px-4 py-3">
-                           <span className="flex items-center gap-2 text-green-400">
-                              <Banknote className="w-4 h-4" /> {t('labels.cash', 'Cash')}
-                           </span>
-                           <span className="text-green-400 font-mono font-medium">{formatCurrency(selectedReceipt.splitPayments[PaymentMethod.CASH])}</span>
-                        </div>
-                      ) : null}
-                      {selectedReceipt.splitPayments?.[PaymentMethod.UPI] ? (
-                        <div className="flex justify-between items-center px-4 py-3">
-                           <span className="flex items-center gap-2 text-orange-400">
-                              <IndianRupee className="w-4 h-4" /> {t('labels.upi', 'UPI')}
-                           </span>
-                           <span className="text-orange-400 font-mono font-medium">{formatCurrency(selectedReceipt.splitPayments[PaymentMethod.UPI])}</span>
-                        </div>
-                      ) : null}
-                      {selectedReceipt.splitPayments?.[PaymentMethod.ONLINE] ? (
-                        <div className="flex justify-between items-center px-4 py-3">
-                           <span className="flex items-center gap-2 text-blue-400">
-                              <CreditCard className="w-4 h-4" /> {t('labels.card', 'Card/Online')}
-                           </span>
-                           <span className="text-blue-400 font-mono font-medium">{formatCurrency(selectedReceipt.splitPayments[PaymentMethod.ONLINE])}</span>
-                        </div>
-                      ) : null}
-                      {!selectedReceipt.splitPayments && selectedReceipt.paymentMethod && (
-                        <div className="flex justify-between items-center px-4 py-3">
-                           <span className="text-slate-300">{selectedReceipt.paymentMethod}</span>
-                           <span className="text-white font-mono font-medium">{formatCurrency((selectedReceipt.totalAmount || 0) + (selectedReceipt.tipAmount || 0))}</span>
-                        </div>
-                      )}
-                   </div>
-                </div>
-
-                {/* Grand Total */}
-                <div className="bg-gradient-to-r from-indigo-600 to-indigo-700 rounded-xl p-4">
-                   <div className="flex justify-between items-center">
-                      <div>
-                         <span className="text-indigo-200 text-xs uppercase font-bold">{t('labels.grandTotal', 'Total Amount')}</span>
-                         <p className="text-white/60 text-[10px]">Including all taxes</p>
-                      </div>
-                      <span className="text-3xl font-black text-white">
-                        {formatCurrency((selectedReceipt.totalAmount || 0) + ((selectedReceipt.tipAmount as number) || 0))}
-                      </span>
-                   </div>
-                </div>
-
-                {/* Thank You Message */}
-                <div className="text-center py-3">
-                   <p className="text-slate-400 text-sm">Thank you for visiting!</p>
-                   <p className="text-slate-500 text-xs mt-1">We hope to see you again soon.</p>
-                </div>
-             </div>
-
-             {/* Footer */}
-             <div className="p-4 border-t border-slate-700 bg-slate-800/50 space-y-3">
-                {/* Print & Share Buttons */}
-                <div className="flex gap-3">
-                   <button
-                      onClick={() => {
-                        // Create printable receipt
-                        const printContent = `
-                          <html>
-                            <head>
-                              <title>Receipt - ${storeName}</title>
-                              <style>
-                                body { font-family: 'Segoe UI', sans-serif; max-width: 300px; margin: 0 auto; padding: 20px; }
-                                .header { text-align: center; border-bottom: 2px dashed #ccc; padding-bottom: 15px; margin-bottom: 15px; }
-                                .store-name { font-size: 24px; font-weight: bold; margin-bottom: 5px; }
-                                .store-address { font-size: 12px; color: #666; }
-                                .date { font-size: 14px; margin-top: 10px; }
-                                .section { margin: 15px 0; }
-                                .section-title { font-size: 11px; font-weight: bold; text-transform: uppercase; color: #666; border-bottom: 1px solid #eee; padding-bottom: 5px; margin-bottom: 10px; }
-                                .row { display: flex; justify-content: space-between; padding: 5px 0; font-size: 13px; }
-                                .time-row { display: flex; justify-content: space-around; text-align: center; margin: 10px 0; }
-                                .time-item { flex: 1; }
-                                .time-label { font-size: 10px; color: #666; text-transform: uppercase; }
-                                .time-value { font-size: 14px; font-weight: bold; }
-                                .total { font-size: 20px; font-weight: bold; text-align: right; border-top: 2px solid #000; padding-top: 10px; margin-top: 10px; }
-                                .footer { text-align: center; margin-top: 20px; padding-top: 15px; border-top: 2px dashed #ccc; font-size: 12px; color: #666; }
-                                .receipt-no { font-size: 11px; color: #888; }
-                              </style>
-                            </head>
-                            <body>
-                              <div class="header">
-                                <div class="store-name">${storeName}</div>
-                                ${storeAddress ? `<div class="store-address">${storeAddress}</div>` : ''}
-                                <div class="date">${new Date(endTime).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' })}</div>
-                                <div class="receipt-no">Receipt #${selectedReceipt.id.slice(-8).toUpperCase()}</div>
-                              </div>
-                              
-                              <div class="time-row">
-                                <div class="time-item"><div class="time-label">Start</div><div class="time-value">${new Date(startTime).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' })}</div></div>
-                                <div class="time-item"><div class="time-label">End</div><div class="time-value">${new Date(endTime).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' })}</div></div>
-                                <div class="time-item"><div class="time-label">Duration</div><div class="time-value">${durationMins} min</div></div>
-                              </div>
-                              
-                              <div class="section">
-                                <div class="row"><span>Customer:</span><span>${selectedReceipt.client?.name || 'Walk-in'}</span></div>
-                                ${selectedReceipt.employeeName ? `<div class="row"><span>Served by:</span><span>${selectedReceipt.employeeName}</span></div>` : ''}
-                              </div>
-                              
-                              <div class="section">
-                                <div class="section-title">Services</div>
-                                ${selectedReceipt.services.map(s => `<div class="row"><span>${s.name}</span><span>₹${s.price}</span></div>`).join('')}
-                              </div>
-                              
-                              ${(selectedReceipt.tipAmount as number) > 0 ? `<div class="row"><span>Gratuity</span><span>+₹${selectedReceipt.tipAmount}</span></div>` : ''}
-                              
-                              <div class="section">
-                                <div class="section-title">Payment</div>
-                                ${selectedReceipt.splitPayments?.[PaymentMethod.CASH] ? `<div class="row"><span>Cash</span><span>₹${selectedReceipt.splitPayments[PaymentMethod.CASH]}</span></div>` : ''}
-                                ${selectedReceipt.splitPayments?.[PaymentMethod.UPI] ? `<div class="row"><span>UPI</span><span>₹${selectedReceipt.splitPayments[PaymentMethod.UPI]}</span></div>` : ''}
-                                ${selectedReceipt.splitPayments?.[PaymentMethod.ONLINE] ? `<div class="row"><span>Card/Online</span><span>₹${selectedReceipt.splitPayments[PaymentMethod.ONLINE]}</span></div>` : ''}
-                              </div>
-                              
-                              <div class="total">Total: ₹${(selectedReceipt.totalAmount || 0) + ((selectedReceipt.tipAmount as number) || 0)}</div>
-                              
-                              <div class="footer">
-                                <p>Thank you for visiting!</p>
-                                <p>We hope to see you again soon.</p>
-                              </div>
-                            </body>
-                          </html>
-                        `;
-                        const printWindow = window.open('', '_blank', 'width=400,height=600');
-                        if (printWindow) {
-                          printWindow.document.write(printContent);
-                          printWindow.document.close();
-                          printWindow.focus();
-                          setTimeout(() => printWindow.print(), 250);
-                        }
-                      }}
-                      className="flex-1 py-3 bg-indigo-600 hover:bg-indigo-500 text-white font-bold rounded-xl transition-colors flex items-center justify-center gap-2"
-                   >
-                      <Printer className="w-4 h-4" /> Print
-                   </button>
-                   <button
-                      onClick={async () => {
-                        const shareText = `Receipt from ${storeName}\n` +
-                          `Date: ${new Date(endTime).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric' })}\n` +
-                          `Customer: ${selectedReceipt.client?.name || 'Walk-in'}\n` +
-                          `Services: ${selectedReceipt.services.map(s => s.name).join(', ')}\n` +
-                          `Duration: ${durationMins} min\n` +
-                          `Total: ₹${(selectedReceipt.totalAmount || 0) + ((selectedReceipt.tipAmount as number) || 0)}\n` +
-                          `\nThank you for visiting!`;
-                        
-                        if (navigator.share) {
-                          try {
-                            await navigator.share({
-                              title: `Receipt - ${storeName}`,
-                              text: shareText
-                            });
-                          } catch (err) {
-                            // User cancelled or share failed
-                            console.log('Share cancelled');
-                          }
-                        } else {
-                          // Fallback: copy to clipboard
-                          await navigator.clipboard.writeText(shareText);
-                          toast.success('Copied!', 'Receipt details copied to clipboard');
-                        }
-                      }}
-                      className="flex-1 py-3 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl transition-colors flex items-center justify-center gap-2"
-                   >
-                      <Share2 className="w-4 h-4" /> Share
-                   </button>
-                </div>
-                <button
-                   onClick={() => setSelectedReceipt(null)}
-                   className="w-full py-3 bg-slate-700 hover:bg-slate-600 text-white font-bold rounded-xl transition-colors"
-                >
-                   {t('common:close', 'Close')}
-                </button>
-             </div>
+      {/* Receipt Modal - fetches from DB API */}
+      {receiptModal.loading && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/80 backdrop-blur-sm">
+          <div className="flex flex-col items-center gap-3">
+            <Loader2 className="w-8 h-8 text-indigo-400 animate-spin" />
+            <p className="text-slate-300 text-sm">Loading receipt...</p>
           </div>
         </div>
-        );
-      })()}
+      )}
+      {receiptModal.open && receiptModal.session && (
+        <ReceiptModal
+          appointment={{
+            appointmentId: receiptModal.session.id,
+            appointmentNumber: `SESSION-${receiptModal.session.id.slice(-8)}`,
+            customerName: receiptModal.session.client?.name || 'Guest',
+            customerPhone: receiptModal.session.client?.phone || '',
+            storeId: receiptModal.session.storeId || '',
+            appointmentDate: new Date(receiptModal.session.endTime || receiptModal.session.startTime).toISOString().split('T')[0],
+            appointmentStartTime: new Date(receiptModal.session.startTime).toTimeString().slice(0, 5),
+            estimatedAmount: receiptModal.session.totalAmount,
+            assignedStaffId: receiptModal.session.employeeId,
+          }}
+          store={stores.find(s => s.storeId === receiptModal.session?.storeId || s.id === receiptModal.session?.storeId) || null}
+          onClose={() => setReceiptModal({ open: false, session: null, receipt: null, loading: false })}
+          staff={{ [receiptModal.session.employeeId || '']: receiptModal.session.employeeName || 'Staff' }}
+        />
+      )}
 
       {/* Add Operation Modal */}
       {isOpModalOpen && (

@@ -50,7 +50,21 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ appointment, store, 
 
         // If no receipt found, create a new one
         const staffName = appointment.assignedStaffId ? staff[appointment.assignedStaffId] || 'Staff' : undefined;
-        const rewardsPoints = Math.floor(appointment.estimatedAmount / 100) * 10;
+
+        // Fetch actual loyalty points from DB for non-guest clients
+        let rewardsPoints = 0;
+        const isGuest = !appointment.customerPhone || appointment.customerName?.toLowerCase() === 'guest' || appointment.customerName?.startsWith('Guest_');
+        if (!isGuest && appointment.customerPhone) {
+          try {
+            const loyaltyRes = await fetch(`/api/loyalty/${encodeURIComponent(appointment.customerPhone)}/balance?businessId=`);
+            if (loyaltyRes.ok) {
+              const loyaltyData = await loyaltyRes.json();
+              rewardsPoints = loyaltyData.currentPoints || 0;
+            }
+          } catch (e) {
+            console.log('[ReceiptModal] Could not fetch loyalty points');
+          }
+        }
 
         const payload = {
           appointmentId: appointment.appointmentId,
@@ -130,8 +144,8 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ appointment, store, 
   const staffName = receiptData?.staff_name || 
     (appointment.assignedStaffId ? staff[appointment.assignedStaffId] || 'Staff Member' : 'N/A');
   
-  const rewardsPoints = receiptData?.rewards_points || 
-    Math.floor(appointment.estimatedAmount / 100) * 10;
+  const isGuestClient = !appointment.customerPhone || appointment.customerName?.toLowerCase() === 'guest' || appointment.customerName?.startsWith('Guest_');
+  const rewardsPoints = isGuestClient ? 0 : (receiptData?.rewards_points || 0);
   
   const receiptAmount = receiptData?.amount || appointment.estimatedAmount;
   const paymentMethod = receiptData?.payment_method || 'CASH';
@@ -372,8 +386,8 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ appointment, store, 
             </div>
           </div>
 
-          {/* Rewards Section */}
-          {rewardsPoints > 0 && (
+          {/* Rewards Section - only for registered clients with points */}
+          {rewardsPoints > 0 && !isGuestClient && (
             <div className="border-2 border-amber-300 rounded-lg p-3 bg-amber-50 space-y-1 print:border print:border-amber-300 print:rounded-none print:p-3 print:bg-white print:space-y-1">
               <div className="flex items-center gap-2">
                 <span className="text-xl print:text-lg">⭐</span>

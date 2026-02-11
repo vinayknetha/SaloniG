@@ -12484,11 +12484,11 @@ app.post('/api/clock/out', writeLimiter, async (req, res) => {
     const timezoneResult = await pool.query(`
       SELECT
         (CURRENT_TIMESTAMP AT TIME ZONE $1)::date as today,
-        (CURRENT_TIMESTAMP AT TIME ZONE $1)::text as now
+        CURRENT_TIMESTAMP as now
     `, [storeTimezone]);
 
     const today = timezoneResult.rows[0].today;
-    const now = timezoneResult.rows[0].now;
+    const now = timezoneResult.rows[0].now; // proper JS Date from pg driver
 
     // Find active clock-in record
     let whereClause = 'staff_id = $1 AND clock_date = $2 AND status = \'clocked_in\' AND clock_out_time IS NULL AND is_deleted = false';
@@ -12514,7 +12514,7 @@ app.post('/api/clock/out', writeLimiter, async (req, res) => {
     const activeClockId = existingResult.rows[0].clock_id;
     const clockInTime = new Date(existingResult.rows[0].clock_in_time);
 
-    // Calculate actual hours worked
+    // Calculate actual hours worked (both now and clockInTime are proper JS Dates in UTC)
     const actualHoursRaw = (now.getTime() - clockInTime.getTime()) / (1000 * 60 * 60);
     const breakHoursNum = parseFloat(breakHours || 0);
     const actualHours = Math.max(0, actualHoursRaw - breakHoursNum);
