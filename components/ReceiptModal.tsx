@@ -73,6 +73,16 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ appointment, store, 
   const receiptAmount = receiptData?.amount || appointment.estimatedAmount;
   const paymentMethod = receiptData?.payment_method || 'CASH';
 
+  // Parse services from receipt data (stored as JSONB in DB)
+  const services: any[] = (() => {
+    if (!receiptData?.services) return [];
+    if (Array.isArray(receiptData.services)) return receiptData.services;
+    if (typeof receiptData.services === 'string') {
+      try { return JSON.parse(receiptData.services); } catch { return []; }
+    }
+    return [];
+  })();
+
   const handlePrint = () => {
     // Create a temporary print stylesheet
     const printStyle = document.createElement('style');
@@ -275,12 +285,28 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ appointment, store, 
           </div>
 
           {/* Services */}
-          <div className="space-y-1 py-2 border-t border-b border-dashed border-slate-300 print:space-y-2 print:py-2">
+          <div className="space-y-2 py-2 border-t border-b border-dashed border-slate-300 print:space-y-2 print:py-2">
             <p className="text-xs font-semibold text-slate-600 uppercase tracking-wide mb-1 print:text-xs print:mb-1">Services</p>
-            <div className="flex items-center justify-between">
-              <p className="text-slate-800 font-medium text-sm print:text-sm">1. Salon Service</p>
-              <p className="text-slate-800 font-medium text-sm print:text-sm">₹{receiptAmount}</p>
-            </div>
+            {services.length > 0 ? services.map((svc: any, idx: number) => (
+              <div key={idx} className="mb-1">
+                <div className="flex items-center justify-between">
+                  <p className="text-slate-800 font-medium text-sm print:text-sm">{idx + 1}. {svc.name}</p>
+                  <p className="text-slate-800 font-medium text-sm print:text-sm">₹{Number(svc.price || 0).toFixed(2)}</p>
+                </div>
+                {(svc.startedAt || svc.completedAt) && (
+                  <p className="text-xs text-slate-500 pl-3 print:text-xs print:pl-2">
+                    {svc.startedAt && `Start: ${new Date(svc.startedAt).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' })}`}
+                    {svc.startedAt && svc.completedAt && ' — '}
+                    {svc.completedAt && `End: ${new Date(svc.completedAt).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' })}`}
+                  </p>
+                )}
+              </div>
+            )) : (
+              <div className="flex items-center justify-between">
+                <p className="text-slate-800 font-medium text-sm print:text-sm">1. Salon Service</p>
+                <p className="text-slate-800 font-medium text-sm print:text-sm">₹{receiptAmount}</p>
+              </div>
+            )}
             {staffName && staffName !== 'N/A' && (
               <p className="text-xs text-slate-500 pl-3 print:text-xs print:pl-2">Service by: {staffName}</p>
             )}

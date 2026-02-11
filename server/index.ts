@@ -14511,7 +14511,7 @@ app.delete('/api/superadmin/kb/folders/:folderId', writeLimiter, async (req, res
 // Save/Create receipt
 app.post('/api/receipts', writeLimiter, async (req, res) => {
   try {
-    const { appointmentId, storeId, customerName, customerPhone, staffId, staffName, receiptNumber, amount, paymentMethod, rewardsPoints, notes } = req.body;
+    const { appointmentId, storeId, customerName, customerPhone, staffId, staffName, receiptNumber, amount, paymentMethod, rewardsPoints, notes, services } = req.body;
 
     if (!appointmentId || !storeId || !customerName || !receiptNumber || amount === undefined) {
       return sendError(res, 400, 'MISSING_FIELDS', 'Missing required fields');
@@ -14520,10 +14520,10 @@ app.post('/api/receipts', writeLimiter, async (req, res) => {
     const result = await pool.query(
       `INSERT INTO receipts (
         appointment_id, store_id, customer_name, customer_phone, staff_id, staff_name,
-        receipt_number, amount, payment_method, rewards_points, notes
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+        receipt_number, amount, payment_method, rewards_points, notes, services
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
       RETURNING *`,
-      [appointmentId, storeId, customerName, customerPhone || null, staffId || null, staffName || null, receiptNumber, amount, paymentMethod || null, rewardsPoints || 0, notes || null]
+      [appointmentId, storeId, customerName, customerPhone || null, staffId || null, staffName || null, receiptNumber, amount, paymentMethod || null, rewardsPoints || 0, notes || null, services ? JSON.stringify(services) : null]
     );
 
     return sendCreated(res, result.rows[0], 'Receipt saved successfully');

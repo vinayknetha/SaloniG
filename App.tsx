@@ -1755,6 +1755,14 @@ const App: React.FC = () => {
         try {
           const savedSession = await response.json();
           const sessionId = savedSession.id || completedSession.id;
+          // Build services array with name, price, start/end times for receipt
+          const receiptServices = (completedSession.services || []).map(svc => ({
+            name: svc.name,
+            price: svc.price,
+            startedAt: svc.startedAt || null,
+            completedAt: svc.completedAt || null,
+          }));
+
           fetch('/api/receipts', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -1769,6 +1777,7 @@ const App: React.FC = () => {
               amount: completedSession.totalAmount || 0,
               paymentMethod: completedSession.paymentMethod || method || 'CASH',
               rewardsPoints: 0,
+              services: receiptServices,
             }),
           }).catch(err => console.error('Receipt save failed:', err));
         } catch (e) {
