@@ -1232,7 +1232,15 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
                       value={actualCash}
                       onChange={(e) => setActualCash(e.target.value)}
                       placeholder="Enter actual cash"
-                      className="w-full pl-10 pr-4 py-3 bg-slate-900 border border-slate-700 rounded-xl text-white text-lg font-bold placeholder-slate-500 focus:outline-none focus:border-red-500"
+                      className={`w-full pl-10 pr-4 py-3 bg-slate-900 border rounded-xl text-white text-lg font-bold placeholder-slate-500 focus:outline-none ${
+                        actualCash && closingCash
+                          ? parseFloat(actualCash) === parseFloat(closingCash)
+                            ? 'border-green-500 focus:border-green-500'
+                            : parseFloat(actualCash) > parseFloat(closingCash)
+                              ? 'border-green-500 focus:border-green-500'
+                              : 'border-red-500 focus:border-red-500'
+                          : 'border-slate-700 focus:border-indigo-500'
+                      }`}
                     />
                   </div>
                   <p className="text-xs text-slate-500 mt-1">Count the physical cash in the drawer</p>

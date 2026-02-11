@@ -7918,7 +7918,7 @@ app.post('/api/store-operations/force-clockout-all/:storeId', async (req, res) =
           status = 'clocked_out',
           updated_at = $1,
           actual_hours = $3,
-          clock_out_notes = CONCAT(COALESCE(clock_out_notes, ''), $4)
+          clock_out_notes = CONCAT(COALESCE(clock_out_notes, ''), $4::text)
         WHERE clock_id = $2
       `, [now, record.clock_id, actualHours, noteText]);
     }));
@@ -7927,8 +7927,8 @@ app.post('/api/store-operations/force-clockout-all/:storeId', async (req, res) =
     const staffIds = clockedInResult.rows.map(r => r.staff_id);
     await pool.query(`
       UPDATE employee_tracking_sessions
-      SET end_time = $1, end_reason = 'force_clockout', updated_at = $1
-      WHERE staff_id = ANY($2) AND end_time IS NULL
+      SET ended_at = $1, end_reason = 'force_clockout', status = 'ended', updated_at = $1
+      WHERE staff_id = ANY($2) AND ended_at IS NULL AND status = 'active'
     `, [now, staffIds]);
 
     const staffNames = clockedInResult.rows.map(r => r.name).join(', ');
