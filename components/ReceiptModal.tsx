@@ -27,19 +27,21 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ appointment, store, 
 
   if (!appointment || !store) return null;
 
-  // Fetch or create receipt from database when modal opens
+  // Fetch existing receipt from database when modal opens (read-only, no auto-create)
   useEffect(() => {
-    const fetchOrCreateReceipt = async () => {
+    let cancelled = false;
+
+    const fetchReceipt = async () => {
       setLoading(true);
       try {
-        // First, try to fetch existing receipt
         const fetchResponse = await fetch(`/api/receipts/appointment/${appointment.appointmentId}`);
+        if (cancelled) return;
+
         if (fetchResponse.ok) {
           const result = await fetchResponse.json();
           const receipts = Array.isArray(result) ? result : (result.data || []);
           
           if (receipts.length > 0) {
-            // Use existing receipt from database
             const receipt = receipts[0];
             console.log('[ReceiptModal] Using existing receipt from database:', receipt);
             setReceiptData(receipt);
@@ -48,7 +50,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ appointment, store, 
           }
         }
 
-        // If no receipt found, create a new one
+        // No receipt found — build display data from the appointment itself (no DB save)
         const staffName = appointment.assignedStaffId ? staff[appointment.assignedStaffId] || 'Staff' : undefined;
 
         // Fetch actual loyalty points from DB for non-guest clients
@@ -57,7 +59,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ appointment, store, 
         if (!isGuest && appointment.customerPhone) {
           try {
             const loyaltyRes = await fetch(`/api/loyalty/${encodeURIComponent(appointment.customerPhone)}/balance?businessId=`);
-            if (loyaltyRes.ok) {
+            if (!cancelled && loyaltyRes.ok) {
               const loyaltyData = await loyaltyRes.json();
               rewardsPoints = loyaltyData.currentPoints || 0;
             }
@@ -66,43 +68,31 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ appointment, store, 
           }
         }
 
-        const payload = {
-          appointmentId: appointment.appointmentId,
-          storeId: appointment.storeId,
-          customerName: appointment.customerName,
-          customerPhone: appointment.customerPhone,
-          staffId: appointment.assignedStaffId,
-          staffName: staffName,
-          receiptNumber: appointment.appointmentNumber,
+        if (cancelled) return;
+
+        // Use in-memory receipt data for display (not persisted until explicit save)
+        setReceiptData({
+          appointment_id: appointment.appointmentId,
+          store_id: appointment.storeId,
+          customer_name: appointment.customerName,
+          customer_phone: appointment.customerPhone,
+          staff_id: appointment.assignedStaffId,
+          staff_name: staffName,
+          receipt_number: appointment.appointmentNumber,
           amount: appointment.estimatedAmount,
-          paymentMethod: 'CASH',
-          rewardsPoints: rewardsPoints,
-        };
-
-        console.log('[ReceiptModal] Creating new receipt:', payload);
-
-        const createResponse = await fetch('/api/receipts', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
+          payment_method: 'CASH',
+          rewards_points: rewardsPoints,
+          receipt_date: new Date().toISOString(),
         });
-
-        const result = await createResponse.json();
-        
-        if (!createResponse.ok) {
-          console.error('[ReceiptModal] Failed to create receipt:', createResponse.status, result);
-        } else {
-          console.log('[ReceiptModal] Receipt created successfully:', result);
-          setReceiptData(result.data || result);
-        }
       } catch (error) {
-        console.error('[ReceiptModal] Error handling receipt:', error);
+        console.error('[ReceiptModal] Error fetching receipt:', error);
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     };
 
-    fetchOrCreateReceipt();
+    fetchReceipt();
+    return () => { cancelled = true; };
   }, [appointment?.appointmentId]);
 
   // Parse date and time with better error handling

@@ -1750,6 +1750,32 @@ const App: React.FC = () => {
         console.error('Failed to save session to database');
       }
 
+      // Save receipt to database on session completion
+      if (response.ok) {
+        try {
+          const savedSession = await response.json();
+          const sessionId = savedSession.id || completedSession.id;
+          fetch('/api/receipts', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              appointmentId: sessionId,
+              storeId: barber.currentUser?.storeId || '',
+              customerName: client?.name || 'Walk-in',
+              customerPhone: client?.phone || '',
+              staffId: barber.currentUser?.staffId || barber.currentUser?.id,
+              staffName: barber.currentUser?.name || '',
+              receiptNumber: `RCP-${Date.now()}`,
+              amount: completedSession.totalAmount || 0,
+              paymentMethod: completedSession.paymentMethod || method || 'CASH',
+              rewardsPoints: 0,
+            }),
+          }).catch(err => console.error('Receipt save failed:', err));
+        } catch (e) {
+          console.error('Receipt save error:', e);
+        }
+      }
+
       // Auto-award loyalty points for non-guest clients
       if (client?.phone && !client?.isGuest && response.ok && barber.currentUser?.businessId) {
         fetch(`/api/loyalty/${encodeURIComponent(client.phone)}/earn`, {
