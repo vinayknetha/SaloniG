@@ -24,15 +24,18 @@ interface ReceiptModalProps {
   businessId?: string;
 }
 
-export const ReceiptModal: React.FC<ReceiptModalProps> = ({ appointment, store, onClose, staff, receipt, businessName, businessId }) => {
+export const ReceiptModal: React.FC<ReceiptModalProps> = ({ appointment, store, onClose, staff, receipt, businessName: businessNameProp, businessId }) => {
   const receiptData = receipt || null;
   const [customerCode, setCustomerCode] = useState<string>('');
   const [loyaltyPoints, setLoyaltyPoints] = useState<number>(0);
   const [lifetimePoints, setLifetimePoints] = useState<number>(0);
+  const [fetchedBusinessName, setFetchedBusinessName] = useState<string>('');
 
   if (!appointment || !store) return null;
 
-  // Fetch customer code and loyalty balance if phone is available
+  const businessName = businessNameProp || fetchedBusinessName;
+
+  // Fetch customer code, loyalty balance, and business name
   useEffect(() => {
     const phone = appointment?.customerPhone;
     if (!phone) return;
@@ -43,7 +46,6 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ appointment, store, 
           const data = await res.json();
           const code = data?.data?.customer_code || data?.data?.customerCode || '';
           setCustomerCode(code);
-          // Also get businessId from profile if not passed as prop
           const profileBusinessId = businessId || data?.data?.business_id || '';
           // Fetch loyalty balance
           if (profileBusinessId) {
@@ -55,11 +57,21 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ appointment, store, 
                 setLifetimePoints(loyaltyData.lifetimePoints || 0);
               }
             } catch { /* ignore */ }
+            // Fetch business name if not provided as prop
+            if (!businessNameProp) {
+              try {
+                const bizRes = await fetch(`/api/businesses/${profileBusinessId}`);
+                if (bizRes.ok) {
+                  const bizData = await bizRes.json();
+                  setFetchedBusinessName(bizData?.data?.name || '');
+                }
+              } catch { /* ignore */ }
+            }
           }
         }
       } catch { /* ignore */ }
     })();
-  }, [appointment?.customerPhone, businessId]);
+  }, [appointment?.customerPhone, businessId, businessNameProp]);
 
   // Parse date — prefer receipt_date (actual bill completion time) over appointment fields
   let dateStr: string;
@@ -68,9 +80,18 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ appointment, store, 
     
     if (receiptData?.receipt_date) {
       // Use actual receipt timestamp from DB (most accurate)
-      displayDate = new Date(receiptData.receipt_date);
+      // PostgreSQL TIMESTAMP (without timezone) is UTC but may lack Z suffix
+      let dateVal = receiptData.receipt_date;
+      if (typeof dateVal === 'string' && !dateVal.endsWith('Z') && !dateVal.includes('+')) {
+        dateVal = dateVal + 'Z';
+      }
+      displayDate = new Date(dateVal);
     } else if (receiptData?.created_at) {
-      displayDate = new Date(receiptData.created_at);
+      let dateVal = receiptData.created_at;
+      if (typeof dateVal === 'string' && !dateVal.endsWith('Z') && !dateVal.includes('+')) {
+        dateVal = dateVal + 'Z';
+      }
+      displayDate = new Date(dateVal);
     } else {
       // Fallback to appointment date/time
       const dateOnly = appointment.appointmentDate?.trim() || '';
@@ -223,20 +244,20 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ appointment, store, 
             </div>
           )}
 
-          {/* Customer Code */}
-          {customerCode && (
-            <div className="bg-indigo-50 border border-indigo-200 rounded-xl p-4 mb-4 text-center">
-              <p className="text-indigo-400 text-xs font-medium uppercase tracking-wide mb-1">Your Customer Code</p>
-              <p className="text-3xl font-black text-indigo-600 tracking-[0.3em] font-mono">{customerCode}</p>
-              <p className="text-indigo-400 text-[10px] mt-1">Share this code on your next visit for faster check-in</p>
-            </div>
-          )}
-
           {/* Thank You Message */}
           <div className="text-center py-3">
             <p className="text-slate-600 font-medium">Thank you for visiting!</p>
             <p className="text-slate-400 text-xs mt-1">We hope to see you again soon</p>
           </div>
+
+          {/* Customer Code */}
+          {customerCode && (
+            <div className="bg-indigo-50 border border-indigo-200 rounded-xl p-4 mb-2 text-center">
+              <p className="text-indigo-400 text-xs font-medium uppercase tracking-wide mb-1">Your Customer Code</p>
+              <p className="text-3xl font-black text-indigo-600 tracking-[0.3em] font-mono">{customerCode}</p>
+              <p className="text-indigo-400 text-[10px] mt-1">Share this code on your next visit for faster check-in</p>
+            </div>
+          )}
         </div>
 
         {/* Footer with actions */}
