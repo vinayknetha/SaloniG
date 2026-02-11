@@ -79,19 +79,10 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ appointment, store, 
     let displayDate: Date;
     
     if (receiptData?.receipt_date) {
-      // Use actual receipt timestamp from DB (most accurate)
-      // PostgreSQL TIMESTAMP (without timezone) is UTC but may lack Z suffix
-      let dateVal = receiptData.receipt_date;
-      if (typeof dateVal === 'string' && !dateVal.endsWith('Z') && !dateVal.includes('+')) {
-        dateVal = dateVal + 'Z';
-      }
-      displayDate = new Date(dateVal);
+      // receipt_date from DB — server returns correct IST-aware Date via pg type parser
+      displayDate = new Date(receiptData.receipt_date);
     } else if (receiptData?.created_at) {
-      let dateVal = receiptData.created_at;
-      if (typeof dateVal === 'string' && !dateVal.endsWith('Z') && !dateVal.includes('+')) {
-        dateVal = dateVal + 'Z';
-      }
-      displayDate = new Date(dateVal);
+      displayDate = new Date(receiptData.created_at);
     } else {
       // Fallback to appointment date/time
       const dateOnly = appointment.appointmentDate?.trim() || '';

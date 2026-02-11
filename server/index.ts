@@ -224,11 +224,14 @@ const uploadDocument = multer({
   limits: { fileSize: 10 * 1024 * 1024 } // 10MB limit
 });
 
-// Fix timezone handling: parse TIMESTAMP WITHOUT TIME ZONE as IST
-// All stores operate in IST - TIMESTAMP columns store IST local times
+// Fix timezone handling: parse TIMESTAMP WITHOUT TIME ZONE as UTC
+// Neon DB stores UTC times in TIMESTAMP columns via CURRENT_TIMESTAMP.
+// The pg driver defaults to interpreting these as local time (wrong on non-UTC servers).
+// By appending '+00' we ensure they're correctly treated as UTC.
+// Frontend then converts to IST via toLocaleString({ timeZone: 'Asia/Kolkata' }).
 const TIMESTAMP_OID = 1114; // TIMESTAMP WITHOUT TIME ZONE
 const TIMESTAMPTZ_OID = 1184; // TIMESTAMP WITH TIME ZONE
-types.setTypeParser(TIMESTAMP_OID, (val: string) => val ? new Date(val + '+05:30') : null);
+types.setTypeParser(TIMESTAMP_OID, (val: string) => val ? new Date(val + '+00') : null);
 types.setTypeParser(TIMESTAMPTZ_OID, (val: string) => val ? new Date(val) : null);
 
 const pool = new Pool({
