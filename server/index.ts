@@ -7082,6 +7082,7 @@ app.get('/api/services/catalog', async (req, res) => {
                s.service_description as description, s.duration_minutes as duration,
                s.base_price as price, s.member_price as "memberPrice", s.status,
                s.gender_applicable as "genderApplicable",
+               s.sub_category as "subCategory",
                sc.category_id as "categoryId", sc.category_name as category,
                sc.category_code as "categoryCode"
         FROM services s
@@ -7117,7 +7118,7 @@ app.get('/api/services/catalog', async (req, res) => {
 // Create a new service
 app.post('/api/services', async (req, res) => {
   try {
-    const { name, description, duration, price, memberPrice, categoryId, genderApplicable, status, businessId } = req.body;
+    const { name, description, duration, price, memberPrice, categoryId, subCategory, genderApplicable, status, businessId } = req.body;
 
     if (!businessId) {
       return res.status(400).json({ error: 'businessId is required' });
@@ -7136,11 +7137,11 @@ app.post('/api/services', async (req, res) => {
       INSERT INTO services (
         business_id, service_code, service_name, service_description,
         duration_minutes, base_price, member_price, category_id,
-        gender_applicable, status
+        sub_category, gender_applicable, status
       ) VALUES (
-        $1, $2, $3, $4, $5, $6, $7, $8, $9, $10
+        $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11
       ) RETURNING service_id as id
-    `, [businessId, serviceCode, name, description, duration, price, memberPrice || null, categoryId, genderApplicable, status || 'active']);
+    `, [businessId, serviceCode, name, description, duration, price, memberPrice || null, categoryId, subCategory || null, genderApplicable, status || 'active']);
 
     res.json({ success: true, id: result.rows[0].id, code: serviceCode });
   } catch (error) {
@@ -7153,7 +7154,7 @@ app.post('/api/services', async (req, res) => {
 app.put('/api/services/:serviceId', async (req, res) => {
   try {
     const { serviceId } = req.params;
-    const { name, description, duration, price, memberPrice, categoryId, genderApplicable, status, businessId } = req.body;
+    const { name, description, duration, price, memberPrice, categoryId, subCategory, genderApplicable, status, businessId } = req.body;
 
     if (!businessId) {
       return res.status(400).json({ error: 'businessId is required' });
@@ -7177,11 +7178,12 @@ app.put('/api/services/:serviceId', async (req, res) => {
         base_price = $4,
         member_price = $5,
         category_id = $6,
-        gender_applicable = $7,
-        status = $8,
+        sub_category = $7,
+        gender_applicable = $8,
+        status = $9,
         updated_at = CURRENT_TIMESTAMP
-      WHERE service_id = $9
-    `, [name, description, duration, price, memberPrice || null, categoryId, genderApplicable, status, serviceId]);
+      WHERE service_id = $10
+    `, [name, description, duration, price, memberPrice || null, categoryId, subCategory || null, genderApplicable, status, serviceId]);
 
     res.json({ success: true });
   } catch (error) {

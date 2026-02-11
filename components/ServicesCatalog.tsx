@@ -19,6 +19,7 @@ interface Service {
   category: string;
   categoryId: string;
   categoryCode: string;
+  subCategory: string;
   genderApplicable: string;
   status: string;
 }
@@ -47,6 +48,7 @@ export const ServicesCatalog: React.FC<ServicesCatalogProps> = ({ businessId }) 
     price: 0,
     memberPrice: 0,
     categoryId: '',
+    subCategory: '',
     genderApplicable: 'unisex',
     status: 'active'
   });
@@ -122,6 +124,7 @@ export const ServicesCatalog: React.FC<ServicesCatalogProps> = ({ businessId }) 
       price: 0,
       memberPrice: 0,
       categoryId: categories[0]?.id || '',
+      subCategory: '',
       genderApplicable: 'unisex',
       status: 'active'
     });
@@ -137,6 +140,7 @@ export const ServicesCatalog: React.FC<ServicesCatalogProps> = ({ businessId }) 
       price: service.price,
       memberPrice: service.memberPrice || 0,
       categoryId: service.categoryId,
+      subCategory: service.subCategory || '',
       genderApplicable: service.genderApplicable || 'unisex',
       status: service.status
     });
@@ -456,6 +460,17 @@ export const ServicesCatalog: React.FC<ServicesCatalogProps> = ({ businessId }) 
                     ))}
                   </select>
                 </div>
+              </div>
+
+              <div>
+                <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Sub Category</label>
+                <input
+                  type="text"
+                  value={formData.subCategory}
+                  onChange={(e) => setFormData({ ...formData, subCategory: e.target.value })}
+                  className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none"
+                  placeholder="e.g. Cutting, Coloring, Treatment"
+                />
               </div>
 
               <div className="grid grid-cols-2 gap-4">
