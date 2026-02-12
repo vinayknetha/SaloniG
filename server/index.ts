@@ -4003,6 +4003,73 @@ app.get('/api/stores/:storeId/available-managers', async (req, res) => {
   }
 });
 
+// Get store staff open/close permissions
+app.get('/api/stores/:storeId/staff-permissions', async (req, res) => {
+  try {
+    const { storeId } = req.params;
+    if (!isValidUUID(storeId)) {
+      return sendBadRequest(res, 'Invalid store ID');
+    }
+
+    const result = await pool.query(`
+      SELECT
+        st.staff_id as "staffId",
+        u.user_id as "userId",
+        u.first_name as "firstName",
+        u.last_name as "lastName",
+        st.employee_code as "employeeCode",
+        st.designation,
+        COALESCE(st.can_open_store, false) as "canOpenStore",
+        COALESCE(st.can_close_store, false) as "canCloseStore"
+      FROM staff st
+      JOIN users u ON u.user_id = st.user_id
+      JOIN staff_store_assignments ssa ON ssa.staff_id = st.staff_id
+      WHERE ssa.store_id = $1
+        AND u.status = 'active'
+        AND st.status = 'active'
+      ORDER BY u.first_name, u.last_name
+    `, [storeId]);
+
+    sendSuccess(res, result.rows);
+  } catch (error) {
+    console.error('Error getting staff permissions:', error);
+    sendInternalError(res, 'Failed to get staff permissions');
+  }
+});
+
+// Update store staff open/close permissions
+app.put('/api/stores/:storeId/staff-permissions', writeLimiter, async (req, res) => {
+  try {
+    const { storeId } = req.params;
+    const { permissions } = req.body;
+
+    if (!isValidUUID(storeId)) {
+      return sendBadRequest(res, 'Invalid store ID');
+    }
+
+    if (!Array.isArray(permissions)) {
+      return sendBadRequest(res, 'permissions must be an array');
+    }
+
+    // Update each staff member's permissions
+    for (const perm of permissions) {
+      if (!perm.staffId || !isValidUUID(perm.staffId)) continue;
+      await pool.query(`
+        UPDATE staff SET
+          can_open_store = $1,
+          can_close_store = $2,
+          updated_at = CURRENT_TIMESTAMP
+        WHERE staff_id = $3
+      `, [perm.canOpenStore ?? false, perm.canCloseStore ?? false, perm.staffId]);
+    }
+
+    sendSuccess(res, null, 'Staff permissions updated');
+  } catch (error) {
+    console.error('Error updating staff permissions:', error);
+    sendInternalError(res, 'Failed to update staff permissions');
+  }
+});
+
 // Assign a manager to a store (Owner only)
 app.put('/api/stores/:storeId/manager', writeLimiter, async (req, res) => {
   try {

@@ -1,7 +1,7 @@
 
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Store, Employee } from '../types';
-import { Store as StoreIcon, MapPin, Phone, Plus, Edit2, Power, X, Save, Building2, User, Users, Check, Search, Clock, Settings, Scissors, Loader2, IndianRupee, Navigation, RefreshCw, ExternalLink, Package, AlertTriangle, Minus } from 'lucide-react';
+import { Store as StoreIcon, MapPin, Phone, Plus, Edit2, Power, X, Save, Building2, User, Users, Check, Search, Clock, Settings, Scissors, Loader2, IndianRupee, Navigation, RefreshCw, ExternalLink, Package, AlertTriangle, Minus, KeyRound } from 'lucide-react';
 import { useToast } from '../src/contexts';
 import { geocodeAddress, getStaticMapUrl, isValidCoordinate, GEOCODE_DEBOUNCE_MS } from '../src/utils/geocoding';
 import { useTimezone } from '../src/hooks';
@@ -50,7 +50,18 @@ interface StoreManagementProps {
   onViewEmployee?: (employee: Employee) => void;
 }
 
-type EditTab = 'profile' | 'timings' | 'config' | 'services' | 'products' | 'manager';
+type EditTab = 'profile' | 'timings' | 'config' | 'services' | 'products' | 'manager' | 'openclose';
+
+interface StaffPermission {
+  staffId: string;
+  userId: string;
+  firstName: string;
+  lastName: string;
+  employeeCode: string;
+  designation: string;
+  canOpenStore: boolean;
+  canCloseStore: boolean;
+}
 
 interface AvailableManager {
   userId: string;
@@ -141,6 +152,11 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff,
   const [availableManagers, setAvailableManagers] = useState<AvailableManager[]>([]);
   const [loadingManagers, setLoadingManagers] = useState(false);
   const [savingManager, setSavingManager] = useState(false);
+
+  // Open/Close Permissions State
+  const [staffPermissions, setStaffPermissions] = useState<StaffPermission[]>([]);
+  const [loadingPermissions, setLoadingPermissions] = useState(false);
+  const [savingPermissions, setSavingPermissions] = useState(false);
 
   // Fetch all services - requires businessId for tenant isolation
   const fetchAllServices = async () => {
@@ -260,6 +276,49 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff,
       console.error('Failed to fetch available managers:', error);
     } finally {
       setLoadingManagers(false);
+    }
+  };
+
+  // Fetch staff open/close permissions
+  const fetchStaffPermissions = async (storeId: string) => {
+    setLoadingPermissions(true);
+    try {
+      const response = await fetch(`/api/stores/${storeId}/staff-permissions`);
+      if (response.ok) {
+        const data = await response.json();
+        setStaffPermissions(data.data || []);
+      }
+    } catch (error) {
+      console.error('Failed to fetch staff permissions:', error);
+    } finally {
+      setLoadingPermissions(false);
+    }
+  };
+
+  // Save staff open/close permissions
+  const saveStaffPermissions = async (storeId: string) => {
+    setSavingPermissions(true);
+    try {
+      const response = await fetch(`/api/stores/${storeId}/staff-permissions`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          permissions: staffPermissions.map(p => ({
+            staffId: p.staffId,
+            canOpenStore: p.canOpenStore,
+            canCloseStore: p.canCloseStore,
+          }))
+        }),
+      });
+      if (response.ok) {
+        toast.success('Permissions saved');
+      } else {
+        toast.error('Failed to save permissions');
+      }
+    } catch (error) {
+      toast.error('Failed to save permissions');
+    } finally {
+      setSavingPermissions(false);
     }
   };
 
@@ -795,6 +854,19 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff,
                   }`}
                 >
                   <User className="w-4 h-4" /> Manager
+                </button>
+                <button
+                  onClick={() => {
+                    setActiveEditTab('openclose');
+                    if (editingStore) {
+                      fetchStaffPermissions(editingStore.storeId || editingStore.id);
+                    }
+                  }}
+                  className={`flex-1 px-4 py-3 text-sm font-bold flex items-center justify-center gap-2 transition-colors ${
+                    activeEditTab === 'openclose' ? 'text-amber-400 border-b-2 border-amber-400 bg-slate-800/50' : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  <KeyRound className="w-4 h-4" /> Open/Close
                 </button>
               </div>
             )}
@@ -1445,6 +1517,91 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff,
                     <p className="text-xs text-slate-400">
                       <strong className="text-slate-300">Note:</strong> When you assign someone as a manager, their user type will be updated to "manager" automatically.
                       If you remove them and they don't manage any other store, they'll be demoted back to "employee".
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              {/* ===== OPEN/CLOSE TAB ===== */}
+              {activeEditTab === 'openclose' && (
+                <div className="p-6 space-y-4">
+                  <p className="text-sm text-slate-400">Assign which employees can open or close this store.</p>
+
+                  {loadingPermissions ? (
+                    <div className="flex items-center justify-center py-10">
+                      <Loader2 className="w-6 h-6 text-amber-400 animate-spin" />
+                    </div>
+                  ) : staffPermissions.length === 0 ? (
+                    <div className="text-center py-10">
+                      <Users className="w-8 h-8 text-slate-600 mx-auto mb-2" />
+                      <p className="text-sm text-slate-400">No staff assigned to this store</p>
+                    </div>
+                  ) : (
+                    <div className="space-y-2">
+                      {/* Header */}
+                      <div className="flex items-center gap-3 px-4 py-2 text-xs font-bold text-slate-500 uppercase">
+                        <span className="flex-1">Employee</span>
+                        <span className="w-20 text-center">Can Open</span>
+                        <span className="w-20 text-center">Can Close</span>
+                      </div>
+
+                      {staffPermissions.map((sp) => (
+                        <div key={sp.staffId} className="flex items-center gap-3 px-4 py-3 bg-slate-800/50 rounded-xl border border-slate-700">
+                          {/* Employee info */}
+                          <div className="flex items-center gap-3 flex-1 min-w-0">
+                            <div className="w-9 h-9 rounded-full bg-amber-600/20 border border-amber-500/30 flex items-center justify-center text-amber-400 font-bold text-sm flex-shrink-0">
+                              {sp.firstName?.charAt(0)?.toUpperCase() || '?'}
+                            </div>
+                            <div className="min-w-0">
+                              <p className="text-sm font-semibold text-white truncate">{sp.firstName} {sp.lastName}</p>
+                              <p className="text-xs text-slate-500 truncate">{sp.designation || 'Staff'} {sp.employeeCode ? `\u2022 ${sp.employeeCode}` : ''}</p>
+                            </div>
+                          </div>
+
+                          {/* Can Open checkbox */}
+                          <div className="w-20 flex justify-center">
+                            <button
+                              onClick={() => setStaffPermissions(prev => prev.map(p => p.staffId === sp.staffId ? { ...p, canOpenStore: !p.canOpenStore } : p))}
+                              className={`w-6 h-6 rounded border-2 flex items-center justify-center transition-colors ${
+                                sp.canOpenStore ? 'bg-green-600 border-green-500' : 'border-slate-600 hover:border-slate-400'
+                              }`}
+                            >
+                              {sp.canOpenStore && <Check className="w-4 h-4 text-white" />}
+                            </button>
+                          </div>
+
+                          {/* Can Close checkbox */}
+                          <div className="w-20 flex justify-center">
+                            <button
+                              onClick={() => setStaffPermissions(prev => prev.map(p => p.staffId === sp.staffId ? { ...p, canCloseStore: !p.canCloseStore } : p))}
+                              className={`w-6 h-6 rounded border-2 flex items-center justify-center transition-colors ${
+                                sp.canCloseStore ? 'bg-red-600 border-red-500' : 'border-slate-600 hover:border-slate-400'
+                              }`}
+                            >
+                              {sp.canCloseStore && <Check className="w-4 h-4 text-white" />}
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Save Button */}
+                  {staffPermissions.length > 0 && (
+                    <button
+                      onClick={() => editingStore && saveStaffPermissions(editingStore.storeId || editingStore.id)}
+                      disabled={savingPermissions}
+                      className="w-full flex items-center justify-center gap-2 px-4 py-3 bg-amber-600 hover:bg-amber-500 disabled:bg-amber-600/50 text-white rounded-xl text-sm font-bold transition-colors mt-4"
+                    >
+                      {savingPermissions ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+                      Save Permissions
+                    </button>
+                  )}
+
+                  <div className="bg-slate-800/50 rounded-xl p-4 border border-slate-700">
+                    <p className="text-xs text-slate-400">
+                      <strong className="text-slate-300">Note:</strong> Employees with "Can Open" permission can open the store for the day.
+                      Employees with "Can Close" can perform end-of-day closing. Both can be assigned to the same person.
                     </p>
                   </div>
                 </div>
