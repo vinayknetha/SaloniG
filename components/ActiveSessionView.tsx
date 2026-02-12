@@ -1257,6 +1257,30 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
                 )}
               </div>
 
+              {/* Tax Breakdown (GST) */}
+              {(() => {
+                const subtotal = receiptData.services.reduce((sum: number, s: any) => sum + Number(s.price || 0), 0);
+                const gstRate = 18;
+                const gstAmount = Math.round(subtotal * gstRate / (100 + gstRate));
+                const preGst = subtotal - gstAmount;
+                return (
+                  <div className="border-b border-dashed border-slate-300 pb-2 mb-3">
+                    <div className="flex justify-between text-[11px] text-slate-500 mb-0.5">
+                      <span>Subtotal (excl. GST)</span>
+                      <span>₹{preGst}</span>
+                    </div>
+                    <div className="flex justify-between text-[11px] text-slate-500 mb-0.5">
+                      <span>CGST @ {gstRate / 2}%</span>
+                      <span>₹{Math.round(gstAmount / 2)}</span>
+                    </div>
+                    <div className="flex justify-between text-[11px] text-slate-500">
+                      <span>SGST @ {gstRate / 2}%</span>
+                      <span>₹{Math.round(gstAmount / 2)}</span>
+                    </div>
+                  </div>
+                );
+              })()}
+
               {/* Total */}
               <div className="bg-slate-100 rounded-lg p-3 mb-3">
                 <div className="flex justify-between items-center">
