@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Scissors, Search, Plus, Edit2, X, Save, Loader2, IndianRupee, Clock, Filter, Check, Trash2, Copy } from 'lucide-react';
+import { Scissors, Search, Plus, Edit2, X, Save, Loader2, IndianRupee, Clock, Filter, Check, Trash2, Copy, Download, Upload, FileSpreadsheet, AlertCircle, CheckCircle2 } from 'lucide-react';
 import { useToast } from '../src/contexts';
 
 interface ServiceCategory {
@@ -41,6 +41,8 @@ export const ServicesCatalog: React.FC<ServicesCatalogProps> = ({ businessId }) 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingService, setEditingService] = useState<Service | null>(null);
   const [saving, setSaving] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [uploadResult, setUploadResult] = useState<{ created: number; skipped: number; errors: string[] } | null>(null);
   const [formData, setFormData] = useState({
     name: '',
     description: '',
@@ -129,6 +131,62 @@ export const ServicesCatalog: React.FC<ServicesCatalogProps> = ({ businessId }) 
       status: 'active'
     });
     setIsModalOpen(true);
+  };
+
+  const handleDownloadTemplate = async () => {
+    try {
+      const response = await fetch(`/api/services/bulk-template?businessId=${businessId}`);
+      if (!response.ok) throw new Error('Failed to download');
+      const blob = await response.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'services_template.xlsx';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
+      toast.success('Downloaded', 'Template downloaded — fill it out and upload!');
+    } catch {
+      toast.error('Error', 'Failed to download template');
+    }
+  };
+
+  const handleUploadFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    e.target.value = ''; // reset so same file can be re-uploaded
+
+    setUploading(true);
+    setUploadResult(null);
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+      formData.append('businessId', businessId || '');
+
+      const response = await fetch('/api/services/bulk-upload', {
+        method: 'POST',
+        body: formData
+      });
+      const data = await response.json();
+
+      if (response.ok) {
+        setUploadResult({ created: data.created, skipped: data.skipped, errors: data.errors || [] });
+        if (data.created > 0) {
+          fetchServices();
+          toast.success('Upload Complete', `${data.created} service${data.created > 1 ? 's' : ''} imported!`);
+        }
+        if (data.skipped > 0) {
+          toast.error('Some Rows Skipped', `${data.skipped} row${data.skipped > 1 ? 's' : ''} had issues`);
+        }
+      } else {
+        toast.error('Upload Failed', data.error || 'Failed to process file');
+      }
+    } catch {
+      toast.error('Error', 'Failed to upload file');
+    } finally {
+      setUploading(false);
+    }
   };
 
   const handleOpenEdit = (service: Service) => {
@@ -250,8 +308,32 @@ export const ServicesCatalog: React.FC<ServicesCatalogProps> = ({ businessId }) 
             <span className="text-3xl font-black text-indigo-400">{services.filter(s => s.status === 'active').length}</span>
             <span className="text-slate-500 text-sm">Active Services</span>
             <button
+              onClick={handleDownloadTemplate}
+              className="ml-4 bg-slate-700 hover:bg-slate-600 text-white font-bold px-3 py-2 rounded-xl flex items-center gap-2 text-sm"
+              title="Download Excel template"
+            >
+              <Download className="w-4 h-4" />
+              Template
+            </button>
+            <label
+              className={`bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-3 py-2 rounded-xl flex items-center gap-2 text-sm cursor-pointer ${
+                uploading ? 'opacity-50 pointer-events-none' : ''
+              }`}
+              title="Upload services from Excel"
+            >
+              {uploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
+              Upload
+              <input
+                type="file"
+                accept=".xlsx,.xls,.csv"
+                onChange={handleUploadFile}
+                className="hidden"
+                disabled={uploading}
+              />
+            </label>
+            <button
               onClick={handleOpenAdd}
-              className="ml-4 bg-indigo-600 hover:bg-indigo-500 text-white font-bold px-4 py-2 rounded-xl flex items-center gap-2"
+              className="bg-indigo-600 hover:bg-indigo-500 text-white font-bold px-4 py-2 rounded-xl flex items-center gap-2"
             >
               <Plus className="w-4 h-4" />
               Add Service
@@ -312,6 +394,47 @@ export const ServicesCatalog: React.FC<ServicesCatalogProps> = ({ businessId }) 
           </label>
         </div>
       </div>
+
+      {/* Upload Result Banner */}
+      {uploadResult && (
+        <div className="bg-slate-900/50 border border-slate-700 rounded-2xl p-4 mb-6 animate-in slide-in-from-top duration-300">
+          <div className="flex items-start justify-between">
+            <div className="flex items-start gap-3">
+              <FileSpreadsheet className="w-5 h-5 text-indigo-400 mt-0.5 flex-shrink-0" />
+              <div>
+                <p className="text-white font-bold text-sm">Upload Results</p>
+                <div className="flex items-center gap-4 mt-1">
+                  {uploadResult.created > 0 && (
+                    <span className="flex items-center gap-1 text-emerald-400 text-sm">
+                      <CheckCircle2 className="w-4 h-4" />
+                      {uploadResult.created} created
+                    </span>
+                  )}
+                  {uploadResult.skipped > 0 && (
+                    <span className="flex items-center gap-1 text-amber-400 text-sm">
+                      <AlertCircle className="w-4 h-4" />
+                      {uploadResult.skipped} skipped
+                    </span>
+                  )}
+                </div>
+                {uploadResult.errors.length > 0 && (
+                  <div className="mt-2 space-y-1">
+                    {uploadResult.errors.map((err, i) => (
+                      <p key={i} className="text-xs text-amber-300/70">{err}</p>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+            <button
+              onClick={() => setUploadResult(null)}
+              className="p-1 hover:bg-slate-700 rounded-lg text-slate-500 hover:text-white"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Services List */}
       {filteredServices.length === 0 ? (

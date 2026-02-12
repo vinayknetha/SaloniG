@@ -13,6 +13,7 @@ import { fileURLToPath } from 'url';
 import cron from 'node-cron';
 import * as bcrypt from 'bcrypt';
 import multer from 'multer';
+import * as XLSX from 'xlsx';
 
 // Middleware imports
 import { corsConfig } from './middleware/corsConfig.js';
@@ -228,6 +229,24 @@ const uploadDocument = multer({
   storage: documentStorage,
   fileFilter: documentFileFilter,
   limits: { fileSize: 10 * 1024 * 1024 } // 10MB limit
+});
+
+// Multer config for spreadsheet uploads (in memory)
+const uploadSpreadsheet = multer({
+  storage: multer.memoryStorage(),
+  fileFilter: (_req: express.Request, file: Express.Multer.File, cb: multer.FileFilterCallback) => {
+    const allowed = [
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      'application/vnd.ms-excel',
+      'text/csv'
+    ];
+    if (allowed.includes(file.mimetype) || file.originalname.match(/\.(xlsx|xls|csv)$/i)) {
+      cb(null, true);
+    } else {
+      cb(new Error('Invalid file type. Only .xlsx, .xls, and .csv files are allowed.'));
+    }
+  },
+  limits: { fileSize: 5 * 1024 * 1024 } // 5MB
 });
 
 // Fix timezone handling: parse TIMESTAMP WITHOUT TIME ZONE as UTC
@@ -7358,6 +7377,223 @@ app.delete('/api/services/:serviceId', async (req, res) => {
   } catch (error) {
     console.error('Error deleting service:', error);
     res.status(500).json({ error: 'Failed to delete service' });
+  }
+});
+
+// Download Excel template for bulk service upload
+app.get('/api/services/bulk-template', async (req, res) => {
+  try {
+    const { businessId } = req.query;
+    if (!businessId) {
+      return res.status(400).json({ error: 'businessId is required' });
+    }
+
+    // Fetch categories for this business to show valid options
+    let categories: { name: string; code: string }[] = [];
+    try {
+      const catResult = await pool.query(
+        `SELECT category_name as name, category_code as code FROM service_categories
+         WHERE (business_id = $1 OR business_id IS NULL) AND is_active = TRUE
+         ORDER BY display_order`,
+        [businessId]
+      );
+      categories = catResult.rows;
+    } catch {
+      categories = [
+        { name: 'Hair', code: 'HAIR' }, { name: 'Color', code: 'COLOR' },
+        { name: 'Nails', code: 'NAILS' }, { name: 'Skin & Facial', code: 'SKIN' },
+        { name: 'Massage', code: 'MASSAGE' }, { name: 'Grooming', code: 'GROOMING' },
+        { name: 'Bridal', code: 'BRIDAL' }, { name: 'Other', code: 'OTHER' }
+      ];
+    }
+
+    const wb = XLSX.utils.book_new();
+
+    // Main "Services" sheet with sample rows
+    const header = ['Service Name', 'Category', 'Sub Category', 'Duration (mins)', 'Price', 'Member Price', 'Gender (All/Men/Women)', 'Description'];
+    const sampleRows = [
+      ['Women\'s Haircut', 'Hair', 'Cutting', 45, 500, 400, 'Women', 'Includes wash and blow dry'],
+      ['Men\'s Beard Trim', 'Grooming', '', 15, 150, 100, 'Men', ''],
+      ['Classic Facial', 'Skin & Facial', 'Facial', 60, 900, 750, 'All', 'Deep cleansing facial']
+    ];
+    const wsData = [header, ...sampleRows];
+    const ws = XLSX.utils.aoa_to_sheet(wsData);
+
+    // Set column widths
+    ws['!cols'] = [
+      { wch: 30 }, // Service Name
+      { wch: 18 }, // Category
+      { wch: 18 }, // Sub Category
+      { wch: 16 }, // Duration
+      { wch: 12 }, // Price
+      { wch: 14 }, // Member Price
+      { wch: 22 }, // Gender
+      { wch: 40 }, // Description
+    ];
+    XLSX.utils.book_append_sheet(wb, ws, 'Services');
+
+    // "Categories" reference sheet
+    const catHeader = ['Category Name (use exactly in Services sheet)'];
+    const catData = [catHeader, ...categories.map(c => [c.name])];
+    const catWs = XLSX.utils.aoa_to_sheet(catData);
+    catWs['!cols'] = [{ wch: 45 }];
+    XLSX.utils.book_append_sheet(wb, catWs, 'Valid Categories');
+
+    // "Instructions" sheet
+    const instructions = [
+      ['Bulk Service Upload Instructions'],
+      [''],
+      ['1. Fill in the "Services" sheet with your service data.'],
+      ['2. "Service Name" and "Price" are required fields.'],
+      ['3. "Category" must match one of the names in the "Valid Categories" sheet.'],
+      ['4. "Gender" options: All, Men, Women (defaults to All if left blank).'],
+      ['5. "Duration" is in minutes (defaults to 30 if left blank).'],
+      ['6. "Member Price" is optional — leave blank or 0 to skip.'],
+      ['7. Delete the sample rows before uploading.'],
+      ['8. Save as .xlsx and upload via the Services page.'],
+    ];
+    const instrWs = XLSX.utils.aoa_to_sheet(instructions);
+    instrWs['!cols'] = [{ wch: 60 }];
+    XLSX.utils.book_append_sheet(wb, instrWs, 'Instructions');
+
+    const buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
+    res.setHeader('Content-Disposition', 'attachment; filename="services_template.xlsx"');
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.send(Buffer.from(buf));
+  } catch (error) {
+    console.error('Error generating template:', error);
+    res.status(500).json({ error: 'Failed to generate template' });
+  }
+});
+
+// Bulk upload services from Excel
+app.post('/api/services/bulk-upload', uploadSpreadsheet.single('file'), async (req, res) => {
+  try {
+    const { businessId } = req.body;
+    if (!businessId) {
+      return res.status(400).json({ error: 'businessId is required' });
+    }
+    if (!await validateBusinessId(businessId, res)) return;
+
+    if (!req.file) {
+      return res.status(400).json({ error: 'No file uploaded' });
+    }
+
+    const wb = XLSX.read(req.file.buffer, { type: 'buffer' });
+    const ws = wb.Sheets[wb.SheetNames[0]];
+    if (!ws) {
+      return res.status(400).json({ error: 'Empty spreadsheet' });
+    }
+
+    const rows: any[][] = XLSX.utils.sheet_to_json(ws, { header: 1 });
+    if (rows.length < 2) {
+      return res.status(400).json({ error: 'No data rows found (only header row detected)' });
+    }
+
+    // Fetch valid categories
+    let categoryMap: Record<string, string> = {};
+    try {
+      const catResult = await pool.query(
+        `SELECT category_id, category_name FROM service_categories
+         WHERE (business_id = $1 OR business_id IS NULL) AND is_active = TRUE`,
+        [businessId]
+      );
+      catResult.rows.forEach((r: any) => {
+        categoryMap[r.category_name.toLowerCase()] = r.category_id;
+      });
+    } catch {
+      // If categories table doesn't exist, skip category assignment
+    }
+
+    // Get current service count for code generation
+    const countResult = await pool.query(
+      'SELECT COUNT(*) as num FROM services WHERE business_id = $1',
+      [businessId]
+    );
+    let serviceNum = parseInt(countResult.rows[0].num) + 1;
+
+    // Fetch existing service names for duplicate check
+    const existingResult = await pool.query(
+      'SELECT LOWER(service_name) as name FROM services WHERE business_id = $1 AND is_deleted = FALSE',
+      [businessId]
+    );
+    const existingNames = new Set(existingResult.rows.map((r: any) => r.name));
+
+    const genderMap: Record<string, string> = {
+      'all': 'unisex', 'unisex': 'unisex',
+      'men': 'male', 'male': 'male', 'man': 'male',
+      'women': 'female', 'female': 'female', 'woman': 'female'
+    };
+
+    const results = { created: 0, skipped: 0, errors: [] as string[] };
+
+    // Skip header row (index 0)
+    for (let i = 1; i < rows.length; i++) {
+      const row = rows[i];
+      if (!row || row.length === 0 || !row[0]) continue; // skip empty rows
+
+      const name = String(row[0] || '').trim();
+      const categoryName = String(row[1] || '').trim();
+      const subCategory = String(row[2] || '').trim();
+      const duration = parseInt(row[3]) || 30;
+      const price = parseFloat(row[4]) || 0;
+      const memberPrice = parseFloat(row[5]) || null;
+      const genderRaw = String(row[6] || 'All').trim().toLowerCase();
+      const description = String(row[7] || '').trim();
+
+      if (!name) {
+        results.errors.push(`Row ${i + 1}: Missing service name`);
+        results.skipped++;
+        continue;
+      }
+      if (price <= 0) {
+        results.errors.push(`Row ${i + 1}: Invalid price for "${name}"`);
+        results.skipped++;
+        continue;
+      }
+
+      // Duplicate check
+      if (existingNames.has(name.toLowerCase())) {
+        results.errors.push(`Row ${i + 1}: "${name}" already exists — skipped`);
+        results.skipped++;
+        continue;
+      }
+
+      const categoryId = categoryMap[categoryName.toLowerCase()] || null;
+      if (categoryName && !categoryId) {
+        results.errors.push(`Row ${i + 1}: Unknown category "${categoryName}" for "${name}" — assigned to none`);
+      }
+
+      const gender = genderMap[genderRaw] || 'unisex';
+      const serviceCode = `SVC-${String(serviceNum).padStart(3, '0')}`;
+
+      try {
+        await pool.query(`
+          INSERT INTO services (
+            business_id, service_code, service_name, service_description,
+            duration_minutes, base_price, member_price, category_id,
+            sub_category, gender_applicable, status
+          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'active')
+        `, [businessId, serviceCode, name, description || null, duration, price, memberPrice, categoryId, subCategory || null, gender]);
+
+        existingNames.add(name.toLowerCase());
+        serviceNum++;
+        results.created++;
+      } catch (err: any) {
+        results.errors.push(`Row ${i + 1}: Failed to insert "${name}" — ${err.message}`);
+        results.skipped++;
+      }
+    }
+
+    res.json({
+      success: true,
+      created: results.created,
+      skipped: results.skipped,
+      errors: results.errors.slice(0, 20) // Limit error list
+    });
+  } catch (error: any) {
+    console.error('Error bulk uploading services:', error);
+    res.status(500).json({ error: 'Failed to process file: ' + (error.message || 'Unknown error') });
   }
 });
 
