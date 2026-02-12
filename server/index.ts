@@ -4452,12 +4452,26 @@ app.get('/api/customers/lookup', async (req, res) => {
     const fromServiceHistory = serviceHistoryResult.rows[0];
     const fromAppointments = appointmentsResult.rows[0];
 
-    if (!fromServiceHistory && !fromAppointments) {
+    // Also check client_profiles (covers kiosk registrations & manually created clients)
+    const profileFilterClause = businessId ? `AND business_id = $2` : '';
+    const clientProfileResult = await pool.query(`
+      SELECT client_name as "customerName",
+             client_phone as "customerPhone",
+             client_email as "customerEmail",
+             preferred_staff_id as "preferredStaffId"
+      FROM client_profiles
+      WHERE client_phone = $1 ${profileFilterClause}
+      ORDER BY updated_at DESC
+      LIMIT 1
+    `, params);
+    const fromClientProfile = clientProfileResult.rows[0];
+
+    if (!fromServiceHistory && !fromAppointments && !fromClientProfile) {
       return res.json({ found: false });
     }
 
-    // Prefer service_history data (actual completed visits)
-    const customer = fromServiceHistory || fromAppointments;
+    // Prefer service_history > appointments > client_profiles
+    const customer = fromServiceHistory || fromAppointments || fromClientProfile;
 
     // Get most frequently used staff from service_history (actual visits)
     const staffFromHistory = await pool.query(`

@@ -114,6 +114,42 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
     return () => clearTimeout(timer);
   }, [guestName, guestPhone, guestEmail]);
 
+  // Auto-lookup existing client when guest phone reaches 10 digits
+  useEffect(() => {
+    if (!client.isGuest) return;
+    const cleanPhone = guestPhone.replace(/\D/g, '');
+    if (cleanPhone.length !== 10 || !businessId) return;
+
+    const timer = setTimeout(async () => {
+      try {
+        const res = await fetch(`/api/customers/lookup?phone=${encodeURIComponent(cleanPhone)}&businessId=${businessId}`);
+        if (!res.ok) return;
+        const data = await res.json();
+        if (data.found && data.customer?.name) {
+          // Auto-fill name and email from existing client record
+          setGuestName(data.customer.name);
+          if (data.customer.email && !guestEmail) {
+            setGuestEmail(data.customer.email);
+          }
+          // Immediately update session so header reflects matched client name
+          const updatedClient: Client = {
+            ...client,
+            name: data.customer.name,
+            phone: cleanPhone,
+            email: data.customer.email || guestEmail || client.email || '',
+            isGuest: true, // Keep true so customer info fields stay visible
+          };
+          onUpdateSession({ ...session, client: updatedClient });
+          // Trigger rewards lookup for this known customer
+          lookupRewardsByPhone(cleanPhone);
+        }
+      } catch {
+        // Silently fail — phone lookup is best-effort
+      }
+    }, 500);
+    return () => clearTimeout(timer);
+  }, [guestPhone, client.isGuest, businessId]);
+
   // Fetch services from API based on store - requires businessId for tenant isolation
   useEffect(() => {
     // Don't fetch until businessId is available to ensure tenant isolation
@@ -592,9 +628,15 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
             <div className="flex items-center gap-3 mb-2">
               <h2 className="text-2xl sm:text-3xl font-bold text-white">{client.name}</h2>
               {client.isGuest && (
-                <span className="px-2 py-1 bg-orange-500/20 text-orange-300 text-[10px] rounded-full font-bold uppercase tracking-wider border border-orange-500/30">
-                  {t('activeSession.guestInfoAtCheckout')}
-                </span>
+                client.name && client.name !== 'Guest' && !client.name.startsWith('Guest_') && !client.name.startsWith('Walk-in') ? (
+                  <span className="px-2 py-1 bg-green-500/20 text-green-300 text-[10px] rounded-full font-bold uppercase tracking-wider border border-green-500/30">
+                    Returning Customer
+                  </span>
+                ) : (
+                  <span className="px-2 py-1 bg-orange-500/20 text-orange-300 text-[10px] rounded-full font-bold uppercase tracking-wider border border-orange-500/30">
+                    {t('activeSession.guestInfoAtCheckout')}
+                  </span>
+                )
               )}
             </div>
             <div className="flex flex-wrap items-center gap-2 sm:gap-3 text-indigo-200 text-xs sm:text-sm">
