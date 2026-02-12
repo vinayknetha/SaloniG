@@ -137,11 +137,16 @@ export const ServicesCatalog: React.FC<ServicesCatalogProps> = ({ businessId }) 
     try {
       const response = await fetch(`/api/services/bulk-template?businessId=${businessId}`);
       if (!response.ok) throw new Error('Failed to download');
+      // Extract filename from Content-Disposition header
+      const disposition = response.headers.get('Content-Disposition') || '';
+      const filenameMatch = disposition.match(/filename="?([^"]+)"?/);
+      const filename = filenameMatch ? filenameMatch[1] : 'services_template.xlsx';
+
       const blob = await response.blob();
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = 'services_template.xlsx';
+      a.download = filename;
       document.body.appendChild(a);
       a.click();
       a.remove();

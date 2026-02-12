@@ -7407,6 +7407,21 @@ app.get('/api/services/bulk-template', async (req, res) => {
       ];
     }
 
+    // Fetch business name for filename
+    let businessName = 'business';
+    try {
+      const bizResult = await pool.query(
+        'SELECT business_name FROM business_entities WHERE business_id = $1',
+        [businessId]
+      );
+      if (bizResult.rows.length > 0) {
+        businessName = bizResult.rows[0].business_name
+          .replace(/[^a-zA-Z0-9 ]/g, '')
+          .trim()
+          .replace(/\s+/g, '_');
+      }
+    } catch { /* use default */ }
+
     const wb = XLSX.utils.book_new();
 
     // Main "Services" sheet with sample rows
@@ -7457,7 +7472,9 @@ app.get('/api/services/bulk-template', async (req, res) => {
     XLSX.utils.book_append_sheet(wb, instrWs, 'Instructions');
 
     const buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
-    res.setHeader('Content-Disposition', 'attachment; filename="services_template.xlsx"');
+    const templateFilename = `${businessName}_template_services.xlsx`;
+    res.setHeader('Content-Disposition', `attachment; filename="${templateFilename}"`);
+    res.setHeader('Access-Control-Expose-Headers', 'Content-Disposition');
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     res.send(Buffer.from(buf));
   } catch (error) {
