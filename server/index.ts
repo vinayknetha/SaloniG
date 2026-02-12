@@ -7590,17 +7590,12 @@ app.post('/api/services/bulk-upload', uploadSpreadsheet.single('file'), async (r
 
     // Fetch existing services by code AND name for delta detection
     const existingResult = await pool.query(
-      `SELECT service_code, LOWER(service_name) as name, base_price::numeric as price
+      `SELECT service_code, LOWER(service_name) as name
        FROM services WHERE business_id = $1 AND is_deleted = FALSE`,
       [businessId]
     );
     const existingCodes = new Set(existingResult.rows.map((r: any) => r.service_code));
     const existingNames = new Set(existingResult.rows.map((r: any) => r.name));
-    // Map code -> {name, price} for tamper detection on existing rows
-    const existingByCode: Record<string, { name: string; price: number }> = {};
-    existingResult.rows.forEach((r: any) => {
-      existingByCode[r.service_code] = { name: r.name, price: parseFloat(r.price) };
-    });
 
     const genderMap: Record<string, string> = {
       'all': 'unisex', 'unisex': 'unisex',
@@ -7631,16 +7626,8 @@ app.post('/api/services/bulk-upload', uploadSpreadsheet.single('file'), async (r
       const genderRaw = String(row[7] || 'All').trim().toLowerCase();
       const description = String(row[8] || '').trim();
 
-      // --- Existing service row (has a known Service Code) ---
+      // --- Existing service row (has a known Service Code) — skip silently ---
       if (serviceCode && existingCodes.has(serviceCode)) {
-        // Check if existing row was tampered with
-        const orig = existingByCode[serviceCode];
-        if (orig && name) {
-          if (orig.name !== name.toLowerCase() || (price > 0 && orig.price !== price)) {
-            results.errors.push(`Row ${i + 1}: Existing service ${serviceCode} was modified — changes ignored`);
-            results.tampered = true;
-          }
-        }
         results.unchanged++;
         continue;
       }
