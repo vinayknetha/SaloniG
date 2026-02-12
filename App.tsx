@@ -1543,12 +1543,17 @@ const App: React.FC = () => {
           return;
       }
 
-      // Update appointment status to in_progress
+      // Update appointment status to in_progress and assign current staff
+      const currentStaffId = barber.currentUser?.staffId || barber.currentUser?.id;
       try {
         const res = await fetch(`/api/appointments/${appointment.appointmentId}/status`, {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ status: 'in_progress', businessId: barber.currentUser?.businessId })
+          body: JSON.stringify({ 
+            status: 'in_progress', 
+            businessId: barber.currentUser?.businessId,
+            assignedStaffId: currentStaffId
+          })
         });
 
         if (!res.ok) {
