@@ -7723,10 +7723,10 @@ app.post('/api/store-operations/open', async (req, res) => {
     const timezoneResult = await pool.query(`
       SELECT
         (CURRENT_TIMESTAMP AT TIME ZONE $1)::date::text as today,
-        (CURRENT_TIMESTAMP AT TIME ZONE $1)::text as now
+        NOW() as now_utc
     `, [storeTimezone]);
     const today = timezoneResult.rows[0].today;
-    const now = timezoneResult.rows[0].now;
+    const now = timezoneResult.rows[0].now_utc;
 
     const existing = await pool.query(
       'SELECT * FROM store_daily_operations WHERE store_id = $1 AND operation_date = $2',
@@ -7773,10 +7773,10 @@ app.post('/api/store-operations/close', async (req, res) => {
     const timezoneResult = await pool.query(`
       SELECT
         (CURRENT_TIMESTAMP AT TIME ZONE $1)::date::text as today,
-        (CURRENT_TIMESTAMP AT TIME ZONE $1)::text as now
+        NOW() as now_utc
     `, [storeTimezone]);
     const today = timezoneResult.rows[0].today;
-    const now = timezoneResult.rows[0].now;
+    const now = timezoneResult.rows[0].now_utc;
 
     // Find the open operation - could be today or a previous day
     const existing = await pool.query(`
@@ -7892,9 +7892,9 @@ app.post('/api/store-operations/force-clockout-all/:storeId', async (req, res) =
     const storeTimezone = storeResult.rows[0]?.timezone || 'Asia/Kolkata';
 
     const timezoneResult = await pool.query(`
-      SELECT (CURRENT_TIMESTAMP AT TIME ZONE $1)::text as now
-    `, [storeTimezone]);
-    const now = timezoneResult.rows[0].now;
+      SELECT NOW() as now_utc
+    `);
+    const now = timezoneResult.rows[0].now_utc;
 
     // Find all clocked-in staff at this store
     // Include both: staff who clocked in at this store AND staff currently working here (multi-store employees)
@@ -12346,15 +12346,15 @@ app.post('/api/clock/in', writeLimiter, async (req, res) => {
     const storeTimezone = storeInfoResult.rows[0].timezone || 'Asia/Kolkata';
     const businessId = storeInfoResult.rows[0].business_id;
 
-    // Get current date and time in the store's timezone
+    // Get current date in the store's timezone (for business day) and UTC timestamp
     const timezoneResult = await pool.query(`
       SELECT
         (CURRENT_TIMESTAMP AT TIME ZONE $1)::date as today,
-        (CURRENT_TIMESTAMP AT TIME ZONE $1)::text as now
+        NOW() as now_utc
     `, [storeTimezone]);
 
     const today = timezoneResult.rows[0].today;
-    const now = timezoneResult.rows[0].now;
+    const now = timezoneResult.rows[0].now_utc;
 
     // Check if already clocked in today (single shift per day, regardless of store)
     const existingResult = await pool.query(`
