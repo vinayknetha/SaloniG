@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { ActiveSession, Employee, Store, PaymentMethod, CashRequest, CashOp } from '../types';
 import { formatCurrency } from '../constants';
 import { isSameDay } from '../utils/date';
-import { Banknote, Calendar, ChevronLeft, ChevronRight, TrendingUp, Wallet, Building2, User, ArrowRight, HandCoins, ArrowDownCircle, ArrowUpCircle, Plus, Check, X, AlertCircle, Lock, Eye, Clock, Loader2 } from 'lucide-react';
+import { Banknote, Calendar, ChevronLeft, ChevronRight, TrendingUp, Wallet, Building2, User, ArrowRight, HandCoins, ArrowDownCircle, ArrowUpCircle, Plus, Check, X, AlertCircle, Lock, Eye, Clock, Loader2, CreditCard, Smartphone } from 'lucide-react';
 import { useToast } from '../src/contexts';
 import { useRoleBasedFiltering } from '../src/hooks/useRoleBasedFiltering';
 import { useTimezone } from '../src/hooks';
@@ -546,16 +546,17 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                  <thead className="bg-slate-800 text-slate-400 uppercase font-bold text-xs">
                    <tr>
                      <th className="px-6 py-4">{t('labels.time')}</th>
-                     <th className="px-6 py-4">{t('labels.type', 'Type')}</th>
+                     <th className="px-6 py-4">Payment</th>
                      <th className="px-6 py-4">{t('labels.description', 'Description')}</th>
                      {(isOwner || isManager) && <th className="px-6 py-4">{t('labels.by', 'By')}</th>}
                      <th className="px-6 py-4 text-right">{t('labels.amount')}</th>
+                     {totals.tips > 0 && <th className="px-6 py-4 text-right">Tip</th>}
                      <th className="px-6 py-4 text-center">{t('labels.actions', 'Actions')}</th>
                    </tr>
                  </thead>
                  <tbody className="divide-y divide-slate-700/50">
                    {allTransactions.length === 0 ? (
-                      <tr><td colSpan={6} className="px-6 py-12 text-center text-slate-500 italic">{t('labels.noTransactions')}</td></tr>
+                      <tr><td colSpan={7 + (totals.tips > 0 ? 1 : 0)} className="px-6 py-12 text-center text-slate-500 italic">{t('labels.noTransactions')}</td></tr>
                    ) : (
                       allTransactions.map(txn => {
                         const time = new Date(txn.time).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit', timeZone: tz});
@@ -564,9 +565,18 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                           <tr key={`${txn.type}-${txn.id}`} className="hover:bg-slate-800/80 transition-colors">
                             <td className="px-6 py-4 font-mono text-slate-400">{time}</td>
                             <td className="px-6 py-4">
-                              {txn.type === 'session' && (
-                                <span className="text-[10px] font-bold bg-green-500/10 text-green-400 px-2 py-1 rounded border border-green-500/20">SALE</span>
-                              )}
+                              {txn.type === 'session' && session && (() => {
+                                const sp = session.splitPayments;
+                                const hasCash = sp ? (sp[PaymentMethod.CASH] || 0) > 0 : session.paymentMethod === PaymentMethod.CASH;
+                                const hasUpi = sp ? (sp[PaymentMethod.UPI] || 0) > 0 : session.paymentMethod === PaymentMethod.UPI;
+                                const hasOnline = sp ? (sp[PaymentMethod.ONLINE] || 0) > 0 : session.paymentMethod === PaymentMethod.ONLINE;
+                                const methods: JSX.Element[] = [];
+                                if (hasCash) methods.push(<span key="cash" className="inline-flex items-center gap-1 text-[10px] font-bold bg-emerald-500/10 text-emerald-400 px-2 py-1 rounded border border-emerald-500/20"><Banknote className="w-3 h-3" />Cash</span>);
+                                if (hasUpi) methods.push(<span key="upi" className="inline-flex items-center gap-1 text-[10px] font-bold bg-orange-500/10 text-orange-400 px-2 py-1 rounded border border-orange-500/20"><Smartphone className="w-3 h-3" />UPI</span>);
+                                if (hasOnline) methods.push(<span key="online" className="inline-flex items-center gap-1 text-[10px] font-bold bg-blue-500/10 text-blue-400 px-2 py-1 rounded border border-blue-500/20"><CreditCard className="w-3 h-3" />Card</span>);
+                                if (methods.length === 0) methods.push(<span key="cash" className="inline-flex items-center gap-1 text-[10px] font-bold bg-emerald-500/10 text-emerald-400 px-2 py-1 rounded border border-emerald-500/20"><Banknote className="w-3 h-3" />Cash</span>);
+                                return <div className="flex flex-wrap gap-1">{methods}</div>;
+                              })()}
                               {txn.type === 'advance' && (
                                 <span className="text-[10px] font-bold bg-purple-500/10 text-purple-400 px-2 py-1 rounded border border-purple-500/20">ADVANCE</span>
                               )}
@@ -586,6 +596,11 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                             <td className={`px-6 py-4 text-right font-mono font-bold ${txn.isOutflow ? 'text-red-400' : 'text-green-400'}`}>
                               {txn.isOutflow ? '-' : '+'}{formatCurrency(txn.amount)}
                             </td>
+                            {totals.tips > 0 && (
+                              <td className="px-6 py-4 text-right font-mono font-bold text-amber-400">
+                                {session && (session.tipAmount || 0) > 0 ? formatCurrency(session.tipAmount || 0) : <span className="text-slate-600">-</span>}
+                              </td>
+                            )}
                             <td className="px-6 py-4 text-center">
                               {txn.type === 'session' && session && (
                                 <button
