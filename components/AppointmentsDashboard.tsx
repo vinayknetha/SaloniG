@@ -630,7 +630,7 @@ export const AppointmentsDashboard: React.FC<Props> = ({ stores, staff, currentU
           appointment={receiptModal.appointment}
           store={stores.find(s => s.storeId === receiptModal.appointment?.storeId || s.id === receiptModal.appointment?.storeId) || null}
           onClose={() => setReceiptModal({ open: false, appointment: null })}
-          staff={Object.fromEntries(staff.map(s => [s.employeeId || s.id, s.displayName || s.name || '']))}
+          staff={Object.fromEntries(staff.map(s => [s.id, s.displayName || s.name || '']))}
         />
       )}
     </div>

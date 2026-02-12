@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Settings, MapPin, DollarSign, Clock, Shield, Building2, Save, RefreshCw, AlertTriangle, Check, ChevronDown, ChevronUp } from 'lucide-react';
+import { Store } from '../types';
 
 type TabType = 'stores' | 'tracking' | 'cash' | 'security';
 
@@ -48,7 +49,7 @@ interface CashSettings {
 }
 
 interface SystemSettingsProps {
-  stores: Array<{ storeId: string; storeName: string }>;
+  stores: Store[];
   businessId?: string;
 }
 
