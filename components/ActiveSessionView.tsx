@@ -43,6 +43,11 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
     services: { name: string; price: number; startedAt?: number; completedAt?: number }[];
     tip: number;
     total: number;
+    taxAmount: number;
+    gstRate: number;
+    gstEnabled: boolean;
+    taxLabel: string;
+    gstin: string;
     paymentMethod: string;
     date: string;
     pointsEarned?: number;
@@ -78,6 +83,9 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
 
   // Bill Posting Confirmation State
   const [showBillPostConfirm, setShowBillPostConfirm] = useState(false);
+
+  // Billing / Tax settings
+  const [billingSettings, setBillingSettings] = useState<{ gstEnabled: boolean; gstRate: number; gstin: string; taxLabel: string }>({ gstEnabled: false, gstRate: 18, gstin: '', taxLabel: 'GST' });
 
   // Confirmation modal state
   const [confirmModal, setConfirmModal] = useState<{
@@ -189,6 +197,27 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
     fetchServices();
   }, [storeId, businessId]);
 
+  // Fetch billing/tax settings
+  useEffect(() => {
+    if (!businessId) return;
+    (async () => {
+      try {
+        const res = await fetch(`/api/settings/system/billing?businessId=${businessId}`);
+        if (res.ok) {
+          const data = await res.json();
+          if (data.success && data.data) {
+            setBillingSettings({
+              gstEnabled: data.data.gstEnabled ?? false,
+              gstRate: Number(data.data.gstRate) || 18,
+              gstin: data.data.gstin || '',
+              taxLabel: data.data.taxLabel || 'GST',
+            });
+          }
+        }
+      } catch { /* ignore */ }
+    })();
+  }, [businessId]);
+
   useEffect(() => {
     const interval = setInterval(() => {
       setTotalElapsed(Date.now() - session.startTime);
@@ -199,8 +228,10 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
 
   // Fix: Explicitly type reduce callback parameters and cast Object.values to number array to resolve unknown type errors
   const serviceTotal: number = session.services.reduce((acc: number, s: SessionService) => acc + (s.status === ServiceStatus.NO_SHOW ? 0 : s.price), 0);
+  // Tax calculation (additive)
+  const taxAmount: number = billingSettings.gstEnabled ? Math.round(serviceTotal * billingSettings.gstRate / 100) : 0;
   // Fix: Ensure serviceTotal and tipAmount are explicitly treated as numbers for the addition operation
-  const finalTotal: number = (serviceTotal as number) + (tipAmount as number);
+  const finalTotal: number = (serviceTotal as number) + (tipAmount as number) + taxAmount;
   // Fix: Cast Object.values to number[] to ensure reduce operation is valid on number types
   const totalPaid: number = (Object.values(payments) as number[]).reduce((a: number, b: number) => a + b, 0);
   const balanceRemaining: number = finalTotal - totalPaid;
@@ -564,6 +595,11 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
       services: completedServices,
       tip: tipAmount,
       total: finalTotal,
+      taxAmount: taxAmount,
+      gstRate: billingSettings.gstRate,
+      gstEnabled: billingSettings.gstEnabled,
+      taxLabel: billingSettings.taxLabel,
+      gstin: billingSettings.gstin,
       paymentMethod: paymentMethodDisplay,
       date: new Date().toLocaleString('en-IN', {
         dateStyle: 'medium',
@@ -929,6 +965,29 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
 
           {/* Totals & Status */}
           <div className="space-y-3 pt-6 border-t border-slate-700">
+            {/* Service subtotal (before tax) */}
+            {billingSettings.gstEnabled && taxAmount > 0 && (
+              <>
+                <div className="flex justify-between items-center text-slate-500 text-xs sm:text-sm">
+                  <span>Services Total</span>
+                  <span className="font-mono">{formatCurrency(serviceTotal)}</span>
+                </div>
+                {tipAmount > 0 && (
+                  <div className="flex justify-between items-center text-slate-500 text-xs sm:text-sm">
+                    <span>Tip</span>
+                    <span className="font-mono">{formatCurrency(tipAmount)}</span>
+                  </div>
+                )}
+                <div className="flex justify-between items-center text-teal-400 text-xs sm:text-sm">
+                  <span>{billingSettings.taxLabel} @ {billingSettings.gstRate}%</span>
+                  <span className="font-mono">+ {formatCurrency(taxAmount)}</span>
+                </div>
+                <div className="flex justify-between items-center text-xs text-slate-600">
+                  <span className="pl-3">CGST @ {(billingSettings.gstRate / 2).toFixed(1)}%: {formatCurrency(Math.round(taxAmount / 2))}</span>
+                  <span>SGST @ {(billingSettings.gstRate / 2).toFixed(1)}%: {formatCurrency(Math.round(taxAmount / 2))}</span>
+                </div>
+              </>
+            )}
             <div className="flex justify-between items-center text-slate-400 text-sm sm:text-base">
               <span>{t('common:payment.billAmount')}</span>
               <span className="font-mono text-lg">{formatCurrency(finalTotal)}</span>
@@ -1258,28 +1317,34 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
               </div>
 
               {/* Tax Breakdown (GST) */}
-              {(() => {
-                const subtotal = receiptData.services.reduce((sum: number, s: any) => sum + Number(s.price || 0), 0);
-                const gstRate = 18;
-                const gstAmount = Math.round(subtotal * gstRate / (100 + gstRate));
-                const preGst = subtotal - gstAmount;
-                return (
-                  <div className="border-b border-dashed border-slate-300 pb-2 mb-3">
-                    <div className="flex justify-between text-[11px] text-slate-500 mb-0.5">
-                      <span>Subtotal (excl. GST)</span>
-                      <span>₹{preGst}</span>
-                    </div>
-                    <div className="flex justify-between text-[11px] text-slate-500 mb-0.5">
-                      <span>CGST @ {gstRate / 2}%</span>
-                      <span>₹{Math.round(gstAmount / 2)}</span>
-                    </div>
-                    <div className="flex justify-between text-[11px] text-slate-500">
-                      <span>SGST @ {gstRate / 2}%</span>
-                      <span>₹{Math.round(gstAmount / 2)}</span>
-                    </div>
-                  </div>
-                );
-              })()}
+              {receiptData.gstEnabled && receiptData.taxAmount > 0 && (
+                <div className="border-b border-dashed border-slate-300 pb-2 mb-3">
+                  {(() => {
+                    const serviceSubtotal = receiptData.services.reduce((sum: number, s: any) => sum + Number(s.price || 0), 0);
+                    const halfRate = (receiptData.gstRate / 2).toFixed(1);
+                    const halfTax = Math.round(receiptData.taxAmount / 2);
+                    return (
+                      <>
+                        <div className="flex justify-between text-[11px] text-slate-500 mb-0.5">
+                          <span>Services Subtotal</span>
+                          <span>₹{serviceSubtotal}</span>
+                        </div>
+                        <div className="flex justify-between text-[11px] text-slate-500 mb-0.5">
+                          <span>CGST @ {halfRate}%</span>
+                          <span>₹{halfTax}</span>
+                        </div>
+                        <div className="flex justify-between text-[11px] text-slate-500">
+                          <span>SGST @ {halfRate}%</span>
+                          <span>₹{halfTax}</span>
+                        </div>
+                        {receiptData.gstin && (
+                          <div className="text-[10px] text-slate-400 mt-1">GSTIN: {receiptData.gstin}</div>
+                        )}
+                      </>
+                    );
+                  })()}
+                </div>
+              )}
 
               {/* Total */}
               <div className="bg-slate-100 rounded-lg p-3 mb-3">

@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { Settings, MapPin, DollarSign, Clock, Shield, Building2, Save, RefreshCw, AlertTriangle, Check, ChevronDown, ChevronUp } from 'lucide-react';
+import { Settings, MapPin, DollarSign, Clock, Shield, Building2, Save, RefreshCw, AlertTriangle, Check, ChevronDown, ChevronUp, Receipt } from 'lucide-react';
 import { Store } from '../types';
 
-type TabType = 'stores' | 'tracking' | 'cash' | 'security';
+type TabType = 'stores' | 'tracking' | 'cash' | 'billing' | 'security';
 
 interface StoreConfig {
   storeId: string;
@@ -47,6 +47,20 @@ interface CashSettings {
   notifyOnLargeVariance: boolean;
   largeVarianceThreshold: number;
 }
+
+interface BillingSettings {
+  gstEnabled: boolean;
+  gstRate: number;
+  gstin: string;
+  taxLabel: string;
+}
+
+const defaultBillingSettings: BillingSettings = {
+  gstEnabled: false,
+  gstRate: 18,
+  gstin: '',
+  taxLabel: 'GST',
+};
 
 interface SystemSettingsProps {
   stores: Store[];
@@ -98,6 +112,9 @@ export const SystemSettings: React.FC<SystemSettingsProps> = ({ stores, business
   // Cash settings
   const [cashSettings, setCashSettings] = useState<CashSettings>(defaultCashSettings);
 
+  // Billing / tax settings
+  const [billingSettings, setBillingSettings] = useState<BillingSettings>(defaultBillingSettings);
+
   useEffect(() => {
     fetchAllSettings();
   }, [businessId]);
@@ -107,16 +124,18 @@ export const SystemSettings: React.FC<SystemSettingsProps> = ({ stores, business
       setLoading(true);
       setError(null);
 
-      const [storesRes, trackingRes, cashRes] = await Promise.all([
+      const [storesRes, trackingRes, cashRes, billingRes] = await Promise.all([
         fetch(`/api/settings/system/stores?businessId=${businessId || ''}`),
         fetch(`/api/settings/system/tracking?businessId=${businessId || ''}`),
         fetch(`/api/settings/system/cash?businessId=${businessId || ''}`),
+        fetch(`/api/settings/system/billing?businessId=${businessId || ''}`),
       ]);
 
-      const [storesData, trackingData, cashData] = await Promise.all([
+      const [storesData, trackingData, cashData, billingData] = await Promise.all([
         storesRes.json(),
         trackingRes.json(),
         cashRes.json(),
+        billingRes.json(),
       ]);
 
       if (storesData.success) {
@@ -130,6 +149,9 @@ export const SystemSettings: React.FC<SystemSettingsProps> = ({ stores, business
       }
       if (cashData.success) {
         setCashSettings({ ...defaultCashSettings, ...cashData.data });
+      }
+      if (billingData.success) {
+        setBillingSettings({ ...defaultBillingSettings, ...billingData.data });
       }
     } catch (err) {
       setError('Failed to load system settings');
@@ -216,6 +238,32 @@ export const SystemSettings: React.FC<SystemSettingsProps> = ({ stores, business
     }
   };
 
+  const saveBillingSettings = async () => {
+    try {
+      setSaving(true);
+      setError(null);
+      setSuccessMessage(null);
+
+      const response = await fetch('/api/settings/system/billing', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...billingSettings, businessId }),
+      });
+
+      const data = await response.json();
+      if (data.success) {
+        setSuccessMessage('Billing settings saved');
+        setTimeout(() => setSuccessMessage(null), 3000);
+      } else {
+        setError(data.message || 'Failed to save billing settings');
+      }
+    } catch (err) {
+      setError('Failed to save billing settings');
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const updateStoreConfig = (storeId: string, key: keyof StoreConfig, value: any) => {
     setStoreConfigs(prev =>
       prev.map(s => s.storeId === storeId ? { ...s, [key]: value } : s)
@@ -294,6 +342,7 @@ export const SystemSettings: React.FC<SystemSettingsProps> = ({ stores, business
     { key: 'stores', label: 'Stores', icon: <Building2 className="w-4 h-4" />, color: 'indigo' },
     { key: 'tracking', label: 'Tracking', icon: <MapPin className="w-4 h-4" />, color: 'emerald' },
     { key: 'cash', label: 'Cash', icon: <DollarSign className="w-4 h-4" />, color: 'amber' },
+    { key: 'billing', label: 'Billing', icon: <Receipt className="w-4 h-4" />, color: 'teal' },
     { key: 'security', label: 'Security', icon: <Shield className="w-4 h-4" />, color: 'rose' },
   ];
 
@@ -325,7 +374,7 @@ export const SystemSettings: React.FC<SystemSettingsProps> = ({ stores, business
       )}
 
       {/* Tab Navigation */}
-      <div className="grid grid-cols-4 gap-1 bg-slate-800/50 rounded-xl p-1">
+      <div className="grid grid-cols-5 gap-1 bg-slate-800/50 rounded-xl p-1">
         {tabs.map(tab => (
           <button
             key={tab.key}
@@ -772,6 +821,109 @@ export const SystemSettings: React.FC<SystemSettingsProps> = ({ stores, business
               >
                 {saving ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
                 Save Cash Settings
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ===== BILLING TAB ===== */}
+      {activeTab === 'billing' && (
+        <div className="space-y-4">
+          <div className="bg-slate-800 rounded-xl border border-slate-700">
+            <div className="px-4 py-3 border-b border-slate-700">
+              <div className="flex items-center gap-2">
+                <Receipt className="w-5 h-5 text-teal-400" />
+                <div>
+                  <h3 className="text-base font-semibold text-white">Tax / GST Settings</h3>
+                  <p className="text-xs text-slate-400">Configure service tax for billing and receipts</p>
+                </div>
+              </div>
+            </div>
+
+            <div className="px-4 py-4 space-y-4">
+              {/* Enable/Disable GST */}
+              <ToggleSwitch
+                checked={billingSettings.gstEnabled}
+                onChange={() => setBillingSettings(prev => ({ ...prev, gstEnabled: !prev.gstEnabled }))}
+                label="Enable Service Tax (GST)"
+                description="When enabled, tax is added on top of service prices during billing"
+              />
+
+              {billingSettings.gstEnabled && (
+                <>
+                  {/* Tax Rate */}
+                  <NumberInput
+                    label="Tax Rate (%)"
+                    value={billingSettings.gstRate}
+                    onChange={(v) => setBillingSettings(prev => ({ ...prev, gstRate: v }))}
+                    min={0}
+                    max={100}
+                    suffix="%"
+                  />
+
+                  {/* Tax split preview */}
+                  <div className="bg-slate-900/50 rounded-lg p-3 border border-slate-700">
+                    <p className="text-xs text-slate-400 mb-2">Tax split on a ₹1000 service:</p>
+                    <div className="grid grid-cols-3 gap-2 text-xs">
+                      <div className="bg-slate-800 rounded-lg p-2 text-center">
+                        <p className="text-slate-500">CGST @ {(billingSettings.gstRate / 2).toFixed(1)}%</p>
+                        <p className="text-white font-bold">₹{(1000 * billingSettings.gstRate / 2 / 100).toFixed(0)}</p>
+                      </div>
+                      <div className="bg-slate-800 rounded-lg p-2 text-center">
+                        <p className="text-slate-500">SGST @ {(billingSettings.gstRate / 2).toFixed(1)}%</p>
+                        <p className="text-white font-bold">₹{(1000 * billingSettings.gstRate / 2 / 100).toFixed(0)}</p>
+                      </div>
+                      <div className="bg-teal-900/50 rounded-lg p-2 text-center border border-teal-700">
+                        <p className="text-teal-400">Total Tax</p>
+                        <p className="text-teal-300 font-bold">₹{(1000 * billingSettings.gstRate / 100).toFixed(0)}</p>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Tax Label */}
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <p className="text-sm font-medium text-white">Tax Label</p>
+                      <p className="text-xs text-slate-400">Name shown on receipts (e.g. GST, VAT)</p>
+                    </div>
+                    <input
+                      type="text"
+                      value={billingSettings.taxLabel}
+                      onChange={(e) => setBillingSettings(prev => ({ ...prev, taxLabel: e.target.value }))}
+                      className="w-28 px-3 py-2 bg-slate-900 border border-slate-600 rounded-lg text-white focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-teal-500 text-sm"
+                      placeholder="GST"
+                    />
+                  </div>
+
+                  {/* GSTIN */}
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <p className="text-sm font-medium text-white">GSTIN</p>
+                      <p className="text-xs text-slate-400">GST identification number (shown on receipts)</p>
+                    </div>
+                    <input
+                      type="text"
+                      value={billingSettings.gstin || ''}
+                      onChange={(e) => setBillingSettings(prev => ({ ...prev, gstin: e.target.value.toUpperCase() }))}
+                      className="w-44 px-3 py-2 bg-slate-900 border border-slate-600 rounded-lg text-white focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-teal-500 text-sm font-mono"
+                      placeholder="22AAAAA0000A1Z5"
+                      maxLength={15}
+                    />
+                  </div>
+                </>
+              )}
+            </div>
+
+            {/* Save */}
+            <div className="px-4 py-3 border-t border-slate-700">
+              <button
+                onClick={saveBillingSettings}
+                disabled={saving}
+                className="w-full flex items-center justify-center gap-2 px-4 py-2.5 bg-teal-600 hover:bg-teal-500 disabled:bg-teal-600/50 text-white rounded-lg text-sm font-medium transition-colors"
+              >
+                {saving ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+                Save Billing Settings
               </button>
             </div>
           </div>

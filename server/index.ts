@@ -10110,6 +10110,76 @@ app.put('/api/settings/system/cash', async (req, res) => {
 });
 
 // ==========================================
+// BILLING / TAX SETTINGS ENDPOINTS
+// ==========================================
+
+// Get billing/tax settings (GST)
+app.get('/api/settings/system/billing', async (req, res) => {
+  try {
+    const { businessId } = req.query;
+
+    const result = await pool.query(`
+      SELECT
+        COALESCE(gst_enabled, false) as "gstEnabled",
+        COALESCE(gst_rate, 18.00) as "gstRate",
+        gstin as "gstin",
+        COALESCE(tax_label, 'GST') as "taxLabel"
+      FROM business_notification_settings
+      WHERE business_id = $1
+      LIMIT 1
+    `, [businessId]);
+
+    sendSuccess(res, result.rows[0] || { gstEnabled: false, gstRate: 18, gstin: null, taxLabel: 'GST' });
+  } catch (error: any) {
+    console.error('Error fetching billing settings:', error);
+    sendInternalError(res, 'Failed to fetch billing settings');
+  }
+});
+
+// Update billing/tax settings (GST)
+app.put('/api/settings/system/billing', async (req, res) => {
+  try {
+    const { businessId, gstEnabled, gstRate, gstin, taxLabel } = req.body;
+
+    if (!businessId) {
+      return sendBadRequest(res, 'businessId is required');
+    }
+
+    if (gstRate !== undefined && (gstRate < 0 || gstRate > 100)) {
+      return sendBadRequest(res, 'GST rate must be between 0 and 100');
+    }
+
+    // Upsert into business_notification_settings
+    const existing = await pool.query(
+      'SELECT setting_id FROM business_notification_settings WHERE business_id = $1',
+      [businessId]
+    );
+
+    if (existing.rows.length > 0) {
+      await pool.query(`
+        UPDATE business_notification_settings SET
+          gst_enabled = COALESCE($1, gst_enabled),
+          gst_rate = COALESCE($2, gst_rate),
+          gstin = COALESCE($3, gstin),
+          tax_label = COALESCE($4, tax_label),
+          updated_at = CURRENT_TIMESTAMP
+        WHERE business_id = $5
+      `, [gstEnabled, gstRate, gstin, taxLabel, businessId]);
+    } else {
+      await pool.query(`
+        INSERT INTO business_notification_settings (business_id, gst_enabled, gst_rate, gstin, tax_label)
+        VALUES ($1, $2, $3, $4, $5)
+      `, [businessId, gstEnabled ?? false, gstRate ?? 18, gstin ?? null, taxLabel ?? 'GST']);
+    }
+
+    sendSuccess(res, { gstEnabled, gstRate, gstin, taxLabel }, 'Billing settings updated');
+  } catch (error: any) {
+    console.error('Error updating billing settings:', error);
+    sendInternalError(res, 'Failed to update billing settings');
+  }
+});
+
+// ==========================================
 // LOYALTY SETTINGS ENDPOINTS
 // ==========================================
 

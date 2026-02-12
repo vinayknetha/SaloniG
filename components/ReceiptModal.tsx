@@ -31,6 +31,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ appointment, store, 
   const [loyaltyPoints, setLoyaltyPoints] = useState<number>(0);
   const [lifetimePoints, setLifetimePoints] = useState<number>(0);
   const [fetchedBusinessName, setFetchedBusinessName] = useState<string>('');
+  const [billingSettings, setBillingSettings] = useState<{ gstEnabled: boolean; gstRate: number; gstin: string; taxLabel: string }>({ gstEnabled: false, gstRate: 18, gstin: '', taxLabel: 'GST' });
 
   if (!appointment || !store) return null;
 
@@ -69,6 +70,21 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ appointment, store, 
                 }
               } catch { /* ignore */ }
             }
+            // Fetch billing/tax settings
+            try {
+              const billingRes = await fetch(`/api/settings/system/billing?businessId=${profileBusinessId}`);
+              if (billingRes.ok) {
+                const billingData = await billingRes.json();
+                if (billingData.success && billingData.data) {
+                  setBillingSettings({
+                    gstEnabled: billingData.data.gstEnabled ?? false,
+                    gstRate: Number(billingData.data.gstRate) || 18,
+                    gstin: billingData.data.gstin || '',
+                    taxLabel: billingData.data.taxLabel || 'GST',
+                  });
+                }
+              }
+            } catch { /* ignore */ }
           }
         }
       } catch { /* ignore */ }
@@ -205,27 +221,31 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ appointment, store, 
           </div>
 
           {/* Tax Breakdown (GST) */}
-          {(() => {
+          {billingSettings.gstEnabled && (() => {
             const subtotal = services.length > 0
               ? services.reduce((sum: number, s: any) => sum + Number(s.price || 0), 0)
               : Number(receiptAmount);
-            const gstRate = 18;
-            const gstAmount = Math.round(subtotal * gstRate / (100 + gstRate));
-            const preGst = subtotal - gstAmount;
+            const taxAmount = Math.round(subtotal * billingSettings.gstRate / 100);
+            if (taxAmount <= 0) return null;
+            const halfRate = (billingSettings.gstRate / 2).toFixed(1);
+            const halfTax = Math.round(taxAmount / 2);
             return (
               <div className="border-b border-dashed border-slate-300 pb-2 mb-3">
                 <div className="flex justify-between text-[11px] text-slate-500 mb-0.5">
-                  <span>Subtotal (excl. GST)</span>
-                  <span>₹{preGst}</span>
+                  <span>Services Subtotal</span>
+                  <span>₹{subtotal}</span>
                 </div>
                 <div className="flex justify-between text-[11px] text-slate-500 mb-0.5">
-                  <span>CGST @ {gstRate / 2}%</span>
-                  <span>₹{Math.round(gstAmount / 2)}</span>
+                  <span>CGST @ {halfRate}%</span>
+                  <span>₹{halfTax}</span>
                 </div>
                 <div className="flex justify-between text-[11px] text-slate-500">
-                  <span>SGST @ {gstRate / 2}%</span>
-                  <span>₹{Math.round(gstAmount / 2)}</span>
+                  <span>SGST @ {halfRate}%</span>
+                  <span>₹{halfTax}</span>
                 </div>
+                {billingSettings.gstin && (
+                  <div className="text-[10px] text-slate-400 mt-1">GSTIN: {billingSettings.gstin}</div>
+                )}
               </div>
             );
           })()}
