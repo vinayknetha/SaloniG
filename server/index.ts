@@ -7233,7 +7233,13 @@ app.get('/api/services/catalog', async (req, res) => {
 // Create a new service
 app.post('/api/services', async (req, res) => {
   try {
-    const { name, description, duration, price, memberPrice, categoryId, subCategory, genderApplicable, status, businessId } = req.body;
+    const { name: rawName, description, duration, price, memberPrice, categoryId, subCategory: rawSubCategory, genderApplicable, status, businessId } = req.body;
+
+    // Title Case helper
+    const toTitleCase = (str: string) =>
+      str.toLowerCase().replace(/(?:^|\s|-)\S/g, (match) => match.toUpperCase());
+    const name = rawName ? toTitleCase(String(rawName).trim()) : '';
+    const subCategory = rawSubCategory ? toTitleCase(String(rawSubCategory).trim()) : rawSubCategory;
 
     if (!businessId) {
       return res.status(400).json({ error: 'businessId is required' });
@@ -7278,7 +7284,13 @@ app.post('/api/services', async (req, res) => {
 app.put('/api/services/:serviceId', async (req, res) => {
   try {
     const { serviceId } = req.params;
-    const { name, description, duration, price, memberPrice, categoryId, subCategory, genderApplicable, status, businessId } = req.body;
+    const { name: rawName, description, duration, price, memberPrice, categoryId, subCategory: rawSubCategory, genderApplicable, status, businessId } = req.body;
+
+    // Title Case helper
+    const toTitleCase = (str: string) =>
+      str.toLowerCase().replace(/(?:^|\s|-)\S/g, (match) => match.toUpperCase());
+    const name = rawName ? toTitleCase(String(rawName).trim()) : rawName;
+    const subCategory = rawSubCategory ? toTitleCase(String(rawSubCategory).trim()) : rawSubCategory;
 
     if (!businessId) {
       return res.status(400).json({ error: 'businessId is required' });
@@ -7598,15 +7610,21 @@ app.post('/api/services/bulk-upload', uploadSpreadsheet.single('file'), async (r
 
     const results = { created: 0, skipped: 0, unchanged: 0, errors: [] as string[], tampered: false };
 
+    // Title Case helper: "BOYS HAIR CUT" → "Boys Hair Cut"
+    const toTitleCase = (str: string) =>
+      str.toLowerCase().replace(/(?:^|\s|-)\S/g, (match) => match.toUpperCase());
+
     // Skip header row (index 0)
     for (let i = 1; i < rows.length; i++) {
       const row = rows[i];
       if (!row || row.every((cell: any) => !cell && cell !== 0)) continue; // skip fully empty rows
 
       const serviceCode = String(row[0] || '').trim();
-      const name = String(row[1] || '').trim();
+      const rawName = String(row[1] || '').trim();
+      const name = rawName ? toTitleCase(rawName) : '';
       const categoryName = String(row[2] || '').trim();
-      const subCategory = String(row[3] || '').trim();
+      const rawSubCategory = String(row[3] || '').trim();
+      const subCategory = rawSubCategory ? toTitleCase(rawSubCategory) : '';
       const duration = parseInt(row[4]) || 30;
       const price = parseFloat(row[5]) || 0;
       const memberPrice = parseFloat(row[6]) || null;
