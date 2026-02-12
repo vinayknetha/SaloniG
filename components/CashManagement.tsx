@@ -206,13 +206,22 @@ export const CashManagement: React.FC<CashManagementProps> = ({
     
     // Add sessions
     viewSessions.forEach(session => {
+      // Use splitPayments total (includes GST) when available, else fallback to totalAmount + tip
+      let sessionAmount: number;
+      if (session.splitPayments) {
+        sessionAmount = (session.splitPayments[PaymentMethod.CASH] || 0)
+          + (session.splitPayments[PaymentMethod.ONLINE] || 0)
+          + (session.splitPayments[PaymentMethod.UPI] || 0);
+      } else {
+        sessionAmount = (session.totalAmount || 0) + (session.tipAmount || 0);
+      }
       transactions.push({
         type: 'session',
         id: session.id,
         time: session.endTime || session.startTime,
         description: session.client?.name || 'Walk-in',
         person: session.employeeName || 'Unknown',
-        amount: (session.totalAmount || 0) + (session.tipAmount || 0),
+        amount: sessionAmount,
         isOutflow: false,
         originalData: session
       });
@@ -265,14 +274,19 @@ export const CashManagement: React.FC<CashManagementProps> = ({
     let tips = 0;
 
     sessions.forEach(s => {
-      totalSales += (s.totalAmount || 0);
       tips += (s.tipAmount || 0);
 
       if (s.splitPayments) {
-        cashCollected += (s.splitPayments[PaymentMethod.CASH] || 0);
-        onlineCollected += (s.splitPayments[PaymentMethod.ONLINE] || 0);
-        upiCollected += (s.splitPayments[PaymentMethod.UPI] || 0);
+        const cashAmt = s.splitPayments[PaymentMethod.CASH] || 0;
+        const onlineAmt = s.splitPayments[PaymentMethod.ONLINE] || 0;
+        const upiAmt = s.splitPayments[PaymentMethod.UPI] || 0;
+        cashCollected += cashAmt;
+        onlineCollected += onlineAmt;
+        upiCollected += upiAmt;
+        // Total revenue = actual payments (includes GST) minus tips
+        totalSales += (cashAmt + onlineAmt + upiAmt) - (s.tipAmount || 0);
       } else {
+        totalSales += (s.totalAmount || 0);
         if (s.paymentMethod === PaymentMethod.CASH) cashCollected += (s.totalAmount + (s.tipAmount || 0));
         else if (s.paymentMethod === PaymentMethod.ONLINE) onlineCollected += (s.totalAmount + (s.tipAmount || 0));
         else if (s.paymentMethod === PaymentMethod.UPI) upiCollected += (s.totalAmount + (s.tipAmount || 0));
