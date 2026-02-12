@@ -407,10 +407,13 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff,
       const response = await fetch(`/api/stores/${editingStore.storeId || editingStore.id}/services`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ services: servicesToSave })
+        body: JSON.stringify({ services: servicesToSave, businessId })
       });
       if (response.ok) {
         toast.success('Success', 'Services updated successfully!');
+      } else {
+        const errData = await response.json().catch(() => ({}));
+        toast.error('Error', errData.error || 'Failed to save services');
       }
     } catch (error) {
       console.error('Failed to save store services:', error);
@@ -814,7 +817,12 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff,
                   <Clock className="w-4 h-4" /> Timings
                 </button>
                 <button
-                  onClick={() => setActiveEditTab('config')}
+                  onClick={() => {
+                    setActiveEditTab('config');
+                    if (editingStore) {
+                      fetchStaffPermissions(editingStore.storeId || editingStore.id);
+                    }
+                  }}
                   className={`flex-1 px-4 py-3 text-sm font-bold flex items-center justify-center gap-2 transition-colors ${
                     activeEditTab === 'config' ? 'text-indigo-400 border-b-2 border-indigo-400 bg-slate-800/50' : 'text-slate-400 hover:text-white'
                   }`}
@@ -1192,6 +1200,43 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff,
                     {savingConfig ? <Loader2 className="w-5 h-5 animate-spin" /> : <Save className="w-5 h-5" />}
                     Save Configuration
                   </button>
+
+                  {/* Open/Close Permissions Summary */}
+                  {(() => {
+                    const canOpen = staffPermissions.filter(p => p.canOpenStore);
+                    const canClose = staffPermissions.filter(p => p.canCloseStore);
+                    if (canOpen.length === 0 && canClose.length === 0) return null;
+                    return (
+                      <div className="bg-slate-800/50 rounded-xl p-4 border border-slate-700 mt-4">
+                        <p className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-3">Open / Close Responsibilities</p>
+                        {canOpen.length > 0 && (
+                          <div className="mb-3">
+                            <p className="text-[11px] font-semibold text-green-400 mb-1.5">Can Open Store</p>
+                            <div className="flex flex-wrap gap-1.5">
+                              {canOpen.map(p => (
+                                <span key={p.staffId} className="inline-flex items-center gap-1 px-2 py-1 bg-green-900/30 border border-green-700/40 rounded-lg text-xs text-green-300">
+                                  {p.firstName} {p.lastName}
+                                </span>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                        {canClose.length > 0 && (
+                          <div>
+                            <p className="text-[11px] font-semibold text-red-400 mb-1.5">Can Close Store</p>
+                            <div className="flex flex-wrap gap-1.5">
+                              {canClose.map(p => (
+                                <span key={p.staffId} className="inline-flex items-center gap-1 px-2 py-1 bg-red-900/30 border border-red-700/40 rounded-lg text-xs text-red-300">
+                                  {p.firstName} {p.lastName}
+                                </span>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                        <p className="text-[10px] text-slate-500 mt-3">Manage in the Open/Close tab</p>
+                      </div>
+                    );
+                  })()}
                 </div>
               )}
 
