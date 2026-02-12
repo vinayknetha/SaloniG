@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Settings, MapPin, DollarSign, Clock, Shield, Building2, Save, RefreshCw, AlertTriangle, Check, ChevronDown, ChevronUp, Receipt } from 'lucide-react';
+import { Settings, MapPin, DollarSign, Shield, Building2, Save, RefreshCw, AlertTriangle, Check, ChevronDown, ChevronUp, Receipt } from 'lucide-react';
 import { Store } from '../types';
 
 type TabType = 'stores' | 'tracking' | 'cash' | 'billing' | 'security';
@@ -436,33 +436,6 @@ export const SystemSettings: React.FC<SystemSettingsProps> = ({ stores, business
                 {/* Expanded Store Config */}
                 {expandedStore === store.storeId && (
                   <div className="border-t border-slate-700 px-4 py-4 space-y-4">
-                    {/* Operating Hours */}
-                    <div>
-                      <h4 className="text-sm font-medium text-slate-300 mb-3 flex items-center gap-2">
-                        <Clock className="w-4 h-4 text-indigo-400" />
-                        Operating Hours
-                      </h4>
-                      <div className="grid grid-cols-2 gap-3">
-                        <div>
-                          <label className="block text-xs text-slate-400 mb-1">Opening Time</label>
-                          <input
-                            type="time"
-                            value={store.openingTime?.slice(0, 5) || '09:00'}
-                            onChange={(e) => updateStoreConfig(store.storeId, 'openingTime', e.target.value)}
-                            className="w-full px-3 py-2 bg-slate-900 border border-slate-600 rounded-lg text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-xs text-slate-400 mb-1">Closing Time</label>
-                          <input
-                            type="time"
-                            value={store.closingTime?.slice(0, 5) || '21:00'}
-                            onChange={(e) => updateStoreConfig(store.storeId, 'closingTime', e.target.value)}
-                            className="w-full px-3 py-2 bg-slate-900 border border-slate-600 rounded-lg text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                          />
-                        </div>
-                      </div>
-                    </div>
 
                     {/* Timezone */}
                     <div>
