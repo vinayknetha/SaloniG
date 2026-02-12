@@ -7422,20 +7422,44 @@ app.get('/api/services/bulk-template', async (req, res) => {
       }
     } catch { /* use default */ }
 
+    // Fetch existing services for this business
+    const genderDisplayMap: Record<string, string> = { 'unisex': 'All', 'male': 'Men', 'female': 'Women' };
+    let existingRows: any[][] = [];
+    try {
+      const svcResult = await pool.query(`
+        SELECT s.service_code, s.service_name, sc.category_name, s.sub_category,
+               s.duration_minutes, s.base_price, s.member_price, s.gender_applicable,
+               s.service_description
+        FROM services s
+        LEFT JOIN service_categories sc ON s.category_id = sc.category_id
+        WHERE s.business_id = $1 AND s.is_deleted = FALSE
+        ORDER BY s.service_code
+      `, [businessId]);
+      existingRows = svcResult.rows.map((r: any) => [
+        r.service_code || '',
+        r.service_name || '',
+        r.category_name || '',
+        r.sub_category || '',
+        r.duration_minutes || 30,
+        parseFloat(r.base_price) || 0,
+        r.member_price ? parseFloat(r.member_price) : '',
+        genderDisplayMap[r.gender_applicable] || 'All',
+        r.service_description || ''
+      ]);
+    } catch { /* no existing services */ }
+
     const wb = XLSX.utils.book_new();
 
-    // Main "Services" sheet with sample rows
-    const header = ['Service Name', 'Category', 'Sub Category', 'Duration (mins)', 'Price', 'Member Price', 'Gender (All/Men/Women)', 'Description'];
-    const sampleRows = [
-      ['Women\'s Haircut', 'Hair', 'Cutting', 45, 500, 400, 'Women', 'Includes wash and blow dry'],
-      ['Men\'s Beard Trim', 'Grooming', '', 15, 150, 100, 'Men', ''],
-      ['Classic Facial', 'Skin & Facial', 'Facial', 60, 900, 750, 'All', 'Deep cleansing facial']
-    ];
-    const wsData = [header, ...sampleRows];
+    // Main "Services" sheet — existing services + blank rows for new entries
+    const header = ['Service Code', 'Service Name', 'Category', 'Sub Category', 'Duration (mins)', 'Price', 'Member Price', 'Gender (All/Men/Women)', 'Description'];
+    // Add 5 blank placeholder rows for new entries
+    const blankRows = Array.from({ length: 5 }, () => ['', '', '', '', '', '', '', '', '']);
+    const wsData = [header, ...existingRows, ...blankRows];
     const ws = XLSX.utils.aoa_to_sheet(wsData);
 
     // Set column widths
     ws['!cols'] = [
+      { wch: 14 }, // Service Code
       { wch: 30 }, // Service Name
       { wch: 18 }, // Category
       { wch: 18 }, // Sub Category
@@ -7458,17 +7482,20 @@ app.get('/api/services/bulk-template', async (req, res) => {
     const instructions = [
       ['Bulk Service Upload Instructions'],
       [''],
-      ['1. Fill in the "Services" sheet with your service data.'],
-      ['2. "Service Name" and "Price" are required fields.'],
-      ['3. "Category" must match one of the names in the "Valid Categories" sheet.'],
-      ['4. "Gender" options: All, Men, Women (defaults to All if left blank).'],
-      ['5. "Duration" is in minutes (defaults to 30 if left blank).'],
-      ['6. "Member Price" is optional — leave blank or 0 to skip.'],
-      ['7. Delete the sample rows before uploading.'],
-      ['8. Save as .xlsx and upload via the Services page.'],
+      ['1. Existing services are listed with their Service Code (e.g. SVC-001).'],
+      ['2. DO NOT modify or delete existing service rows — they will be skipped on upload.'],
+      ['3. To add new services, fill in blank rows below. Leave "Service Code" empty for new entries.'],
+      ['4. "Service Name" and "Price" are required for new services.'],
+      ['5. "Category" must match one of the names in the "Valid Categories" sheet.'],
+      ['6. "Gender" options: All, Men, Women (defaults to All if left blank).'],
+      ['7. "Duration" is in minutes (defaults to 30 if left blank).'],
+      ['8. "Member Price" is optional — leave blank or 0 to skip.'],
+      ['9. Save as .xlsx and upload via the Services page.'],
+      [''],
+      ['⚠ WARNING: Do not rename the "Services" sheet or change column headers.'],
     ];
     const instrWs = XLSX.utils.aoa_to_sheet(instructions);
-    instrWs['!cols'] = [{ wch: 60 }];
+    instrWs['!cols'] = [{ wch: 70 }];
     XLSX.utils.book_append_sheet(wb, instrWs, 'Instructions');
 
     const buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
@@ -7497,14 +7524,34 @@ app.post('/api/services/bulk-upload', uploadSpreadsheet.single('file'), async (r
     }
 
     const wb = XLSX.read(req.file.buffer, { type: 'buffer' });
-    const ws = wb.Sheets[wb.SheetNames[0]];
+
+    // --- Tamper check: Sheet name ---
+    if (wb.SheetNames[0] !== 'Services') {
+      return res.status(400).json({
+        error: 'Invalid template — the first sheet must be named "Services". Please download a fresh template.',
+        tampered: true
+      });
+    }
+
+    const ws = wb.Sheets['Services'];
     if (!ws) {
-      return res.status(400).json({ error: 'Empty spreadsheet' });
+      return res.status(400).json({ error: 'Empty spreadsheet', tampered: true });
     }
 
     const rows: any[][] = XLSX.utils.sheet_to_json(ws, { header: 1 });
     if (rows.length < 2) {
       return res.status(400).json({ error: 'No data rows found (only header row detected)' });
+    }
+
+    // --- Tamper check: Column headers ---
+    const expectedHeaders = ['Service Code', 'Service Name', 'Category', 'Sub Category', 'Duration (mins)', 'Price', 'Member Price', 'Gender (All/Men/Women)', 'Description'];
+    const actualHeaders = (rows[0] || []).map((h: any) => String(h || '').trim());
+    const headersMatch = expectedHeaders.every((h, idx) => actualHeaders[idx] === h);
+    if (!headersMatch) {
+      return res.status(400).json({
+        error: 'Invalid template — column headers have been modified. Please download a fresh template.',
+        tampered: true
+      });
     }
 
     // Fetch valid categories
@@ -7529,12 +7576,19 @@ app.post('/api/services/bulk-upload', uploadSpreadsheet.single('file'), async (r
     );
     let serviceNum = parseInt(countResult.rows[0].num) + 1;
 
-    // Fetch existing service names for duplicate check
+    // Fetch existing services by code AND name for delta detection
     const existingResult = await pool.query(
-      'SELECT LOWER(service_name) as name FROM services WHERE business_id = $1 AND is_deleted = FALSE',
+      `SELECT service_code, LOWER(service_name) as name, base_price::numeric as price
+       FROM services WHERE business_id = $1 AND is_deleted = FALSE`,
       [businessId]
     );
+    const existingCodes = new Set(existingResult.rows.map((r: any) => r.service_code));
     const existingNames = new Set(existingResult.rows.map((r: any) => r.name));
+    // Map code -> {name, price} for tamper detection on existing rows
+    const existingByCode: Record<string, { name: string; price: number }> = {};
+    existingResult.rows.forEach((r: any) => {
+      existingByCode[r.service_code] = { name: r.name, price: parseFloat(r.price) };
+    });
 
     const genderMap: Record<string, string> = {
       'all': 'unisex', 'unisex': 'unisex',
@@ -7542,34 +7596,55 @@ app.post('/api/services/bulk-upload', uploadSpreadsheet.single('file'), async (r
       'women': 'female', 'female': 'female', 'woman': 'female'
     };
 
-    const results = { created: 0, skipped: 0, errors: [] as string[] };
+    const results = { created: 0, skipped: 0, unchanged: 0, errors: [] as string[], tampered: false };
 
     // Skip header row (index 0)
     for (let i = 1; i < rows.length; i++) {
       const row = rows[i];
-      if (!row || row.length === 0 || !row[0]) continue; // skip empty rows
+      if (!row || row.every((cell: any) => !cell && cell !== 0)) continue; // skip fully empty rows
 
-      const name = String(row[0] || '').trim();
-      const categoryName = String(row[1] || '').trim();
-      const subCategory = String(row[2] || '').trim();
-      const duration = parseInt(row[3]) || 30;
-      const price = parseFloat(row[4]) || 0;
-      const memberPrice = parseFloat(row[5]) || null;
-      const genderRaw = String(row[6] || 'All').trim().toLowerCase();
-      const description = String(row[7] || '').trim();
+      const serviceCode = String(row[0] || '').trim();
+      const name = String(row[1] || '').trim();
+      const categoryName = String(row[2] || '').trim();
+      const subCategory = String(row[3] || '').trim();
+      const duration = parseInt(row[4]) || 30;
+      const price = parseFloat(row[5]) || 0;
+      const memberPrice = parseFloat(row[6]) || null;
+      const genderRaw = String(row[7] || 'All').trim().toLowerCase();
+      const description = String(row[8] || '').trim();
 
-      if (!name) {
-        results.errors.push(`Row ${i + 1}: Missing service name`);
+      // --- Existing service row (has a known Service Code) ---
+      if (serviceCode && existingCodes.has(serviceCode)) {
+        // Check if existing row was tampered with
+        const orig = existingByCode[serviceCode];
+        if (orig && name) {
+          if (orig.name !== name.toLowerCase() || (price > 0 && orig.price !== price)) {
+            results.errors.push(`Row ${i + 1}: Existing service ${serviceCode} was modified — changes ignored`);
+            results.tampered = true;
+          }
+        }
+        results.unchanged++;
+        continue;
+      }
+
+      // --- Unknown service code (not in DB) — tampered ---
+      if (serviceCode && !existingCodes.has(serviceCode)) {
+        results.errors.push(`Row ${i + 1}: Unknown service code "${serviceCode}" — do not manually enter service codes`);
+        results.tampered = true;
         results.skipped++;
         continue;
       }
+
+      // --- New service (blank Service Code) ---
+      if (!name) continue; // blank placeholder row
+
       if (price <= 0) {
         results.errors.push(`Row ${i + 1}: Invalid price for "${name}"`);
         results.skipped++;
         continue;
       }
 
-      // Duplicate check
+      // Duplicate check against existing names
       if (existingNames.has(name.toLowerCase())) {
         results.errors.push(`Row ${i + 1}: "${name}" already exists — skipped`);
         results.skipped++;
@@ -7582,7 +7657,7 @@ app.post('/api/services/bulk-upload', uploadSpreadsheet.single('file'), async (r
       }
 
       const gender = genderMap[genderRaw] || 'unisex';
-      const serviceCode = `SVC-${String(serviceNum).padStart(3, '0')}`;
+      const newCode = `SVC-${String(serviceNum).padStart(3, '0')}`;
 
       try {
         await pool.query(`
@@ -7591,7 +7666,7 @@ app.post('/api/services/bulk-upload', uploadSpreadsheet.single('file'), async (r
             duration_minutes, base_price, member_price, category_id,
             sub_category, gender_applicable, status
           ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'active')
-        `, [businessId, serviceCode, name, description || null, duration, price, memberPrice, categoryId, subCategory || null, gender]);
+        `, [businessId, newCode, name, description || null, duration, price, memberPrice, categoryId, subCategory || null, gender]);
 
         existingNames.add(name.toLowerCase());
         serviceNum++;
@@ -7606,6 +7681,8 @@ app.post('/api/services/bulk-upload', uploadSpreadsheet.single('file'), async (r
       success: true,
       created: results.created,
       skipped: results.skipped,
+      unchanged: results.unchanged,
+      tampered: results.tampered,
       errors: results.errors.slice(0, 20) // Limit error list
     });
   } catch (error: any) {

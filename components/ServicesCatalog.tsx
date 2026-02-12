@@ -42,7 +42,7 @@ export const ServicesCatalog: React.FC<ServicesCatalogProps> = ({ businessId }) 
   const [editingService, setEditingService] = useState<Service | null>(null);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
-  const [uploadResult, setUploadResult] = useState<{ created: number; skipped: number; errors: string[] } | null>(null);
+  const [uploadResult, setUploadResult] = useState<{ created: number; skipped: number; unchanged: number; errors: string[]; tampered?: boolean } | null>(null);
   const [formData, setFormData] = useState({
     name: '',
     description: '',
@@ -176,16 +176,24 @@ export const ServicesCatalog: React.FC<ServicesCatalogProps> = ({ businessId }) 
       const data = await response.json();
 
       if (response.ok) {
-        setUploadResult({ created: data.created, skipped: data.skipped, errors: data.errors || [] });
-        if (data.created > 0) {
-          fetchServices();
-          toast.success('Upload Complete', `${data.created} service${data.created > 1 ? 's' : ''} imported!`);
+        setUploadResult({ created: data.created, skipped: data.skipped, unchanged: data.unchanged || 0, errors: data.errors || [], tampered: data.tampered });
+        if (data.tampered) {
+          toast.error('Template Modified', 'Some rows were tampered with — only new services were imported');
+        } else if (data.created > 0) {
+          toast.success('Upload Complete', `${data.created} new service${data.created > 1 ? 's' : ''} imported!`);
+        } else if (data.created === 0 && data.unchanged > 0) {
+          toast.success('No Changes', 'All services already exist — nothing new to import');
         }
-        if (data.skipped > 0) {
+        if (data.created > 0) fetchServices();
+        if (data.skipped > 0 && !data.tampered) {
           toast.error('Some Rows Skipped', `${data.skipped} row${data.skipped > 1 ? 's' : ''} had issues`);
         }
       } else {
-        toast.error('Upload Failed', data.error || 'Failed to process file');
+        if (data.tampered) {
+          toast.error('Invalid Template', data.error || 'Template has been tampered with — please download a fresh template');
+        } else {
+          toast.error('Upload Failed', data.error || 'Failed to process file');
+        }
       }
     } catch {
       toast.error('Error', 'Failed to upload file');
@@ -415,10 +423,21 @@ export const ServicesCatalog: React.FC<ServicesCatalogProps> = ({ businessId }) 
                       {uploadResult.created} created
                     </span>
                   )}
+                  {uploadResult.unchanged > 0 && (
+                    <span className="flex items-center gap-1 text-slate-400 text-sm">
+                      {uploadResult.unchanged} unchanged
+                    </span>
+                  )}
                   {uploadResult.skipped > 0 && (
                     <span className="flex items-center gap-1 text-amber-400 text-sm">
                       <AlertCircle className="w-4 h-4" />
                       {uploadResult.skipped} skipped
+                    </span>
+                  )}
+                  {uploadResult.tampered && (
+                    <span className="flex items-center gap-1 text-red-400 text-sm font-bold">
+                      <AlertCircle className="w-4 h-4" />
+                      Template modified
                     </span>
                   )}
                 </div>
