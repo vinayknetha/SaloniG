@@ -1,3 +1,8 @@
+// Force UTC so pg serializes Date objects consistently with our type parser.
+// The TIMESTAMP WITHOUT TZ type parser (OID 1114) below appends '+00' on READ,
+// so writes must also be in UTC — otherwise the offset shifts by the local TZ.
+process.env.TZ = 'UTC';
+
 import 'dotenv/config';
 import express from 'express';
 import helmet from 'helmet';

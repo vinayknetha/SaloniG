@@ -544,12 +544,16 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
   const formatDateTime = (dateStr?: string) => {
     if (!dateStr) return '--';
     const date = new Date(dateStr);
-    const today = new Date();
-    const yesterday = new Date(today);
-    yesterday.setDate(yesterday.getDate() - 1);
+    const now = new Date();
     
-    const isToday = date.toDateString() === today.toDateString();
-    const isYesterday = date.toDateString() === yesterday.toDateString();
+    // Compare dates in store timezone to handle cross-midnight correctly
+    const dateInTz = date.toLocaleDateString('en-CA', { timeZone: tz }); // YYYY-MM-DD
+    const todayInTz = now.toLocaleDateString('en-CA', { timeZone: tz });
+    const yesterdayDate = new Date(now.getTime() - 86400000);
+    const yesterdayInTz = yesterdayDate.toLocaleDateString('en-CA', { timeZone: tz });
+    
+    const isToday = dateInTz === todayInTz;
+    const isYesterday = dateInTz === yesterdayInTz;
     
     const timeStr = date.toLocaleTimeString('en-IN', { 
       timeZone: tz,
@@ -1174,7 +1178,7 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
                             <User className="w-3 h-3 text-slate-500" />
                             {staff.name}
                             <span className="text-slate-500 text-xs">
-                              (since {new Date(staff.clockInTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })})
+                              (since {new Date(staff.clockInTime).toLocaleTimeString('en-IN', { timeZone: tz, hour: '2-digit', minute: '2-digit', hour12: true })})
                             </span>
                           </li>
                         ))}
