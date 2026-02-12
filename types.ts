@@ -222,6 +222,7 @@ export interface Store {
   state?: string;
   pincode?: string;
   businessId?: string;
+  timezone?: string; // IANA timezone (e.g., 'Asia/Kolkata', 'America/New_York')
 }
 
 export interface CashRequest {

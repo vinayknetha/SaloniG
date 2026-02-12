@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Clock, AlertTriangle, X, DoorClosed } from 'lucide-react';
+import { useTimezone } from '../src/hooks';
 
 interface StoreClosingBannerProps {
   storeName: string;
@@ -18,15 +19,16 @@ export const StoreClosingBanner: React.FC<StoreClosingBannerProps> = ({
 }) => {
   const [minutesRemaining, setMinutesRemaining] = useState<number | null>(null);
   const [isDismissed, setIsDismissed] = useState(false);
+  const { tz } = useTimezone(storeId);
 
   useEffect(() => {
     const calculateMinutesRemaining = () => {
       if (!closingTime) return null;
 
-      // Use IST time explicitly (all stores are IST)
+      // Use store timezone
       const now = new Date();
       const istFormatter = new Intl.DateTimeFormat('en-US', {
-        timeZone: 'Asia/Kolkata',
+        timeZone: tz,
         hour: 'numeric',
         minute: 'numeric',
         hour12: false
@@ -52,7 +54,7 @@ export const StoreClosingBanner: React.FC<StoreClosingBannerProps> = ({
     }, 30000);
 
     return () => clearInterval(interval);
-  }, [closingTime]);
+  }, [closingTime, tz]);
 
   const handleDismiss = () => {
     setIsDismissed(true);

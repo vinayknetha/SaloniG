@@ -119,6 +119,7 @@ import { AuthService } from './services/authService.js';
 import { EmailService } from './services/emailService.js';
 import { PasscodeService } from './services/passcodeService.js';
 import { DeviceService } from './services/deviceService.js';
+import { TimezoneService } from './services/timezoneService.js';
 
 // Utility imports
 import {
@@ -228,7 +229,8 @@ const uploadDocument = multer({
 // Neon DB stores UTC times in TIMESTAMP columns via CURRENT_TIMESTAMP.
 // The pg driver defaults to interpreting these as local time (wrong on non-UTC servers).
 // By appending '+00' we ensure they're correctly treated as UTC.
-// Frontend then converts to IST via toLocaleString({ timeZone: 'Asia/Kolkata' }).
+// Frontend then converts to store timezone via toLocaleString({ timeZone }).
+// See TimezoneService for centralized timezone logic.
 const TIMESTAMP_OID = 1114; // TIMESTAMP WITHOUT TIME ZONE
 const TIMESTAMPTZ_OID = 1184; // TIMESTAMP WITH TIME ZONE
 types.setTypeParser(TIMESTAMP_OID, (val: string) => val ? new Date(val + '+00') : null);
@@ -572,6 +574,7 @@ const authService = new AuthService(pool);
 const emailService = new EmailService();
 const passcodeService = new PasscodeService(pool);
 const deviceService = new DeviceService(pool);
+const timezoneService = new TimezoneService(pool);
 
 const isValidUUID = (str: string): boolean => {
   const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -3686,6 +3689,7 @@ app.get('/api/stores', async (req, res) => {
       SELECT s.legacy_id as id, s.store_name as name, s.address_line1 as address, s.store_phone as phone,
              s.is_active as "isActive", s.manager_name as "managerName", s.manager_id as "managerId",
              s.store_id as "storeId", s.business_id as "businessId", s.latitude, s.longitude, s.city, s.state, s.pincode,
+             s.timezone,
              (s.operating_hours->>'openTime')::text as "openingTime",
              (s.operating_hours->>'closeTime')::text as "closingTime",
              s.operating_hours as "operatingHours"
@@ -7589,9 +7593,9 @@ app.get('/api/galla/daily', async (req, res) => {
 app.get('/api/store-operations/status', async (req, res) => {
   try {
     const { businessId } = req.query;
-    // Use IST date for store operations (all stores are IST)
-    const todayResult = await pool.query("SELECT (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date::text as today");
-    const today = todayResult.rows[0].today;
+    // Get business date using timezone service
+    const btz = businessId ? await timezoneService.getBusinessTimezone(businessId as string) : TimezoneService.getDefaultTimezone();
+    const today = await timezoneService.getBusinessDateForTimezone(btz);
 
     // Build parameterized business filter
     const businessFilterClause = businessId ? `AND s.business_id = $2` : '';
@@ -7712,21 +7716,10 @@ app.post('/api/store-operations/open', async (req, res) => {
   try {
     const { storeId, openedBy, openedByName, openingCash, notes } = req.body;
 
-    // Get store's timezone and calculate current date/time in that timezone
-    const storeResult = await pool.query(
-      'SELECT timezone, business_id FROM stores WHERE store_id = $1',
-      [storeId]
-    );
-    const storeTimezone = storeResult.rows[0]?.timezone || 'Asia/Kolkata';
-    const businessId = storeResult.rows[0]?.business_id;
-
-    const timezoneResult = await pool.query(`
-      SELECT
-        (CURRENT_TIMESTAMP AT TIME ZONE $1)::date::text as today,
-        NOW() as now_utc
-    `, [storeTimezone]);
-    const today = timezoneResult.rows[0].today;
-    const now = timezoneResult.rows[0].now_utc;
+    // Get store's timezone and calculate current date/time
+    const { today, now, timezone: storeTimezone } = await timezoneService.getBusinessDateAndNow(storeId);
+    const bizResult = await pool.query('SELECT business_id FROM stores WHERE store_id = $1', [storeId]);
+    const businessId = bizResult.rows[0]?.business_id;
 
     const existing = await pool.query(
       'SELECT * FROM store_daily_operations WHERE store_id = $1 AND operation_date = $2',
@@ -7763,20 +7756,8 @@ app.post('/api/store-operations/close', async (req, res) => {
   try {
     const { storeId, closedBy, closedByName, closingCash, expectedClosingBalance, cashVariance, notes, forceClose } = req.body;
 
-    // Get store's timezone and calculate current date/time in that timezone
-    const storeResult = await pool.query(
-      'SELECT timezone FROM stores WHERE store_id = $1',
-      [storeId]
-    );
-    const storeTimezone = storeResult.rows[0]?.timezone || 'Asia/Kolkata';
-
-    const timezoneResult = await pool.query(`
-      SELECT
-        (CURRENT_TIMESTAMP AT TIME ZONE $1)::date::text as today,
-        NOW() as now_utc
-    `, [storeTimezone]);
-    const today = timezoneResult.rows[0].today;
-    const now = timezoneResult.rows[0].now_utc;
+    // Get store's timezone and calculate current date/time
+    const { today, now } = await timezoneService.getBusinessDateAndNow(storeId);
 
     // Find the open operation - could be today or a previous day
     const existing = await pool.query(`
@@ -7884,17 +7865,8 @@ app.post('/api/store-operations/force-clockout-all/:storeId', async (req, res) =
     const { storeId } = req.params;
     const { forcedBy, forcedByName } = req.body;
 
-    // Get store's timezone and calculate current time
-    const storeResult = await pool.query(
-      'SELECT timezone FROM stores WHERE store_id = $1',
-      [storeId]
-    );
-    const storeTimezone = storeResult.rows[0]?.timezone || 'Asia/Kolkata';
-
-    const timezoneResult = await pool.query(`
-      SELECT NOW() as now_utc
-    `);
-    const now = timezoneResult.rows[0].now_utc;
+    // Get current UTC time from timezone service
+    const now = await timezoneService.getNowUTC();
 
     // Find all clocked-in staff at this store
     // Include both: staff who clocked in at this store AND staff currently working here (multi-store employees)
@@ -8720,7 +8692,14 @@ app.get('/api/commissions/rules', async (req, res) => {
       query += ` AND (store_id = $${params.length} OR store_id IS NULL)`;
     }
     if (activeOnly === 'true') {
-      query += ` AND is_active = true AND effective_from <= (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date AND (effective_to IS NULL OR effective_to >= (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date)`;
+      // Get business date using store timezone if available, otherwise default
+      const tz = storeId
+        ? await timezoneService.getStoreTimezone(storeId as string)
+        : TimezoneService.getDefaultTimezone();
+      const today = await timezoneService.getBusinessDateForTimezone(tz);
+      params.push(today);
+      const todayParam = `$${params.length}`;
+      query += ` AND is_active = true AND effective_from <= ${todayParam} AND (effective_to IS NULL OR effective_to >= ${todayParam})`;
     }
 
     query += ' ORDER BY priority DESC, created_at DESC';
@@ -12331,9 +12310,9 @@ app.post('/api/clock/in', writeLimiter, async (req, res) => {
       return sendBadRequest(res, 'Invalid Staff ID or Store ID format');
     }
 
-    // Get store timezone and business ID in a single query
+    // Get store timezone and business ID via timezone service
     const storeInfoResult = await pool.query(`
-      SELECT s.timezone, st.business_id
+      SELECT st.business_id
       FROM stores s
       JOIN staff st ON st.business_id = s.business_id
       WHERE s.store_id = $1 AND st.staff_id = $2
@@ -12343,18 +12322,10 @@ app.post('/api/clock/in', writeLimiter, async (req, res) => {
       return sendBadRequest(res, 'Store or staff member not found');
     }
 
-    const storeTimezone = storeInfoResult.rows[0].timezone || 'Asia/Kolkata';
     const businessId = storeInfoResult.rows[0].business_id;
 
-    // Get current date in the store's timezone (for business day) and UTC timestamp
-    const timezoneResult = await pool.query(`
-      SELECT
-        (CURRENT_TIMESTAMP AT TIME ZONE $1)::date as today,
-        NOW() as now_utc
-    `, [storeTimezone]);
-
-    const today = timezoneResult.rows[0].today;
-    const now = timezoneResult.rows[0].now_utc;
+    // Get business date and UTC now via timezone service
+    const { today, now } = await timezoneService.getBusinessDateAndNow(storeId);
 
     // Check if already clocked in today (single shift per day, regardless of store)
     const existingResult = await pool.query(`
@@ -12484,25 +12455,19 @@ app.post('/api/clock/out', writeLimiter, async (req, res) => {
 
     // Get the staff's current working store timezone
     const storeTimezoneResult = await pool.query(`
-      SELECT COALESCE(s.timezone, 'Asia/Kolkata') as timezone
+      SELECT COALESCE(ecr.current_working_store_id, ecr.store_id) as active_store_id
       FROM employee_clock_records ecr
-      JOIN stores s ON s.store_id = COALESCE(ecr.current_working_store_id, ecr.store_id)
       WHERE ecr.staff_id = $1 AND ecr.status = 'clocked_in' AND ecr.clock_out_time IS NULL
       ORDER BY ecr.clock_in_time DESC
       LIMIT 1
     `, [staffId]);
 
-    const storeTimezone = storeTimezoneResult.rows[0]?.timezone || 'Asia/Kolkata';
+    const activeStoreId = storeTimezoneResult.rows[0]?.active_store_id;
 
-    // Get current date and time in the store's timezone
-    const timezoneResult = await pool.query(`
-      SELECT
-        (CURRENT_TIMESTAMP AT TIME ZONE $1)::date as today,
-        CURRENT_TIMESTAMP as now
-    `, [storeTimezone]);
-
-    const today = timezoneResult.rows[0].today;
-    const now = timezoneResult.rows[0].now; // proper JS Date from pg driver
+    // Get business date and UTC now via timezone service
+    const { today, now } = activeStoreId
+      ? await timezoneService.getBusinessDateAndNow(activeStoreId)
+      : { today: new Date().toISOString().split('T')[0], now: new Date() };
 
     // Find active clock-in record
     let whereClause = 'staff_id = $1 AND clock_date = $2 AND status = \'clocked_in\' AND clock_out_time IS NULL AND is_deleted = false';
@@ -12725,12 +12690,14 @@ app.post('/api/clock/switch-store', writeLimiter, async (req, res) => {
     }
 
     // 2. Check if employee is assigned to target store
+    const targetTz = await timezoneService.getStoreTimezone(targetStoreId);
+    const targetToday = await timezoneService.getBusinessDateForTimezone(targetTz);
     const assignmentResult = await pool.query(`
       SELECT assignment_id, assignment_type
       FROM staff_store_assignments
       WHERE staff_id = $1 AND store_id = $2 AND status = 'active'
-        AND (effective_to IS NULL OR effective_to >= (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date)
-    `, [staffId, targetStoreId]);
+        AND (effective_to IS NULL OR effective_to >= $3::date)
+    `, [staffId, targetStoreId, targetToday]);
 
     if (assignmentResult.rows.length === 0) {
       return sendBadRequest(res, 'You are not assigned to the target store');
@@ -13608,17 +13575,18 @@ app.post('/api/kiosk/register', async (req, res) => {
       }
     } else {
       // Update existing customer and get their existing code
+      const visitDate = await timezoneService.getBusinessDate(storeId);
       const updateResult = await pool.query(`
         UPDATE client_profiles SET
           client_name = COALESCE($1, client_name),
           place = COALESCE($2, place),
           client_email = COALESCE($3, client_email),
           total_visits = COALESCE(total_visits, 0) + 1,
-          last_visit_date = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date,
+          last_visit_date = $6::date,
           updated_at = CURRENT_TIMESTAMP
         WHERE client_phone = $4 AND business_id = $5
         RETURNING customer_code
-      `, [name, place, email, cleanPhone, businessId]);
+      `, [name, place, email, cleanPhone, businessId, visitDate]);
 
       // Use existing customer code
       if (updateResult.rows.length > 0 && updateResult.rows[0].customer_code) {
@@ -13868,16 +13836,19 @@ app.post('/api/loyalty/:phone/earn', async (req, res) => {
     }
 
     // Update balance
+    const loyaltyVisitDate = storeId
+      ? await timezoneService.getBusinessDate(storeId)
+      : await timezoneService.getBusinessDateForTimezone(TimezoneService.getDefaultTimezone());
     await pool.query(`
       UPDATE client_profiles SET
         loyalty_points = $1,
         lifetime_points = COALESCE(lifetime_points, 0) + $2,
         total_spent = $3,
-        last_visit_date = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date,
+        last_visit_date = $6::date,
         total_visits = COALESCE(total_visits, 0) + 1,
         updated_at = CURRENT_TIMESTAMP
       WHERE client_phone = $4 AND business_id = $5
-    `, [newBalance, pointsEarned, currentSpent + billAmount, phone, businessId]);
+    `, [newBalance, pointsEarned, currentSpent + billAmount, phone, businessId, loyaltyVisitDate]);
 
     // Log transaction
     await pool.query(`

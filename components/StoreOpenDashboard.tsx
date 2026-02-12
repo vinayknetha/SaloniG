@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { Store, Employee, GeofenceStatus } from '../types';
 import { DoorOpen, DoorClosed, Clock, CheckCircle2, AlertCircle, Loader2, IndianRupee, MapPin, Navigation, User, Calendar, ChevronLeft, ChevronRight, LogOut } from 'lucide-react';
-import { IST_TIMEZONE } from '../utils/date';
+import { DEFAULT_TIMEZONE } from '../utils/date';
+import { useTimezone } from '../src/hooks';
 import { StoreClosingBanner } from './StoreClosingBanner';
 
 interface StoreOpenDashboardProps {
@@ -52,6 +53,7 @@ interface DayOperation {
 }
 
 export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, staff, currentUser }) => {
+  const { tz } = useTimezone();
   const [storeStatuses, setStoreStatuses] = useState<Record<string, StoreStatus>>({});
   const [weeklyOperations, setWeeklyOperations] = useState<Record<string, DayOperation[]>>({});
   const [currentWeekStart, setCurrentWeekStart] = useState<Date>(() => {
@@ -532,7 +534,7 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
   const formatTime = (dateStr?: string) => {
     if (!dateStr) return '--';
     return new Date(dateStr).toLocaleTimeString('en-IN', { 
-      timeZone: IST_TIMEZONE,
+      timeZone: tz,
       hour: '2-digit', 
       minute: '2-digit',
       hour12: true 
@@ -550,7 +552,7 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
     const isYesterday = date.toDateString() === yesterday.toDateString();
     
     const timeStr = date.toLocaleTimeString('en-IN', { 
-      timeZone: IST_TIMEZONE,
+      timeZone: tz,
       hour: '2-digit', 
       minute: '2-digit',
       hour12: true 
@@ -562,7 +564,7 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
       return `Yesterday, ${timeStr}`;
     } else {
       const dateFormatted = date.toLocaleDateString('en-IN', {
-        timeZone: IST_TIMEZONE,
+        timeZone: tz,
         day: 'numeric',
         month: 'short'
       });
@@ -582,7 +584,7 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
   const formatTimeShort = (dateStr: string | null) => {
     if (!dateStr) return '-';
     return new Date(dateStr).toLocaleTimeString('en-IN', {
-      timeZone: IST_TIMEZONE,
+      timeZone: tz,
       hour: '2-digit',
       minute: '2-digit',
       hour12: true

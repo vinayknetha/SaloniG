@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { Store } from '../types';
-import { IST_TIMEZONE } from '../utils/date';
+import { DEFAULT_TIMEZONE } from '../utils/date';
+import { useTimezone } from '../src/hooks';
 import {
   DoorOpen,
   DoorClosed,
@@ -68,6 +69,7 @@ export const StoreOperationsHistory: React.FC<StoreOperationsHistoryProps> = ({
   stores,
   selectedStoreId: initialStoreId
 }) => {
+  const { tz } = useTimezone(initialStoreId);
   const [operations, setOperations] = useState<StoreOperation[]>([]);
   const [stats, setStats] = useState<OperationsStats | null>(null);
   const [loading, setLoading] = useState(true);
@@ -214,7 +216,7 @@ export const StoreOperationsHistory: React.FC<StoreOperationsHistoryProps> = ({
   const formatTime = (dateStr: string | null) => {
     if (!dateStr) return '-';
     return new Date(dateStr).toLocaleTimeString('en-IN', {
-      timeZone: IST_TIMEZONE,
+      timeZone: tz,
       hour: '2-digit',
       minute: '2-digit',
       hour12: true
@@ -225,7 +227,7 @@ export const StoreOperationsHistory: React.FC<StoreOperationsHistoryProps> = ({
   const formatDate = (dateStr: string) => {
     const date = new Date(dateStr);
     return date.toLocaleDateString('en-IN', {
-      timeZone: IST_TIMEZONE,
+      timeZone: tz,
       weekday: 'short',
       day: 'numeric',
       month: 'short',

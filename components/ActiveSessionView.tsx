@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { ActiveSession, Client, ServiceStatus, Service, SessionService, PaymentMethod, SessionType } from '../types';
 import { AVAILABLE_SERVICES, formatCurrency } from '../constants';
 import { formatDuration } from '../utils/time';
+import { useTimezone } from '../src/hooks';
 import { CheckCircle2, Circle, Clock, Plus, IndianRupee, CreditCard, Banknote, Send, Check, Heart, Coins, AlertCircle, Trash2, UserX, XCircle, StickyNote, FileText, Mail, MessageSquare, Smartphone, X, Save, Receipt, Loader2, User, Phone, Star } from 'lucide-react';
 
 interface ActiveSessionViewProps {
@@ -20,6 +21,7 @@ interface ActiveSessionViewProps {
 
 export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, client, onUpdateSession, onCompleteSession, onCancelSession, storeId, businessId, businessName, storeName, storeAddress }) => {
   const { t } = useTranslation(['session', 'common']);
+  const { tz } = useTimezone(storeId);
   const [totalElapsed, setTotalElapsed] = useState(0);
   const [showAddService, setShowAddService] = useState(false);
   const [tipAmount, setTipAmount] = useState<number>(session.tipAmount || 0);
@@ -530,7 +532,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
       date: new Date().toLocaleString('en-IN', {
         dateStyle: 'medium',
         timeStyle: 'short',
-        timeZone: 'Asia/Kolkata'
+        timeZone: tz
       }),
       pointsEarned: isRewardsEligible ? pointsPerVisit : undefined,
       previousPoints: isRewardsEligible ? (rewardsCustomer?.points || 0) : undefined,
@@ -1201,9 +1203,9 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
                     </div>
                     {(service.startedAt || service.completedAt) && (
                       <p className="text-[11px] text-slate-400 pl-4 mt-0.5">
-                        {service.startedAt && new Date(service.startedAt).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' })}
+                        {service.startedAt && new Date(service.startedAt).toLocaleTimeString('en-IN', { timeZone: tz, hour: '2-digit', minute: '2-digit' })}
                         {service.startedAt && service.completedAt && ' — '}
-                        {service.completedAt && new Date(service.completedAt).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' })}
+                        {service.completedAt && new Date(service.completedAt).toLocaleTimeString('en-IN', { timeZone: tz, hour: '2-digit', minute: '2-digit' })}
                       </p>
                     )}
                   </div>

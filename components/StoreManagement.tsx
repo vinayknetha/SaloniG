@@ -4,6 +4,7 @@ import { Store, Employee } from '../types';
 import { Store as StoreIcon, MapPin, Phone, Plus, Edit2, Power, X, Save, Building2, User, Users, Check, Search, Clock, Settings, Scissors, Loader2, IndianRupee, Navigation, RefreshCw, ExternalLink, Package, AlertTriangle, Minus } from 'lucide-react';
 import { useToast } from '../src/contexts';
 import { geocodeAddress, getStaticMapUrl, isValidCoordinate, GEOCODE_DEBOUNCE_MS } from '../src/utils/geocoding';
+import { useTimezone } from '../src/hooks';
 
 interface Service {
   id: string;
@@ -65,6 +66,7 @@ interface AvailableManager {
 
 export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff, businessId, onAddStore, onUpdateStore, onUpdateStaffStore, onViewEmployee }) => {
   const toast = useToast();
+  const { tz } = useTimezone();
   // Store Modal State
   const [isStoreModalOpen, setIsStoreModalOpen] = useState(false);
   const [editingStore, setEditingStore] = useState<Store | null>(null);
@@ -1545,7 +1547,7 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff,
                        const clockInInfo = clockedInStaff.find(c => c.staffId === employee.id);
                        const isClockedIn = !!clockInInfo;
                        const clockInTimeFormatted = clockInInfo
-                          ? new Date(clockInInfo.clockInTime).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: 'numeric', minute: '2-digit', hour12: true })
+                          ? new Date(clockInInfo.clockInTime).toLocaleTimeString('en-IN', { timeZone: tz, hour: 'numeric', minute: '2-digit', hour12: true })
                           : null;
 
                        return (

@@ -6,6 +6,7 @@ import { isSameDay } from '../utils/date';
 import { Banknote, Calendar, ChevronLeft, ChevronRight, TrendingUp, Wallet, Building2, User, ArrowRight, HandCoins, ArrowDownCircle, ArrowUpCircle, Plus, Check, X, AlertCircle, Lock, Eye, Clock, Loader2 } from 'lucide-react';
 import { useToast } from '../src/contexts';
 import { useRoleBasedFiltering } from '../src/hooks/useRoleBasedFiltering';
+import { useTimezone } from '../src/hooks';
 import { ReceiptModal } from './ReceiptModal';
 
 interface CashManagementProps {
@@ -25,6 +26,7 @@ export const CashManagement: React.FC<CashManagementProps> = ({
 }) => {
   const { t } = useTranslation(['cash', 'common']);
   const toast = useToast();
+  const { tz } = useTimezone();
   const [activeTab, setActiveTab] = useState<'overview' | 'advances' | 'expenses'>('overview');
   const [selectedDate, setSelectedDate] = useState(new Date());
   const [selectedStoreId, setSelectedStoreId] = useState<string | null>(null);
@@ -542,7 +544,7 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                       <tr><td colSpan={6} className="px-6 py-12 text-center text-slate-500 italic">{t('labels.noTransactions')}</td></tr>
                    ) : (
                       allTransactions.map(txn => {
-                        const time = new Date(txn.time).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit', timeZone: 'Asia/Kolkata'});
+                        const time = new Date(txn.time).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit', timeZone: tz});
                         const session = txn.type === 'session' ? txn.originalData as ActiveSession : null;
                         return (
                           <tr key={`${txn.type}-${txn.id}`} className="hover:bg-slate-800/80 transition-colors">
@@ -721,7 +723,7 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                       ) : (
                          [...viewOps].reverse().map(op => (
                             <tr key={op.id} className="hover:bg-slate-800/50">
-                               <td className="px-6 py-4 text-slate-400 font-mono">{new Date(op.date).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit', timeZone: 'Asia/Kolkata'})}</td>
+                               <td className="px-6 py-4 text-slate-400 font-mono">{new Date(op.date).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit', timeZone: tz})}</td>
                                <td className="px-6 py-4 text-white font-bold">{op.category}</td>
                                <td className="px-6 py-4 text-slate-300">{op.description}</td>
                                <td className="px-6 py-4 text-slate-400 text-xs">{op.performedBy}</td>

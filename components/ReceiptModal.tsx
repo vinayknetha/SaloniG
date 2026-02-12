@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Receipt, CheckCircle2, Printer, Download, Star } from 'lucide-react';
 import { Store } from '../types';
+import { useTimezone } from '../src/hooks';
 
 interface Appointment {
   appointmentId: string;
@@ -33,6 +34,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ appointment, store, 
 
   if (!appointment || !store) return null;
 
+  const { tz } = useTimezone(appointment.storeId);
   const businessName = businessNameProp || fetchedBusinessName;
 
   // Fetch customer code, loyalty balance, and business name
@@ -101,13 +103,13 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ appointment, store, 
     dateStr = displayDate.toLocaleString('en-IN', {
       dateStyle: 'medium',
       timeStyle: 'short',
-      timeZone: 'Asia/Kolkata'
+      timeZone: tz
     });
   } catch {
     dateStr = new Date().toLocaleString('en-IN', {
       dateStyle: 'medium',
       timeStyle: 'short',
-      timeZone: 'Asia/Kolkata'
+      timeZone: tz
     });
   }
   
@@ -191,9 +193,9 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ appointment, store, 
                 </div>
                 {(svc.startedAt || svc.completedAt) && (
                   <p className="text-[11px] text-slate-400 pl-4 mt-0.5">
-                    {svc.startedAt && new Date(svc.startedAt).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' })}
+                    {svc.startedAt && new Date(svc.startedAt).toLocaleTimeString('en-IN', { timeZone: tz, hour: '2-digit', minute: '2-digit' })}
                     {svc.startedAt && svc.completedAt && ' — '}
-                    {svc.completedAt && new Date(svc.completedAt).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' })}
+                    {svc.completedAt && new Date(svc.completedAt).toLocaleTimeString('en-IN', { timeZone: tz, hour: '2-digit', minute: '2-digit' })}
                   </p>
                 )}
               </div>

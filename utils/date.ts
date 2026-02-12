@@ -156,17 +156,27 @@ export const getRelativeDateLabel = (date: Date | number): string => {
 };
 
 /**
- * IST timezone constant - all stores operate in IST
+ * Default timezone constant — used as fallback when store timezone is not available.
+ * Individual stores may have different timezones (e.g., 'America/New_York').
  */
-export const IST_TIMEZONE = 'Asia/Kolkata';
+export const DEFAULT_TIMEZONE = 'Asia/Kolkata';
 
 /**
- * Format a timestamp as IST time string (e.g., "08:30 PM")
+ * @deprecated Use DEFAULT_TIMEZONE or pass timezone from store config.
+ * Kept for backward compatibility during migration.
  */
-export const formatTimeIST = (date: number | Date, options?: { seconds?: boolean }): string => {
+export const IST_TIMEZONE = DEFAULT_TIMEZONE;
+
+/**
+ * Format a timestamp as a time string in a given timezone (e.g., "08:30 PM")
+ * @param date - UTC timestamp (number or Date)
+ * @param timezone - IANA timezone string (e.g., 'Asia/Kolkata', 'America/New_York')
+ * @param options - Optional: include seconds
+ */
+export const formatTime = (date: number | Date, timezone: string = DEFAULT_TIMEZONE, options?: { seconds?: boolean }): string => {
   const d = date instanceof Date ? date : new Date(date);
   return d.toLocaleTimeString('en-IN', {
-    timeZone: IST_TIMEZONE,
+    timeZone: timezone,
     hour: '2-digit',
     minute: '2-digit',
     ...(options?.seconds ? { second: '2-digit' } : {}),
@@ -175,12 +185,12 @@ export const formatTimeIST = (date: number | Date, options?: { seconds?: boolean
 };
 
 /**
- * Format a timestamp as IST date string (e.g., "10 Feb 2026")
+ * Format a timestamp as a date string in a given timezone (e.g., "10 Feb 2026")
  */
-export const formatDateIST = (date: number | Date): string => {
+export const formatDate = (date: number | Date, timezone: string = DEFAULT_TIMEZONE): string => {
   const d = date instanceof Date ? date : new Date(date);
   return d.toLocaleDateString('en-IN', {
-    timeZone: IST_TIMEZONE,
+    timeZone: timezone,
     day: 'numeric',
     month: 'short',
     year: 'numeric',
@@ -188,16 +198,40 @@ export const formatDateIST = (date: number | Date): string => {
 };
 
 /**
- * Format a timestamp as IST date+time string (e.g., "10 Feb, 08:30 PM")
+ * Format a timestamp as a date+time string in a given timezone (e.g., "10 Feb, 08:30 PM")
  */
-export const formatDateTimeIST = (date: number | Date): string => {
+export const formatDateTime = (date: number | Date, timezone: string = DEFAULT_TIMEZONE): string => {
   const d = date instanceof Date ? date : new Date(date);
   return d.toLocaleString('en-IN', {
-    timeZone: IST_TIMEZONE,
+    timeZone: timezone,
     day: 'numeric',
     month: 'short',
     hour: '2-digit',
     minute: '2-digit',
     hour12: true,
   });
+};
+
+/**
+ * @deprecated Use formatTime(date, timezone) instead.
+ * Kept for backward compatibility.
+ */
+export const formatTimeIST = (date: number | Date, options?: { seconds?: boolean }): string => {
+  return formatTime(date, DEFAULT_TIMEZONE, options);
+};
+
+/**
+ * @deprecated Use formatDate(date, timezone) instead.
+ * Kept for backward compatibility.
+ */
+export const formatDateIST = (date: number | Date): string => {
+  return formatDate(date, DEFAULT_TIMEZONE);
+};
+
+/**
+ * @deprecated Use formatDateTime(date, timezone) instead.
+ * Kept for backward compatibility.
+ */
+export const formatDateTimeIST = (date: number | Date): string => {
+  return formatDateTime(date, DEFAULT_TIMEZONE);
 };
