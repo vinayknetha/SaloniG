@@ -4118,6 +4118,12 @@ app.put('/api/stores/:storeId/manager', writeLimiter, async (req, res) => {
       return sendNotFound(res, 'Store');
     }
 
+    // Manager gets open/close permissions by default
+    await pool.query(`
+      UPDATE staff SET can_open_store = true, can_close_store = true, updated_at = CURRENT_TIMESTAMP
+      WHERE user_id = $1
+    `, [userId]);
+
     sendSuccess(res, result.rows[0], 'Manager assigned successfully');
   } catch (error) {
     console.error('Error assigning manager:', error);
