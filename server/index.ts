@@ -6692,6 +6692,7 @@ app.get('/api/services', async (req, res) => {
           JOIN service_categories sc ON s.category_id = sc.category_id
           JOIN store_services ss ON s.service_id = ss.service_id
           WHERE s.status = 'active'
+            AND s.is_reviewed = TRUE
             AND ss.store_id = $1
             AND ss.is_available = TRUE
           ORDER BY ss.display_order, sc.display_order, s.service_name
@@ -6707,7 +6708,7 @@ app.get('/api/services', async (req, res) => {
 
     // Build query with optional businessId filter
     const params: any[] = [];
-    const conditions: string[] = ['s.status = \'active\''];
+    const conditions: string[] = ['s.status = \'active\'', 's.is_reviewed = TRUE'];
 
     if (businessId) {
       params.push(businessId);
@@ -6813,6 +6814,7 @@ app.get('/api/stores/:storeId/services', async (req, res) => {
       JOIN service_categories sc ON s.category_id = sc.category_id
       LEFT JOIN store_services ss ON s.service_id = ss.service_id AND ss.store_id = $1
       WHERE s.status = 'active'
+        AND s.is_reviewed = TRUE
       ORDER BY sc.display_order, s.service_name
     `, [storeId]);
 
@@ -7199,11 +7201,12 @@ app.get('/api/services/catalog', async (req, res) => {
                s.gender_applicable as "genderApplicable",
                s.sub_category as "subCategory",
                sc.category_id as "categoryId", sc.category_name as category,
-               sc.category_code as "categoryCode"
+               sc.category_code as "categoryCode",
+               s.is_reviewed as "isReviewed"
         FROM services s
         LEFT JOIN service_categories sc ON s.category_id = sc.category_id
         WHERE s.is_deleted = FALSE${businessFilter}
-        ORDER BY COALESCE(sc.display_order, 99), s.service_name
+        ORDER BY s.is_reviewed ASC, COALESCE(sc.display_order, 99), s.service_name
       `, params);
     } else {
       // Without categories table
@@ -7267,9 +7270,9 @@ app.post('/api/services', async (req, res) => {
       INSERT INTO services (
         business_id, service_code, service_name, service_description,
         duration_minutes, base_price, member_price, category_id,
-        sub_category, gender_applicable, status
+        sub_category, gender_applicable, status, is_reviewed
       ) VALUES (
-        $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11
+        $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, FALSE
       ) RETURNING service_id as id
     `, [businessId, serviceCode, name, description, duration, price, memberPrice || null, categoryId, subCategory || null, genderApplicable, status || 'active']);
 
@@ -7412,10 +7415,8 @@ app.get('/api/services/bulk-template', async (req, res) => {
       categories = catResult.rows;
     } catch {
       categories = [
-        { name: 'Hair', code: 'HAIR' }, { name: 'Color', code: 'COLOR' },
-        { name: 'Nails', code: 'NAILS' }, { name: 'Skin & Facial', code: 'SKIN' },
-        { name: 'Massage', code: 'MASSAGE' }, { name: 'Grooming', code: 'GROOMING' },
-        { name: 'Bridal', code: 'BRIDAL' }, { name: 'Other', code: 'OTHER' }
+        { name: 'Hair', code: 'HAIR' }, { name: 'Grooming', code: 'GROOMING' },
+        { name: 'Skin & Face', code: 'SKIN' }, { name: 'Other', code: 'OTHER' }
       ];
     }
 
@@ -7434,52 +7435,25 @@ app.get('/api/services/bulk-template', async (req, res) => {
       }
     } catch { /* use default */ }
 
-    // Fetch existing services for this business
-    const genderDisplayMap: Record<string, string> = { 'unisex': 'All', 'male': 'Men', 'female': 'Women' };
-    let existingRows: any[][] = [];
-    try {
-      const svcResult = await pool.query(`
-        SELECT s.service_code, s.service_name, sc.category_name, s.sub_category,
-               s.duration_minutes, s.base_price, s.member_price, s.gender_applicable,
-               s.service_description
-        FROM services s
-        LEFT JOIN service_categories sc ON s.category_id = sc.category_id
-        WHERE s.business_id = $1 AND s.is_deleted = FALSE
-        ORDER BY s.service_code
-      `, [businessId]);
-      existingRows = svcResult.rows.map((r: any) => [
-        r.service_code || '',
-        r.service_name || '',
-        r.category_name || '',
-        r.sub_category || '',
-        r.duration_minutes || 30,
-        parseFloat(r.base_price) || 0,
-        r.member_price ? parseFloat(r.member_price) : '',
-        genderDisplayMap[r.gender_applicable] || 'All',
-        r.service_description || ''
-      ]);
-    } catch { /* no existing services */ }
+    const firstCat = categories[0]?.name || 'Hair';
+    const secondCat = categories[1]?.name || 'Grooming';
 
     const wb = XLSX.utils.book_new();
 
-    // Main "Services" sheet — existing services + blank rows for new entries
+    // Main "Services" sheet — 3 dummy example rows + blank rows
     const header = ['Service Code', 'Service Name', 'Category', 'Sub Category', 'Duration (mins)', 'Price', 'Member Price', 'Gender (All/Men/Women)', 'Description'];
-    // Add 5 blank placeholder rows for new entries
-    const blankRows = Array.from({ length: 5 }, () => ['', '', '', '', '', '', '', '', '']);
-    const wsData = [header, ...existingRows, ...blankRows];
+    const dummyRows = [
+      ['', 'Women\'s Haircut & Blow Dry', firstCat, 'Cutting', 45, 500, 400, 'Women', 'Stylish cut with blow dry finish'],
+      ['', 'Men\'s Beard Trim', secondCat, 'Trimming', 20, 200, '', 'Men', 'Clean beard shaping and trim'],
+      ['', 'Head Massage', firstCat, 'Massage', 30, 300, 250, 'All', 'Relaxing oil head massage'],
+    ];
+    const blankRows = Array.from({ length: 10 }, () => ['', '', '', '', '', '', '', '', '']);
+    const wsData = [header, ...dummyRows, ...blankRows];
     const ws = XLSX.utils.aoa_to_sheet(wsData);
 
-    // Set column widths
     ws['!cols'] = [
-      { wch: 14 }, // Service Code
-      { wch: 30 }, // Service Name
-      { wch: 18 }, // Category
-      { wch: 18 }, // Sub Category
-      { wch: 16 }, // Duration
-      { wch: 12 }, // Price
-      { wch: 14 }, // Member Price
-      { wch: 22 }, // Gender
-      { wch: 40 }, // Description
+      { wch: 14 }, { wch: 30 }, { wch: 18 }, { wch: 18 },
+      { wch: 16 }, { wch: 12 }, { wch: 14 }, { wch: 22 }, { wch: 40 },
     ];
     XLSX.utils.book_append_sheet(wb, ws, 'Services');
 
@@ -7494,15 +7468,17 @@ app.get('/api/services/bulk-template', async (req, res) => {
     const instructions = [
       ['Bulk Service Upload Instructions'],
       [''],
-      ['1. Existing services are listed with their Service Code (e.g. SVC-001).'],
-      ['2. DO NOT modify or delete existing service rows — they will be skipped on upload.'],
-      ['3. To add new services, fill in blank rows below. Leave "Service Code" empty for new entries.'],
-      ['4. "Service Name" and "Price" are required for new services.'],
-      ['5. "Category" must match one of the names in the "Valid Categories" sheet.'],
-      ['6. "Gender" options: All, Men, Women (defaults to All if left blank).'],
-      ['7. "Duration" is in minutes (defaults to 30 if left blank).'],
-      ['8. "Member Price" is optional — leave blank or 0 to skip.'],
-      ['9. Save as .xlsx and upload via the Services page.'],
+      ['1. The 3 example rows are just for reference — replace or delete them.'],
+      ['2. Leave "Service Code" empty for new services (auto-generated on upload).'],
+      ['3. "Service Name" and "Price" are required.'],
+      ['4. "Category" must match one of the names in the "Valid Categories" sheet.'],
+      ['5. "Gender" options: All, Men, Women (defaults to All if left blank).'],
+      ['6. "Duration" is in minutes (defaults to 30 if left blank).'],
+      ['7. "Member Price" is optional — leave blank or 0 to skip.'],
+      ['8. Save as .xlsx and upload via the Services page.'],
+      [''],
+      ['💡 TIP: Use the Export button to download your existing services,'],
+      ['   add new rows to that file, and upload — only new services will be added.'],
       [''],
       ['⚠ WARNING: Do not rename the "Services" sheet or change column headers.'],
     ];
@@ -7511,7 +7487,7 @@ app.get('/api/services/bulk-template', async (req, res) => {
     XLSX.utils.book_append_sheet(wb, instrWs, 'Instructions');
 
     const buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
-    const templateFilename = `${businessName}_template_services.xlsx`;
+    const templateFilename = `${businessName}_blank_template.xlsx`;
     res.setHeader('Content-Disposition', `attachment; filename="${templateFilename}"`);
     res.setHeader('Access-Control-Expose-Headers', 'Content-Disposition');
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
@@ -7519,6 +7495,112 @@ app.get('/api/services/bulk-template', async (req, res) => {
   } catch (error) {
     console.error('Error generating template:', error);
     res.status(500).json({ error: 'Failed to generate template' });
+  }
+});
+
+// Export current services as Excel (users can add new rows and re-upload)
+app.get('/api/services/export', async (req, res) => {
+  try {
+    const { businessId } = req.query;
+    if (!businessId) {
+      return res.status(400).json({ error: 'businessId is required' });
+    }
+
+    // Fetch categories
+    let categories: { name: string; code: string }[] = [];
+    try {
+      const catResult = await pool.query(
+        `SELECT category_name as name, category_code as code FROM service_categories
+         WHERE (business_id = $1 OR business_id IS NULL) AND is_active = TRUE
+         ORDER BY display_order`,
+        [businessId]
+      );
+      categories = catResult.rows;
+    } catch { /* fallback empty */ }
+
+    // Fetch business name
+    let businessName = 'business';
+    try {
+      const bizResult = await pool.query(
+        'SELECT business_name FROM business_entities WHERE business_id = $1',
+        [businessId]
+      );
+      if (bizResult.rows.length > 0) {
+        businessName = bizResult.rows[0].business_name
+          .replace(/[^a-zA-Z0-9 ]/g, '')
+          .trim()
+          .replace(/\s+/g, '_');
+      }
+    } catch { /* use default */ }
+
+    // Fetch all active services
+    const genderDisplayMap: Record<string, string> = { 'unisex': 'All', 'male': 'Men', 'female': 'Women' };
+    const svcResult = await pool.query(`
+      SELECT s.service_code, s.service_name, sc.category_name, s.sub_category,
+             s.duration_minutes, s.base_price, s.member_price, s.gender_applicable,
+             s.service_description
+      FROM services s
+      LEFT JOIN service_categories sc ON s.category_id = sc.category_id
+      WHERE s.business_id = $1 AND s.is_deleted = FALSE AND s.status = 'active'
+      ORDER BY COALESCE(sc.display_order, 99), s.service_name
+    `, [businessId]);
+    const existingRows = svcResult.rows.map((r: any) => [
+      r.service_code || '',
+      r.service_name || '',
+      r.category_name || '',
+      r.sub_category || '',
+      r.duration_minutes || 30,
+      parseFloat(r.base_price) || 0,
+      r.member_price ? parseFloat(r.member_price) : '',
+      genderDisplayMap[r.gender_applicable] || 'All',
+      r.service_description || ''
+    ]);
+
+    const wb = XLSX.utils.book_new();
+
+    const header = ['Service Code', 'Service Name', 'Category', 'Sub Category', 'Duration (mins)', 'Price', 'Member Price', 'Gender (All/Men/Women)', 'Description'];
+    // Existing services + 10 blank rows for new entries
+    const blankRows = Array.from({ length: 10 }, () => ['', '', '', '', '', '', '', '', '']);
+    const wsData = [header, ...existingRows, ...blankRows];
+    const ws = XLSX.utils.aoa_to_sheet(wsData);
+
+    ws['!cols'] = [
+      { wch: 14 }, { wch: 30 }, { wch: 18 }, { wch: 18 },
+      { wch: 16 }, { wch: 12 }, { wch: 14 }, { wch: 22 }, { wch: 40 },
+    ];
+    XLSX.utils.book_append_sheet(wb, ws, 'Services');
+
+    // Categories reference
+    const catWs = XLSX.utils.aoa_to_sheet([['Category Name (use exactly in Services sheet)'], ...categories.map(c => [c.name])]);
+    catWs['!cols'] = [{ wch: 45 }];
+    XLSX.utils.book_append_sheet(wb, catWs, 'Valid Categories');
+
+    // Instructions
+    const instructions = [
+      ['Exported Services — Add & Re-upload'],
+      [''],
+      ['1. Rows with a Service Code (e.g. SVC-001) are your existing services.'],
+      ['2. Existing rows will be SKIPPED on upload — the system only adds new ones.'],
+      ['3. To add new services, fill in the blank rows below (leave Service Code empty).'],
+      ['4. "Service Name" and "Price" are required for new entries.'],
+      ['5. "Category" must match a name from the "Valid Categories" sheet.'],
+      ['6. Save as .xlsx and upload via the Services page.'],
+      [''],
+      ['⚠ WARNING: Do not rename the "Services" sheet or change column headers.'],
+    ];
+    const instrWs = XLSX.utils.aoa_to_sheet(instructions);
+    instrWs['!cols'] = [{ wch: 70 }];
+    XLSX.utils.book_append_sheet(wb, instrWs, 'Instructions');
+
+    const buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
+    const exportFilename = `${businessName}_services_export.xlsx`;
+    res.setHeader('Content-Disposition', `attachment; filename="${exportFilename}"`);
+    res.setHeader('Access-Control-Expose-Headers', 'Content-Disposition');
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.send(Buffer.from(buf));
+  } catch (error) {
+    console.error('Error exporting services:', error);
+    res.status(500).json({ error: 'Failed to export services' });
   }
 });
 
@@ -7535,17 +7617,22 @@ app.post('/api/services/bulk-upload', uploadSpreadsheet.single('file'), async (r
       return res.status(400).json({ error: 'No file uploaded' });
     }
 
+    const isCSV = req.file.originalname?.toLowerCase().endsWith('.csv');
     const wb = XLSX.read(req.file.buffer, { type: 'buffer' });
 
     // --- Tamper check: Sheet name ---
-    if (wb.SheetNames[0] !== 'Services') {
+    // For CSV files XLSX assigns a default sheet name (e.g. "Sheet1"), so skip the sheet-name check.
+    const firstSheetName = wb.SheetNames[0]?.trim();
+    if (!isCSV && firstSheetName?.toLowerCase() !== 'services') {
+      console.warn(`Bulk upload rejected: first sheet name is "${firstSheetName}" (expected "Services")`);
       return res.status(400).json({
-        error: 'Invalid template — the first sheet must be named "Services". Please download a fresh template.',
+        error: `Invalid template — the first sheet is named "${firstSheetName}" but must be "Services". Please download a fresh template.`,
         tampered: true
       });
     }
 
-    const ws = wb.Sheets['Services'];
+    // For CSV or renamed-but-matching sheets, use the actual first sheet
+    const ws = wb.Sheets[wb.SheetNames[0]];
     if (!ws) {
       return res.status(400).json({ error: 'Empty spreadsheet', tampered: true });
     }
@@ -7558,7 +7645,7 @@ app.post('/api/services/bulk-upload', uploadSpreadsheet.single('file'), async (r
     // --- Tamper check: Column headers ---
     const expectedHeaders = ['Service Code', 'Service Name', 'Category', 'Sub Category', 'Duration (mins)', 'Price', 'Member Price', 'Gender (All/Men/Women)', 'Description'];
     const actualHeaders = (rows[0] || []).map((h: any) => String(h || '').trim());
-    const headersMatch = expectedHeaders.every((h, idx) => actualHeaders[idx] === h);
+    const headersMatch = expectedHeaders.every((h, idx) => actualHeaders[idx]?.toLowerCase() === h.toLowerCase());
     if (!headersMatch) {
       return res.status(400).json({
         error: 'Invalid template — column headers have been modified. Please download a fresh template.',
@@ -7588,14 +7675,15 @@ app.post('/api/services/bulk-upload', uploadSpreadsheet.single('file'), async (r
     );
     let serviceNum = parseInt(countResult.rows[0].num) + 1;
 
-    // Fetch existing services by code AND name for delta detection
+    // Fetch existing services by code AND name+gender+category for delta detection
     const existingResult = await pool.query(
-      `SELECT service_code, LOWER(service_name) as name
+      `SELECT service_code, LOWER(service_name) as name, gender_applicable, category_id
        FROM services WHERE business_id = $1 AND is_deleted = FALSE`,
       [businessId]
     );
     const existingCodes = new Set(existingResult.rows.map((r: any) => r.service_code));
-    const existingNames = new Set(existingResult.rows.map((r: any) => r.name));
+    // Use name+gender+category composite key to allow same-named services in different categories
+    const existingKeys = new Set(existingResult.rows.map((r: any) => `${r.name}|${r.gender_applicable}|${r.category_id || ''}`));
 
     const genderMap: Record<string, string> = {
       'all': 'unisex', 'unisex': 'unisex',
@@ -7649,19 +7737,51 @@ app.post('/api/services/bulk-upload', uploadSpreadsheet.single('file'), async (r
         continue;
       }
 
-      // Duplicate check against existing names
-      if (existingNames.has(name.toLowerCase())) {
-        results.errors.push(`Row ${i + 1}: "${name}" already exists — skipped`);
+      // Duplicate check is deferred until after category resolution (need categoryId)
+
+      let categoryId = categoryMap[categoryName.toLowerCase()] || null;
+      // Auto-create missing categories on the fly
+      if (categoryName && !categoryId) {
+        try {
+          const catDisplayName = toTitleCase(categoryName);
+          // Check if it already exists (case-insensitive)
+          const existing = await pool.query(
+            `SELECT category_id FROM service_categories WHERE business_id = $1 AND LOWER(category_name) = LOWER($2) LIMIT 1`,
+            [businessId, catDisplayName]
+          );
+          if (existing.rows.length > 0) {
+            categoryId = existing.rows[0].category_id;
+          } else {
+            // Generate a category code from the name
+            const catCode = catDisplayName.toUpperCase().replace(/[^A-Z0-9]/g, '_').substring(0, 20);
+            const maxOrder = await pool.query(
+              `SELECT COALESCE(MAX(display_order), 0) + 1 as next_order FROM service_categories WHERE business_id = $1`,
+              [businessId]
+            );
+            const insertCat = await pool.query(
+              `INSERT INTO service_categories (business_id, category_code, category_name, display_order, is_active)
+               VALUES ($1, $2, $3, $4, TRUE)
+               RETURNING category_id`,
+              [businessId, catCode, catDisplayName, maxOrder.rows[0].next_order]
+            );
+            categoryId = insertCat.rows[0].category_id;
+            console.log(`Auto-created category "${catDisplayName}" (${categoryId}) for business ${businessId}`);
+          }
+          categoryMap[categoryName.toLowerCase()] = categoryId;
+        } catch (catErr: any) {
+          results.errors.push(`Row ${i + 1}: Could not create category "${categoryName}" for "${name}" — ${catErr.message}`);
+        }
+      }
+
+      const gender = genderMap[genderRaw] || 'unisex';
+      // Duplicate check: name + gender + category combo
+      const dupeKey = `${name.toLowerCase()}|${gender}|${categoryId || ''}`;
+      if (existingKeys.has(dupeKey)) {
+        results.errors.push(`Row ${i + 1}: "${name}" already exists in this category — skipped`);
         results.skipped++;
         continue;
       }
 
-      const categoryId = categoryMap[categoryName.toLowerCase()] || null;
-      if (categoryName && !categoryId) {
-        results.errors.push(`Row ${i + 1}: Unknown category "${categoryName}" for "${name}" — assigned to none`);
-      }
-
-      const gender = genderMap[genderRaw] || 'unisex';
       const newCode = `SVC-${String(serviceNum).padStart(3, '0')}`;
 
       try {
@@ -7669,11 +7789,11 @@ app.post('/api/services/bulk-upload', uploadSpreadsheet.single('file'), async (r
           INSERT INTO services (
             business_id, service_code, service_name, service_description,
             duration_minutes, base_price, member_price, category_id,
-            sub_category, gender_applicable, status
-          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'active')
+            sub_category, gender_applicable, status, is_reviewed
+          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'active', FALSE)
         `, [businessId, newCode, name, description || null, duration, price, memberPrice, categoryId, subCategory || null, gender]);
 
-        existingNames.add(name.toLowerCase());
+        existingKeys.add(dupeKey);
         serviceNum++;
         results.created++;
       } catch (err: any) {
@@ -7693,6 +7813,169 @@ app.post('/api/services/bulk-upload', uploadSpreadsheet.single('file'), async (r
   } catch (error: any) {
     console.error('Error bulk uploading services:', error);
     res.status(500).json({ error: 'Failed to process file: ' + (error.message || 'Unknown error') });
+  }
+});
+
+// ─── Service Review Endpoints ───
+
+// Get all unreviewed (pending) services for a business
+app.get('/api/services/pending-review', async (req, res) => {
+  try {
+    const { businessId } = req.query;
+    if (!businessId) return res.status(400).json({ error: 'businessId is required' });
+
+    const result = await pool.query(`
+      SELECT s.service_id as id, s.service_code as code, s.service_name as name,
+             s.service_description as description, s.duration_minutes as duration,
+             s.base_price as price, s.member_price as "memberPrice", s.status,
+             s.gender_applicable as "genderApplicable",
+             s.sub_category as "subCategory",
+             sc.category_id as "categoryId", sc.category_name as category,
+             sc.category_code as "categoryCode",
+             s.created_at as "createdAt"
+      FROM services s
+      LEFT JOIN service_categories sc ON s.category_id = sc.category_id
+      WHERE s.business_id = $1 AND s.is_deleted = FALSE AND s.is_reviewed = FALSE
+      ORDER BY s.created_at DESC
+    `, [businessId]);
+
+    res.json(result.rows.map(row => ({
+      ...row,
+      price: parseFloat(row.price),
+      memberPrice: row.memberPrice ? parseFloat(row.memberPrice) : null
+    })));
+  } catch (error) {
+    console.error('Error fetching pending review services:', error);
+    res.status(500).json({ error: 'Failed to fetch pending services' });
+  }
+});
+
+// Approve a single service (with optional edits)
+app.put('/api/services/:serviceId/review', async (req, res) => {
+  try {
+    const { serviceId } = req.params;
+    const { businessId, name: rawName, description, duration, price, memberPrice,
+            categoryId, subCategory: rawSubCategory, genderApplicable } = req.body;
+
+    if (!businessId) return res.status(400).json({ error: 'businessId is required' });
+
+    const toTitleCase = (str: string) =>
+      str.toLowerCase().replace(/(?:^|\s|-)\S/g, (match) => match.toUpperCase());
+
+    const name = rawName ? toTitleCase(String(rawName).trim()) : '';
+    const subCategory = rawSubCategory ? toTitleCase(String(rawSubCategory).trim()) : null;
+
+    if (!name) return res.status(400).json({ error: 'Service name is required' });
+    if (!price || price <= 0) return res.status(400).json({ error: 'Valid price is required' });
+
+    // Verify service exists and belongs to this business
+    const svcCheck = await pool.query(
+      'SELECT service_id, service_name, category_id, base_price, gender_applicable, sub_category FROM services WHERE service_id = $1 AND business_id = $2 AND is_deleted = FALSE',
+      [serviceId, businessId]
+    );
+    if (svcCheck.rows.length === 0) {
+      return res.status(404).json({ error: 'Service not found' });
+    }
+
+    // Duplicate check: name + category + sub_category + price must be unique (excluding self)
+    const dupeCheck = await pool.query(
+      `SELECT service_id FROM services
+       WHERE LOWER(service_name) = LOWER($1)
+         AND COALESCE(category_id::text, '') = COALESCE($2::text, '')
+         AND COALESCE(LOWER(sub_category), '') = COALESCE(LOWER($3), '')
+         AND base_price = $4
+         AND business_id = $5
+         AND service_id != $6
+         AND is_deleted = FALSE`,
+      [name, categoryId || null, subCategory || null, price, businessId, serviceId]
+    );
+    if (dupeCheck.rows.length > 0) {
+      return res.status(409).json({
+        error: `Duplicate found — "${name}" with same category, sub-category, and price already exists`
+      });
+    }
+
+    // Build change log for feedback
+    const old = svcCheck.rows[0];
+    const changes: string[] = [];
+    if (old.service_name !== name) changes.push(`Name: "${old.service_name}" → "${name}"`);
+    if (old.category_id !== categoryId) changes.push(`Category changed`);
+    if (parseFloat(old.base_price) !== price) changes.push(`Price: ₹${parseFloat(old.base_price)} → ₹${price}`);
+    if (old.gender_applicable !== genderApplicable) changes.push(`Gender: ${old.gender_applicable} → ${genderApplicable}`);
+    if ((old.sub_category || '') !== (subCategory || '')) changes.push(`Sub-category changed`);
+
+    // Update and approve
+    await pool.query(`
+      UPDATE services SET
+        service_name = $1, service_description = $2, duration_minutes = $3,
+        base_price = $4, member_price = $5, category_id = $6,
+        sub_category = $7, gender_applicable = $8, is_reviewed = TRUE,
+        updated_at = NOW()
+      WHERE service_id = $9 AND business_id = $10
+    `, [name, description || null, duration || 30, price, memberPrice || null,
+        categoryId || null, subCategory, genderApplicable || 'unisex', serviceId, businessId]);
+
+    res.json({
+      success: true,
+      message: changes.length > 0
+        ? `Service approved with changes: ${changes.join(', ')}`
+        : 'Service approved — no changes made',
+      changes
+    });
+  } catch (error) {
+    console.error('Error reviewing service:', error);
+    res.status(500).json({ error: 'Failed to review service' });
+  }
+});
+
+// Bulk approve multiple services (no edits)
+app.post('/api/services/bulk-approve', async (req, res) => {
+  try {
+    const { businessId, serviceIds } = req.body;
+    if (!businessId) return res.status(400).json({ error: 'businessId is required' });
+    if (!serviceIds || !Array.isArray(serviceIds) || serviceIds.length === 0) {
+      return res.status(400).json({ error: 'serviceIds array is required' });
+    }
+
+    const result = await pool.query(
+      `UPDATE services SET is_reviewed = TRUE, updated_at = NOW()
+       WHERE service_id = ANY($1::uuid[]) AND business_id = $2 AND is_deleted = FALSE AND is_reviewed = FALSE
+       RETURNING service_id`,
+      [serviceIds, businessId]
+    );
+
+    res.json({
+      success: true,
+      approved: result.rowCount,
+      message: `${result.rowCount} service${result.rowCount !== 1 ? 's' : ''} approved`
+    });
+  } catch (error) {
+    console.error('Error bulk approving services:', error);
+    res.status(500).json({ error: 'Failed to bulk approve services' });
+  }
+});
+
+// Reject (delete) a pending service
+app.delete('/api/services/:serviceId/review', async (req, res) => {
+  try {
+    const { serviceId } = req.params;
+    const { businessId } = req.query;
+    if (!businessId) return res.status(400).json({ error: 'businessId is required' });
+
+    const result = await pool.query(
+      `UPDATE services SET is_deleted = TRUE, updated_at = NOW()
+       WHERE service_id = $1 AND business_id = $2 AND is_reviewed = FALSE`,
+      [serviceId, businessId]
+    );
+
+    if (result.rowCount === 0) {
+      return res.status(404).json({ error: 'Service not found or already reviewed' });
+    }
+
+    res.json({ success: true, message: 'Service rejected and removed' });
+  } catch (error) {
+    console.error('Error rejecting service:', error);
+    res.status(500).json({ error: 'Failed to reject service' });
   }
 });
 
