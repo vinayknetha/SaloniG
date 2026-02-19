@@ -453,6 +453,33 @@ body {
 .light-theme .border-violet-500\/30 { border-color: rgba(139, 92, 246, 0.4) !important; }
 .light-theme .hover\:bg-violet-700:hover { background-color: var(--violet-700) !important; color: #ffffff !important; }
 
+/* ========== LIGHT THEME STATS CARD GRADIENTS ========== */
+/* Revenue card (indigo) */
+.light-theme .bg-gradient-to-br.from-indigo-600\/20.to-indigo-900\/30 {
+  background: linear-gradient(to bottom right, rgba(99, 102, 241, 0.1), rgba(99, 102, 241, 0.06)) !important;
+}
+.light-theme .text-indigo-300\/70 { color: rgba(67, 56, 202, 0.75) !important; }
+
+/* Sessions card (emerald) */
+.light-theme .bg-gradient-to-br.from-emerald-600\/20.to-emerald-900\/30 {
+  background: linear-gradient(to bottom right, rgba(16, 185, 129, 0.1), rgba(16, 185, 129, 0.06)) !important;
+}
+.light-theme .text-emerald-300\/70 { color: rgba(5, 150, 105, 0.75) !important; }
+
+/* Staff card (violet) */
+.light-theme .bg-gradient-to-br.from-violet-600\/20.to-violet-900\/30 {
+  background: linear-gradient(to bottom right, rgba(139, 92, 246, 0.1), rgba(139, 92, 246, 0.06)) !important;
+}
+.light-theme .text-violet-300\/70 { color: rgba(109, 40, 217, 0.75) !important; }
+
+/* Stores card (blue) */
+.light-theme .bg-gradient-to-br.from-blue-600\/20.to-blue-900\/30 {
+  background: linear-gradient(to bottom right, rgba(59, 130, 246, 0.1), rgba(59, 130, 246, 0.06)) !important;
+}
+.light-theme .text-blue-300\/70 { color: rgba(37, 99, 235, 0.75) !important; }
+.light-theme .bg-blue-500\/20 { background-color: rgba(59, 130, 246, 0.2) !important; }
+.light-theme .border-blue-500\/30 { border-color: rgba(59, 130, 246, 0.4) !important; }
+
 /* ========== LIGHT THEME RING COLORS ========== */
 .light-theme .ring-indigo-500 { --tw-ring-color: var(--indigo-500) !important; }
 .light-theme .ring-indigo-500\/20 { --tw-ring-color: rgba(99, 102, 241, 0.25) !important; }

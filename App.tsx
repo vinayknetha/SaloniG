@@ -15,6 +15,7 @@ import { AppointmentsDashboard } from './components/AppointmentsDashboard';
 import { StoreOpenDashboard } from './components/StoreOpenDashboard';
 import { OwnerPanel } from './components/OwnerPanel';
 import { ManagerPanel } from './components/ManagerPanel';
+import { BarberPanel } from './components/BarberPanel';
 import { SuperAdminDashboard } from './components/SuperAdminDashboard';
 import { NotificationSettings } from './components/NotificationSettings';
 import { RewardsSettings } from './components/RewardsSettings';
@@ -2333,8 +2334,8 @@ const App: React.FC = () => {
   const activeRole = barber.currentUser?.role || 'Barber';
   // Owner with multiple stores shouldn't see clock panel or checked-in customers (unless they switch to Barber role)
   const isMultiStoreOwner = isOwner && barber.stores.length > 1 && activeRole === 'Owner';
-  // Hide nav tabs for all management roles — OwnerPanel and ManagerPanel provide navigation
-  const hideNavTabs = isManagementRole;
+  // Hide nav tabs for all roles — panels provide navigation via quick actions
+  const hideNavTabs = true;
   
   // Filter incoming sessions for the current user's store
   const incomingForStore = barber.incomingSessions.filter(s => 
@@ -2719,7 +2720,7 @@ const App: React.FC = () => {
                 selectedStoreId={selectedStoreIdForMap}
                 onStoreSelect={(storeId) => setSelectedStoreIdForMap(storeId || undefined)}
              />
-        ) : viewMode === 'appointments' && isManagementRole ? (
+        ) : viewMode === 'appointments' ? (
              <AppointmentsDashboard
                 stores={barber.stores}
                 staff={barber.staff}
@@ -2748,7 +2749,7 @@ const App: React.FC = () => {
                    setViewMode('staff');
                 }}
              />
-        ) : viewMode === 'work' && isManagementRole && !isOwner ? (
+        ) : viewMode === 'work' && !isOwner ? (
              <div className="animate-in fade-in duration-500 space-y-4">
                 {/* Clock Panel */}
                 <ClockPanel
@@ -3028,17 +3029,105 @@ const App: React.FC = () => {
            )
         ) : (
           <>
-            {viewMode !== 'history' && viewMode !== 'activity' && (
-              <ClockPanel 
-                state={barber} 
-                onClockIn={handleClockIn} 
-                onClockOut={handleClockOut} 
-                onToggleBreak={handleToggleBreak}
-              />
-            )}
-
             {viewMode === 'dashboard' ? (
               <>
+                {/* Barber Panel when idle */}
+                {barber.status === BarberStatus.IDLE && !barber.lastShiftCompletionTime && (
+                  <BarberPanel
+                    stores={barber.stores}
+                    history={barber.history}
+                    onNavigate={(view) => setViewMode(view as ViewMode)}
+                    currentUser={barber.currentUser}
+                    barberStatus={barber.status}
+                    onClockIn={handleClockIn}
+                  />
+                )}
+
+                {/* Clocked-in barber: show welcome + stats + quick nav */}
+                {barber.status !== BarberStatus.IDLE && !barber.activeSession && (
+                  <div className="animate-in fade-in duration-500 space-y-6">
+                    {/* Welcome Header */}
+                    <div className="px-1">
+                      <h1 className="text-2xl sm:text-3xl font-black text-white">
+                        Welcome back{barber.currentUser?.name ? `, ${barber.currentUser.name.split(' ')[0]}` : ''}
+                      </h1>
+                      <p className="text-slate-400 mt-1 text-sm">Here's your shift at a glance</p>
+                    </div>
+
+                    {/* Today's Stats */}
+                    {(() => {
+                      const myId = barber.currentUser?.staffId || barber.currentUser?.id;
+                      const todaySessions = barber.history.filter(s => {
+                        const isToday = s.endTime && isSameDay(s.endTime, Date.now());
+                        const isMine = !myId || s.employeeId === myId;
+                        return isToday && isMine;
+                      });
+                      const revenue = todaySessions.reduce((acc, s) => acc + (s.totalAmount || 0) + ((s.tipAmount as number) || 0), 0);
+                      return (
+                        <div className="grid grid-cols-2 gap-2 sm:gap-3">
+                          <div className="min-w-0 bg-gradient-to-br from-indigo-600/20 to-indigo-900/30 rounded-2xl p-3 sm:p-4 border border-indigo-500/30">
+                            <div className="flex items-center gap-2 sm:gap-3">
+                              <div className="p-2 sm:p-2.5 rounded-xl bg-indigo-500/20 flex-shrink-0">
+                                <IndianRupee className="w-4 h-4 sm:w-5 sm:h-5 text-indigo-400" />
+                              </div>
+                              <div className="min-w-0">
+                                <p className="text-[9px] sm:text-[10px] font-bold uppercase tracking-wider text-indigo-300/70 truncate">Today's Revenue</p>
+                                <p className="text-lg sm:text-2xl font-black text-white mt-0.5">₹{revenue.toLocaleString('en-IN')}</p>
+                              </div>
+                            </div>
+                          </div>
+                          <div className="min-w-0 bg-gradient-to-br from-emerald-600/20 to-emerald-900/30 rounded-2xl p-3 sm:p-4 border border-emerald-500/30">
+                            <div className="flex items-center gap-2 sm:gap-3">
+                              <div className="p-2 sm:p-2.5 rounded-xl bg-emerald-500/20 flex-shrink-0">
+                                <TrendingUp className="w-4 h-4 sm:w-5 sm:h-5 text-emerald-400" />
+                              </div>
+                              <div className="min-w-0">
+                                <p className="text-[9px] sm:text-[10px] font-bold uppercase tracking-wider text-emerald-300/70 truncate">Sessions</p>
+                                <p className="text-lg sm:text-2xl font-black text-white mt-0.5">{todaySessions.length}</p>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })()}
+
+                    {/* Quick Actions */}
+                    <div>
+                      <h2 className="text-sm font-bold uppercase tracking-widest text-slate-500 mb-3 sm:mb-4 px-1">Quick Actions</h2>
+                      <div className="grid grid-cols-2 gap-2 sm:gap-3">
+                        {[
+                          { id: 'work', label: t('navigation.work'), desc: 'Shift & clients', icon: Briefcase, iconColor: 'text-indigo-400', iconBg: 'bg-indigo-500/20', borderColor: 'border-indigo-500/30', hoverBorder: 'hover:border-indigo-400/50' },
+                          { id: 'activity', label: t('navigation.activity'), desc: 'Session history', icon: Activity, iconColor: 'text-amber-400', iconBg: 'bg-amber-500/20', borderColor: 'border-amber-500/30', hoverBorder: 'hover:border-amber-400/50' },
+                          { id: 'appointments', label: t('navigation.appointments'), desc: 'Upcoming bookings', icon: Calendar, iconColor: 'text-cyan-400', iconBg: 'bg-cyan-500/20', borderColor: 'border-cyan-500/30', hoverBorder: 'hover:border-cyan-400/50' },
+                          { id: 'services', label: t('navigation.services'), desc: 'Service catalog', icon: Scissors, iconColor: 'text-pink-400', iconBg: 'bg-pink-500/20', borderColor: 'border-pink-500/30', hoverBorder: 'hover:border-pink-400/50' },
+                        ].map(item => {
+                          const Icon = item.icon;
+                          return (
+                            <button
+                              key={item.id}
+                              onClick={() => setViewMode(item.id as ViewMode)}
+                              className={`group relative bg-slate-900/80 rounded-2xl p-3 sm:p-4 border ${item.borderColor} ${item.hoverBorder} transition-all duration-300 text-left hover:scale-[1.02] hover:shadow-xl hover:shadow-black/20 active:scale-[0.98] min-w-0`}
+                            >
+                              <div className="relative z-10">
+                                <div className={`inline-flex p-2.5 sm:p-3 rounded-xl ${item.iconBg} mb-2 sm:mb-3`}>
+                                  <Icon className={`w-5 h-5 sm:w-6 sm:h-6 ${item.iconColor}`} />
+                                </div>
+                                <div className="flex items-start justify-between">
+                                  <div>
+                                    <h3 className="font-bold text-white text-sm sm:text-base truncate">{item.label}</h3>
+                                    <p className="text-[10px] sm:text-xs text-slate-500 mt-0.5 truncate">{item.desc}</p>
+                                  </div>
+                                  <ChevronRight className="w-4 h-4 text-slate-600 group-hover:text-slate-400 transition-colors mt-0.5 flex-shrink-0" />
+                                </div>
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                )}
+
                 {/* 1. MY APPOINTMENTS / REQUESTS */}
                 {barber.status !== BarberStatus.IDLE && myUpcomingSessions.length > 0 && !barber.activeSession && (
                     <div className="mb-6 bg-gradient-to-br from-indigo-900 to-slate-900 rounded-3xl overflow-hidden border border-indigo-400/50 shadow-2xl animate-in slide-in-from-top-4 relative">
