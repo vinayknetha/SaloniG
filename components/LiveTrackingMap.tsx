@@ -48,7 +48,7 @@ interface LiveTrackingMapProps {
   stores: Store[];
   selectedStoreId?: string;
   onStoreSelect?: (storeId: string) => void;
-  onNavigateToStoreOps?: () => void;
+  onNavigateToStoreOps?: (storeId?: string) => void;
   currentUserId?: string;
 }
 
@@ -688,8 +688,8 @@ export const LiveTrackingMap: React.FC<LiveTrackingMapProps> = ({
         <div className="max-w-2xl">
           <StoreStatusWidget
             stores={stores}
-            onStoreClick={() => {
-              onNavigateToStoreOps?.();
+            onStoreClick={(storeId) => {
+              onNavigateToStoreOps?.(storeId);
             }}
           />
         </div>

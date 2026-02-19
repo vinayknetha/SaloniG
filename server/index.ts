@@ -605,6 +605,34 @@ const isValidUUID = (str: string): boolean => {
   return uuidRegex.test(str);
 };
 
+const resolveStaffId = async (actorId?: string | null): Promise<string | null> => {
+  if (!actorId || !isValidUUID(actorId)) {
+    return null;
+  }
+
+  const byStaffId = await pool.query(
+    'SELECT staff_id FROM staff WHERE staff_id = $1 LIMIT 1',
+    [actorId]
+  );
+  if (byStaffId.rows.length > 0) {
+    return byStaffId.rows[0].staff_id;
+  }
+
+  const byUserId = await pool.query(
+    `SELECT staff_id
+     FROM staff
+     WHERE user_id = $1
+     ORDER BY CASE WHEN status = 'active' THEN 1 ELSE 0 END DESC, created_at DESC
+     LIMIT 1`,
+    [actorId]
+  );
+  if (byUserId.rows.length > 0) {
+    return byUserId.rows[0].staff_id;
+  }
+
+  return null;
+};
+
 const validateBusinessId = async (businessId: string, res: express.Response): Promise<boolean> => {
   const result = await pool.query(
     'SELECT business_id, status FROM business_entities WHERE business_id = $1',
@@ -8366,14 +8394,29 @@ app.get('/api/store-operations/status', async (req, res) => {
              s.closing_time as "closingTime",
              s.opening_time as "openingTime",
              sdo.auto_closed as "autoClosed",
-             COALESCE(opened_staff.full_name, CONCAT(opened_user.first_name, ' ', opened_user.last_name)) as "openedBy",
-             COALESCE(closed_staff.full_name, CONCAT(closed_user.first_name, ' ', closed_user.last_name)) as "closedBy"
+             COALESCE(
+               NULLIF(opened_staff.full_name, ''),
+               NULLIF(opened_staff_user.display_name, ''),
+               NULLIF(TRIM(CONCAT(COALESCE(opened_staff_user.first_name, ''), ' ', COALESCE(opened_staff_user.last_name, ''))), ''),
+               NULLIF(opened_user_direct.display_name, ''),
+               NULLIF(TRIM(CONCAT(COALESCE(opened_user_direct.first_name, ''), ' ', COALESCE(opened_user_direct.last_name, ''))), ''),
+               NULLIF((regexp_match(COALESCE(sdo.opening_notes, ''), '\\[Opened by ([^\\]]+)\\]'))[1], '')
+             ) as "openedBy",
+             COALESCE(
+               NULLIF(closed_staff.full_name, ''),
+               NULLIF(closed_staff_user.display_name, ''),
+               NULLIF(TRIM(CONCAT(COALESCE(closed_staff_user.first_name, ''), ' ', COALESCE(closed_staff_user.last_name, ''))), ''),
+               NULLIF(closed_user_direct.display_name, ''),
+               NULLIF(TRIM(CONCAT(COALESCE(closed_user_direct.first_name, ''), ' ', COALESCE(closed_user_direct.last_name, ''))), '')
+             ) as "closedBy"
       FROM store_daily_operations sdo
       JOIN stores s ON s.store_id = sdo.store_id
       LEFT JOIN staff opened_staff ON opened_staff.staff_id = sdo.opened_by
-      LEFT JOIN users opened_user ON opened_user.user_id = opened_staff.user_id
+      LEFT JOIN users opened_staff_user ON opened_staff_user.user_id = opened_staff.user_id
+      LEFT JOIN users opened_user_direct ON opened_user_direct.user_id = sdo.opened_by
       LEFT JOIN staff closed_staff ON closed_staff.staff_id = sdo.closed_by
-      LEFT JOIN users closed_user ON closed_user.user_id = closed_staff.user_id
+      LEFT JOIN users closed_staff_user ON closed_staff_user.user_id = closed_staff.user_id
+      LEFT JOIN users closed_user_direct ON closed_user_direct.user_id = sdo.closed_by
       WHERE (sdo.operation_date = $1
          OR (sdo.status = 'opened' AND sdo.closed_at IS NULL AND sdo.opened_at IS NOT NULL))
          ${businessFilterClause}
@@ -8509,6 +8552,17 @@ app.post('/api/store-operations/open', async (req, res) => {
   try {
     const { storeId, openedBy, openedByName, openingCash, notes } = req.body;
 
+    if (!storeId || !isValidUUID(storeId)) {
+      return res.status(400).json({ error: 'Invalid store ID' });
+    }
+
+    const openedByStaffId = await resolveStaffId(openedBy || null);
+    const openedByDisplayName = typeof openedByName === 'string' ? openedByName.trim() : '';
+    const userNotes = typeof notes === 'string' ? notes.trim() : '';
+    const openingNotes = openedByDisplayName
+      ? `[Opened by ${openedByDisplayName}]${userNotes ? ` ${userNotes}` : ''}`
+      : userNotes;
+
     // Get store's timezone and calculate current date/time
     const { today, now, timezone: storeTimezone } = await timezoneService.getBusinessDateAndNow(storeId);
     const bizResult = await pool.query('SELECT business_id FROM stores WHERE store_id = $1', [storeId]);
@@ -8531,12 +8585,12 @@ app.post('/api/store-operations/open', async (req, res) => {
         UPDATE store_daily_operations
         SET opened_at = $1, opening_notes = $2, opening_cash = $3, status = 'opened', updated_at = $1, opening_responsibility_accepted = true, opened_by = $6
         WHERE store_id = $4 AND operation_date = $5
-      `, [now, notes || '', openingCash || 0, storeId, today, openedBy || null]);
+      `, [now, openingNotes, openingCash || 0, storeId, today, openedByStaffId]);
     } else {
       await pool.query(`
         INSERT INTO store_daily_operations (store_id, business_id, operation_date, opened_at, opening_notes, opening_cash, status, opening_responsibility_accepted, opened_by)
         VALUES ($1, $2, $3, $4, $5, $6, 'opened', true, $7)
-      `, [storeId, businessId, today, now, notes || '', openingCash || 0, openedBy || null]);
+      `, [storeId, businessId, today, now, openingNotes, openingCash || 0, openedByStaffId]);
     }
     res.json({ success: true, message: 'Store opened successfully' });
   } catch (error) {
@@ -8548,6 +8602,12 @@ app.post('/api/store-operations/open', async (req, res) => {
 app.post('/api/store-operations/close', async (req, res) => {
   try {
     const { storeId, closedBy, closedByName, closingCash, expectedClosingBalance, cashVariance, notes, forceClose } = req.body;
+
+    if (!storeId || !isValidUUID(storeId)) {
+      return res.status(400).json({ error: 'Invalid store ID' });
+    }
+
+    const closedByStaffId = await resolveStaffId(closedBy || null);
 
     // Get store's timezone and calculate current date/time
     const { today, now } = await timezoneService.getBusinessDateAndNow(storeId);
@@ -8609,7 +8669,7 @@ app.post('/api/store-operations/close', async (req, res) => {
           actual_closing_balance = $5, expected_closing_balance = $8, cash_variance = $9,
           closing_responsibility_accepted = $6, closed_by = $7
       WHERE store_id = $3 AND operation_date = $4
-    `, [now, notes || '', storeId, operationDate, closingCash || 0, closingResponsibility === true, closedBy || null, expectedClosingBalance || 0, cashVariance || 0]);
+    `, [now, notes || '', storeId, operationDate, closingCash || 0, closingResponsibility === true, closedByStaffId, expectedClosingBalance || 0, cashVariance || 0]);
 
     res.json({ success: true, message: 'Store closed successfully' });
   } catch (error) {
@@ -8817,10 +8877,23 @@ app.get('/api/store-operations/history', async (req, res) => {
         sdo.operation_date as "operationDate",
         sdo.opened_at as "openedAt",
         sdo.opened_by as "openedBy",
-        COALESCE(opened_staff.full_name, CONCAT(opened_user.first_name, ' ', opened_user.last_name)) as "openedByName",
+        COALESCE(
+          NULLIF(opened_staff.full_name, ''),
+          NULLIF(opened_staff_user.display_name, ''),
+          NULLIF(TRIM(CONCAT(COALESCE(opened_staff_user.first_name, ''), ' ', COALESCE(opened_staff_user.last_name, ''))), ''),
+          NULLIF(opened_user_direct.display_name, ''),
+          NULLIF(TRIM(CONCAT(COALESCE(opened_user_direct.first_name, ''), ' ', COALESCE(opened_user_direct.last_name, ''))), ''),
+          NULLIF((regexp_match(COALESCE(sdo.opening_notes, ''), '\\[Opened by ([^\\]]+)\\]'))[1], '')
+        ) as "openedByName",
         sdo.closed_at as "closedAt",
         sdo.closed_by as "closedBy",
-        COALESCE(closed_staff.full_name, CONCAT(closed_user.first_name, ' ', closed_user.last_name)) as "closedByName",
+        COALESCE(
+          NULLIF(closed_staff.full_name, ''),
+          NULLIF(closed_staff_user.display_name, ''),
+          NULLIF(TRIM(CONCAT(COALESCE(closed_staff_user.first_name, ''), ' ', COALESCE(closed_staff_user.last_name, ''))), ''),
+          NULLIF(closed_user_direct.display_name, ''),
+          NULLIF(TRIM(CONCAT(COALESCE(closed_user_direct.first_name, ''), ' ', COALESCE(closed_user_direct.last_name, ''))), '')
+        ) as "closedByName",
         sdo.opening_cash as "openingCash",
         sdo.actual_closing_balance as "closingCash",
         sdo.expected_closing_balance as "expectedClosingBalance",
@@ -8835,9 +8908,11 @@ app.get('/api/store-operations/history', async (req, res) => {
       FROM store_daily_operations sdo
       LEFT JOIN stores s ON sdo.store_id = s.store_id
       LEFT JOIN staff opened_staff ON sdo.opened_by::uuid = opened_staff.staff_id
-      LEFT JOIN users opened_user ON opened_staff.user_id = opened_user.user_id
+      LEFT JOIN users opened_staff_user ON opened_staff.user_id = opened_staff_user.user_id
+      LEFT JOIN users opened_user_direct ON sdo.opened_by::uuid = opened_user_direct.user_id
       LEFT JOIN staff closed_staff ON sdo.closed_by::uuid = closed_staff.staff_id
-      LEFT JOIN users closed_user ON closed_staff.user_id = closed_user.user_id
+      LEFT JOIN users closed_staff_user ON closed_staff.user_id = closed_staff_user.user_id
+      LEFT JOIN users closed_user_direct ON sdo.closed_by::uuid = closed_user_direct.user_id
       WHERE 1=1
     `;
     const params: any[] = [];

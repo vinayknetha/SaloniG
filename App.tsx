@@ -2442,7 +2442,10 @@ const App: React.FC = () => {
                     </button>
 
                       <button
-                        onClick={() => setViewMode('storeOpen')}
+                          onClick={() => {
+                            setSelectedStoreIdForMap(undefined);
+                            setViewMode('storeOpen');
+                          }}
                         className={`p-2 rounded-lg transition-all flex items-center gap-2 text-[10px] font-black uppercase tracking-widest ${viewMode === 'storeOpen' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}`}
                       >
                         <DoorOpen className="w-3.5 h-3.5" />
@@ -2616,6 +2619,7 @@ const App: React.FC = () => {
                 stores={barber.stores}
                 staff={barber.staff}
                 currentUser={barber.currentUser}
+               initialStoreId={selectedStoreIdForMap}
              />
         ) : viewMode === 'services' ? (
              <ServicesList
@@ -2721,7 +2725,10 @@ const App: React.FC = () => {
                 currentUserId={barber.currentUser?.id}
                 selectedStoreId={selectedStoreIdForMap}
                 onStoreSelect={(storeId) => setSelectedStoreIdForMap(storeId || undefined)}
-                onNavigateToStoreOps={() => setViewMode('storeOpen')}
+                onNavigateToStoreOps={(storeId) => {
+                  setSelectedStoreIdForMap(storeId || undefined);
+                  setViewMode('storeOpen');
+                }}
              />
         ) : viewMode === 'appointments' ? (
              <AppointmentsDashboard

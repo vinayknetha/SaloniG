@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { Store, Employee, GeofenceStatus } from '../types';
 import { DoorOpen, DoorClosed, Clock, CheckCircle2, AlertCircle, Loader2, IndianRupee, MapPin, Navigation, User, Calendar, ChevronLeft, ChevronRight, LogOut, Banknote } from 'lucide-react';
 import { DEFAULT_TIMEZONE } from '../utils/date';
@@ -9,6 +9,7 @@ interface StoreOpenDashboardProps {
   stores: Store[];
   staff: Employee[];
   currentUser: Employee | null;
+  initialStoreId?: string;
 }
 
 interface StoreStatus {
@@ -52,7 +53,7 @@ interface DayOperation {
   autoClosed: boolean;
 }
 
-export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, staff, currentUser }) => {
+export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, staff, currentUser, initialStoreId }) => {
   const { tz } = useTimezone();
   const [storeStatuses, setStoreStatuses] = useState<Record<string, StoreStatus>>({});
   const [weeklyOperations, setWeeklyOperations] = useState<Record<string, DayOperation[]>>({});
@@ -199,13 +200,45 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
     }
   };
 
-  const managerStoreId = currentUser?.storeId && currentUser.storeId.includes('-') 
-    ? currentUser.storeId 
-    : null;
+  const normalizedRole = currentUser?.role?.toLowerCase() || '';
+  const normalizedRoles = (currentUser?.roles || []).map(r => r.toLowerCase());
+  const isOwnerOrAdmin =
+    normalizedRole === 'owner' ||
+    normalizedRole === 'admin' ||
+    normalizedRole === 'superadmin' ||
+    normalizedRoles.includes('owner') ||
+    normalizedRoles.includes('admin') ||
+    normalizedRoles.includes('superadmin');
+
+  const managerStoreId =
+    !isOwnerOrAdmin && currentUser?.storeId && currentUser.storeId.includes('-')
+      ? currentUser.storeId
+      : null;
 
   const managerStores = managerStoreId 
     ? stores.filter(s => s.storeId === managerStoreId || s.id === managerStoreId)
     : stores;
+
+  const orderedStores = useMemo(() => {
+    if (!initialStoreId || managerStores.length <= 1) {
+      return managerStores;
+    }
+
+    const selectedIndex = managerStores.findIndex(
+      s => (s.storeId || s.id) === initialStoreId
+    );
+
+    if (selectedIndex <= 0) {
+      return managerStores;
+    }
+
+    const selectedStore = managerStores[selectedIndex];
+    return [
+      selectedStore,
+      ...managerStores.slice(0, selectedIndex),
+      ...managerStores.slice(selectedIndex + 1)
+    ];
+  }, [managerStores, initialStoreId]);
 
   // Get week date range for display
   const getWeekDateRange = () => {
@@ -380,6 +413,19 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
     } finally {
       setLoading(false);
     }
+  };
+
+  const openStoreModalWithPreset = (store: Store, storeId: string) => {
+    const status = storeStatuses[storeId];
+    const hasPresetCash =
+      status?.openingCash != null &&
+      status.openingCash > 0 &&
+      !status.openedAt;
+
+    setOpeningCash(hasPresetCash ? String(status?.openingCash) : '');
+    setNotes('');
+    setOpeningResponsibility(false);
+    setShowOpenModal(store);
   };
 
   const handleOpenStore = async (store: Store) => {
@@ -676,7 +722,7 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
         </div>
 
         {/* Weekly Calendar Grid */}
-        {managerStores.map(store => {
+        {orderedStores.map(store => {
           const storeId = store.storeId || store.id;
           const status = storeStatuses[storeId];
           const weekDays = weeklyOperations[storeId] || [];
@@ -791,11 +837,7 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
                         onClick={async () => {
                           const isAtLocation = await verifyLocation(storeId);
                           if (isAtLocation) {
-                            // Pre-fill opening cash from pending row if available
-                            if (status?.openingCash != null && status.openingCash > 0 && !status.openedAt) {
-                              setOpeningCash(String(status.openingCash));
-                            }
-                            setShowOpenModal(store);
+                            openStoreModalWithPreset(store, storeId);
                           }
                         }}
                         disabled={actionLoading === storeId || locationVerifying}
@@ -892,7 +934,7 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
                           onClick={async () => {
                             const isAtLocation = await verifyLocation(storeId);
                             if (isAtLocation) {
-                              setShowOpenModal(store);
+                              openStoreModalWithPreset(store, storeId);
                             }
                           }}
                           disabled={actionLoading === storeId || locationVerifying}
@@ -1070,7 +1112,7 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
                               onClick={async () => {
                                 const isAtLocation = await verifyLocation(storeId);
                                 if (isAtLocation) {
-                                  setShowOpenModal(store);
+                                  openStoreModalWithPreset(store, storeId);
                                 }
                               }}
                               disabled={actionLoading === storeId || locationVerifying}
