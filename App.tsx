@@ -2721,6 +2721,7 @@ const App: React.FC = () => {
                 currentUserId={barber.currentUser?.id}
                 selectedStoreId={selectedStoreIdForMap}
                 onStoreSelect={(storeId) => setSelectedStoreIdForMap(storeId || undefined)}
+                onNavigateToStoreOps={() => setViewMode('storeOpen')}
              />
         ) : viewMode === 'appointments' ? (
              <AppointmentsDashboard
