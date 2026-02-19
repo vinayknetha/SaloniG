@@ -1190,7 +1190,7 @@ app.get('/api/profile', async (req, res) => {
       return sendBadRequest(res, 'userId query parameter is required');
     }
 
-    const result = await pool.query(`
+    let result = await pool.query(`
       SELECT
         u.user_id as "userId",
         u.email,
@@ -1211,6 +1211,31 @@ app.get('/api/profile', async (req, res) => {
         AND u.status = 'active'
         AND u.is_deleted = false
     `, [userId]);
+
+    // Fallback: try looking up by staff_id (frontend may pass staffId instead of userId)
+    if (result.rows.length === 0) {
+      result = await pool.query(`
+        SELECT
+          u.user_id as "userId",
+          u.email,
+          u.first_name as "firstName",
+          u.last_name as "lastName",
+          u.display_name as "displayName",
+          u.phone,
+          u.user_type as "userType",
+          u.business_id as "businessId",
+          s.employee_code as "employeeCode",
+          s.designation as "role",
+          COALESCE(s.photo_url, u.profile_photo_url) as "photoUrl",
+          st.store_name as "storeName"
+        FROM staff s
+        JOIN users u ON s.user_id = u.user_id
+        LEFT JOIN stores st ON s.primary_store_id = st.store_id
+        WHERE s.staff_id = $1
+          AND u.status = 'active'
+          AND u.is_deleted = false
+      `, [userId]);
+    }
 
     if (result.rows.length === 0) {
       return sendNotFound(res, 'User not found');
@@ -1243,6 +1268,17 @@ app.put('/api/profile', writeLimiter, async (req, res) => {
     // Build display name
     const displayName = `${firstName || ''} ${lastName || ''}`.trim();
 
+    // Resolve actual user_id (userId param might be a staff_id)
+    let actualUserId = userId;
+    const userCheck = await pool.query('SELECT user_id FROM users WHERE user_id = $1 AND status = \'active\'', [userId]);
+    if (userCheck.rows.length === 0) {
+      // Try looking up by staff_id
+      const staffCheck = await pool.query('SELECT user_id FROM staff WHERE staff_id = $1 AND status = \'active\'', [userId]);
+      if (staffCheck.rows.length > 0) {
+        actualUserId = staffCheck.rows[0].user_id;
+      }
+    }
+
     // Update user table (including profile_photo_url for users without staff records)
     await pool.query(`
       UPDATE users
@@ -1256,7 +1292,7 @@ app.put('/api/profile', writeLimiter, async (req, res) => {
       WHERE user_id = $5
         AND status = 'active'
         AND is_deleted = false
-    `, [firstName, lastName, displayName, phone, userId, photoUrl]);
+    `, [firstName, lastName, displayName, phone, actualUserId, photoUrl]);
 
     // Also update staff table if exists (including photo_url)
     // Staff table uses full_name instead of first_name/last_name

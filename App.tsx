@@ -252,8 +252,9 @@ const App: React.FC = () => {
             ...prev,
             isLoggedIn: true,
             currentUser: {
-              id: staffData.userId || storedAuth.userId,
+              id: staffData.userId || storedAuth.staffId || storedAuth.userId,
               staffId: storedAuth.staffId,
+              userId: storedAuth.userId,
               businessId: storedAuth.businessId,
               storeId: storedAuth.storeId,
               storeName: storedAuth.storeName,
@@ -306,8 +307,9 @@ const App: React.FC = () => {
           ...prev,
           isLoggedIn: true,
           currentUser: {
-            id: storedAuth.userId,
+            id: storedAuth.staffId || storedAuth.userId,
             staffId: storedAuth.staffId,
+            userId: storedAuth.userId,
             businessId: storedAuth.businessId,
             storeId: storedAuth.storeId,
             storeName: storedAuth.storeName,
@@ -887,7 +889,7 @@ const App: React.FC = () => {
         });
       }
       AuthPersistence.save({
-        userId: employee.id || staffId,
+        userId: (employee as any).userId || employee.id || staffId,
         staffId: staffId,
         businessId: employee.businessId,
         storeId: assignedStoreId || '',
