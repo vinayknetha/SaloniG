@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Store, Employee, GeofenceStatus } from '../types';
-import { DoorOpen, DoorClosed, Clock, CheckCircle2, AlertCircle, Loader2, IndianRupee, MapPin, Navigation, User, Calendar, ChevronLeft, ChevronRight, LogOut } from 'lucide-react';
+import { DoorOpen, DoorClosed, Clock, CheckCircle2, AlertCircle, Loader2, IndianRupee, MapPin, Navigation, User, Calendar, ChevronLeft, ChevronRight, LogOut, Banknote } from 'lucide-react';
 import { DEFAULT_TIMEZONE } from '../utils/date';
 import { useTimezone } from '../src/hooks';
 import { StoreClosingBanner } from './StoreClosingBanner';
@@ -81,6 +81,9 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
   const [locationError, setLocationError] = useState<string | null>(null);
   const [clockedInStaff, setClockedInStaff] = useState<Array<{staffId: string; name: string; clockInTime: string}>>([]);
   const [selectedDayView, setSelectedDayView] = useState<{storeId: string; day: DayOperation} | null>(null);
+  const [showStartingCashModal, setShowStartingCashModal] = useState<Store | null>(null);
+  const [startingCashAmount, setStartingCashAmount] = useState<string>('');
+  const [startingCashLoading, setStartingCashLoading] = useState(false);
 
   // Check if employee has permission to open/close stores
   // Any staff member can open/close unless explicitly disabled (canOpenStore === false)
@@ -419,6 +422,42 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
     }
   };
 
+  const handleSetStartingCash = async (store: Store) => {
+    const storeUuid = store.storeId || store.id;
+    const amount = parseFloat(startingCashAmount);
+    if (isNaN(amount) || amount < 0) {
+      setErrorMessage('Please enter a valid cash amount');
+      return;
+    }
+    setStartingCashLoading(true);
+    try {
+      const res = await fetch('/api/store-operations/set-starting-cash', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          storeId: storeUuid,
+          amount,
+          setBy: currentUser?.id,
+          setByName: currentUser?.name
+        })
+      });
+      if (res.ok) {
+        await fetchStoreStatuses();
+        setShowStartingCashModal(null);
+        setStartingCashAmount('');
+      } else {
+        const error = await res.json();
+        setShowStartingCashModal(null);
+        setErrorMessage(error.message || 'Failed to set starting cash');
+      }
+    } catch (error) {
+      console.error('Failed to set starting cash:', error);
+      setErrorMessage('Failed to set starting cash. Please try again.');
+    } finally {
+      setStartingCashLoading(false);
+    }
+  };
+
   const fetchExpectedBalance = async (storeId: string) => {
     try {
       const res = await fetch(`/api/store-operations/expected-balance/${storeId}`);
@@ -717,29 +756,61 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
               {!isOpen && !status?.alreadyClosedToday && canOpenStore && (
                 <div className="bg-emerald-500/10 border border-emerald-500/30 rounded-xl p-4 mb-4">
                   <div className="flex items-center justify-between">
-                    <div>
+                    <div className="flex-1 min-w-0">
                       <p className="text-emerald-400 font-bold">Store Not Open Yet</p>
                       <p className="text-slate-400 text-sm">Open the store to start today's operations</p>
-                    </div>
-                    <button
-                      onClick={async () => {
-                        const isAtLocation = await verifyLocation(storeId);
-                        if (isAtLocation) {
-                          setShowOpenModal(store);
-                        }
-                      }}
-                      disabled={actionLoading === storeId || locationVerifying}
-                      className="px-6 py-3 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl transition-colors disabled:opacity-50 flex items-center gap-2"
-                    >
-                      {locationVerifying ? (
-                        <Loader2 className="w-5 h-5 animate-spin" />
-                      ) : (
-                        <>
-                          <DoorOpen className="w-5 h-5" />
-                          Open Store
-                        </>
+                      {/* Show pre-set starting cash indicator */}
+                      {status?.openingCash != null && status.openingCash > 0 && !status.openedAt && canViewCashAmounts && (
+                        <p className="text-amber-400 text-sm mt-1 flex items-center gap-1">
+                          <Banknote className="w-4 h-4" />
+                          Starting cash pre-set: ₹{status.openingCash.toLocaleString('en-IN')}
+                        </p>
                       )}
-                    </button>
+                    </div>
+                    <div className="flex items-center gap-2 flex-shrink-0">
+                      {/* Set Starting Cash button - visible to cash-authorized users */}
+                      {canViewCashAmounts && (
+                        <button
+                          onClick={() => {
+                            // Pre-fill with existing amount if already set
+                            if (status?.openingCash != null && status.openingCash > 0 && !status.openedAt) {
+                              setStartingCashAmount(String(status.openingCash));
+                            } else {
+                              setStartingCashAmount('');
+                            }
+                            setShowStartingCashModal(store);
+                          }}
+                          disabled={actionLoading === storeId || startingCashLoading}
+                          className="px-4 py-3 bg-amber-600 hover:bg-amber-500 text-white font-bold rounded-xl transition-colors disabled:opacity-50 flex items-center gap-2 text-sm"
+                        >
+                          <Banknote className="w-5 h-5" />
+                          <span className="hidden sm:inline">{status?.openingCash != null && status.openingCash > 0 && !status.openedAt ? 'Edit Cash' : 'Set Cash'}</span>
+                        </button>
+                      )}
+                      <button
+                        onClick={async () => {
+                          const isAtLocation = await verifyLocation(storeId);
+                          if (isAtLocation) {
+                            // Pre-fill opening cash from pending row if available
+                            if (status?.openingCash != null && status.openingCash > 0 && !status.openedAt) {
+                              setOpeningCash(String(status.openingCash));
+                            }
+                            setShowOpenModal(store);
+                          }
+                        }}
+                        disabled={actionLoading === storeId || locationVerifying}
+                        className="px-6 py-3 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl transition-colors disabled:opacity-50 flex items-center gap-2"
+                      >
+                        {locationVerifying ? (
+                          <Loader2 className="w-5 h-5 animate-spin" />
+                        ) : (
+                          <>
+                            <DoorOpen className="w-5 h-5" />
+                            Open Store
+                          </>
+                        )}
+                      </button>
+                    </div>
                   </div>
                 </div>
               )}
@@ -1136,6 +1207,52 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
                 className="flex-1 py-3 px-4 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
               >
                 {actionLoading ? <Loader2 className="w-5 h-5 animate-spin" /> : 'Confirm & Open'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Set Starting Cash Modal */}
+      {showStartingCashModal && (
+        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+          <div className="bg-slate-800 rounded-3xl p-6 w-full max-w-md border border-slate-700">
+            <h3 className="text-xl font-bold text-white mb-4 flex items-center gap-2">
+              <Banknote className="w-6 h-6 text-amber-400" />
+              Set Starting Cash
+            </h3>
+            <p className="text-slate-400 mb-4">Pre-set the opening cash for {showStartingCashModal.name} before the store opens.</p>
+            <div>
+              <label className="block text-sm font-medium text-slate-300 mb-2">Starting Cash Amount (₹)</label>
+              <div className="relative">
+                <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 font-bold">₹</span>
+                <input
+                  type="number"
+                  value={startingCashAmount}
+                  onChange={(e) => setStartingCashAmount(e.target.value)}
+                  placeholder="0"
+                  className="w-full pl-10 pr-4 py-3 bg-slate-900 border border-slate-700 rounded-xl text-white text-lg font-bold placeholder-slate-500 focus:outline-none focus:border-amber-500"
+                  autoFocus
+                />
+              </div>
+              <p className="text-xs text-slate-500 mt-1">This amount will be pre-filled when the store is opened</p>
+            </div>
+            <div className="flex gap-3 mt-6">
+              <button
+                onClick={() => {
+                  setShowStartingCashModal(null);
+                  setStartingCashAmount('');
+                }}
+                className="flex-1 py-3 px-4 bg-slate-700 hover:bg-slate-600 text-white font-bold rounded-xl transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={() => handleSetStartingCash(showStartingCashModal)}
+                disabled={startingCashLoading || !startingCashAmount || parseFloat(startingCashAmount) < 0}
+                className="flex-1 py-3 px-4 bg-amber-600 hover:bg-amber-500 text-white font-bold rounded-xl transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+              >
+                {startingCashLoading ? <Loader2 className="w-5 h-5 animate-spin" /> : 'Set Cash'}
               </button>
             </div>
           </div>
