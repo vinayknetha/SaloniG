@@ -13,6 +13,7 @@ import { ClientPortal } from './components/ClientPortal';
 import { PublicLandingPage } from './components/PublicLandingPage';
 import { AppointmentsDashboard } from './components/AppointmentsDashboard';
 import { StoreOpenDashboard } from './components/StoreOpenDashboard';
+import { OwnerPanel } from './components/OwnerPanel';
 import { SuperAdminDashboard } from './components/SuperAdminDashboard';
 import { NotificationSettings } from './components/NotificationSettings';
 import { RewardsSettings } from './components/RewardsSettings';
@@ -30,7 +31,7 @@ import { useToast } from './src/contexts';
 import { isSameDay } from './utils/date';
 import * as SessionPersistence from './src/utils/sessionPersistence';
 import { AuthPersistence } from './src/utils/authPersistence';
-import { Scissors, ClipboardList, CheckCircle, History as HistoryIcon, LayoutDashboard, LogOut, User, ChevronDown, BarChart3, Repeat, Store as StoreIcon, Users, Wallet, Globe, ArrowRight as ArrowRightIcon, Bell, Star, Calendar, DoorOpen, ShieldCheck, Settings, MapPin, Loader2, Smartphone, Lightbulb, LightbulbOff, Clock, X, BookOpen } from 'lucide-react';
+import { Scissors, ClipboardList, CheckCircle, History as HistoryIcon, LayoutDashboard, LogOut, User, ChevronDown, BarChart3, Repeat, Store as StoreIcon, Users, Wallet, Globe, ArrowRight as ArrowRightIcon, Bell, Star, Calendar, DoorOpen, ShieldCheck, Settings, MapPin, Loader2, Smartphone, Lightbulb, LightbulbOff, Clock, X, BookOpen, Activity } from 'lucide-react';
 import { ForgotPassword } from './components/auth/ForgotPassword';
 import { ResetPassword } from './components/auth/ResetPassword';
 import { AcceptInvite } from './components/auth/AcceptInvite';
@@ -47,7 +48,7 @@ import { getDeviceFingerprint } from './src/utils/deviceFingerprint';
 import { hasSkippedPasscodeSetup, saveRecognizedUser, getRecognizedUser, clearRecognizedUser } from './src/utils/passcodePersistence';
 import type { ImpersonationState } from './src/utils/authPersistence';
 
-type ViewMode = 'dashboard' | 'history' | 'stores' | 'staff' | 'cash' | 'appointments' | 'storeOpen' | 'superadmin' | 'settings' | 'liveTracking' | 'services' | 'servicesCatalog' | 'productInventory' | 'profile' | 'help';
+type ViewMode = 'dashboard' | 'history' | 'activity' | 'stores' | 'staff' | 'cash' | 'appointments' | 'storeOpen' | 'superadmin' | 'settings' | 'liveTracking' | 'services' | 'servicesCatalog' | 'productInventory' | 'profile' | 'help';
 type ServiceTabMode = 'catalog' | 'inventory';
 type AppMode = 'landing' | 'staff' | 'client' | 'kiosk' | 'register';
 type AuthView = 'login' | 'forgot-password' | 'reset-password' | 'accept-invite' | 'signup';
@@ -2383,46 +2384,16 @@ const App: React.FC = () => {
                       <span className="hidden md:inline">{t('navigation.dashboard')}</span>
                     </button>
                     
-                    {isOwner && (
-                        <>
-                            <button
-                                onClick={() => setViewMode('stores')}
-                                className={`p-2 rounded-lg transition-all flex items-center gap-2 text-[10px] font-black uppercase tracking-widest ${viewMode === 'stores' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}`}
-                            >
-                                <StoreIcon className="w-3.5 h-3.5" />
-                                <span className="hidden md:inline">{t('navigation.stores')}</span>
-                            </button>
-                            <button
-                                onClick={() => setViewMode('staff')}
-                                className={`p-2 rounded-lg transition-all flex items-center gap-2 text-[10px] font-black uppercase tracking-widest ${viewMode === 'staff' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}`}
-                            >
-                                <Users className="w-3.5 h-3.5" />
-                                <span className="hidden md:inline">{t('navigation.staff')}</span>
-                            </button>
-                            <button
-                                onClick={() => setViewMode('servicesCatalog')}
-                                className={`p-2 rounded-lg transition-all flex items-center gap-2 text-[10px] font-black uppercase tracking-widest ${viewMode === 'servicesCatalog' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}`}
-                            >
-                                <Scissors className="w-3.5 h-3.5" />
-                                <span className="hidden md:inline">{t('navigation.services')}</span>
-                            </button>
-                            <button
-                                onClick={() => setViewMode('liveTracking')}
-                                className={`p-2 rounded-lg transition-all flex items-center gap-2 text-[10px] font-black uppercase tracking-widest ${viewMode === 'liveTracking' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}`}
-                            >
-                                <MapPin className="w-3.5 h-3.5" />
-                                <span className="hidden md:inline">{t('navigation.liveTracking')}</span>
-                            </button>
-                            <button
-                                onClick={() => setViewMode('settings')}
-                                className={`p-2 rounded-lg transition-all flex items-center gap-2 text-[10px] font-black uppercase tracking-widest ${viewMode === 'settings' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}`}
-                            >
-                                <Settings className="w-3.5 h-3.5" />
-                                <span className="hidden md:inline">{t('navigation.settings')}</span>
-                            </button>
-                        </>
-                    )}
-                    
+                    {!isOwner && (
+                      <>
+                    <button
+                      onClick={() => setViewMode('activity')}
+                      className={`p-2 rounded-lg transition-all flex items-center gap-2 text-[10px] font-black uppercase tracking-widest ${viewMode === 'activity' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}`}
+                    >
+                      <Activity className="w-3.5 h-3.5" />
+                      <span className="hidden md:inline">{t('navigation.activity')}</span>
+                    </button>
+
                     <button
                       onClick={() => setViewMode('cash')}
                       className={`p-2 rounded-lg transition-all flex items-center gap-2 text-[10px] font-black uppercase tracking-widest ${viewMode === 'cash' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}`}
@@ -2431,7 +2402,6 @@ const App: React.FC = () => {
                       <span className="hidden md:inline">{t('navigation.cash')}</span>
                     </button>
 
-                    {!isOwner && (
                       <button
                         onClick={() => setViewMode('storeOpen')}
                         className={`p-2 rounded-lg transition-all flex items-center gap-2 text-[10px] font-black uppercase tracking-widest ${viewMode === 'storeOpen' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}`}
@@ -2439,7 +2409,6 @@ const App: React.FC = () => {
                         <DoorOpen className="w-3.5 h-3.5" />
                         <span className="hidden md:inline">{t('navigation.storeOpen')}</span>
                       </button>
-                    )}
 
                     {isManagementRole && (
                       <button
@@ -2451,17 +2420,6 @@ const App: React.FC = () => {
                       </button>
                     )}
 
-                    {!isOwner && (
-                      <button
-                        onClick={() => setViewMode('history')}
-                        className={`p-2 rounded-lg transition-all flex items-center gap-2 text-[10px] font-black uppercase tracking-widest ${viewMode === 'history' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}`}
-                      >
-                        <HistoryIcon className="w-3.5 h-3.5" />
-                        <span className="hidden md:inline">{t('navigation.history')}</span>
-                      </button>
-                    )}
-
-                    {!isOwner && (
                       <button
                         onClick={() => setViewMode('services')}
                         className={`p-2 rounded-lg transition-all flex items-center gap-2 text-[10px] font-black uppercase tracking-widest ${viewMode === 'services' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}`}
@@ -2469,6 +2427,7 @@ const App: React.FC = () => {
                         <Scissors className="w-3.5 h-3.5" />
                         <span className="hidden md:inline">{t('navigation.services')}</span>
                       </button>
+                      </>
                     )}
                   </>
                 )}
@@ -2600,6 +2559,8 @@ const App: React.FC = () => {
              />
         ) : viewMode === 'help' ? (
              <HelpCenter />
+        ) : viewMode === 'activity' ? (
+             <HistoryView history={barber.history} employeeId={isOwner ? undefined : (barber.currentUser?.staffId || barber.currentUser?.id)} />
         ) : viewMode === 'cash' ? (
              <CashManagement
                 currentUser={barber.currentUser!}
@@ -2752,12 +2713,21 @@ const App: React.FC = () => {
                 }}
              />
         ) : isManagementRole ? (
-           viewMode === 'history' ? (
-                <HistoryView history={barber.history} employeeId={isOwner ? undefined : (barber.currentUser?.staffId || barber.currentUser?.id)} />
-           ) : viewMode === 'dashboard' ? (
+           viewMode === 'dashboard' ? (
                 <div className="animate-in fade-in duration-500">
-                    {/* Clock Panel for Managers - they can also perform services (not for multi-store owners) */}
-                    {!isMultiStoreOwner && (
+                    {/* Owner Panel - visible to owners only */}
+                    {isOwner && (
+                      <OwnerPanel
+                        stores={barber.stores}
+                        staff={barber.staff}
+                        history={barber.history}
+                        onNavigate={(view) => setViewMode(view as ViewMode)}
+                        currentUser={barber.currentUser}
+                      />
+                    )}
+
+                    {/* Clock Panel for Managers - they can also perform services (not for owners) */}
+                    {!isOwner && (
                       <ClockPanel
                         state={barber}
                         onClockIn={handleClockIn}
@@ -2935,18 +2905,13 @@ const App: React.FC = () => {
                        </div>
                     )}
 
-                    {/* Show history when idle */}
-                    {barber.status === BarberStatus.IDLE && (
-                      <HistoryView history={barber.history} employeeId={isOwner ? undefined : (barber.currentUser?.staffId || barber.currentUser?.id)} />
-                    )}
                 </div>
            ) : (
-                /* Other manager views like profile, etc. */
-                <HistoryView history={barber.history} employeeId={isOwner ? undefined : (barber.currentUser?.staffId || barber.currentUser?.id)} />
+                null
            )
         ) : (
           <>
-            {viewMode !== 'history' && (
+            {viewMode !== 'history' && viewMode !== 'activity' && (
               <ClockPanel 
                 state={barber} 
                 onClockIn={handleClockIn} 
@@ -3180,7 +3145,7 @@ const App: React.FC = () => {
                     <h2 className="text-2xl sm:text-3xl font-black text-white mb-2">Great job today!</h2>
                     <p className="text-slate-500 max-w-sm mx-auto">Your shift is complete. You earned ₹{barber.history.filter(s => s.endTime && isSameDay(s.endTime, Date.now())).reduce((a, b) => a + (b.totalAmount || 0) + ((b.tipAmount as number) || 0), 0).toLocaleString('en-IN')} today.</p>
                     <div className="mt-8">
-                      <button onClick={() => setViewMode('history')} className="text-indigo-400 font-bold flex items-center gap-2 mx-auto hover:underline">
+                      <button onClick={() => setViewMode('activity')} className="text-indigo-400 font-bold flex items-center gap-2 mx-auto hover:underline">
                         View Daily Summary <ArrowRightIcon className="w-4 h-4" />
                       </button>
                     </div>
@@ -3188,7 +3153,7 @@ const App: React.FC = () => {
                 )}
               </>
             ) : (
-              <HistoryView history={barber.history} employeeId={isOwner ? undefined : (barber.currentUser?.staffId || barber.currentUser?.id)} />
+              null
             )}
           </>
         )}

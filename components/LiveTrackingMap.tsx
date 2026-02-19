@@ -686,6 +686,10 @@ export const LiveTrackingMap: React.FC<LiveTrackingMapProps> = ({
         <div className="max-w-2xl">
           <StoreStatusWidget
             stores={stores}
+            onStoreClick={(storeId) => {
+              onStoreSelect?.(storeId);
+              setTopTab('staff');
+            }}
           />
         </div>
       )}

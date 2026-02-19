@@ -5,6 +5,7 @@ import { DoorOpen, DoorClosed, Clock, Loader2 } from 'lucide-react';
 interface StoreStatusWidgetProps {
   stores: Store[];
   onViewDetails?: () => void;
+  onStoreClick?: (storeId: string) => void;
 }
 
 interface StoreStatus {
@@ -15,7 +16,7 @@ interface StoreStatus {
   openedBy?: string;
 }
 
-export const StoreStatusWidget: React.FC<StoreStatusWidgetProps> = ({ stores, onViewDetails }) => {
+export const StoreStatusWidget: React.FC<StoreStatusWidgetProps> = ({ stores, onViewDetails, onStoreClick }) => {
   const [storeStatuses, setStoreStatuses] = useState<Record<string, StoreStatus>>({});
   const [loading, setLoading] = useState(true);
 
@@ -99,7 +100,10 @@ export const StoreStatusWidget: React.FC<StoreStatusWidgetProps> = ({ stores, on
           return (
             <div
               key={storeId}
+              onClick={() => onStoreClick?.(storeId)}
               className={`flex items-center justify-between p-3 rounded-xl transition-all ${
+                onStoreClick ? 'cursor-pointer hover:ring-2 hover:ring-indigo-500/50 active:scale-[0.98]' : ''
+              } ${
                 isOpen
                   ? 'bg-emerald-500/10 border border-emerald-500/30'
                   : 'bg-slate-900/50 border border-slate-700'

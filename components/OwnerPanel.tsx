@@ -1,0 +1,263 @@
+import React, { useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
+import {
+  Store as StoreIcon,
+  Users,
+  Scissors,
+  MapPin,
+  Settings,
+  Activity,
+  Wallet,
+  Calendar,
+  TrendingUp,
+  Clock,
+  IndianRupee,
+  UserCheck,
+  Building2,
+  ChevronRight,
+} from 'lucide-react';
+import { ActiveSession, Employee, Store } from '../types';
+import { isSameDay } from '../utils/date';
+import { formatCurrency } from '../constants';
+
+interface OwnerPanelProps {
+  stores: Store[];
+  staff: Employee[];
+  history: ActiveSession[];
+  onNavigate: (view: string) => void;
+  currentUser?: Employee;
+}
+
+export const OwnerPanel: React.FC<OwnerPanelProps> = ({
+  stores,
+  staff,
+  history,
+  onNavigate,
+  currentUser,
+}) => {
+  const { t } = useTranslation(['dashboard', 'common']);
+
+  // Today's stats
+  const todayStats = useMemo(() => {
+    const today = history.filter(s => s.endTime && isSameDay(s.endTime, Date.now()));
+    const revenue = today.reduce((acc, s) => acc + (s.totalAmount || 0) + ((s.tipAmount as number) || 0), 0);
+    return { sessions: today.length, revenue };
+  }, [history]);
+
+  // Active staff
+  const activeStaffCount = useMemo(() => {
+    return staff.filter(s => s.status === 'active').length;
+  }, [staff]);
+
+  // Open stores
+  const openStoresCount = useMemo(() => {
+    return stores.filter(s => s.isActive).length;
+  }, [stores]);
+
+  const quickActions = [
+    {
+      id: 'stores',
+      label: t('navigation.stores'),
+      description: `${stores.length} store${stores.length !== 1 ? 's' : ''}`,
+      stat: `${openStoresCount} open`,
+      icon: StoreIcon,
+      color: 'from-blue-600 to-blue-700',
+      iconBg: 'bg-blue-500/20',
+      iconColor: 'text-blue-400',
+      borderColor: 'border-blue-500/30',
+      hoverBorder: 'hover:border-blue-400/60',
+      view: 'stores',
+    },
+    {
+      id: 'staff',
+      label: t('navigation.staff'),
+      description: `${staff.length} member${staff.length !== 1 ? 's' : ''}`,
+      stat: `${activeStaffCount} active`,
+      icon: Users,
+      color: 'from-violet-600 to-violet-700',
+      iconBg: 'bg-violet-500/20',
+      iconColor: 'text-violet-400',
+      borderColor: 'border-violet-500/30',
+      hoverBorder: 'hover:border-violet-400/60',
+      view: 'staff',
+    },
+    {
+      id: 'services',
+      label: t('navigation.services'),
+      description: 'Service catalog',
+      icon: Scissors,
+      color: 'from-pink-600 to-pink-700',
+      iconBg: 'bg-pink-500/20',
+      iconColor: 'text-pink-400',
+      borderColor: 'border-pink-500/30',
+      hoverBorder: 'hover:border-pink-400/60',
+      view: 'servicesCatalog',
+    },
+    {
+      id: 'tracking',
+      label: t('navigation.liveTracking'),
+      description: 'Staff & store status',
+      icon: MapPin,
+      color: 'from-emerald-600 to-emerald-700',
+      iconBg: 'bg-emerald-500/20',
+      iconColor: 'text-emerald-400',
+      borderColor: 'border-emerald-500/30',
+      hoverBorder: 'hover:border-emerald-400/60',
+      view: 'liveTracking',
+    },
+    {
+      id: 'activity',
+      label: t('navigation.activity'),
+      description: 'Session history',
+      stat: todayStats.sessions > 0 ? `${todayStats.sessions} today` : undefined,
+      icon: Activity,
+      color: 'from-amber-600 to-amber-700',
+      iconBg: 'bg-amber-500/20',
+      iconColor: 'text-amber-400',
+      borderColor: 'border-amber-500/30',
+      hoverBorder: 'hover:border-amber-400/60',
+      view: 'activity',
+    },
+    {
+      id: 'cash',
+      label: t('navigation.cash'),
+      description: 'Cash & expenses',
+      icon: Wallet,
+      color: 'from-teal-600 to-teal-700',
+      iconBg: 'bg-teal-500/20',
+      iconColor: 'text-teal-400',
+      borderColor: 'border-teal-500/30',
+      hoverBorder: 'hover:border-teal-400/60',
+      view: 'cash',
+    },
+    {
+      id: 'appointments',
+      label: t('navigation.appointments'),
+      description: 'Bookings & schedule',
+      icon: Calendar,
+      color: 'from-cyan-600 to-cyan-700',
+      iconBg: 'bg-cyan-500/20',
+      iconColor: 'text-cyan-400',
+      borderColor: 'border-cyan-500/30',
+      hoverBorder: 'hover:border-cyan-400/60',
+      view: 'appointments',
+    },
+    {
+      id: 'settings',
+      label: t('navigation.settings'),
+      description: 'Business config',
+      icon: Settings,
+      color: 'from-slate-600 to-slate-700',
+      iconBg: 'bg-slate-500/20',
+      iconColor: 'text-slate-400',
+      borderColor: 'border-slate-500/30',
+      hoverBorder: 'hover:border-slate-400/60',
+      view: 'settings',
+    },
+  ];
+
+  return (
+    <div className="animate-in fade-in duration-500 space-y-6 sm:space-y-8 overflow-hidden">
+      {/* Welcome Header */}
+      <div className="px-1">
+        <h1 className="text-2xl sm:text-3xl font-black text-white">
+          Welcome back{currentUser?.name ? `, ${currentUser.name.split(' ')[0]}` : ''}
+        </h1>
+        <p className="text-slate-400 mt-1 text-sm sm:text-base">Here's your business at a glance</p>
+      </div>
+
+      {/* Top Stats Row */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3">
+        <div className="min-w-0 bg-gradient-to-br from-indigo-600/20 to-indigo-900/30 rounded-2xl p-3 sm:p-4 border border-indigo-500/30">
+          <div className="flex items-center gap-2 sm:gap-3">
+            <div className="p-2 sm:p-2.5 rounded-xl bg-indigo-500/20 flex-shrink-0">
+              <IndianRupee className="w-4 h-4 sm:w-5 sm:h-5 text-indigo-400" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-[9px] sm:text-[10px] font-bold uppercase tracking-wider text-indigo-300/70 truncate">Today's Revenue</p>
+              <p className="text-lg sm:text-2xl font-black text-white mt-0.5">₹{todayStats.revenue.toLocaleString('en-IN')}</p>
+            </div>
+          </div>
+        </div>
+
+        <div className="min-w-0 bg-gradient-to-br from-emerald-600/20 to-emerald-900/30 rounded-2xl p-3 sm:p-4 border border-emerald-500/30">
+          <div className="flex items-center gap-2 sm:gap-3">
+            <div className="p-2 sm:p-2.5 rounded-xl bg-emerald-500/20 flex-shrink-0">
+              <TrendingUp className="w-4 h-4 sm:w-5 sm:h-5 text-emerald-400" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-[9px] sm:text-[10px] font-bold uppercase tracking-wider text-emerald-300/70 truncate">Sessions</p>
+              <p className="text-lg sm:text-2xl font-black text-white mt-0.5">{todayStats.sessions}</p>
+            </div>
+          </div>
+        </div>
+
+        <div className="min-w-0 bg-gradient-to-br from-blue-600/20 to-blue-900/30 rounded-2xl p-3 sm:p-4 border border-blue-500/30">
+          <div className="flex items-center gap-2 sm:gap-3">
+            <div className="p-2 sm:p-2.5 rounded-xl bg-blue-500/20 flex-shrink-0">
+              <Building2 className="w-4 h-4 sm:w-5 sm:h-5 text-blue-400" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-[9px] sm:text-[10px] font-bold uppercase tracking-wider text-blue-300/70 truncate">Stores</p>
+              <p className="text-lg sm:text-2xl font-black text-white mt-0.5">{openStoresCount}<span className="text-sm font-bold text-slate-500">/{stores.length}</span></p>
+            </div>
+          </div>
+        </div>
+
+        <div className="min-w-0 bg-gradient-to-br from-violet-600/20 to-violet-900/30 rounded-2xl p-3 sm:p-4 border border-violet-500/30">
+          <div className="flex items-center gap-2 sm:gap-3">
+            <div className="p-2 sm:p-2.5 rounded-xl bg-violet-500/20 flex-shrink-0">
+              <UserCheck className="w-4 h-4 sm:w-5 sm:h-5 text-violet-400" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-[9px] sm:text-[10px] font-bold uppercase tracking-wider text-violet-300/70 truncate">Active Staff</p>
+              <p className="text-lg sm:text-2xl font-black text-white mt-0.5">{activeStaffCount}<span className="text-sm font-bold text-slate-500">/{staff.length}</span></p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Quick Actions Grid */}
+      <div>
+        <h2 className="text-sm font-bold uppercase tracking-widest text-slate-500 mb-3 sm:mb-4 px-1">Quick Actions</h2>
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3">
+          {quickActions.map((action) => {
+            const Icon = action.icon;
+            return (
+              <button
+                key={action.id}
+                onClick={() => onNavigate(action.view)}
+                className={`group relative bg-slate-900/80 rounded-2xl p-3 sm:p-4 border ${action.borderColor} ${action.hoverBorder} transition-all duration-300 text-left hover:scale-[1.02] hover:shadow-xl hover:shadow-black/20 active:scale-[0.98] min-w-0`}
+              >
+                {/* Subtle gradient glow on hover */}
+                <div className={`absolute inset-0 rounded-2xl bg-gradient-to-br ${action.color} opacity-0 group-hover:opacity-[0.08] transition-opacity duration-300`} />
+                
+                <div className="relative z-10">
+                  <div className={`inline-flex p-2.5 sm:p-3 rounded-xl ${action.iconBg} mb-2 sm:mb-3`}>
+                    <Icon className={`w-5 h-5 sm:w-6 sm:h-6 ${action.iconColor}`} />
+                  </div>
+                  
+                  <div className="flex items-start justify-between">
+                    <div>
+                      <h3 className="font-bold text-white text-sm sm:text-base truncate">{action.label}</h3>
+                      <p className="text-[10px] sm:text-xs text-slate-500 mt-0.5 truncate">{action.description}</p>
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-slate-600 group-hover:text-slate-400 transition-colors mt-0.5 flex-shrink-0" />
+                  </div>
+
+                  {action.stat && (
+                    <div className="mt-2.5">
+                      <span className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full ${action.iconBg} ${action.iconColor}`}>
+                        {action.stat}
+                      </span>
+                    </div>
+                  )}
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+};
