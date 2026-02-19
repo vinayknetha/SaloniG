@@ -7767,7 +7767,9 @@ app.post('/api/services/bulk-upload', uploadSpreadsheet.single('file'), async (r
             categoryId = insertCat.rows[0].category_id;
             console.log(`Auto-created category "${catDisplayName}" (${categoryId}) for business ${businessId}`);
           }
-          categoryMap[categoryName.toLowerCase()] = categoryId;
+          if (categoryId) {
+            categoryMap[categoryName.toLowerCase()] = categoryId;
+          }
         } catch (catErr: any) {
           results.errors.push(`Row ${i + 1}: Could not create category "${categoryName}" for "${name}" — ${catErr.message}`);
         }
