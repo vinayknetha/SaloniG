@@ -18,7 +18,6 @@ import { NotificationSettings } from './components/NotificationSettings';
 import { RewardsSettings } from './components/RewardsSettings';
 import { SupportSettings } from './components/SupportSettings';
 import { SystemSettings } from './components/SystemSettings';
-import { StoreStatusWidget } from './components/StoreStatusWidget';
 import { LiveTrackingMap } from './components/LiveTrackingMap';
 import { FirstArrivalStoreOpen } from './components/FirstArrivalStoreOpen';
 import { ServicesList } from './components/ServicesList';
@@ -2892,16 +2891,6 @@ const App: React.FC = () => {
                             </div>
                           ))}
                         </div>
-                      </div>
-                    )}
-
-                    {/* Store Status Widget - Owner Only */}
-                    {isOwner && barber.status === BarberStatus.IDLE && (
-                      <div className="mb-6 text-left max-w-2xl mx-auto">
-                        <StoreStatusWidget
-                          stores={barber.stores}
-                          onViewDetails={() => setViewMode('storeOpen')}
-                        />
                       </div>
                     )}
 

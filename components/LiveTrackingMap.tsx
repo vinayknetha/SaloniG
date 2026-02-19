@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { Store } from '../types';
-import { MapPin, Users, AlertTriangle, RefreshCw, Navigation, Clock, Circle, User, ChevronDown, Eye, FileWarning, Search, Filter, ArrowUpDown, X, UserCheck, UserX } from 'lucide-react';
+import { MapPin, Users, AlertTriangle, RefreshCw, Navigation, Clock, Circle, User, ChevronDown, Eye, FileWarning, Search, Filter, ArrowUpDown, X, UserCheck, UserX, DoorOpen, DoorClosed, Building2 } from 'lucide-react';
 import { TrackingAnomalies } from './TrackingAnomalies';
+import { StoreStatusWidget } from './StoreStatusWidget';
 
 interface EmployeeLocation {
   staffId: string;
@@ -56,6 +57,7 @@ export const LiveTrackingMap: React.FC<LiveTrackingMapProps> = ({
   onStoreSelect,
   currentUserId
 }) => {
+  const [topTab, setTopTab] = useState<'stores' | 'staff'>('stores');
   const [activeTab, setActiveTab] = useState<'map' | 'anomalies'>('map');
   const [liveData, setLiveData] = useState<LiveTrackingData | null>(null);
   const [storeSummaries, setStoreSummaries] = useState<StoreSummary[]>([]);
@@ -609,16 +611,16 @@ export const LiveTrackingMap: React.FC<LiveTrackingMapProps> = ({
             <div className="bg-indigo-600 p-2 rounded-xl">
               <MapPin className="w-6 h-6 text-white" />
             </div>
-            Live Staff Tracking
+            Tracking
           </h1>
           <p className="text-slate-400 text-sm mt-1">
-            Real-time location monitoring for your stores
+            Store operations & real-time staff location monitoring
           </p>
         </div>
 
         <div className="flex items-center gap-3">
           {/* Auto-refresh toggle */}
-          {activeTab === 'map' && (
+          {topTab === 'staff' && activeTab === 'map' && (
             <div className="flex items-center gap-2 bg-slate-800 rounded-xl px-3 py-2">
               <button
                 onClick={() => setAutoRefresh(!autoRefresh)}
@@ -641,7 +643,7 @@ export const LiveTrackingMap: React.FC<LiveTrackingMapProps> = ({
           )}
 
           {/* Manual refresh */}
-          {activeTab === 'map' && (
+          {topTab === 'staff' && activeTab === 'map' && (
             <button
               onClick={handleRefresh}
               disabled={isLoading}
@@ -653,31 +655,69 @@ export const LiveTrackingMap: React.FC<LiveTrackingMapProps> = ({
         </div>
       </div>
 
-      {/* Tab Navigation */}
+      {/* Top-level Tabs: Stores / Staff */}
       <div className="flex gap-2 bg-slate-800/50 p-1 rounded-xl w-fit">
         <button
-          onClick={() => setActiveTab('map')}
-          className={`flex items-center gap-2 px-4 py-2 rounded-lg font-bold text-sm transition-colors ${
-            activeTab === 'map'
+          onClick={() => setTopTab('stores')}
+          className={`flex items-center gap-2 px-5 py-2.5 rounded-lg font-bold text-sm transition-colors ${
+            topTab === 'stores'
               ? 'bg-indigo-600 text-white'
               : 'text-slate-400 hover:text-white hover:bg-slate-700'
           }`}
         >
-          <MapPin className="w-4 h-4" />
-          Live Map
+          <Building2 className="w-4 h-4" />
+          Stores
         </button>
         <button
-          onClick={() => setActiveTab('anomalies')}
-          className={`flex items-center gap-2 px-4 py-2 rounded-lg font-bold text-sm transition-colors ${
-            activeTab === 'anomalies'
-              ? 'bg-orange-600 text-white'
+          onClick={() => setTopTab('staff')}
+          className={`flex items-center gap-2 px-5 py-2.5 rounded-lg font-bold text-sm transition-colors ${
+            topTab === 'staff'
+              ? 'bg-indigo-600 text-white'
               : 'text-slate-400 hover:text-white hover:bg-slate-700'
           }`}
         >
-          <FileWarning className="w-4 h-4" />
-          Anomalies
+          <Users className="w-4 h-4" />
+          Staff
         </button>
       </div>
+
+      {/* ─── Stores Tab ─── */}
+      {topTab === 'stores' && (
+        <div className="max-w-2xl">
+          <StoreStatusWidget
+            stores={stores}
+          />
+        </div>
+      )}
+
+      {/* ─── Staff Tab ─── */}
+      {topTab === 'staff' && (
+        <>
+          {/* Sub-tabs: Live Map / Anomalies */}
+          <div className="flex gap-2 bg-slate-800/50 p-1 rounded-xl w-fit">
+            <button
+              onClick={() => setActiveTab('map')}
+              className={`flex items-center gap-2 px-4 py-2 rounded-lg font-bold text-sm transition-colors ${
+                activeTab === 'map'
+                  ? 'bg-indigo-600 text-white'
+                  : 'text-slate-400 hover:text-white hover:bg-slate-700'
+              }`}
+            >
+              <MapPin className="w-4 h-4" />
+              Live Map
+            </button>
+            <button
+              onClick={() => setActiveTab('anomalies')}
+              className={`flex items-center gap-2 px-4 py-2 rounded-lg font-bold text-sm transition-colors ${
+                activeTab === 'anomalies'
+                  ? 'bg-orange-600 text-white'
+                  : 'text-slate-400 hover:text-white hover:bg-slate-700'
+              }`}
+            >
+              <FileWarning className="w-4 h-4" />
+              Anomalies
+            </button>
+          </div>
 
       {/* Last refresh indicator */}
       {lastRefresh && (
@@ -726,6 +766,8 @@ export const LiveTrackingMap: React.FC<LiveTrackingMapProps> = ({
             <p className="text-slate-500 text-sm mt-1">Choose a store from the Live Map tab first</p>
           </div>
         )
+      )}
+        </>
       )}
     </div>
   );
