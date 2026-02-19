@@ -14,6 +14,7 @@ import { PublicLandingPage } from './components/PublicLandingPage';
 import { AppointmentsDashboard } from './components/AppointmentsDashboard';
 import { StoreOpenDashboard } from './components/StoreOpenDashboard';
 import { OwnerPanel } from './components/OwnerPanel';
+import { ManagerPanel } from './components/ManagerPanel';
 import { SuperAdminDashboard } from './components/SuperAdminDashboard';
 import { NotificationSettings } from './components/NotificationSettings';
 import { RewardsSettings } from './components/RewardsSettings';
@@ -31,7 +32,7 @@ import { useToast } from './src/contexts';
 import { isSameDay } from './utils/date';
 import * as SessionPersistence from './src/utils/sessionPersistence';
 import { AuthPersistence } from './src/utils/authPersistence';
-import { Scissors, ClipboardList, CheckCircle, History as HistoryIcon, LayoutDashboard, LogOut, User, ChevronDown, BarChart3, Repeat, Store as StoreIcon, Users, Wallet, Globe, ArrowRight as ArrowRightIcon, Bell, Star, Calendar, DoorOpen, ShieldCheck, Settings, MapPin, Loader2, Smartphone, Lightbulb, LightbulbOff, Clock, X, BookOpen, Activity } from 'lucide-react';
+import { Scissors, ClipboardList, CheckCircle, History as HistoryIcon, LayoutDashboard, LogOut, User, ChevronDown, ChevronRight, BarChart3, Repeat, Store as StoreIcon, Users, Wallet, Globe, ArrowRight as ArrowRightIcon, Bell, Star, Calendar, DoorOpen, ShieldCheck, Settings, MapPin, Loader2, Smartphone, Lightbulb, LightbulbOff, Clock, X, BookOpen, Activity, Briefcase, IndianRupee, TrendingUp } from 'lucide-react';
 import { ForgotPassword } from './components/auth/ForgotPassword';
 import { ResetPassword } from './components/auth/ResetPassword';
 import { AcceptInvite } from './components/auth/AcceptInvite';
@@ -48,7 +49,7 @@ import { getDeviceFingerprint } from './src/utils/deviceFingerprint';
 import { hasSkippedPasscodeSetup, saveRecognizedUser, getRecognizedUser, clearRecognizedUser } from './src/utils/passcodePersistence';
 import type { ImpersonationState } from './src/utils/authPersistence';
 
-type ViewMode = 'dashboard' | 'history' | 'activity' | 'stores' | 'staff' | 'cash' | 'appointments' | 'storeOpen' | 'superadmin' | 'settings' | 'liveTracking' | 'services' | 'servicesCatalog' | 'productInventory' | 'profile' | 'help';
+type ViewMode = 'dashboard' | 'history' | 'activity' | 'work' | 'stores' | 'staff' | 'cash' | 'appointments' | 'storeOpen' | 'superadmin' | 'settings' | 'liveTracking' | 'services' | 'servicesCatalog' | 'productInventory' | 'profile' | 'help';
 type ServiceTabMode = 'catalog' | 'inventory';
 type AppMode = 'landing' | 'staff' | 'client' | 'kiosk' | 'register';
 type AuthView = 'login' | 'forgot-password' | 'reset-password' | 'accept-invite' | 'signup';
@@ -220,6 +221,32 @@ const App: React.FC = () => {
             restoredRoles.push(staffData.designation);
           }
 
+          // Check for active shift during auth restore (prevents IDLE flash)
+          let restoredStatus: BarberStatus = BarberStatus.IDLE;
+          let shiftState: Record<string, any> = {};
+          try {
+            const clockRes = await fetch(`/api/clock/status/${storedAuth.staffId}`);
+            if (clockRes.ok) {
+              const clockResult = await clockRes.json();
+              const activeShift = clockResult.data?.activeShift;
+              if (activeShift) {
+                const breakHoursMs = (activeShift.breakHours || 0) * 60 * 60 * 1000;
+                const isOnBreak = activeShift.breakStartTime !== null;
+                restoredStatus = isOnBreak ? BarberStatus.ON_BREAK : BarberStatus.CLOCKED_IN;
+                shiftState = {
+                  shiftStartTime: activeShift.clockInTime,
+                  lastClockIn: activeShift.clockInTime,
+                  activeClockId: activeShift.clockId,
+                  totalBreakTime: breakHoursMs,
+                  breakStartTime: isOnBreak ? activeShift.breakStartTime : undefined
+                };
+                console.log('Shift restored during auth:', isOnBreak ? 'ON_BREAK' : 'CLOCKED_IN');
+              }
+            }
+          } catch (shiftError) {
+            console.error('Failed to restore shift during auth:', shiftError);
+          }
+
           setBarber(prev => ({
             ...prev,
             isLoggedIn: true,
@@ -233,7 +260,8 @@ const App: React.FC = () => {
               role: storedAuth.role,
               roles: restoredRoles
             },
-            status: BarberStatus.IDLE,
+            status: restoredStatus,
+            ...shiftState,
             activeSession: restoredSession
           }));
 
@@ -707,6 +735,12 @@ const App: React.FC = () => {
     const restoreShift = async () => {
       if (!barber.isLoggedIn || !barber.currentUser) {
         console.log('Skipping restore - not logged in or no user');
+        return;
+      }
+
+      // Skip if shift was already restored during auth
+      if (barber.status !== BarberStatus.IDLE) {
+        console.log('Shift already restored, skipping redundant check');
         return;
       }
 
@@ -2299,6 +2333,8 @@ const App: React.FC = () => {
   const activeRole = barber.currentUser?.role || 'Barber';
   // Owner with multiple stores shouldn't see clock panel or checked-in customers (unless they switch to Barber role)
   const isMultiStoreOwner = isOwner && barber.stores.length > 1 && activeRole === 'Owner';
+  // Hide nav tabs for all management roles — OwnerPanel and ManagerPanel provide navigation
+  const hideNavTabs = isManagementRole;
   
   // Filter incoming sessions for the current user's store
   const incomingForStore = barber.incomingSessions.filter(s => 
@@ -2384,7 +2420,7 @@ const App: React.FC = () => {
                       <span className="hidden md:inline">{t('navigation.dashboard')}</span>
                     </button>
                     
-                    {!isOwner && (
+                    {!hideNavTabs && (
                       <>
                     <button
                       onClick={() => setViewMode('activity')}
@@ -2712,6 +2748,166 @@ const App: React.FC = () => {
                    setViewMode('staff');
                 }}
              />
+        ) : viewMode === 'work' && isManagementRole && !isOwner ? (
+             <div className="animate-in fade-in duration-500 space-y-4">
+                {/* Clock Panel */}
+                <ClockPanel
+                  state={barber}
+                  onClockIn={handleClockIn}
+                  onClockOut={handleClockOut}
+                  onToggleBreak={handleToggleBreak}
+                />
+
+                {/* Active Session View */}
+                {barber.activeSession && (selectedClient || barber.activeSession.client) ? (
+                  <ActiveSessionView
+                    session={barber.activeSession}
+                    client={selectedClient || barber.activeSession.client!}
+                    onUpdateSession={handleUpdateSession}
+                    onCompleteSession={handleCompleteSession}
+                    onCancelSession={handleCancelSession}
+                    storeId={barber.currentUser?.storeId}
+                    businessId={barber.currentUser?.businessId}
+                    businessName={businessName || impersonation.impersonatedUser?.businessName}
+                    storeName={barber.currentUser?.storeName || getEmployeeStoreName()}
+                    storeAddress={barber.stores.find(s => s.storeId === barber.currentUser?.storeId || s.id === barber.currentUser?.storeId)?.address}
+                  />
+                ) : barber.status !== BarberStatus.IDLE && !barber.activeSession ? (
+                  <>
+                    {/* Confirmed Appointments */}
+                    {myAppointments.length > 0 && (
+                      <div className="bg-gradient-to-br from-blue-900 to-slate-900 rounded-3xl overflow-hidden border border-blue-400/50 shadow-2xl animate-in slide-in-from-top-4 relative">
+                        <div className="absolute top-0 right-0 w-32 h-32 bg-blue-400/10 rounded-full blur-2xl -mr-10 -mt-10 pointer-events-none" />
+                        <div className="p-4 border-b border-blue-500/30 flex justify-between items-center bg-blue-900/40 backdrop-blur-sm">
+                          <h3 className="font-bold text-white flex items-center gap-2">
+                            <Calendar className="w-5 h-5 text-blue-300" /> My Confirmed Appointments
+                          </h3>
+                          <span className="bg-white text-blue-900 text-xs font-black px-2 py-1 rounded-full border border-blue-300">{myAppointments.length}</span>
+                        </div>
+                        <div className="divide-y divide-blue-500/20">
+                          {myAppointments.map(apt => (
+                            <div key={apt.appointmentId} className="p-4 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-blue-900/10">
+                              <div className="relative z-10">
+                                <div className="flex items-center gap-2">
+                                  <p className="font-black text-white text-lg">{apt.customerName}</p>
+                                  <span className={`text-[10px] px-2 py-0.5 rounded-full uppercase font-bold flex items-center gap-1 border ${
+                                    apt.status === 'checked_in' ? 'bg-indigo-500 text-white border-indigo-400/50' : 'bg-blue-500 text-white border-blue-400/50'
+                                  }`}>
+                                    {apt.status === 'checked_in' ? 'Checked In' : 'Confirmed'}
+                                  </span>
+                                </div>
+                                <p className="text-blue-300/80 text-sm mt-1">
+                                  {apt.appointmentStartTime?.slice(0, 5)} • {apt.services?.map((s: any) => s.name).join(', ') || 'Services pending'}
+                                </p>
+                              </div>
+                              <div className="flex gap-2 relative z-10">
+                                <button onClick={() => handleNoShowAppointment(apt)} className="px-4 py-3 bg-red-500/20 text-red-400 hover:bg-red-500/30 border border-red-500/30 rounded-xl font-bold text-sm">No-Show</button>
+                                <button onClick={() => handleStartAppointment(apt)} className="bg-white text-blue-900 hover:bg-blue-50 border-2 border-transparent hover:border-blue-200 px-6 py-3 rounded-xl font-black text-sm shadow-xl flex items-center gap-2">
+                                  Start Service <ArrowRightIcon className="w-4 h-4" />
+                                </button>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Client Search */}
+                    <ClientSearch
+                      onSelectClient={handleStartSession}
+                      history={barber.history}
+                      businessId={barber.currentUser?.businessId}
+                    />
+                  </>
+                ) : null}
+
+                {/* Store Checked-In Customers */}
+                {storeCheckedInAppointments.length > 0 && !barber.activeSession && (
+                  <div className="rounded-3xl overflow-hidden border shadow-xl animate-in slide-in-from-top-4 relative bg-emerald-50/80 border-emerald-200 text-slate-900 dark:bg-gradient-to-br dark:from-emerald-900 dark:to-slate-900 dark:border-emerald-400/50 dark:shadow-2xl">
+                    <div className="absolute top-0 right-0 w-32 h-32 bg-emerald-400/10 rounded-full blur-2xl -mr-10 -mt-10 pointer-events-none" />
+                    <div className="p-4 border-b border-emerald-200 flex justify-between items-center bg-emerald-100/70 backdrop-blur-sm dark:border-emerald-500/30 dark:bg-emerald-900/40">
+                      <h3 className="font-bold text-emerald-900 flex items-center gap-2 dark:text-white">
+                        <Users className="w-5 h-5 text-emerald-600 dark:text-emerald-300" /> Checked-In Customers
+                      </h3>
+                      <span className="bg-white text-emerald-900 text-xs font-black px-2 py-1 rounded-full border border-emerald-300">{storeCheckedInAppointments.length}</span>
+                    </div>
+                    <div className="divide-y divide-emerald-200 dark:divide-emerald-500/20">
+                      {storeCheckedInAppointments.map(apt => (
+                        <div key={apt.appointmentId} className="p-4 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-emerald-50/60 dark:bg-emerald-900/10">
+                          <div className="relative z-10">
+                            <div className="flex items-center gap-2">
+                              <p className="font-black text-emerald-950 text-lg dark:text-white">{apt.customerName}</p>
+                              <span className="text-[10px] bg-emerald-600 text-white px-2 py-0.5 rounded-full uppercase font-bold border border-emerald-500 dark:bg-emerald-500 dark:border-emerald-400/50">Checked In</span>
+                            </div>
+                            <p className="text-emerald-800 text-sm mt-0.5 flex items-center gap-2 dark:text-emerald-200">
+                              <Clock className="w-3 h-3" />
+                              {apt.appointmentStartTime?.slice(0, 5)} ({apt.totalDurationMinutes} min)
+                            </p>
+                            {apt.assignedStaffId && (
+                              <p className="text-emerald-700/80 text-xs mt-1 dark:text-emerald-300/70">
+                                Assigned to: {barber.staff.find(s => (s.staffId || s.id) === apt.assignedStaffId)?.name || 'Staff'}
+                              </p>
+                            )}
+                            {!apt.assignedStaffId && (
+                              <p className="text-amber-700 text-xs mt-1 font-bold dark:text-amber-400">Unassigned - waiting for stylist</p>
+                            )}
+                          </div>
+                          <div className="flex gap-2 relative z-10">
+                            <button onClick={() => setConfirmLeftWithoutService(apt)} className="px-4 py-3 bg-red-50 text-red-700 hover:bg-red-100 border border-red-200 rounded-xl font-bold text-sm flex items-center gap-2 dark:bg-red-500/20 dark:text-red-400 dark:hover:bg-red-500/30 dark:border-red-500/30">
+                              <X className="w-4 h-4" /> Left
+                            </button>
+                            {barber.status !== BarberStatus.IDLE && (!apt.assignedStaffId || apt.assignedStaffId === (barber.currentUser?.staffId || barber.currentUser?.id)) && (
+                              <button onClick={() => handleStartAppointment(apt)} className="bg-emerald-600 text-white hover:bg-emerald-500 border-2 border-emerald-600 px-6 py-3 rounded-xl font-black text-sm shadow-xl flex items-center gap-2 dark:bg-white dark:text-emerald-900 dark:hover:bg-emerald-50 dark:border-transparent dark:hover:border-emerald-200">
+                                Start Service <ArrowRightIcon className="w-4 h-4" />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Online Check-ins */}
+                {incomingForStore.length > 0 && barber.status !== BarberStatus.IDLE && !barber.activeSession && (
+                  <div className="bg-slate-800 rounded-3xl overflow-hidden border border-slate-700 text-left">
+                    <div className="p-4 bg-indigo-600/20 border-b border-indigo-500/30 flex justify-between items-center">
+                      <h3 className="font-bold text-white flex items-center gap-2">
+                        <Globe className="w-5 h-5 text-indigo-400" /> Total Online Check-ins
+                      </h3>
+                      <span className="bg-indigo-600 text-white text-xs font-bold px-2 py-1 rounded-full">{incomingForStore.length}</span>
+                    </div>
+                    <div className="divide-y divide-slate-700/50">
+                      {incomingForStore.map(session => (
+                        <div key={session.id} className="p-4 flex justify-between items-center">
+                          <div>
+                            <p className="font-bold text-white text-lg">{session.client?.name}</p>
+                            <p className="text-slate-400 text-sm">{session.client?.phone}</p>
+                            {session.employeeName ? (
+                              <div className="mt-1 flex items-center gap-1.5 text-xs font-bold text-indigo-300">
+                                <Star className="w-3 h-3 text-indigo-400" /> Requested: {session.employeeName}
+                              </div>
+                            ) : (
+                              <div className="mt-1 text-xs text-slate-500">Any Professional</div>
+                            )}
+                            <div className="flex gap-2 mt-1">
+                              {session.services.map(s => (
+                                <span key={s.id} className="text-xs bg-slate-700 text-slate-300 px-2 py-0.5 rounded">{s.name}</span>
+                              ))}
+                            </div>
+                          </div>
+                          <button
+                            onClick={() => handleAcceptOnlineSession(session)}
+                            className="bg-green-600 hover:bg-green-500 text-white px-4 py-2 rounded-xl font-bold text-sm shadow-lg"
+                          >
+                            Accept & Start
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+             </div>
         ) : isManagementRole ? (
            viewMode === 'dashboard' ? (
                 <div className="animate-in fade-in duration-500">
@@ -2726,183 +2922,104 @@ const App: React.FC = () => {
                       />
                     )}
 
-                    {/* Clock Panel for Managers - they can also perform services (not for owners) */}
-                    {!isOwner && (
-                      <ClockPanel
-                        state={barber}
+                    {/* Manager/ShopIncharge Panel when idle */}
+                    {!isOwner && barber.status === BarberStatus.IDLE && (
+                      <ManagerPanel
+                        stores={barber.stores}
+                        staff={barber.staff}
+                        history={barber.history}
+                        onNavigate={(view) => setViewMode(view as ViewMode)}
+                        currentUser={barber.currentUser}
+                        barberStatus={barber.status}
                         onClockIn={handleClockIn}
-                        onClockOut={handleClockOut}
-                        onToggleBreak={handleToggleBreak}
                       />
                     )}
 
-                    {/* Active Session View for Managers */}
-                    {barber.activeSession && (selectedClient || barber.activeSession.client) ? (
-                      <ActiveSessionView
-                        session={barber.activeSession}
-                        client={selectedClient || barber.activeSession.client!}
-                        onUpdateSession={handleUpdateSession}
-                        onCompleteSession={handleCompleteSession}
-                        onCancelSession={handleCancelSession}
-                        storeId={barber.currentUser?.storeId}
-                        businessId={barber.currentUser?.businessId}
-                        businessName={businessName || impersonation.impersonatedUser?.businessName}
-                        storeName={barber.currentUser?.storeName || getEmployeeStoreName()}
-                        storeAddress={barber.stores.find(s => s.storeId === barber.currentUser?.storeId || s.id === barber.currentUser?.storeId)?.address}
-                      />
-                    ) : barber.status !== BarberStatus.IDLE && !barber.activeSession ? (
+                    {/* Clocked-in manager: show welcome + stats + quick nav */}
+                    {!isOwner && barber.status !== BarberStatus.IDLE && (
                       <>
-                        {/* Confirmed Appointments for Manager */}
-                        {myAppointments.length > 0 && (
-                          <div className="mb-6 bg-gradient-to-br from-blue-900 to-slate-900 rounded-3xl overflow-hidden border border-blue-400/50 shadow-2xl animate-in slide-in-from-top-4 relative">
-                            <div className="absolute top-0 right-0 w-32 h-32 bg-blue-400/10 rounded-full blur-2xl -mr-10 -mt-10 pointer-events-none" />
-                            <div className="p-4 border-b border-blue-500/30 flex justify-between items-center bg-blue-900/40 backdrop-blur-sm">
-                              <h3 className="font-bold text-white flex items-center gap-2">
-                                <Calendar className="w-5 h-5 text-blue-300" /> My Confirmed Appointments
-                              </h3>
-                              <span className="bg-white text-blue-900 text-xs font-black px-2 py-1 rounded-full border border-blue-300">{myAppointments.length}</span>
+                        {!barber.activeSession && (
+                          <div className="space-y-6">
+                            {/* Welcome Header */}
+                            <div className="px-1">
+                              <h1 className="text-2xl sm:text-3xl font-black text-white">
+                                Welcome back{barber.currentUser?.name ? `, ${barber.currentUser.name.split(' ')[0]}` : ''}
+                              </h1>
+                              <p className="text-slate-400 mt-1 text-sm">Here's your shift at a glance</p>
                             </div>
-                            <div className="divide-y divide-blue-500/20">
-                              {myAppointments.map(apt => (
-                                <div key={apt.appointmentId} className="p-4 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-blue-900/10">
-                                  <div className="relative z-10">
-                                    <div className="flex items-center gap-2">
-                                      <p className="font-black text-white text-lg">{apt.customerName}</p>
-                                      <span className={`text-[10px] px-2 py-0.5 rounded-full uppercase font-bold flex items-center gap-1 border ${
-                                        apt.status === 'checked_in'
-                                          ? 'bg-indigo-500 text-white border-indigo-400/50'
-                                          : 'bg-blue-500 text-white border-blue-400/50'
-                                      }`}>
-                                        {apt.status === 'checked_in' ? 'Checked In' : 'Confirmed'}
-                                      </span>
+
+                            {/* Today's Stats */}
+                            {(() => {
+                              const storeId = barber.currentUser?.storeId;
+                              const todaySessions = barber.history.filter(s => {
+                                const isToday = s.endTime && isSameDay(s.endTime, Date.now());
+                                const isThisStore = !storeId || s.storeId === storeId;
+                                return isToday && isThisStore;
+                              });
+                              const revenue = todaySessions.reduce((acc, s) => acc + (s.totalAmount || 0) + ((s.tipAmount as number) || 0), 0);
+                              return (
+                                <div className="grid grid-cols-2 gap-2 sm:gap-3">
+                                  <div className="min-w-0 bg-gradient-to-br from-indigo-600/20 to-indigo-900/30 rounded-2xl p-3 sm:p-4 border border-indigo-500/30">
+                                    <div className="flex items-center gap-2 sm:gap-3">
+                                      <div className="p-2 sm:p-2.5 rounded-xl bg-indigo-500/20 flex-shrink-0">
+                                        <IndianRupee className="w-4 h-4 sm:w-5 sm:h-5 text-indigo-400" />
+                                      </div>
+                                      <div className="min-w-0">
+                                        <p className="text-[9px] sm:text-[10px] font-bold uppercase tracking-wider text-indigo-300/70 truncate">Today's Revenue</p>
+                                        <p className="text-lg sm:text-2xl font-black text-white mt-0.5">₹{revenue.toLocaleString('en-IN')}</p>
+                                      </div>
                                     </div>
-                                    <p className="text-blue-300/80 text-sm mt-1">
-                                      {apt.appointmentStartTime?.slice(0, 5)} • {apt.services?.map((s: any) => s.name).join(', ') || 'Services pending'}
-                                    </p>
                                   </div>
-                                  <div className="flex gap-2 relative z-10">
-                                    <button
-                                      onClick={() => handleNoShowAppointment(apt)}
-                                      className="px-4 py-3 bg-red-500/20 text-red-400 hover:bg-red-500/30 border border-red-500/30 rounded-xl font-bold text-sm flex items-center justify-center gap-2"
-                                    >
-                                      No-Show
-                                    </button>
-                                    <button
-                                      onClick={() => handleStartAppointment(apt)}
-                                      className="bg-white text-blue-900 hover:bg-blue-50 border-2 border-transparent hover:border-blue-200 px-6 py-3 rounded-xl font-black text-sm shadow-xl flex items-center justify-center gap-2"
-                                    >
-                                      Start Service <ArrowRightIcon className="w-4 h-4" />
-                                    </button>
+                                  <div className="min-w-0 bg-gradient-to-br from-emerald-600/20 to-emerald-900/30 rounded-2xl p-3 sm:p-4 border border-emerald-500/30">
+                                    <div className="flex items-center gap-2 sm:gap-3">
+                                      <div className="p-2 sm:p-2.5 rounded-xl bg-emerald-500/20 flex-shrink-0">
+                                        <TrendingUp className="w-4 h-4 sm:w-5 sm:h-5 text-emerald-400" />
+                                      </div>
+                                      <div className="min-w-0">
+                                        <p className="text-[9px] sm:text-[10px] font-bold uppercase tracking-wider text-emerald-300/70 truncate">Sessions</p>
+                                        <p className="text-lg sm:text-2xl font-black text-white mt-0.5">{todaySessions.length}</p>
+                                      </div>
+                                    </div>
                                   </div>
                                 </div>
-                              ))}
+                              );
+                            })()}
+
+                            <h2 className="text-sm font-bold uppercase tracking-widest text-slate-500 mb-3 sm:mb-4 px-1">Quick Actions</h2>
+                            <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3">
+                              {[
+                                { id: 'work', label: t('navigation.work'), desc: 'Shift & clients', icon: Briefcase, iconColor: 'text-indigo-400', iconBg: 'bg-indigo-500/20', borderColor: 'border-indigo-500/30', hoverBorder: 'hover:border-indigo-400/50' },
+                                { id: 'activity', label: t('navigation.activity'), desc: 'Session history', icon: Activity, iconColor: 'text-amber-400', iconBg: 'bg-amber-500/20', borderColor: 'border-amber-500/30', hoverBorder: 'hover:border-amber-400/50' },
+                                { id: 'cash', label: t('navigation.cash'), desc: 'Cash & expenses', icon: Wallet, iconColor: 'text-teal-400', iconBg: 'bg-teal-500/20', borderColor: 'border-teal-500/30', hoverBorder: 'hover:border-teal-400/50' },
+                                { id: 'appointments', label: t('navigation.appointments'), desc: 'Upcoming bookings', icon: Calendar, iconColor: 'text-cyan-400', iconBg: 'bg-cyan-500/20', borderColor: 'border-cyan-500/30', hoverBorder: 'hover:border-cyan-400/50' },
+                                { id: 'services', label: t('navigation.services'), desc: 'Service catalog', icon: Scissors, iconColor: 'text-pink-400', iconBg: 'bg-pink-500/20', borderColor: 'border-pink-500/30', hoverBorder: 'hover:border-pink-400/50' },
+                              ].map(item => {
+                                const Icon = item.icon;
+                                return (
+                                  <button
+                                    key={item.id}
+                                    onClick={() => setViewMode(item.id as ViewMode)}
+                                    className={`group relative bg-slate-900/80 rounded-2xl p-3 sm:p-4 border ${item.borderColor} ${item.hoverBorder} transition-all duration-300 text-left hover:scale-[1.02] hover:shadow-xl hover:shadow-black/20 active:scale-[0.98] min-w-0`}
+                                  >
+                                    <div className="relative z-10">
+                                      <div className={`inline-flex p-2.5 sm:p-3 rounded-xl ${item.iconBg} mb-2 sm:mb-3`}>
+                                        <Icon className={`w-5 h-5 sm:w-6 sm:h-6 ${item.iconColor}`} />
+                                      </div>
+                                      <div className="flex items-start justify-between">
+                                        <div>
+                                          <h3 className="font-bold text-white text-sm sm:text-base truncate">{item.label}</h3>
+                                          <p className="text-[10px] sm:text-xs text-slate-500 mt-0.5 truncate">{item.desc}</p>
+                                        </div>
+                                        <ChevronRight className="w-4 h-4 text-slate-600 group-hover:text-slate-400 transition-colors mt-0.5 flex-shrink-0" />
+                                      </div>
+                                    </div>
+                                  </button>
+                                );
+                              })}
                             </div>
                           </div>
                         )}
-
-                        {/* Client Search for Managers when clocked in */}
-                        <ClientSearch
-                          onSelectClient={handleStartSession}
-                          history={barber.history}
-                          businessId={barber.currentUser?.businessId}
-                        />
                       </>
-                    ) : null}
-
-                    {/* Store Checked-In Customers for Management (visible even when not clocked in, not for multi-store owners) */}
-                    {!isMultiStoreOwner && storeCheckedInAppointments.length > 0 && !barber.activeSession && (
-                      <div className="mb-6 rounded-3xl overflow-hidden border shadow-xl animate-in slide-in-from-top-4 relative bg-emerald-50/80 border-emerald-200 text-slate-900 dark:bg-gradient-to-br dark:from-emerald-900 dark:to-slate-900 dark:border-emerald-400/50 dark:shadow-2xl">
-                        <div className="absolute top-0 right-0 w-32 h-32 bg-emerald-400/10 rounded-full blur-2xl -mr-10 -mt-10 pointer-events-none" />
-                        <div className="p-4 border-b border-emerald-200 flex justify-between items-center bg-emerald-100/70 backdrop-blur-sm dark:border-emerald-500/30 dark:bg-emerald-900/40">
-                          <h3 className="font-bold text-emerald-900 flex items-center gap-2 dark:text-white">
-                            <Users className="w-5 h-5 text-emerald-600 dark:text-emerald-300" /> Checked-In Customers
-                          </h3>
-                          <span className="bg-white text-emerald-900 text-xs font-black px-2 py-1 rounded-full border border-emerald-300">{storeCheckedInAppointments.length}</span>
-                        </div>
-                        <div className="divide-y divide-emerald-200 dark:divide-emerald-500/20">
-                          {storeCheckedInAppointments.map(apt => (
-                            <div key={apt.appointmentId} className="p-4 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-emerald-50/60 dark:bg-emerald-900/10">
-                              <div className="relative z-10">
-                                <div className="flex items-center gap-2">
-                                  <p className="font-black text-emerald-950 text-lg dark:text-white">{apt.customerName}</p>
-                                  <span className="text-[10px] bg-emerald-600 text-white px-2 py-0.5 rounded-full uppercase font-bold border border-emerald-500 dark:bg-emerald-500 dark:border-emerald-400/50">
-                                    Checked In
-                                  </span>
-                                </div>
-                                <p className="text-emerald-800 text-sm mt-0.5 flex items-center gap-2 dark:text-emerald-200">
-                                  <Clock className="w-3 h-3" />
-                                  {apt.appointmentStartTime?.slice(0, 5)} ({apt.totalDurationMinutes} min)
-                                </p>
-                                {apt.assignedStaffId && (
-                                  <p className="text-emerald-700/80 text-xs mt-1 dark:text-emerald-300/70">
-                                    Assigned to: {barber.staff.find(s => (s.staffId || s.id) === apt.assignedStaffId)?.name || 'Staff'}
-                                  </p>
-                                )}
-                                {!apt.assignedStaffId && (
-                                  <p className="text-amber-700 text-xs mt-1 font-bold dark:text-amber-400">Unassigned - waiting for stylist</p>
-                                )}
-                              </div>
-                              <div className="flex gap-2 relative z-10">
-                                <button
-                                  onClick={() => setConfirmLeftWithoutService(apt)}
-                                  className="px-4 py-3 bg-red-50 text-red-700 hover:bg-red-100 border border-red-200 rounded-xl font-bold text-sm flex items-center justify-center gap-2 dark:bg-red-500/20 dark:text-red-400 dark:hover:bg-red-500/30 dark:border-red-500/30"
-                                >
-                                  <X className="w-4 h-4" /> Left
-                                </button>
-                                {barber.status !== BarberStatus.IDLE && (!apt.assignedStaffId || apt.assignedStaffId === (barber.currentUser?.staffId || barber.currentUser?.id)) && (
-                                  <button
-                                    onClick={() => handleStartAppointment(apt)}
-                                    className="bg-emerald-600 text-white hover:bg-emerald-500 border-2 border-emerald-600 px-6 py-3 rounded-xl font-black text-sm shadow-xl flex items-center justify-center gap-2 dark:bg-white dark:text-emerald-900 dark:hover:bg-emerald-50 dark:border-transparent dark:hover:border-emerald-200"
-                                  >
-                                    Start Service <ArrowRightIcon className="w-4 h-4" />
-                                  </button>
-                                )}
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Manager View: Combined Queues */}
-                    {incomingForStore.length > 0 && barber.status !== BarberStatus.IDLE && !barber.activeSession && (
-                       <div className="mb-8 bg-slate-800 rounded-3xl overflow-hidden border border-slate-700 text-left">
-                          <div className="p-4 bg-indigo-600/20 border-b border-indigo-500/30 flex justify-between items-center">
-                             <h3 className="font-bold text-white flex items-center gap-2">
-                                 <Globe className="w-5 h-5 text-indigo-400" /> Total Online Check-ins
-                             </h3>
-                             <span className="bg-indigo-600 text-white text-xs font-bold px-2 py-1 rounded-full">{incomingForStore.length}</span>
-                          </div>
-                          <div className="divide-y divide-slate-700/50">
-                             {incomingForStore.map(session => (
-                                 <div key={session.id} className="p-4 flex justify-between items-center">
-                                    <div>
-                                        <p className="font-bold text-white text-lg">{session.client?.name}</p>
-                                        <p className="text-slate-400 text-sm">{session.client?.phone}</p>
-                                        {session.employeeName ? (
-                                            <div className="mt-1 flex items-center gap-1.5 text-xs font-bold text-indigo-300">
-                                                <Star className="w-3 h-3 text-indigo-400" />
-                                                Requested: {session.employeeName}
-                                            </div>
-                                        ) : (
-                                            <div className="mt-1 text-xs text-slate-500">Any Professional</div>
-                                        )}
-                                        <div className="flex gap-2 mt-1">
-                                            {session.services.map(s => (
-                                                <span key={s.id} className="text-xs bg-slate-700 text-slate-300 px-2 py-0.5 rounded">{s.name}</span>
-                                            ))}
-                                        </div>
-                                    </div>
-                                    <button
-                                      onClick={() => handleAcceptOnlineSession(session)}
-                                      className="bg-green-600 hover:bg-green-500 text-white px-4 py-2 rounded-xl font-bold text-sm shadow-lg"
-                                    >
-                                       Accept & Start
-                                    </button>
-                                 </div>
-                             ))}
-                          </div>
-                       </div>
                     )}
 
                 </div>
