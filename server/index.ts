@@ -4377,7 +4377,7 @@ app.get('/api/service-history', async (req, res) => {
 
 app.post('/api/service-history', async (req, res) => {
   try {
-    const { clientId, clientName, clientPhone, clientEmail, services, startTime, endTime, totalAmount, tipAmount, paymentMethod, sessionType, storeId, employeeId, employeeName, splitPayments, businessId, appointmentId, gstSkipped } = req.body;
+    const { clientId, clientName, clientPhone, clientEmail, services, startTime, endTime, totalAmount, tipAmount, paymentMethod, sessionType, storeId, employeeId, employeeName, splitPayments, businessId, appointmentId, gstSkipped, discountPercentage, discountAmount, discountReason, discountAppliedBy } = req.body;
 
     if (!businessId) {
       return res.status(400).json({ error: 'businessId is required' });
@@ -4393,10 +4393,10 @@ app.post('/api/service-history', async (req, res) => {
 
     const sessionId = `sess_${Date.now()}`;
     const result = await pool.query(
-      `INSERT INTO service_history (id, client_id, client_name, client_phone, client_email, services, start_time, end_time, total_amount, tip_amount, payment_method, session_type, store_id, employee_id, employee_name, split_payments, gst_skipped)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
+      `INSERT INTO service_history (id, client_id, client_name, client_phone, client_email, services, start_time, end_time, total_amount, tip_amount, payment_method, session_type, store_id, employee_id, employee_name, split_payments, gst_skipped, discount_percentage, discount_amount_checkout, discount_reason_checkout, discount_applied_by)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21)
        RETURNING id`,
-      [sessionId, clientId, clientName, clientPhone, clientEmail, JSON.stringify(services), new Date(startTime), endTime ? new Date(endTime) : null, totalAmount, tipAmount || 0, paymentMethod, sessionType, storeId, employeeId, employeeName, splitPayments ? JSON.stringify(splitPayments) : null, gstSkipped || false]
+      [sessionId, clientId, clientName, clientPhone, clientEmail, JSON.stringify(services), new Date(startTime), endTime ? new Date(endTime) : null, totalAmount, tipAmount || 0, paymentMethod, sessionType, storeId, employeeId, employeeName, splitPayments ? JSON.stringify(splitPayments) : null, gstSkipped || false, discountPercentage || 0, discountAmount || 0, discountReason || null, discountAppliedBy || null]
     );
 
     // If appointmentId is provided, update the appointment status to completed
@@ -11202,6 +11202,237 @@ app.put('/api/settings/loyalty', writeLimiter, async (req, res) => {
 });
 
 // ==========================================
+// DISCOUNT SETTINGS ENDPOINTS
+// ==========================================
+
+// Get discount settings (auto-creates defaults if none exist)
+app.get('/api/settings/discounts', async (req, res) => {
+  try {
+    const { businessId } = req.query;
+
+    let result = await pool.query(`
+      SELECT
+        setting_id as "settingId",
+        business_id as "businessId",
+        is_enabled as "isEnabled",
+        allowed_percentages as "allowedPercentages",
+        permission_scope as "permissionScope",
+        require_reason as "requireReason",
+        updated_at as "updatedAt"
+      FROM discount_settings
+      ${businessId ? 'WHERE business_id = $1' : ''}
+      LIMIT 1
+    `, businessId ? [businessId] : []);
+
+    if (result.rows.length === 0) {
+      const insertParams = businessId ? [businessId] : [];
+      result = await pool.query(`
+        INSERT INTO discount_settings (business_id, is_enabled, allowed_percentages, permission_scope, require_reason)
+        VALUES (${businessId ? '$1' : 'NULL'}, FALSE, '[5,10,15,20,25,30,40,50]'::jsonb, 'all_stores', TRUE)
+        RETURNING
+          setting_id as "settingId",
+          business_id as "businessId",
+          is_enabled as "isEnabled",
+          allowed_percentages as "allowedPercentages",
+          permission_scope as "permissionScope",
+          require_reason as "requireReason",
+          updated_at as "updatedAt"
+      `, insertParams);
+    }
+
+    const settings = result.rows[0];
+
+    // Fetch store permissions
+    let storePermissions: any[] = [];
+    if (businessId) {
+      const storeResult = await pool.query(`
+        SELECT dsp.store_id as "storeId", s.store_name as "storeName"
+        FROM discount_store_permissions dsp
+        LEFT JOIN stores s ON s.store_id = dsp.store_id
+        WHERE dsp.business_id = $1
+      `, [businessId]);
+      storePermissions = storeResult.rows;
+    }
+
+    // Fetch employee permissions
+    let employeePermissions: any[] = [];
+    if (businessId) {
+      const empResult = await pool.query(`
+        SELECT dep.staff_id as "staffId", COALESCE(u.display_name, u.first_name || ' ' || u.last_name) as "staffName"
+        FROM discount_employee_permissions dep
+        LEFT JOIN staff st ON st.staff_id = dep.staff_id
+        LEFT JOIN users u ON u.user_id = st.user_id
+        WHERE dep.business_id = $1
+      `, [businessId]);
+      employeePermissions = empResult.rows;
+    }
+
+    sendSuccess(res, { ...settings, storePermissions, employeePermissions });
+  } catch (error: any) {
+    console.error('Error fetching discount settings:', error);
+    sendInternalError(res, 'Failed to fetch discount settings');
+  }
+});
+
+// Update discount settings
+app.put('/api/settings/discounts', writeLimiter, async (req, res) => {
+  try {
+    const { businessId, storePermissions, employeePermissions } = req.body;
+
+    const updates: string[] = [];
+    const params: any[] = [];
+    let paramIndex = 1;
+
+    const fieldMap: Record<string, string> = {
+      isEnabled: 'is_enabled',
+      allowedPercentages: 'allowed_percentages',
+      permissionScope: 'permission_scope',
+      requireReason: 'require_reason'
+    };
+
+    for (const [key, dbColumn] of Object.entries(fieldMap)) {
+      const value = req.body[key];
+      if (value !== undefined) {
+        if (key === 'allowedPercentages') {
+          updates.push(`${dbColumn} = $${paramIndex}::jsonb`);
+          params.push(JSON.stringify(value));
+        } else {
+          updates.push(`${dbColumn} = $${paramIndex}`);
+          params.push(value);
+        }
+        paramIndex++;
+      }
+    }
+
+    updates.push('updated_at = CURRENT_TIMESTAMP');
+
+    if (updates.length <= 1) {
+      return sendBadRequest(res, 'No settings to update');
+    }
+
+    // Ensure a settings row exists (upsert)
+    if (businessId) {
+      await pool.query(`
+        INSERT INTO discount_settings (business_id)
+        VALUES ($1)
+        ON CONFLICT (business_id) DO NOTHING
+      `, [businessId]);
+    } else {
+      await pool.query(`
+        INSERT INTO discount_settings (business_id)
+        SELECT NULL WHERE NOT EXISTS (SELECT 1 FROM discount_settings)
+      `);
+    }
+
+    const whereClause = businessId
+      ? `WHERE business_id = $${paramIndex}`
+      : '';
+    if (businessId) {
+      params.push(businessId);
+    }
+
+    const result = await pool.query(`
+      UPDATE discount_settings
+      SET ${updates.join(', ')}
+      ${whereClause}
+      RETURNING
+        setting_id as "settingId",
+        is_enabled as "isEnabled",
+        allowed_percentages as "allowedPercentages",
+        permission_scope as "permissionScope",
+        require_reason as "requireReason",
+        updated_at as "updatedAt"
+    `, params);
+
+    // Replace store permissions
+    if (businessId && storePermissions !== undefined) {
+      await pool.query('DELETE FROM discount_store_permissions WHERE business_id = $1', [businessId]);
+      if (Array.isArray(storePermissions) && storePermissions.length > 0) {
+        const values = storePermissions.map((_: any, i: number) => `($1, $${i + 2})`).join(', ');
+        const storeIds = storePermissions.map((sp: any) => sp.storeId);
+        await pool.query(
+          `INSERT INTO discount_store_permissions (business_id, store_id) VALUES ${values} ON CONFLICT DO NOTHING`,
+          [businessId, ...storeIds]
+        );
+      }
+    }
+
+    // Replace employee permissions
+    if (businessId && employeePermissions !== undefined) {
+      await pool.query('DELETE FROM discount_employee_permissions WHERE business_id = $1', [businessId]);
+      if (Array.isArray(employeePermissions) && employeePermissions.length > 0) {
+        const values = employeePermissions.map((_: any, i: number) => `($1, $${i + 2})`).join(', ');
+        const staffIds = employeePermissions.map((ep: any) => ep.staffId);
+        await pool.query(
+          `INSERT INTO discount_employee_permissions (business_id, staff_id) VALUES ${values} ON CONFLICT DO NOTHING`,
+          [businessId, ...staffIds]
+        );
+      }
+    }
+
+    sendSuccess(res, result.rows[0], 'Discount settings updated');
+  } catch (error: any) {
+    console.error('Error updating discount settings:', error);
+    sendInternalError(res, 'Failed to update discount settings');
+  }
+});
+
+// Check discount eligibility at checkout
+app.get('/api/discount-eligibility', async (req, res) => {
+  try {
+    const { businessId, storeId, staffId } = req.query;
+
+    if (!businessId) {
+      return sendSuccess(res, { eligible: false, allowedPercentages: [] });
+    }
+
+    const settingsResult = await pool.query(`
+      SELECT is_enabled, allowed_percentages, permission_scope
+      FROM discount_settings
+      WHERE business_id = $1
+      LIMIT 1
+    `, [businessId]);
+
+    if (settingsResult.rows.length === 0 || !settingsResult.rows[0].is_enabled) {
+      return sendSuccess(res, { eligible: false, allowedPercentages: [] });
+    }
+
+    const { allowed_percentages, permission_scope } = settingsResult.rows[0];
+
+    if (permission_scope === 'all_stores') {
+      return sendSuccess(res, { eligible: true, allowedPercentages: allowed_percentages || [] });
+    }
+
+    if (permission_scope === 'specific_stores' && storeId) {
+      const check = await pool.query(
+        'SELECT 1 FROM discount_store_permissions WHERE business_id = $1 AND store_id = $2 LIMIT 1',
+        [businessId, storeId]
+      );
+      return sendSuccess(res, {
+        eligible: check.rows.length > 0,
+        allowedPercentages: check.rows.length > 0 ? (allowed_percentages || []) : []
+      });
+    }
+
+    if (permission_scope === 'per_employee' && staffId) {
+      const check = await pool.query(
+        'SELECT 1 FROM discount_employee_permissions WHERE business_id = $1 AND staff_id = $2 LIMIT 1',
+        [businessId, staffId]
+      );
+      return sendSuccess(res, {
+        eligible: check.rows.length > 0,
+        allowedPercentages: check.rows.length > 0 ? (allowed_percentages || []) : []
+      });
+    }
+
+    sendSuccess(res, { eligible: false, allowedPercentages: [] });
+  } catch (error: any) {
+    console.error('Error checking discount eligibility:', error);
+    sendInternalError(res, 'Failed to check discount eligibility');
+  }
+});
+
+// ==========================================
 // LOCATION TRACKING ENDPOINTS
 // ==========================================
 
@@ -15461,7 +15692,7 @@ app.delete('/api/superadmin/kb/folders/:folderId', writeLimiter, async (req, res
 // Save/Create receipt
 app.post('/api/receipts', writeLimiter, async (req, res) => {
   try {
-    const { appointmentId, storeId, customerName, customerPhone, staffId, staffName, receiptNumber, amount, paymentMethod, rewardsPoints, notes, services, gstSkipped } = req.body;
+    const { appointmentId, storeId, customerName, customerPhone, staffId, staffName, receiptNumber, amount, paymentMethod, rewardsPoints, notes, services, gstSkipped, discountPercentage, discountAmount, discountReason } = req.body;
 
     if (!appointmentId || !storeId || !customerName || !receiptNumber || amount === undefined) {
       return sendError(res, 400, 'MISSING_FIELDS', 'Missing required fields');
@@ -15470,10 +15701,11 @@ app.post('/api/receipts', writeLimiter, async (req, res) => {
     const result = await pool.query(
       `INSERT INTO receipts (
         appointment_id, store_id, customer_name, customer_phone, staff_id, staff_name,
-        receipt_number, amount, payment_method, rewards_points, notes, services, gst_skipped
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+        receipt_number, amount, payment_method, rewards_points, notes, services, gst_skipped,
+        discount_percentage, discount_amount, discount_reason
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
       RETURNING *`,
-      [appointmentId, storeId, customerName, customerPhone || null, staffId || null, staffName || null, receiptNumber, amount, paymentMethod || null, rewardsPoints || 0, notes || null, services ? JSON.stringify(services) : null, gstSkipped || false]
+      [appointmentId, storeId, customerName, customerPhone || null, staffId || null, staffName || null, receiptNumber, amount, paymentMethod || null, rewardsPoints || 0, notes || null, services ? JSON.stringify(services) : null, gstSkipped || false, discountPercentage || 0, discountAmount || 0, discountReason || null]
     );
 
     return sendCreated(res, result.rows[0], 'Receipt saved successfully');

@@ -97,6 +97,10 @@ export interface ActiveSession {
   employeeName?: string; // Snapshot of barber name
   appointmentId?: string; // Link back to appointment if started from appointment
   gstSkipped?: boolean; // Per-session GST skip flag
+  discountPercentage?: number;
+  discountAmount?: number;
+  discountReason?: string;
+  discountAppliedBy?: string;
 }
 
 export type EmploymentType = 'full_time' | 'part_time' | 'contract' | 'freelance' | 'intern' | 'trainee';
@@ -552,6 +556,9 @@ export interface Receipt {
   printedBy?: string;
   isDownloaded: boolean;
   downloadedAt?: string;
+  discountPercentage?: number;
+  discountAmount?: number;
+  discountReason?: string;
   createdAt: string;
   updatedAt: string;
 }

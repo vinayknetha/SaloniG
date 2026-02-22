@@ -220,20 +220,35 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ appointment, store, 
             )}
           </div>
 
+          {/* Discount */}
+          {receiptData?.discount_percentage > 0 && (
+            <div className="border-b border-dashed border-slate-300 pb-2 mb-3">
+              <div className="flex justify-between text-xs text-emerald-600 font-medium">
+                <span>Discount ({Number(receiptData.discount_percentage)}%)</span>
+                <span>-₹{Number(receiptData.discount_amount || 0).toFixed(0)}</span>
+              </div>
+              {receiptData.discount_reason && (
+                <p className="text-[10px] text-slate-400 mt-0.5">Reason: {receiptData.discount_reason}</p>
+              )}
+            </div>
+          )}
+
           {/* Tax Breakdown (GST) — hidden if GST was skipped for this receipt */}
           {billingSettings.gstEnabled && !receiptData?.gst_skipped && (() => {
             const subtotal = services.length > 0
               ? services.reduce((sum: number, s: any) => sum + Number(s.price || 0), 0)
               : Number(receiptAmount);
-            const taxAmount = Math.round(subtotal * billingSettings.gstRate / 100);
+            const discountAmt = Number(receiptData?.discount_amount || 0);
+            const taxableSubtotal = subtotal - discountAmt;
+            const taxAmount = Math.round(taxableSubtotal * billingSettings.gstRate / 100);
             if (taxAmount <= 0) return null;
             const halfRate = (billingSettings.gstRate / 2).toFixed(1);
             const halfTax = Math.round(taxAmount / 2);
             return (
               <div className="border-b border-dashed border-slate-300 pb-2 mb-3">
                 <div className="flex justify-between text-[11px] text-slate-500 mb-0.5">
-                  <span>Services Subtotal</span>
-                  <span>₹{subtotal}</span>
+                  <span>{discountAmt > 0 ? 'Taxable Subtotal' : 'Services Subtotal'}</span>
+                  <span>₹{discountAmt > 0 ? taxableSubtotal : subtotal}</span>
                 </div>
                 <div className="flex justify-between text-[11px] text-slate-500 mb-0.5">
                   <span>CGST @ {halfRate}%</span>

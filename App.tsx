@@ -19,6 +19,7 @@ import { BarberPanel } from './components/BarberPanel';
 import { SuperAdminDashboard } from './components/SuperAdminDashboard';
 import { NotificationSettings } from './components/NotificationSettings';
 import { RewardsSettings } from './components/RewardsSettings';
+import { DiscountSettings } from './components/DiscountSettings';
 import { SupportSettings } from './components/SupportSettings';
 import { SystemSettings } from './components/SystemSettings';
 import { LiveTrackingMap } from './components/LiveTrackingMap';
@@ -396,7 +397,7 @@ const App: React.FC = () => {
   const [businessName, setBusinessName] = useState<string>('');
   const [showCompletionMessage, setShowCompletionMessage] = useState(false);
   const [viewMode, setViewMode] = useState<ViewMode>('dashboard');
-  const [settingsTab, setSettingsTab] = useState<'notifications' | 'rewards' | 'support' | 'system'>('notifications');
+  const [settingsTab, setSettingsTab] = useState<'notifications' | 'rewards' | 'discounts' | 'support' | 'system'>('notifications');
   const [serviceTabMode, setServiceTabMode] = useState<ServiceTabMode>('catalog');
   const [selectedEmployeeForView, setSelectedEmployeeForView] = useState<Employee | null>(null);
   const [selectedStoreIdForMap, setSelectedStoreIdForMap] = useState<string | undefined>(undefined);
@@ -1804,7 +1805,7 @@ const App: React.FC = () => {
     }
   };
 
-  const handleCompleteSession = async (method: PaymentMethod, sendReview: boolean, updatedClient?: Client, gstSkipped?: boolean) => {
+  const handleCompleteSession = async (method: PaymentMethod, sendReview: boolean, updatedClient?: Client, gstSkipped?: boolean, discountData?: { discountPercentage: number; discountAmount: number; discountReason: string }) => {
     if (!barber.activeSession) return;
     const endTime = Date.now();
     // Use passed client (for guest info updates), then session client, then selectedClient
@@ -1838,6 +1839,10 @@ const App: React.FC = () => {
           businessId: barber.currentUser?.businessId,
           appointmentId: completedSession.appointmentId, // Link to appointment
           gstSkipped: gstSkipped || false,
+          discountPercentage: discountData?.discountPercentage || 0,
+          discountAmount: discountData?.discountAmount || 0,
+          discountReason: discountData?.discountReason || null,
+          discountAppliedBy: barber.currentUser?.staffId || barber.currentUser?.id || null,
         })
       });
       
@@ -1874,6 +1879,9 @@ const App: React.FC = () => {
               rewardsPoints: 0,
               services: receiptServices,
               gstSkipped: gstSkipped || false,
+              discountPercentage: discountData?.discountPercentage || 0,
+              discountAmount: discountData?.discountAmount || 0,
+              discountReason: discountData?.discountReason || null,
             }),
           }).catch(err => console.error('Receipt save failed:', err));
         } catch (e) {
@@ -2750,6 +2758,16 @@ const App: React.FC = () => {
                        Rewards
                      </button>
                      <button
+                       onClick={() => setSettingsTab('discounts')}
+                       className={`px-4 py-2 rounded-lg text-sm font-medium transition-all ${
+                         settingsTab === 'discounts'
+                           ? 'bg-emerald-600 text-white'
+                           : 'text-slate-400 hover:text-white hover:bg-slate-800'
+                       }`}
+                     >
+                       Discounts
+                     </button>
+                     <button
                        onClick={() => setSettingsTab('support')}
                        className={`px-4 py-2 rounded-lg text-sm font-medium transition-all ${
                          settingsTab === 'support'
@@ -2772,7 +2790,7 @@ const App: React.FC = () => {
                    </div>
                  </div>
                </div>
-               {settingsTab === 'notifications' ? <NotificationSettings /> : settingsTab === 'rewards' ? <RewardsSettings /> : settingsTab === 'support' ? <SupportSettings businessId={barber.currentUser?.businessId} userId={barber.currentUser?.id} /> : <SystemSettings stores={barber.stores} businessId={barber.currentUser?.businessId} />}
+               {settingsTab === 'notifications' ? <NotificationSettings /> : settingsTab === 'rewards' ? <RewardsSettings /> : settingsTab === 'discounts' ? <DiscountSettings stores={barber.stores} staff={barber.staff} /> : settingsTab === 'support' ? <SupportSettings businessId={barber.currentUser?.businessId} userId={barber.currentUser?.id} /> : <SystemSettings stores={barber.stores} businessId={barber.currentUser?.businessId} />}
              </div>
         ) : viewMode === 'liveTracking' && isOwner ? (
              <LiveTrackingMap
@@ -2837,6 +2855,7 @@ const App: React.FC = () => {
                     businessName={businessName || impersonation.impersonatedUser?.businessName}
                     storeName={barber.currentUser?.storeName || getEmployeeStoreName()}
                     storeAddress={barber.stores.find(s => s.storeId === barber.currentUser?.storeId || s.id === barber.currentUser?.storeId)?.address}
+                    staffId={barber.currentUser?.staffId || barber.currentUser?.id}
                   />
                 ) : barber.status !== BarberStatus.IDLE && !barber.activeSession ? (
                   <>
@@ -3099,6 +3118,7 @@ const App: React.FC = () => {
                             businessName={businessName || impersonation.impersonatedUser?.businessName}
                             storeName={barber.currentUser?.storeName || getEmployeeStoreName()}
                             storeAddress={barber.stores.find(s => s.storeId === barber.currentUser?.storeId || s.id === barber.currentUser?.storeId)?.address}
+                            staffId={barber.currentUser?.staffId || barber.currentUser?.id}
                           />
                         )}
                       </>
@@ -3421,9 +3441,10 @@ const App: React.FC = () => {
                     businessName={businessName || impersonation.impersonatedUser?.businessName}
                     storeName={barber.currentUser?.storeName || getEmployeeStoreName()}
                     storeAddress={barber.stores.find(s => s.storeId === barber.currentUser?.storeId || s.id === barber.currentUser?.storeId)?.address}
+                    staffId={barber.currentUser?.staffId || barber.currentUser?.id}
                   />
                 )}
-                
+
                 {barber.status === BarberStatus.IDLE && barber.lastShiftCompletionTime && isSameDay(barber.lastShiftCompletionTime, Date.now()) && (
                   <div className="mt-20 text-center px-4">
                     <div className="inline-flex p-6 bg-slate-900 rounded-full mb-6">

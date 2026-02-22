@@ -4,22 +4,23 @@ import { ActiveSession, Client, ServiceStatus, Service, SessionService, PaymentM
 import { AVAILABLE_SERVICES, formatCurrency } from '../constants';
 import { formatDuration } from '../utils/time';
 import { useTimezone } from '../src/hooks';
-import { CheckCircle2, Circle, Clock, Plus, IndianRupee, CreditCard, Banknote, Send, Check, Heart, Coins, AlertCircle, Trash2, UserX, XCircle, StickyNote, FileText, Mail, MessageSquare, Smartphone, X, Save, Receipt, Loader2, User, Phone, Star } from 'lucide-react';
+import { CheckCircle2, Circle, Clock, Plus, IndianRupee, CreditCard, Banknote, Send, Check, Heart, Coins, AlertCircle, Trash2, UserX, XCircle, StickyNote, FileText, Mail, MessageSquare, Smartphone, X, Save, Receipt, Loader2, User, Phone, Star, Percent } from 'lucide-react';
 
 interface ActiveSessionViewProps {
   session: ActiveSession;
   client: Client;
   onUpdateSession: (session: ActiveSession) => void;
-  onCompleteSession: (method: PaymentMethod, sendReview: boolean, updatedClient?: Client, gstSkipped?: boolean) => void; // Optional client for guest info updates
+  onCompleteSession: (method: PaymentMethod, sendReview: boolean, updatedClient?: Client, gstSkipped?: boolean, discountData?: { discountPercentage: number; discountAmount: number; discountReason: string }) => void;
   onCancelSession?: () => void; // Optional callback to cancel/abort the session
   storeId?: string; // Optional store ID to filter services
   businessId?: string; // Business ID for multi-tenancy
   businessName?: string; // Business display name for receipts
   storeName?: string; // Store display name for receipts
   storeAddress?: string; // Store address for receipts
+  staffId?: string; // Staff ID for discount eligibility check
 }
 
-export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, client, onUpdateSession, onCompleteSession, onCancelSession, storeId, businessId, businessName, storeName, storeAddress }) => {
+export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, client, onUpdateSession, onCompleteSession, onCancelSession, storeId, businessId, businessName, storeName, storeAddress, staffId }) => {
   const { t } = useTranslation(['session', 'common']);
   const { tz } = useTimezone(storeId);
   const [totalElapsed, setTotalElapsed] = useState(0);
@@ -54,6 +55,9 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
     previousPoints?: number;
     totalPointsBalance?: number;
     customerCode?: string;
+    discountPercentage?: number;
+    discountAmount?: number;
+    discountReason?: string;
   } | null>(null);
   const [pendingFinalClient, setPendingFinalClient] = useState<typeof client | null>(null);
 
@@ -87,6 +91,12 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
   // Billing / Tax settings
   const [billingSettings, setBillingSettings] = useState<{ gstEnabled: boolean; gstRate: number; gstin: string; taxLabel: string }>({ gstEnabled: false, gstRate: 18, gstin: '', taxLabel: 'GST' });
   const [gstSkipped, setGstSkipped] = useState(false);
+
+  // Discount state
+  const [discountEligible, setDiscountEligible] = useState(false);
+  const [allowedPercentages, setAllowedPercentages] = useState<number[]>([]);
+  const [discountPercent, setDiscountPercent] = useState(0);
+  const [discountReason, setDiscountReason] = useState('');
 
   // Confirmation modal state
   const [confirmModal, setConfirmModal] = useState<{
@@ -219,6 +229,26 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
     })();
   }, [businessId]);
 
+  // Fetch discount eligibility on mount
+  useEffect(() => {
+    if (!businessId) return;
+    (async () => {
+      try {
+        const params = new URLSearchParams({ businessId });
+        if (storeId) params.set('storeId', storeId);
+        if (staffId) params.set('staffId', staffId);
+        const res = await fetch(`/api/discount-eligibility?${params}`);
+        if (res.ok) {
+          const data = await res.json();
+          if (data.success && data.data) {
+            setDiscountEligible(data.data.eligible || false);
+            setAllowedPercentages(data.data.allowedPercentages || []);
+          }
+        }
+      } catch { /* ignore */ }
+    })();
+  }, [businessId, storeId, staffId]);
+
   useEffect(() => {
     const interval = setInterval(() => {
       setTotalElapsed(Date.now() - session.startTime);
@@ -229,10 +259,13 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
 
   // Fix: Explicitly type reduce callback parameters and cast Object.values to number array to resolve unknown type errors
   const serviceTotal: number = session.services.reduce((acc: number, s: SessionService) => acc + (s.status === ServiceStatus.NO_SHOW ? 0 : s.price), 0);
-  // Tax calculation (additive) — skip if GST toggle is off for this session
-  const taxAmount: number = (billingSettings.gstEnabled && !gstSkipped) ? Math.round(serviceTotal * billingSettings.gstRate / 100) : 0;
+  // Discount applied before GST
+  const discountAmount: number = discountPercent > 0 ? Math.round(serviceTotal * discountPercent / 100) : 0;
+  const discountedServiceTotal: number = serviceTotal - discountAmount;
+  // Tax calculation (additive) — skip if GST toggle is off for this session; applied on discounted total
+  const taxAmount: number = (billingSettings.gstEnabled && !gstSkipped) ? Math.round(discountedServiceTotal * billingSettings.gstRate / 100) : 0;
   // Fix: Ensure serviceTotal and tipAmount are explicitly treated as numbers for the addition operation
-  const finalTotal: number = (serviceTotal as number) + (tipAmount as number) + taxAmount;
+  const finalTotal: number = (discountedServiceTotal as number) + (tipAmount as number) + taxAmount;
   // Fix: Cast Object.values to number[] to ensure reduce operation is valid on number types
   const totalPaid: number = (Object.values(payments) as number[]).reduce((a: number, b: number) => a + b, 0);
   const balanceRemaining: number = finalTotal - totalPaid;
@@ -524,7 +557,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
     if (pendingCompletion) {
         setPendingCompletion(false);
         sendReceiptToClient(typeToUse, valueToUse);
-        onCompleteSession(PaymentMethod.CASH, sendReview, undefined, gstSkipped);
+        onCompleteSession(PaymentMethod.CASH, sendReview, undefined, gstSkipped, discountPercent > 0 ? { discountPercentage: discountPercent, discountAmount, discountReason } : undefined);
     }
   };
 
@@ -611,6 +644,9 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
       previousPoints: isRewardsEligible ? (rewardsCustomer?.points || 0) : undefined,
       totalPointsBalance: isRewardsEligible ? (rewardsCustomer?.points || 0) + pointsPerVisit : undefined,
       customerCode,
+      discountPercentage: discountPercent > 0 ? discountPercent : undefined,
+      discountAmount: discountAmount > 0 ? discountAmount : undefined,
+      discountReason: discountPercent > 0 ? discountReason : undefined,
     });
     
     // Store client for when receipt is closed, then show receipt
@@ -625,7 +661,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
     
     // Now complete the session
     if (pendingFinalClient) {
-      onCompleteSession(PaymentMethod.CASH, sendReview, pendingFinalClient, gstSkipped);
+      onCompleteSession(PaymentMethod.CASH, sendReview, pendingFinalClient, gstSkipped, discountPercent > 0 ? { discountPercentage: discountPercent, discountAmount, discountReason } : undefined);
       setPendingFinalClient(null);
     }
   };
@@ -634,6 +670,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
 
   const allCompleted = session.services.length > 0 && session.services.every(s => s.status === ServiceStatus.COMPLETED);
   const isFullyPaid = Math.abs(balanceRemaining) < 0.01;
+  const discountReasonMissing = discountPercent > 0 && !discountReason.trim();
 
   const hasServices = session.services.length > 0;
 
@@ -906,6 +943,60 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
         </div>
       )}
 
+      {/* Discount Section */}
+      {hasServices && discountEligible && allowedPercentages.length > 0 && (
+        <div className="bg-slate-800 p-4 sm:p-6 rounded-2xl border border-slate-700">
+          <div className="flex items-center gap-2 mb-4 sm:mb-6">
+            <Percent className="w-4 h-4 sm:w-5 sm:h-5 text-emerald-500" />
+            <h3 className="text-lg sm:text-xl font-bold">Discount</h3>
+          </div>
+          <div className="grid grid-cols-4 gap-2 mb-4">
+            {allowedPercentages.map((pct: number) => {
+              const calculated = Math.round(serviceTotal * pct / 100);
+              const isActive = discountPercent === pct;
+              return (
+                <button
+                  key={pct}
+                  onClick={() => {
+                    if (discountPercent === pct) {
+                      setDiscountPercent(0);
+                      setDiscountReason('');
+                    } else {
+                      setDiscountPercent(pct);
+                    }
+                  }}
+                  className={`py-2 sm:py-3 px-1 rounded-xl border-2 transition-all flex flex-col items-center justify-center gap-0.5 sm:gap-1 ${
+                    isActive
+                      ? 'bg-emerald-600 border-emerald-400 text-white'
+                      : 'bg-slate-700/50 border-slate-700 text-slate-400'
+                  }`}
+                >
+                  <span className="font-black text-sm sm:text-lg">{pct}%</span>
+                  <span className="text-[9px] sm:text-[10px] uppercase font-bold opacity-80">-{formatCurrency(calculated)}</span>
+                </button>
+              );
+            })}
+          </div>
+          {discountPercent > 0 && (
+            <>
+              <div className="relative mb-3">
+                <input
+                  type="text"
+                  placeholder="Reason for discount (required)"
+                  value={discountReason}
+                  onChange={(e) => setDiscountReason(e.target.value)}
+                  className="w-full bg-slate-900 border border-slate-700 rounded-xl py-3 pl-4 pr-4 focus:border-emerald-500 outline-none text-white placeholder-slate-600 text-sm sm:text-base"
+                />
+              </div>
+              <div className="bg-emerald-500/10 border border-emerald-500/30 rounded-xl p-3 flex items-center justify-between">
+                <span className="text-emerald-400 text-sm font-bold">Discount {discountPercent}%</span>
+                <span className="text-emerald-300 font-black text-lg">-{formatCurrency(discountAmount)}</span>
+              </div>
+            </>
+          )}
+        </div>
+      )}
+
       {/* Payment Section */}
       {hasServices && (
         <div className="bg-slate-800 p-4 sm:p-6 rounded-2xl border border-slate-700">
@@ -991,6 +1082,12 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
                   <span>Services Total</span>
                   <span className="font-mono">{formatCurrency(serviceTotal)}</span>
                 </div>
+                {discountAmount > 0 && (
+                  <div className="flex justify-between items-center text-emerald-400 text-xs sm:text-sm">
+                    <span>Discount ({discountPercent}%)</span>
+                    <span className="font-mono">- {formatCurrency(discountAmount)}</span>
+                  </div>
+                )}
                 {tipAmount > 0 && (
                   <div className="flex justify-between items-center text-slate-500 text-xs sm:text-sm">
                     <span>Tip</span>
@@ -1057,10 +1154,10 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
             </div>
 
             <button
-              disabled={!allCompleted || !isFullyPaid}
+              disabled={!allCompleted || !isFullyPaid || discountReasonMissing}
               onClick={handleCompleteClick}
               className={`w-full py-4 sm:py-5 rounded-2xl font-black text-lg sm:text-xl flex items-center justify-center gap-3 shadow-lg transition-all active:scale-95 ${
-                allCompleted && isFullyPaid ? 'bg-green-600 hover:bg-green-500 text-white shadow-green-600/20' : 'bg-slate-700 text-slate-500 cursor-not-allowed'
+                allCompleted && isFullyPaid && !discountReasonMissing ? 'bg-green-600 hover:bg-green-500 text-white shadow-green-600/20' : 'bg-slate-700 text-slate-500 cursor-not-allowed'
               }`}
             >
               <span className="truncate">{t('complete.completeAndRecord')}</span> <CheckCircle2 className="w-6 h-6 shrink-0" />
@@ -1335,18 +1432,33 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
                 )}
               </div>
 
+              {/* Discount */}
+              {receiptData.discountPercentage && receiptData.discountPercentage > 0 && (
+                <div className="border-b border-dashed border-slate-300 pb-2 mb-3">
+                  <div className="flex justify-between text-xs text-emerald-600 font-medium">
+                    <span>Discount ({receiptData.discountPercentage}%)</span>
+                    <span>-₹{receiptData.discountAmount || 0}</span>
+                  </div>
+                  {receiptData.discountReason && (
+                    <p className="text-[10px] text-slate-400 mt-0.5">Reason: {receiptData.discountReason}</p>
+                  )}
+                </div>
+              )}
+
               {/* Tax Breakdown (GST) */}
               {receiptData.gstEnabled && receiptData.taxAmount > 0 && (
                 <div className="border-b border-dashed border-slate-300 pb-2 mb-3">
                   {(() => {
                     const serviceSubtotal = receiptData.services.reduce((sum: number, s: any) => sum + Number(s.price || 0), 0);
+                    const discountAmt = receiptData.discountAmount || 0;
+                    const taxableSubtotal = serviceSubtotal - discountAmt;
                     const halfRate = (receiptData.gstRate / 2).toFixed(1);
                     const halfTax = Math.round(receiptData.taxAmount / 2);
                     return (
                       <>
                         <div className="flex justify-between text-[11px] text-slate-500 mb-0.5">
-                          <span>Services Subtotal</span>
-                          <span>₹{serviceSubtotal}</span>
+                          <span>{discountAmt > 0 ? 'Taxable Subtotal' : 'Services Subtotal'}</span>
+                          <span>₹{discountAmt > 0 ? taxableSubtotal : serviceSubtotal}</span>
                         </div>
                         <div className="flex justify-between text-[11px] text-slate-500 mb-0.5">
                           <span>CGST @ {halfRate}%</span>
