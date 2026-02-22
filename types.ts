@@ -223,6 +223,7 @@ export interface Store {
   pincode?: string;
   businessId?: string;
   timezone?: string; // IANA timezone (e.g., 'Asia/Kolkata', 'America/New_York')
+  startingCash?: number;
 }
 
 export interface CashRequest {

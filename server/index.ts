@@ -8392,6 +8392,7 @@ app.get('/api/store-operations/status', async (req, res) => {
              CASE WHEN sdo.operation_date = $1 AND sdo.closed_at IS NOT NULL THEN true ELSE false END as "alreadyClosedToday",
              s.closing_time as "closingTime",
              s.opening_time as "openingTime",
+             s.starting_cash as "startingCash",
              sdo.auto_closed as "autoClosed",
              COALESCE(
                NULLIF(opened_staff.full_name, ''),
@@ -8430,7 +8431,8 @@ app.get('/api/store-operations/status', async (req, res) => {
              sdo.operation_date as "lastClosedDate",
              sdo.actual_closing_balance as "lastClosingCash",
              sdo.auto_closed as "lastAutoClosed",
-             u.display_name as "lastClosedByName"
+             u.display_name as "lastClosedByName",
+             s.starting_cash as "startingCash"
       FROM store_daily_operations sdo
       JOIN stores s ON s.store_id = sdo.store_id
       LEFT JOIN staff st ON st.staff_id = sdo.closed_by
@@ -8486,11 +8488,46 @@ app.get('/api/store-operations/status', async (req, res) => {
           openingTime: null,
           autoClosed: lastClosed.lastAutoClosed,
           openedBy: null,
+          startingCash: lastClosed.startingCash ? parseFloat(lastClosed.startingCash) : null,
           lastClosedAt: lastClosed.lastClosedAt,
           lastClosedDate: lastClosed.lastClosedDate,
           lastClosingCash: lastClosed.lastClosingCash,
           lastClosedBy: lastClosed.lastClosedByName,
           lastAutoClosed: lastClosed.lastAutoClosed
+        });
+      }
+    }
+
+    // Ensure stores with starting_cash (but no operations records) are included
+    const existingStoreIds = new Set(combined.map((r: any) => r.storeId));
+    const startingCashQuery = businessId
+      ? await pool.query('SELECT store_id as "storeId", starting_cash as "startingCash" FROM stores WHERE starting_cash IS NOT NULL AND business_id = $1', [businessId])
+      : await pool.query('SELECT store_id as "storeId", starting_cash as "startingCash" FROM stores WHERE starting_cash IS NOT NULL');
+
+    for (const row of startingCashQuery.rows) {
+      if (!existingStoreIds.has(row.storeId)) {
+        combined.push({
+          storeId: row.storeId,
+          isOpen: false,
+          openedAt: null,
+          closedAt: null,
+          openingCash: null,
+          closingCash: null,
+          notes: null,
+          status: null,
+          operationDate: null,
+          alreadyOpenedToday: false,
+          alreadyClosedToday: false,
+          closingTime: null,
+          openingTime: null,
+          autoClosed: false,
+          openedBy: null,
+          startingCash: parseFloat(row.startingCash),
+          lastClosedAt: null,
+          lastClosedDate: null,
+          lastClosingCash: null,
+          lastClosedBy: null,
+          lastAutoClosed: false
         });
       }
     }
@@ -8502,43 +8539,34 @@ app.get('/api/store-operations/status', async (req, res) => {
   }
 });
 
-// ── Set starting cash before store opens ──
+// ── Set starting cash (one-time lifetime setting per store) ──
 app.post('/api/store-operations/set-starting-cash', async (req, res) => {
   try {
     const { storeId, amount, setBy, setByName } = req.body;
     if (!storeId) return res.status(400).json({ error: 'storeId is required' });
 
-    const cashAmount = parseFloat(amount) || 0;
-    const { today, now } = await timezoneService.getBusinessDateAndNow(storeId);
-    const bizResult = await pool.query('SELECT business_id FROM stores WHERE store_id = $1', [storeId]);
-    const businessId = bizResult.rows[0]?.business_id;
-
-    const existing = await pool.query(
-      'SELECT * FROM store_daily_operations WHERE store_id = $1 AND operation_date = $2',
-      [storeId, today]
+    // Check if starting cash has already been set for this store
+    const storeResult = await pool.query(
+      'SELECT starting_cash FROM stores WHERE store_id = $1',
+      [storeId]
     );
-
-    if (existing.rows.length > 0) {
-      const record = existing.rows[0];
-      if (record.opened_at) {
-        return res.status(400).json({
-          error: 'Store already opened',
-          message: 'Cannot set starting cash — the store has already been opened today.'
-        });
-      }
-      // Update existing pending row
-      await pool.query(`
-        UPDATE store_daily_operations
-        SET opening_cash = $1, opening_notes = COALESCE(opening_notes, '') || $5, updated_at = $3
-        WHERE store_id = $2 AND operation_date = $4
-      `, [cashAmount, storeId, now, today, setByName ? ` [Starting cash set by ${setByName}]` : '']);
-    } else {
-      // Create a new pending row with just the cash amount
-      await pool.query(`
-        INSERT INTO store_daily_operations (store_id, business_id, operation_date, opening_cash, status, opening_notes)
-        VALUES ($1, $2, $3, $4, 'pending', $5)
-      `, [storeId, businessId, today, cashAmount, setByName ? `Starting cash set by ${setByName}` : null]);
+    if (!storeResult.rows.length) {
+      return res.status(404).json({ error: 'Store not found' });
     }
+    if (storeResult.rows[0].starting_cash != null) {
+      return res.status(400).json({
+        error: 'Starting cash already set',
+        message: 'Starting cash has already been set for this store. This is a one-time setting.'
+      });
+    }
+
+    const cashAmount = parseFloat(amount) || 0;
+
+    await pool.query(`
+      UPDATE stores
+      SET starting_cash = $1, starting_cash_set_by = $2, starting_cash_set_at = CURRENT_TIMESTAMP
+      WHERE store_id = $3
+    `, [cashAmount, setBy || null, storeId]);
 
     res.json({ success: true, message: 'Starting cash set successfully', amount: cashAmount });
   } catch (error) {

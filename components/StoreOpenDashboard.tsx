@@ -34,6 +34,7 @@ interface StoreStatus {
   lastClosingCash?: number;
   lastClosedBy?: string;
   lastAutoClosed?: boolean;
+  startingCash?: number;
 }
 
 interface DayOperation {
@@ -417,12 +418,13 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
 
   const openStoreModalWithPreset = (store: Store, storeId: string) => {
     const status = storeStatuses[storeId];
-    const hasPresetCash =
-      status?.openingCash != null &&
-      status.openingCash > 0 &&
-      !status.openedAt;
+    // Pre-fill from lifetime starting cash, then fall back to daily preset
+    const lifetimeCash = status?.startingCash != null ? Number(status.startingCash) : null;
+    const dailyPreset = status?.openingCash != null && status.openingCash > 0 && !status.openedAt
+      ? status.openingCash : null;
+    const presetCash = lifetimeCash ?? dailyPreset;
 
-    setOpeningCash(hasPresetCash ? String(status?.openingCash) : '');
+    setOpeningCash(presetCash ? String(presetCash) : '');
     setNotes('');
     setOpeningResponsibility(false);
     setShowOpenModal(store);
@@ -805,32 +807,29 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
                     <div className="flex-1 min-w-0">
                       <p className="text-emerald-400 font-bold">Store Not Open Yet</p>
                       <p className="text-slate-400 text-sm">Open the store to start today's operations</p>
-                      {/* Show pre-set starting cash indicator */}
-                      {status?.openingCash != null && status.openingCash > 0 && !status.openedAt && canViewCashAmounts && (
-                        <p className="text-amber-400 text-sm mt-1 flex items-center gap-1">
-                          <Banknote className="w-4 h-4" />
-                          Starting cash pre-set: ₹{status.openingCash.toLocaleString('en-IN')}
-                        </p>
-                      )}
                     </div>
                     <div className="flex items-center gap-2 flex-shrink-0">
-                      {/* Set Starting Cash button - visible to cash-authorized users */}
-                      {canViewCashAmounts && (
+                      {/* Starting Cash - read-only display visible to all cash-authorized roles, Set Cash button only for owners */}
+                      {status?.startingCash != null && canViewCashAmounts && (
+                        <div className="px-4 py-3 bg-slate-700/50 border border-slate-600/50 rounded-xl flex items-center gap-2 text-sm">
+                          <Banknote className="w-5 h-5 text-emerald-400" />
+                          <div className="hidden sm:block">
+                            <p className="text-slate-400 text-xs leading-none">Starting Cash</p>
+                            <p className="text-emerald-400 font-bold leading-tight">₹{Number(status.startingCash).toLocaleString('en-IN')}</p>
+                          </div>
+                        </div>
+                      )}
+                      {status?.startingCash == null && isOwnerOrAdmin && (
                         <button
                           onClick={() => {
-                            // Pre-fill with existing amount if already set
-                            if (status?.openingCash != null && status.openingCash > 0 && !status.openedAt) {
-                              setStartingCashAmount(String(status.openingCash));
-                            } else {
-                              setStartingCashAmount('');
-                            }
+                            setStartingCashAmount('');
                             setShowStartingCashModal(store);
                           }}
                           disabled={actionLoading === storeId || startingCashLoading}
                           className="px-4 py-3 bg-amber-600 hover:bg-amber-500 text-white font-bold rounded-xl transition-colors disabled:opacity-50 flex items-center gap-2 text-sm"
                         >
                           <Banknote className="w-5 h-5" />
-                          <span className="hidden sm:inline">{status?.openingCash != null && status.openingCash > 0 && !status.openedAt ? 'Edit Cash' : 'Set Cash'}</span>
+                          <span className="hidden sm:inline">Set Cash</span>
                         </button>
                       )}
                       <button
