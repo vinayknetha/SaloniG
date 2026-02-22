@@ -96,6 +96,7 @@ export interface ActiveSession {
   employeeId?: string;   // Barber who performed service
   employeeName?: string; // Snapshot of barber name
   appointmentId?: string; // Link back to appointment if started from appointment
+  gstSkipped?: boolean; // Per-session GST skip flag
 }
 
 export type EmploymentType = 'full_time' | 'part_time' | 'contract' | 'freelance' | 'intern' | 'trainee';

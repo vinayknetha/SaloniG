@@ -1804,7 +1804,7 @@ const App: React.FC = () => {
     }
   };
 
-  const handleCompleteSession = async (method: PaymentMethod, sendReview: boolean, updatedClient?: Client) => {
+  const handleCompleteSession = async (method: PaymentMethod, sendReview: boolean, updatedClient?: Client, gstSkipped?: boolean) => {
     if (!barber.activeSession) return;
     const endTime = Date.now();
     // Use passed client (for guest info updates), then session client, then selectedClient
@@ -1836,7 +1836,8 @@ const App: React.FC = () => {
           employeeName: barber.currentUser?.name || '',
           splitPayments: completedSession.splitPayments || null,
           businessId: barber.currentUser?.businessId,
-          appointmentId: completedSession.appointmentId // Link to appointment
+          appointmentId: completedSession.appointmentId, // Link to appointment
+          gstSkipped: gstSkipped || false,
         })
       });
       
@@ -1872,6 +1873,7 @@ const App: React.FC = () => {
               paymentMethod: completedSession.paymentMethod || method || 'CASH',
               rewardsPoints: 0,
               services: receiptServices,
+              gstSkipped: gstSkipped || false,
             }),
           }).catch(err => console.error('Receipt save failed:', err));
         } catch (e) {

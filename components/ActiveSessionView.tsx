@@ -10,7 +10,7 @@ interface ActiveSessionViewProps {
   session: ActiveSession;
   client: Client;
   onUpdateSession: (session: ActiveSession) => void;
-  onCompleteSession: (method: PaymentMethod, sendReview: boolean, updatedClient?: Client) => void; // Optional client for guest info updates
+  onCompleteSession: (method: PaymentMethod, sendReview: boolean, updatedClient?: Client, gstSkipped?: boolean) => void; // Optional client for guest info updates
   onCancelSession?: () => void; // Optional callback to cancel/abort the session
   storeId?: string; // Optional store ID to filter services
   businessId?: string; // Business ID for multi-tenancy
@@ -86,6 +86,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
 
   // Billing / Tax settings
   const [billingSettings, setBillingSettings] = useState<{ gstEnabled: boolean; gstRate: number; gstin: string; taxLabel: string }>({ gstEnabled: false, gstRate: 18, gstin: '', taxLabel: 'GST' });
+  const [gstSkipped, setGstSkipped] = useState(false);
 
   // Confirmation modal state
   const [confirmModal, setConfirmModal] = useState<{
@@ -228,8 +229,8 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
 
   // Fix: Explicitly type reduce callback parameters and cast Object.values to number array to resolve unknown type errors
   const serviceTotal: number = session.services.reduce((acc: number, s: SessionService) => acc + (s.status === ServiceStatus.NO_SHOW ? 0 : s.price), 0);
-  // Tax calculation (additive)
-  const taxAmount: number = billingSettings.gstEnabled ? Math.round(serviceTotal * billingSettings.gstRate / 100) : 0;
+  // Tax calculation (additive) — skip if GST toggle is off for this session
+  const taxAmount: number = (billingSettings.gstEnabled && !gstSkipped) ? Math.round(serviceTotal * billingSettings.gstRate / 100) : 0;
   // Fix: Ensure serviceTotal and tipAmount are explicitly treated as numbers for the addition operation
   const finalTotal: number = (serviceTotal as number) + (tipAmount as number) + taxAmount;
   // Fix: Cast Object.values to number[] to ensure reduce operation is valid on number types
@@ -523,7 +524,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
     if (pendingCompletion) {
         setPendingCompletion(false);
         sendReceiptToClient(typeToUse, valueToUse);
-        onCompleteSession(PaymentMethod.CASH, sendReview);
+        onCompleteSession(PaymentMethod.CASH, sendReview, undefined, gstSkipped);
     }
   };
 
@@ -597,7 +598,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
       total: finalTotal,
       taxAmount: taxAmount,
       gstRate: billingSettings.gstRate,
-      gstEnabled: billingSettings.gstEnabled,
+      gstEnabled: billingSettings.gstEnabled && !gstSkipped,
       taxLabel: billingSettings.taxLabel,
       gstin: billingSettings.gstin,
       paymentMethod: paymentMethodDisplay,
@@ -624,7 +625,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
     
     // Now complete the session
     if (pendingFinalClient) {
-      onCompleteSession(PaymentMethod.CASH, sendReview, pendingFinalClient);
+      onCompleteSession(PaymentMethod.CASH, sendReview, pendingFinalClient, gstSkipped);
       setPendingFinalClient(null);
     }
   };
@@ -962,6 +963,24 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
             );
             })}
           </div>
+
+          {/* Skip GST Toggle — only visible when GST is enabled globally */}
+          {billingSettings.gstEnabled && (
+            <div
+              className="flex items-center justify-between p-3 bg-slate-900/50 rounded-xl cursor-pointer hover:bg-slate-900 transition-colors border border-slate-800 mb-2"
+              onClick={() => setGstSkipped(!gstSkipped)}
+            >
+              <div className="flex items-center gap-3">
+                <div className={`w-10 h-5 rounded-full p-0.5 transition-colors relative ${gstSkipped ? 'bg-orange-500' : 'bg-slate-600'}`}>
+                  <div className={`bg-white w-4 h-4 rounded-full transition-transform absolute top-0.5 left-0.5 ${gstSkipped ? 'translate-x-5' : 'translate-x-0'}`} />
+                </div>
+                <span className="font-bold text-slate-300 text-xs sm:text-sm">Skip GST for this bill</span>
+              </div>
+              {gstSkipped && (
+                <span className="text-[10px] font-bold text-orange-400 uppercase tracking-wider">No Tax</span>
+              )}
+            </div>
+          )}
 
           {/* Totals & Status */}
           <div className="space-y-3 pt-6 border-t border-slate-700">

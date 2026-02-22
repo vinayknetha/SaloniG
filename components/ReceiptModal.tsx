@@ -220,8 +220,8 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ appointment, store, 
             )}
           </div>
 
-          {/* Tax Breakdown (GST) */}
-          {billingSettings.gstEnabled && (() => {
+          {/* Tax Breakdown (GST) — hidden if GST was skipped for this receipt */}
+          {billingSettings.gstEnabled && !receiptData?.gst_skipped && (() => {
             const subtotal = services.length > 0
               ? services.reduce((sum: number, s: any) => sum + Number(s.price || 0), 0)
               : Number(receiptAmount);

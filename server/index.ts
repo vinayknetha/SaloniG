@@ -4377,7 +4377,7 @@ app.get('/api/service-history', async (req, res) => {
 
 app.post('/api/service-history', async (req, res) => {
   try {
-    const { clientId, clientName, clientPhone, clientEmail, services, startTime, endTime, totalAmount, tipAmount, paymentMethod, sessionType, storeId, employeeId, employeeName, splitPayments, businessId, appointmentId } = req.body;
+    const { clientId, clientName, clientPhone, clientEmail, services, startTime, endTime, totalAmount, tipAmount, paymentMethod, sessionType, storeId, employeeId, employeeName, splitPayments, businessId, appointmentId, gstSkipped } = req.body;
 
     if (!businessId) {
       return res.status(400).json({ error: 'businessId is required' });
@@ -4393,10 +4393,10 @@ app.post('/api/service-history', async (req, res) => {
 
     const sessionId = `sess_${Date.now()}`;
     const result = await pool.query(
-      `INSERT INTO service_history (id, client_id, client_name, client_phone, client_email, services, start_time, end_time, total_amount, tip_amount, payment_method, session_type, store_id, employee_id, employee_name, split_payments)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
+      `INSERT INTO service_history (id, client_id, client_name, client_phone, client_email, services, start_time, end_time, total_amount, tip_amount, payment_method, session_type, store_id, employee_id, employee_name, split_payments, gst_skipped)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
        RETURNING id`,
-      [sessionId, clientId, clientName, clientPhone, clientEmail, JSON.stringify(services), new Date(startTime), endTime ? new Date(endTime) : null, totalAmount, tipAmount || 0, paymentMethod, sessionType, storeId, employeeId, employeeName, splitPayments ? JSON.stringify(splitPayments) : null]
+      [sessionId, clientId, clientName, clientPhone, clientEmail, JSON.stringify(services), new Date(startTime), endTime ? new Date(endTime) : null, totalAmount, tipAmount || 0, paymentMethod, sessionType, storeId, employeeId, employeeName, splitPayments ? JSON.stringify(splitPayments) : null, gstSkipped || false]
     );
 
     // If appointmentId is provided, update the appointment status to completed
@@ -15461,7 +15461,7 @@ app.delete('/api/superadmin/kb/folders/:folderId', writeLimiter, async (req, res
 // Save/Create receipt
 app.post('/api/receipts', writeLimiter, async (req, res) => {
   try {
-    const { appointmentId, storeId, customerName, customerPhone, staffId, staffName, receiptNumber, amount, paymentMethod, rewardsPoints, notes, services } = req.body;
+    const { appointmentId, storeId, customerName, customerPhone, staffId, staffName, receiptNumber, amount, paymentMethod, rewardsPoints, notes, services, gstSkipped } = req.body;
 
     if (!appointmentId || !storeId || !customerName || !receiptNumber || amount === undefined) {
       return sendError(res, 400, 'MISSING_FIELDS', 'Missing required fields');
@@ -15470,10 +15470,10 @@ app.post('/api/receipts', writeLimiter, async (req, res) => {
     const result = await pool.query(
       `INSERT INTO receipts (
         appointment_id, store_id, customer_name, customer_phone, staff_id, staff_name,
-        receipt_number, amount, payment_method, rewards_points, notes, services
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+        receipt_number, amount, payment_method, rewards_points, notes, services, gst_skipped
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
       RETURNING *`,
-      [appointmentId, storeId, customerName, customerPhone || null, staffId || null, staffName || null, receiptNumber, amount, paymentMethod || null, rewardsPoints || 0, notes || null, services ? JSON.stringify(services) : null]
+      [appointmentId, storeId, customerName, customerPhone || null, staffId || null, staffName || null, receiptNumber, amount, paymentMethod || null, rewardsPoints || 0, notes || null, services ? JSON.stringify(services) : null, gstSkipped || false]
     );
 
     return sendCreated(res, result.rows[0], 'Receipt saved successfully');
