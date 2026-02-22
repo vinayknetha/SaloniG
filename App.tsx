@@ -2386,6 +2386,7 @@ const App: React.FC = () => {
   );
   const isOwner = !isSuperAdmin && (barber.currentUser?.role === 'Owner' || barber.currentUser?.roles?.includes('Owner'));
   const activeRole = barber.currentUser?.role || 'Barber';
+
   // Owner with multiple stores shouldn't see clock panel or checked-in customers (unless they switch to Barber role)
   const isMultiStoreOwner = isOwner && barber.stores.length > 1 && activeRole === 'Owner';
   // Hide nav tabs for all roles — panels provide navigation via quick actions
@@ -3081,6 +3082,22 @@ const App: React.FC = () => {
                               })}
                             </div>
                           </div>
+                        )}
+
+                        {/* Active session view for clocked-in managers/ShopIncharge */}
+                        {barber.activeSession && (selectedClient || barber.activeSession.client) && (
+                          <ActiveSessionView
+                            session={barber.activeSession}
+                            client={selectedClient || barber.activeSession.client!}
+                            onUpdateSession={handleUpdateSession}
+                            onCompleteSession={handleCompleteSession}
+                            onCancelSession={handleCancelSession}
+                            storeId={barber.currentUser?.storeId}
+                            businessId={barber.currentUser?.businessId}
+                            businessName={businessName || impersonation.impersonatedUser?.businessName}
+                            storeName={barber.currentUser?.storeName || getEmployeeStoreName()}
+                            storeAddress={barber.stores.find(s => s.storeId === barber.currentUser?.storeId || s.id === barber.currentUser?.storeId)?.address}
+                          />
                         )}
                       </>
                     )}
