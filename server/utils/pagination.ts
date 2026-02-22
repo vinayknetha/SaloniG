@@ -28,7 +28,7 @@ export const ALLOWED_SORT_FIELDS: Record<string, string[]> = {
   'service-history': ['start_time', 'end_time', 'total_amount', 'created_at'],
   'cash-requests': ['created_at', 'amount', 'status'],
   'cash-ops': ['created_at', 'amount', 'direction', 'category'],
-  'support-tickets': ['created_at', 'updated_at', 'priority', 'status', 'ticket_number']
+  'support-tickets': ['t.created_at', 't.updated_at', 't.priority', 't.status', 't.ticket_number']
 };
 
 /**

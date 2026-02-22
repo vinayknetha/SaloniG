@@ -55,6 +55,57 @@ type ServiceTabMode = 'catalog' | 'inventory';
 type AppMode = 'landing' | 'staff' | 'client' | 'kiosk' | 'register';
 type AuthView = 'login' | 'forgot-password' | 'reset-password' | 'accept-invite' | 'signup';
 
+// Error Boundary to catch render errors and prevent blank screens
+class AppErrorBoundary extends React.Component<
+  { children: React.ReactNode; onReset?: () => void },
+  { hasError: boolean; error: Error | null }
+> {
+  constructor(props: { children: React.ReactNode; onReset?: () => void }) {
+    super(props);
+    this.state = { hasError: false, error: null };
+  }
+
+  static getDerivedStateFromError(error: Error) {
+    return { hasError: true, error };
+  }
+
+  componentDidCatch(error: Error, errorInfo: React.ErrorInfo) {
+    console.error('[AppErrorBoundary] Render error caught:', error);
+    console.error('[AppErrorBoundary] Component stack:', errorInfo.componentStack);
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="min-h-screen bg-slate-950 flex items-center justify-center p-6">
+          <div className="bg-slate-900 border border-slate-700 rounded-2xl p-8 max-w-md w-full text-center">
+            <div className="w-16 h-16 bg-red-500/20 rounded-full flex items-center justify-center mx-auto mb-4">
+              <svg className="w-8 h-8 text-red-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L4.082 16.5c-.77.833.192 2.5 1.732 2.5z" />
+              </svg>
+            </div>
+            <h2 className="text-xl font-bold text-white mb-2">Something went wrong</h2>
+            <p className="text-slate-400 text-sm mb-6">
+              The page encountered an error. Please try refreshing.
+            </p>
+            <button
+              onClick={() => {
+                this.setState({ hasError: false, error: null });
+                this.props.onReset?.();
+                window.location.reload();
+              }}
+              className="bg-indigo-600 hover:bg-indigo-500 text-white font-bold py-3 px-6 rounded-xl transition-colors"
+            >
+              Refresh Page
+            </button>
+          </div>
+        </div>
+      );
+    }
+
+    return this.props.children;
+  }
+}
 
 const App: React.FC = () => {
   const { t } = useTranslation(['dashboard', 'common']);
@@ -705,8 +756,9 @@ const App: React.FC = () => {
         if (res.ok) {
           const data = await res.json();
           const statusMap: Record<string, boolean> = {};
-          data.forEach((s: any) => {
-            statusMap[s.storeId] = s.isOpen === true;
+          const statusArray = Array.isArray(data) ? data : (data?.data || []);
+          statusArray.forEach((s: any) => {
+            if (s?.storeId) statusMap[s.storeId] = s.isOpen === true;
           });
           setStoreOpenStatus(statusMap);
         }
@@ -3530,4 +3582,10 @@ const App: React.FC = () => {
   );
 };
 
-export default App;
+const AppWithErrorBoundary: React.FC = () => (
+  <AppErrorBoundary>
+    <App />
+  </AppErrorBoundary>
+);
+
+export default AppWithErrorBoundary;

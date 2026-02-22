@@ -2999,7 +2999,7 @@ app.get('/api/support/tickets', async (req, res) => {
     }
 
     const whereClause = `WHERE ${conditions.join(' AND ')}`;
-    const orderBy = buildOrderByClause(pagination, 'support-tickets', 'created_at');
+    const orderBy = buildOrderByClause(pagination, 'support-tickets', 't.created_at');
 
     const dataQuery = `
       SELECT
@@ -3272,7 +3272,7 @@ app.get('/api/superadmin/tickets', async (req, res) => {
     }
 
     const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
-    const orderBy = buildOrderByClause(pagination, 'support-tickets', 'created_at');
+    const orderBy = buildOrderByClause(pagination, 'support-tickets', 't.created_at');
 
     const dataQuery = `
       SELECT
@@ -3745,7 +3745,6 @@ app.get('/api/superadmin/tickets/:ticketId/activity', async (req, res) => {
 });
 
 app.get('/api/stores', async (req, res) => {
-  console.error('[DEBUG] GET /api/stores called');
   try {
     const pagination = parsePaginationParams(req.query);
     const { isActive, businessId, includeAll } = req.query;
