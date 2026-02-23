@@ -4566,6 +4566,64 @@ app.get('/api/service-history/:id', async (req, res) => {
   }
 });
 
+// Dashboard: today's revenue summary across all stores for a business
+app.get('/api/dashboard/today-summary', async (req, res) => {
+  try {
+    const { businessId } = req.query;
+    if (!businessId) {
+      return sendBadRequest(res, 'businessId is required');
+    }
+
+    const today = new Date().toISOString().split('T')[0];
+
+    const result = await pool.query(`
+      SELECT
+        COUNT(*)::int as sessions,
+        COALESCE(SUM(total_amount + COALESCE(tip_amount, 0)), 0)::numeric as revenue,
+        COALESCE(SUM(
+          CASE
+            WHEN split_payments IS NOT NULL AND split_payments != '[]' AND split_payments != 'null'
+              THEN COALESCE((split_payments->>'CASH')::numeric, 0)
+            WHEN payment_method = 'CASH' THEN total_amount + COALESCE(tip_amount, 0)
+            ELSE 0
+          END
+        ), 0)::numeric as cash,
+        COALESCE(SUM(
+          CASE
+            WHEN split_payments IS NOT NULL AND split_payments != '[]' AND split_payments != 'null'
+              THEN COALESCE((split_payments->>'UPI')::numeric, 0)
+            WHEN payment_method = 'UPI' THEN total_amount + COALESCE(tip_amount, 0)
+            ELSE 0
+          END
+        ), 0)::numeric as upi,
+        COALESCE(SUM(
+          CASE
+            WHEN split_payments IS NOT NULL AND split_payments != '[]' AND split_payments != 'null'
+              THEN COALESCE((split_payments->>'ONLINE')::numeric, 0) + COALESCE((split_payments->>'CARD')::numeric, 0)
+            WHEN payment_method IN ('ONLINE', 'CARD') THEN total_amount + COALESCE(tip_amount, 0)
+            ELSE 0
+          END
+        ), 0)::numeric as online
+      FROM service_history
+      WHERE store_id IN (SELECT store_id FROM stores WHERE business_id = $1)
+        AND DATE(end_time) = $2::date
+        AND is_deleted = false
+    `, [businessId, today]);
+
+    const row = result.rows[0];
+    sendSuccess(res, {
+      sessions: row.sessions || 0,
+      revenue: parseFloat(row.revenue) || 0,
+      cash: parseFloat(row.cash) || 0,
+      upi: parseFloat(row.upi) || 0,
+      online: parseFloat(row.online) || 0,
+    });
+  } catch (error) {
+    console.error('Error fetching today summary:', error);
+    sendInternalError(res, 'Failed to fetch today summary');
+  }
+});
+
 // Customer lookup by phone (for returning customer detection)
 app.get('/api/customers/lookup', async (req, res) => {
   try {

@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Store as StoreIcon,
@@ -16,14 +16,19 @@ import {
   Building2,
   ChevronRight,
 } from 'lucide-react';
-import { ActiveSession, Employee, Store } from '../types';
-import { isSameDay } from '../utils/date';
-import { formatCurrency } from '../constants';
+import { Employee, Store } from '../types';
+
+interface TodaySummary {
+  sessions: number;
+  revenue: number;
+  cash: number;
+  upi: number;
+  online: number;
+}
 
 interface OwnerPanelProps {
   stores: Store[];
   staff: Employee[];
-  history: ActiveSession[];
   onNavigate: (view: string) => void;
   currentUser?: Employee;
 }
@@ -31,18 +36,27 @@ interface OwnerPanelProps {
 export const OwnerPanel: React.FC<OwnerPanelProps> = ({
   stores,
   staff,
-  history,
   onNavigate,
   currentUser,
 }) => {
   const { t } = useTranslation(['dashboard', 'common']);
 
-  // Today's stats
-  const todayStats = useMemo(() => {
-    const today = history.filter(s => s.endTime && isSameDay(s.endTime, Date.now()));
-    const revenue = today.reduce((acc, s) => acc + (s.totalAmount || 0) + ((s.tipAmount as number) || 0), 0);
-    return { sessions: today.length, revenue };
-  }, [history]);
+  // Today's stats from dedicated API
+  const [todayStats, setTodayStats] = useState<TodaySummary>({ sessions: 0, revenue: 0, cash: 0, upi: 0, online: 0 });
+
+  useEffect(() => {
+    const businessId = currentUser?.businessId;
+    if (!businessId) return;
+
+    fetch(`/api/dashboard/today-summary?businessId=${businessId}`)
+      .then(res => res.json())
+      .then(json => {
+        if (json.success && json.data) {
+          setTodayStats(json.data);
+        }
+      })
+      .catch(err => console.error('Failed to fetch today summary:', err));
+  }, [currentUser?.businessId]);
 
   // Active staff
   const activeStaffCount = useMemo(() => {
@@ -178,6 +192,15 @@ export const OwnerPanel: React.FC<OwnerPanelProps> = ({
               <p className="text-lg sm:text-2xl font-black text-white mt-0.5">₹{todayStats.revenue.toLocaleString('en-IN')}</p>
             </div>
           </div>
+          {todayStats.revenue > 0 && (
+            <p className="text-[9px] sm:text-[10px] text-indigo-300/60 mt-1.5">
+              {todayStats.cash > 0 && `Cash ₹${todayStats.cash.toLocaleString('en-IN')}`}
+              {todayStats.cash > 0 && todayStats.upi > 0 && ' · '}
+              {todayStats.upi > 0 && `UPI ₹${todayStats.upi.toLocaleString('en-IN')}`}
+              {(todayStats.cash > 0 || todayStats.upi > 0) && todayStats.online > 0 && ' · '}
+              {todayStats.online > 0 && `Online ₹${todayStats.online.toLocaleString('en-IN')}`}
+            </p>
+          )}
         </div>
 
         <div className="min-w-0 bg-gradient-to-br from-emerald-600/20 to-emerald-900/30 rounded-2xl p-3 sm:p-4 border border-emerald-500/30">

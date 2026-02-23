@@ -3012,7 +3012,6 @@ const App: React.FC = () => {
                       <OwnerPanel
                         stores={barber.stores}
                         staff={barber.staff}
-                        history={barber.history}
                         onNavigate={(view) => setViewMode(view as ViewMode)}
                         currentUser={barber.currentUser}
                       />
