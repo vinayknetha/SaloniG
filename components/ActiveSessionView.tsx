@@ -670,6 +670,8 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
   // ---------------------
 
   const allCompleted = session.services.length > 0 && session.services.every(s => s.status === ServiceStatus.COMPLETED);
+  const hasPendingServices = session.services.some(s => s.status === ServiceStatus.PENDING);
+  const hasInProgressServices = session.services.some(s => s.status === ServiceStatus.IN_PROGRESS);
   const isFullyPaid = Math.abs(balanceRemaining) < 0.01;
   const discountReasonMissing = discountPercent > 0 && !discountReason.trim();
 
@@ -817,6 +819,25 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
           </button>
         </div>
 
+        {hasServices && !allCompleted && (
+          <div className={`flex items-center gap-3 px-4 py-3 rounded-xl border text-sm ${
+            hasPendingServices && !hasInProgressServices
+              ? 'bg-indigo-500/10 border-indigo-500/30 text-indigo-300'
+              : hasInProgressServices
+              ? 'bg-orange-500/10 border-orange-500/30 text-orange-300'
+              : 'bg-slate-800 border-slate-700 text-slate-400'
+          }`}>
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            <span>
+              {hasPendingServices && !hasInProgressServices
+                ? t('services.hintStart', 'Tap "Start Service" on each service to begin, then "End Service" when done.')
+                : hasInProgressServices
+                ? t('services.hintEnd', 'Tap "End Service" when finished to complete the session.')
+                : ''}
+            </span>
+          </div>
+        )}
+
         {session.services.map((service, idx) => (
           <div key={`${service.id}-${idx}`} className={`p-3 sm:p-4 rounded-2xl border transition-all flex flex-col gap-3 ${getServiceStatusStyles(service.status)}`}>
             {/* Top Row: Service details */}
@@ -835,19 +856,19 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
                   </div>
                 ) : service.status === ServiceStatus.IN_PROGRESS ? (
                   <button
-                    className="flex items-center gap-2 px-3 py-1.5 bg-orange-500 hover:bg-orange-400 rounded-xl transition-all active:scale-95"
+                    className="flex items-center gap-2.5 px-5 py-3 bg-orange-500 hover:bg-orange-400 rounded-xl transition-all active:scale-95 shadow-lg shadow-orange-500/25"
                     onClick={() => toggleServiceStatus(service.id)}
                   >
-                    <div className="w-4 h-4 rounded-full border-2 border-white border-t-transparent animate-spin" />
-                    <span className="text-xs font-bold text-white">{t('services.endService')}</span>
+                    <div className="w-5 h-5 rounded-full border-2 border-white border-t-transparent animate-spin" />
+                    <span className="text-sm font-bold text-white">{t('services.endService')}</span>
                   </button>
                 ) : (
                   <button
-                    className="flex items-center gap-2 px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 rounded-xl transition-all active:scale-95"
+                    className="flex items-center gap-2.5 px-5 py-3 bg-indigo-600 hover:bg-indigo-500 rounded-xl transition-all active:scale-95 shadow-lg shadow-indigo-500/25"
                     onClick={() => toggleServiceStatus(service.id)}
                   >
-                    <Circle className="w-4 h-4 text-white" />
-                    <span className="text-xs font-bold text-white">{t('services.startService')}</span>
+                    <Circle className="w-5 h-5 text-white" />
+                    <span className="text-sm font-bold text-white">{t('services.startService')}</span>
                   </button>
                 )}
                 <div className="min-w-0 flex-1">
