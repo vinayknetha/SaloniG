@@ -4,7 +4,7 @@ import { ActiveSession, Client, ServiceStatus, Service, SessionService, PaymentM
 import { AVAILABLE_SERVICES, formatCurrency } from '../constants';
 import { formatDuration } from '../utils/time';
 import { useTimezone } from '../src/hooks';
-import { CheckCircle2, Circle, Clock, Plus, IndianRupee, CreditCard, Banknote, Send, Check, Heart, Coins, AlertCircle, Trash2, UserX, XCircle, StickyNote, FileText, Mail, MessageSquare, Smartphone, X, Save, Receipt, Loader2, User, Phone, Star, Percent } from 'lucide-react';
+import { CheckCircle2, Circle, Clock, Plus, IndianRupee, CreditCard, Banknote, Send, Check, Heart, Coins, AlertCircle, Trash2, UserX, XCircle, StickyNote, FileText, Mail, MessageSquare, Smartphone, X, Save, Receipt, Loader2, User, Phone, Star, Percent, Search } from 'lucide-react';
 
 interface ActiveSessionViewProps {
   session: ActiveSession;
@@ -32,6 +32,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
   // Services state - load from API
   const [availableServices, setAvailableServices] = useState<Service[]>(AVAILABLE_SERVICES);
   const [loadingServices, setLoadingServices] = useState(false);
+  const [serviceSearch, setServiceSearch] = useState('');
 
   // Toggles & Completion State
   const [sendReview, setSendReview] = useState(true);
@@ -1221,8 +1222,26 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
           <div className="bg-slate-800 w-full max-w-lg rounded-3xl p-4 sm:p-6 shadow-2xl border border-slate-700 max-h-[80vh] overflow-y-auto">
             <div className="flex justify-between items-center mb-6">
               <h4 className="text-lg sm:text-xl font-bold">{t('services.availableServices')}</h4>
-              <button onClick={() => setShowAddService(false)} className="text-slate-500 hover:text-white text-2xl">&times;</button>
+              <button onClick={() => { setShowAddService(false); setServiceSearch(''); }} className="text-slate-500 hover:text-white text-2xl">&times;</button>
             </div>
+            {!loadingServices && availableServices.length > 0 && (
+              <div className="relative mb-4">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+                <input
+                  type="text"
+                  autoFocus
+                  value={serviceSearch}
+                  onChange={e => setServiceSearch(e.target.value)}
+                  placeholder={t('services.searchPlaceholder', 'Search services...')}
+                  className="w-full pl-10 pr-10 py-2.5 bg-slate-900 border border-slate-600 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+                />
+                {serviceSearch && (
+                  <button onClick={() => setServiceSearch('')} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white">
+                    <X className="w-4 h-4" />
+                  </button>
+                )}
+              </div>
+            )}
             <div className="space-y-3">
               {loadingServices ? (
                 <div className="flex items-center justify-center py-8">
@@ -1233,8 +1252,17 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
                 <div className="text-center py-8 text-slate-500">
                   <p>{t('services.noServicesAvailable')}</p>
                 </div>
-              ) : (
-                availableServices.map(s => {
+              ) : (() => {
+                const filtered = availableServices.filter(s => {
+                  if (!serviceSearch.trim()) return true;
+                  const term = serviceSearch.toLowerCase();
+                  return s.name.toLowerCase().includes(term) || (s.category && s.category.toLowerCase().includes(term));
+                });
+                return filtered.length === 0 ? (
+                  <div className="text-center py-8 text-slate-500">
+                    <p>{t('services.noSearchResults', 'No services match your search')}</p>
+                  </div>
+                ) : filtered.map(s => {
                   const isAlreadyAdded = session.services.some(existing => existing.id === s.id);
                   return (
                     <button key={s.id} onClick={() => !isAlreadyAdded && addService(s)} disabled={isAlreadyAdded} className={`w-full p-3 sm:p-4 border rounded-xl flex justify-between items-center transition-all group ${isAlreadyAdded ? 'bg-slate-800/50 border-slate-700 text-slate-500 cursor-not-allowed opacity-60' : 'bg-slate-700/50 hover:bg-indigo-600 border-slate-600 hover:border-indigo-400'}`}>
@@ -1249,8 +1277,8 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
                       <span className={`font-mono font-bold text-sm sm:text-base ${isAlreadyAdded ? 'text-slate-600' : 'group-hover:text-white text-indigo-400'}`}>{formatCurrency(s.price)}</span>
                     </button>
                   );
-                })
-              )}
+                });
+              })()}
             </div>
           </div>
         </div>
