@@ -4295,13 +4295,13 @@ app.get('/api/managers', async (req, res) => {
 
 app.get('/api/service-history', async (req, res) => {
   try {
-    const { employeeId, storeId, businessId } = req.query;
+    const { employeeId, storeId, businessId, date } = req.query;
     const pagination = parsePaginationParams(req.query);
 
     let whereClause = '';
     const params: any[] = [];
 
-    const conditions: string[] = [];
+    const conditions: string[] = ['sh.is_deleted = false'];
 
     if (businessId) {
       params.push(businessId);
@@ -4314,6 +4314,10 @@ app.get('/api/service-history', async (req, res) => {
     if (storeId) {
       params.push(storeId);
       conditions.push(`sh.store_id = $${params.length}`);
+    }
+    if (date && typeof date === 'string') {
+      params.push(date);
+      conditions.push(`DATE(sh.created_at) = $${params.length}::date`);
     }
 
     if (conditions.length > 0) {

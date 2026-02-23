@@ -70,7 +70,8 @@
       "Bash(git -C \"C:\\\\Users\\\\vinay\\\\source\\\\SaloniG\" log --oneline -5)",
       "Bash(git status:*)",
       "WebFetch(domain:salonify.freshdesk.com)",
-      "Bash(cmd /c \"taskkill /F /IM node.exe\")"
+      "Bash(cmd /c \"taskkill /F /IM node.exe\")",
+      "Bash(wmic process where \"ProcessId=58804\" get ProcessId,Name,CommandLine /FORMAT:LIST 2>&1 || tasklist /FI \"PID eq 58804\" /V 2>&1)"
     ]
   }
 }
