@@ -63,6 +63,7 @@ export const DiscountSettings: React.FC<DiscountSettingsProps> = ({ onClose, sto
           ...defaultSettings,
           ...data.data,
           allowedPercentages: data.data.allowedPercentages || defaultSettings.allowedPercentages,
+          maxDiscountPercentage: parseFloat(data.data.maxDiscountPercentage) || 30,
           storePermissions: data.data.storePermissions || [],
           employeePermissions: data.data.employeePermissions || [],
         });
