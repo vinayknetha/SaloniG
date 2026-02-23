@@ -5,7 +5,7 @@ import { formatDuration } from '../utils/time';
 import { isSameDay } from '../utils/date';
 import { formatCurrency } from '../constants';
 import { useTimezone } from '../src/hooks';
-import { Calendar, Clock, User, Banknote, IndianRupee, CreditCard, Heart, ChevronRight, ChevronLeft, TrendingUp, Loader2, Search, ArrowUpDown, ArrowDown, ArrowUp, LogIn, LogOut, Coffee, MapPin, Building2, FileText } from 'lucide-react';
+import { Calendar, Clock, User, Banknote, IndianRupee, CreditCard, Heart, ChevronRight, ChevronLeft, ChevronDown, ChevronUp, TrendingUp, Loader2, Search, ArrowUpDown, ArrowDown, ArrowUp, LogIn, LogOut, Coffee, MapPin, Building2, FileText, Smartphone } from 'lucide-react';
 import { ReceiptModal } from './ReceiptModal';
 
 interface ClockRecord {
@@ -31,16 +31,20 @@ interface ClockRecord {
 interface HistoryViewProps {
   history: ActiveSession[];
   employeeId?: string;
+  businessId?: string;
 }
 
-export const HistoryView: React.FC<HistoryViewProps> = ({ history: localHistory, employeeId }) => {
+export const HistoryView: React.FC<HistoryViewProps> = ({ history: localHistory, employeeId, businessId }) => {
   const { tz } = useTimezone();
   const [history, setHistory] = useState<ActiveSession[]>([]);
   const [clockRecords, setClockRecords] = useState<ClockRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedDate, setSelectedDate] = useState(new Date());
   const [searchQuery, setSearchQuery] = useState('');
-  const [sortOrder, setSortOrder] = useState<'newest' | 'oldest'>('newest');
+  const [sortField, setSortField] = useState<'time' | 'amount'>('time');
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
+  const [viewMode, setViewMode] = useState<'flat' | 'hourly'>('flat');
+  const [collapsedHours, setCollapsedHours] = useState<Set<string>>(new Set());
   const [receiptModal, setReceiptModal] = useState<{ open: boolean; session: ActiveSession | null; receipt: any | null }>({ open: false, session: null, receipt: null });
   const [stores, setStores] = useState<any[]>([]);
 
@@ -48,11 +52,12 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ history: localHistory,
     const fetchData = async () => {
       setLoading(true);
       try {
-        // Fetch service history
-        const historyUrl = employeeId
-          ? `/api/service-history?employeeId=${employeeId}`
-          : '/api/service-history';
-        const historyResponse = await fetch(historyUrl);
+        // Fetch service history with proper params (like CashManagement)
+        const dateStr = selectedDate.toISOString().split('T')[0];
+        const params = new URLSearchParams({ limit: '200', date: dateStr });
+        if (businessId) params.set('businessId', businessId);
+        if (employeeId) params.set('employeeId', employeeId);
+        const historyResponse = await fetch(`/api/service-history?${params}`);
         if (historyResponse.ok) {
           const result = await historyResponse.json();
           setHistory(Array.isArray(result) ? result : (result.data || []));
@@ -66,9 +71,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ history: localHistory,
           const clockResponse = await fetch(clockUrl);
           if (clockResponse.ok) {
             const clockResult = await clockResponse.json();
-            // Handle both { data: [...] } and direct array responses
             const records = clockResult.data || clockResult;
-            console.log('Clock records fetched:', records);
             setClockRecords(Array.isArray(records) ? records : []);
           } else {
             console.warn('Clock history fetch failed:', clockResponse.status);
@@ -83,7 +86,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ history: localHistory,
     };
 
     fetchData();
-  }, [employeeId, localHistory]);
+  }, [employeeId, businessId, selectedDate, localHistory]);
 
   // Fetch stores for receipt modal
   useEffect(() => {
@@ -155,37 +158,155 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ history: localHistory,
   const filteredHistory = useMemo(() => {
     if (!Array.isArray(history)) return [];
 
-    // Filter by date
-    let filtered = history.filter(session => {
-      const sessionDate = new Date(session.endTime || session.startTime);
-      return isSameDay(sessionDate, selectedDate);
-    });
+    // Server already filters by date via the `date` query param — no client-side date filter
+    let filtered = [...history];
 
-    // Filter by search query (name or phone)
+    // Enhanced search: client, service, staff, amount, payment method
     if (searchQuery.trim()) {
       const query = searchQuery.toLowerCase().trim();
       filtered = filtered.filter(session => {
         const clientName = session.client?.name?.toLowerCase() || '';
         const clientPhone = session.client?.phone || '';
-        return clientName.includes(query) || clientPhone.includes(query);
+        if (clientName.includes(query) || clientPhone.includes(query)) return true;
+        // Service names and categories
+        if (session.services?.some(s => s.name.toLowerCase().includes(query) || s.category?.toLowerCase().includes(query))) return true;
+        // Staff/employee name
+        if (session.employeeName?.toLowerCase().includes(query)) return true;
+        // Amount
+        if (String(session.totalAmount).includes(query)) return true;
+        // Payment method keywords
+        const sp = session.splitPayments;
+        if (query === 'cash' && (sp ? (sp[PaymentMethod.CASH] || 0) > 0 : session.paymentMethod === PaymentMethod.CASH)) return true;
+        if (query === 'upi' && (sp ? (sp[PaymentMethod.UPI] || 0) > 0 : session.paymentMethod === PaymentMethod.UPI)) return true;
+        if (query === 'card' && (sp ? (sp[PaymentMethod.ONLINE] || 0) > 0 : session.paymentMethod === PaymentMethod.ONLINE)) return true;
+        return false;
       });
     }
 
-    // Sort by time
+    // Sort by field and direction
     filtered.sort((a, b) => {
-      const timeA = a.endTime || a.startTime;
-      const timeB = b.endTime || b.startTime;
-      return sortOrder === 'newest' ? timeB - timeA : timeA - timeB;
+      const mul = sortDir === 'asc' ? 1 : -1;
+      if (sortField === 'time') {
+        return ((a.endTime || a.startTime) - (b.endTime || b.startTime)) * mul;
+      }
+      return ((a.totalAmount || 0) - (b.totalAmount || 0)) * mul;
     });
 
     return filtered;
-  }, [history, selectedDate, searchQuery, sortOrder]);
+  }, [history, selectedDate, searchQuery, sortField, sortDir]);
 
-  const totalEarnings = filteredHistory.reduce((sum, session) => 
-    sum + (session.totalAmount || 0) + ((session.tipAmount as number) || 0), 0
-  );
+  // Revenue calculation matching dashboard: splitPayments total minus tips
+  const totalEarnings = filteredHistory.reduce((sum, session) => {
+    const sp = session.splitPayments;
+    if (sp) {
+      const paymentsTotal = (sp[PaymentMethod.CASH] || 0) + (sp[PaymentMethod.UPI] || 0) + (sp[PaymentMethod.ONLINE] || 0);
+      return sum + paymentsTotal - ((session.tipAmount as number) || 0);
+    }
+    return sum + (session.totalAmount || 0);
+  }, 0);
+
+  const totalTips = filteredHistory.reduce((sum, session) => sum + ((session.tipAmount as number) || 0), 0);
 
   const totalServices = filteredHistory.reduce((sum, session) => sum + session.services.length, 0);
+
+  // Payment method breakdown
+  const paymentBreakdown = useMemo(() => {
+    let cash = 0, upi = 0, online = 0;
+    filteredHistory.forEach(session => {
+      const sp = session.splitPayments;
+      if (sp) {
+        cash += sp[PaymentMethod.CASH] || 0;
+        upi += sp[PaymentMethod.UPI] || 0;
+        online += sp[PaymentMethod.ONLINE] || 0;
+      } else {
+        const amt = (session.totalAmount || 0) + ((session.tipAmount as number) || 0);
+        if (session.paymentMethod === PaymentMethod.CASH) cash += amt;
+        else if (session.paymentMethod === PaymentMethod.UPI) upi += amt;
+        else if (session.paymentMethod === PaymentMethod.ONLINE) online += amt;
+      }
+    });
+    return { cash, upi, online };
+  }, [filteredHistory]);
+
+  // Sort handler
+  const handleSort = (field: 'time' | 'amount') => {
+    if (sortField === field) {
+      setSortDir(d => d === 'asc' ? 'desc' : 'asc');
+    } else {
+      setSortField(field);
+      setSortDir('desc');
+    }
+  };
+
+  // Hourly groups
+  type HourlyGroup = {
+    key: string;
+    label: string;
+    sessions: ActiveSession[];
+    totalRevenue: number;
+    tipAmount: number;
+    count: number;
+  };
+
+  const hourlyGroups = useMemo((): HourlyGroup[] => {
+    if (viewMode !== 'hourly') return [];
+    const groups = new Map<string, ActiveSession[]>();
+    filteredHistory.forEach(session => {
+      const d = new Date(session.endTime || session.startTime);
+      const hour = parseInt(d.toLocaleTimeString([], { hour: '2-digit', hour12: false, timeZone: tz }));
+      const key = String(hour).padStart(2, '0');
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key)!.push(session);
+    });
+    const formatHour = (h: number) => {
+      const suffix = h >= 12 ? 'PM' : 'AM';
+      const h12 = h === 0 ? 12 : h > 12 ? h - 12 : h;
+      return `${h12}:00 ${suffix}`;
+    };
+    return Array.from(groups.entries())
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([key, sessions]) => {
+        const hour = parseInt(key);
+        let totalRevenue = 0, tipAmount = 0;
+        sessions.forEach(s => {
+          totalRevenue += (s.totalAmount || 0) + ((s.tipAmount as number) || 0);
+          tipAmount += ((s.tipAmount as number) || 0);
+        });
+        return {
+          key,
+          label: `${formatHour(hour)} – ${formatHour((hour + 1) % 24)}`,
+          sessions,
+          totalRevenue,
+          tipAmount,
+          count: sessions.length,
+        };
+      });
+  }, [filteredHistory, viewMode, tz]);
+
+  // Quick stats for hourly mode
+  const hourlyStats = useMemo(() => {
+    if (hourlyGroups.length === 0) return null;
+    const peakGroup = hourlyGroups.reduce((best, g) => g.totalRevenue > best.totalRevenue ? g : best, hourlyGroups[0]);
+    const staffCounts = new Map<string, number>();
+    filteredHistory.forEach(s => {
+      const name = s.employeeName || 'Unknown';
+      staffCounts.set(name, (staffCounts.get(name) || 0) + 1);
+    });
+    let topStaff: { name: string; count: number } | null = null;
+    staffCounts.forEach((count, name) => {
+      if (!topStaff || count > topStaff.count) topStaff = { name, count };
+    });
+    return { peakGroup, topStaff };
+  }, [hourlyGroups, filteredHistory]);
+
+  const toggleHourCollapse = (key: string) => {
+    setCollapsedHours(prev => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  };
 
   if (loading) {
     return (
@@ -210,6 +331,86 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ history: localHistory,
     );
   }
 
+  const renderSessionCard = (session: ActiveSession) => {
+    const sessionTotal = (session.totalAmount || 0) + ((session.tipAmount as number) || 0);
+    const duration = session.endTime && session.startTime ? session.endTime - session.startTime : 0;
+    const sessionDate = new Date(session.endTime || session.startTime);
+    const time = sessionDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', timeZone: tz });
+    const dateStr = sessionDate.toLocaleDateString('en-IN', { timeZone: tz, day: '2-digit', month: 'short', year: 'numeric' });
+
+    return (
+      <div key={session.id} className="bg-slate-800/80 border border-slate-700 rounded-2xl p-4 sm:p-5 hover:border-slate-600 transition-colors">
+        <div className="flex flex-col sm:flex-row justify-between items-start mb-4 gap-4 sm:gap-0">
+          <div className="flex items-center gap-3 w-full sm:w-auto">
+            <div className="w-10 h-10 sm:w-12 sm:h-12 bg-indigo-500/20 rounded-xl flex items-center justify-center text-indigo-400 font-bold text-lg sm:text-xl shrink-0">
+              {(session.client?.name || 'G').charAt(0)}
+            </div>
+            <div className="min-w-0">
+              <h4 className="font-bold text-base sm:text-lg truncate">{session.client?.name}</h4>
+              <div className="flex items-center gap-3 text-xs text-slate-500 font-medium flex-wrap">
+                <span className="flex items-center gap-1"><Calendar className="w-3 h-3" /> {dateStr}</span>
+                <span className="flex items-center gap-1"><Clock className="w-3 h-3" /> {time}</span>
+                <span className="text-slate-600">({formatDuration(duration)})</span>
+                {session.employeeName && (
+                  <span className="flex items-center gap-1 text-violet-400"><User className="w-3 h-3" /> {session.employeeName}</span>
+                )}
+                {session.storeName && (
+                  <span className="flex items-center gap-1 text-cyan-400"><Building2 className="w-3 h-3" /> {session.storeName}</span>
+                )}
+              </div>
+            </div>
+          </div>
+          <div className="w-full sm:w-auto flex flex-row sm:flex-col justify-between sm:justify-start items-center sm:items-end border-t sm:border-t-0 border-slate-700/50 pt-3 sm:pt-0">
+            <span className="sm:hidden text-xs font-bold text-slate-500 uppercase tracking-wider">Total</span>
+            <div className="text-right">
+              <p className="text-xl font-black text-white">{formatCurrency(sessionTotal)}</p>
+              <div className="flex gap-1 justify-end mt-1">
+                {session.splitPayments?.[PaymentMethod.CASH] ? <Banknote className="w-3 h-3 text-indigo-400" /> : null}
+                {session.splitPayments?.[PaymentMethod.UPI] ? <IndianRupee className="w-3 h-3 text-orange-400" /> : null}
+                {session.splitPayments?.[PaymentMethod.ONLINE] ? <CreditCard className="w-3 h-3 text-green-400" /> : null}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="space-y-2 mb-4">
+          {session.services.map((s, idx) => (
+            <div key={idx} className="flex justify-between items-center text-xs sm:text-sm">
+              <span className="text-slate-400 truncate pr-4">{s.name}</span>
+              <span className="text-slate-300 font-mono shrink-0">{formatCurrency(s.price)}</span>
+            </div>
+          ))}
+        </div>
+
+        {(session.tipAmount as number) > 0 ? (
+          <div className="flex justify-between items-center py-2 border-t border-slate-700/50 text-xs sm:text-sm italic">
+            <span className="text-pink-400 flex items-center gap-1"><Heart className="w-3 h-3" /> Gratuity</span>
+            <span className="text-pink-400 font-mono">+{formatCurrency(session.tipAmount as number)}</span>
+          </div>
+        ) : null}
+
+        <div className="mt-3 pt-3 border-t border-slate-700/50 flex flex-wrap gap-2 items-center justify-between">
+          <div className="flex flex-wrap gap-2">
+            {Object.entries(session.splitPayments || {}).map(([method, amount]) => (
+              (amount as number) > 0 && (
+                <span key={method} className="text-[10px] uppercase font-black bg-slate-900/50 px-2 py-1 rounded-md text-slate-500 border border-slate-700/50">
+                  {method}: {formatCurrency(amount as number)}
+                </span>
+              )
+            ))}
+          </div>
+          <button
+            onClick={() => handleReceiptClick(session)}
+            className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 hover:border-emerald-500/50 rounded-lg text-xs font-bold text-emerald-400 transition-all"
+          >
+            <FileText className="w-3 h-3" />
+            <span>Receipt</span>
+          </button>
+        </div>
+      </div>
+    );
+  };
+
   return (
     <div className="max-w-4xl mx-auto p-4 space-y-6">
       {/* Date Picker - Same style as Galla tab */}
@@ -226,37 +427,68 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ history: localHistory,
         </button>
       </div>
 
-      {/* Search and Sort */}
-      <div className="flex gap-3">
+      {/* Search, Sort, and View Toggle */}
+      <div className="flex flex-wrap gap-3">
         {/* Search Input */}
-        <div className="flex-1 relative">
+        <div className="flex-1 min-w-[200px] relative">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500" />
           <input
             type="text"
-            placeholder="Search by name or phone..."
+            placeholder="Search client, service, phone..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             className="w-full bg-slate-800/50 border border-slate-700 rounded-xl py-2.5 pl-10 pr-4 text-sm text-white placeholder-slate-500 focus:border-indigo-500 outline-none transition-colors"
           />
         </div>
-        {/* Sort Button */}
-        <button
-          onClick={() => setSortOrder(prev => prev === 'newest' ? 'oldest' : 'newest')}
-          className="flex items-center gap-2 px-4 py-2.5 bg-slate-800/50 border border-slate-700 rounded-xl text-sm font-medium text-slate-300 hover:bg-slate-700 hover:text-white transition-colors"
-        >
-          {sortOrder === 'newest' ? (
-            <>
-              <ArrowDown className="w-4 h-4" />
-              <span className="hidden sm:inline">Newest</span>
-            </>
-          ) : (
-            <>
-              <ArrowUp className="w-4 h-4" />
-              <span className="hidden sm:inline">Oldest</span>
-            </>
-          )}
-        </button>
+        {/* Sort Buttons */}
+        <div className="flex bg-slate-800/50 border border-slate-700 rounded-xl overflow-hidden">
+          <button
+            onClick={() => handleSort('time')}
+            className={`flex items-center gap-1 px-3 py-2.5 text-xs font-bold transition-colors ${sortField === 'time' ? 'text-indigo-400 bg-indigo-500/10' : 'text-slate-400 hover:text-white'}`}
+          >
+            <Clock className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Time</span>
+            {sortField === 'time' && (sortDir === 'asc' ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />)}
+          </button>
+          <button
+            onClick={() => handleSort('amount')}
+            className={`flex items-center gap-1 px-3 py-2.5 text-xs font-bold transition-colors border-l border-slate-700 ${sortField === 'amount' ? 'text-indigo-400 bg-indigo-500/10' : 'text-slate-400 hover:text-white'}`}
+          >
+            <IndianRupee className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Amount</span>
+            {sortField === 'amount' && (sortDir === 'asc' ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />)}
+          </button>
+        </div>
+        {/* View Toggle */}
+        <div className="flex bg-slate-800/50 border border-slate-700 p-0.5 rounded-xl">
+          <button
+            onClick={() => { setViewMode('flat'); setCollapsedHours(new Set()); }}
+            className={`px-3 py-2 rounded-lg text-xs font-bold transition-all ${viewMode === 'flat' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}`}
+          >Flat</button>
+          <button
+            onClick={() => setViewMode('hourly')}
+            className={`px-3 py-2 rounded-lg text-xs font-bold transition-all ${viewMode === 'hourly' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}`}
+          >Hourly</button>
+        </div>
       </div>
+
+      {/* Quick Stats (hourly mode) */}
+      {viewMode === 'hourly' && hourlyStats && (
+        <div className="flex flex-wrap gap-2">
+          {hourlyStats.peakGroup && (
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-bold bg-amber-500/10 text-amber-400 px-3 py-1.5 rounded-lg border border-amber-500/20">
+              <TrendingUp className="w-3 h-3" />
+              Peak: {hourlyStats.peakGroup.label} ({formatCurrency(hourlyStats.peakGroup.totalRevenue)})
+            </span>
+          )}
+          {hourlyStats.topStaff && (
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-bold bg-indigo-500/10 text-indigo-400 px-3 py-1.5 rounded-lg border border-indigo-500/20">
+              <User className="w-3 h-3" />
+              Top Staff: {hourlyStats.topStaff.name} ({hourlyStats.topStaff.count} sessions)
+            </span>
+          )}
+        </div>
+      )}
 
       {/* Clock In/Out Card */}
       {employeeId && (
@@ -452,20 +684,45 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ history: localHistory,
       )}
 
       {/* Summary Card */}
-      <div className="bg-gradient-to-br from-indigo-900/40 to-slate-900 border border-indigo-500/20 rounded-3xl p-5 sm:p-6 flex justify-between items-center shadow-2xl">
-        <div>
-          <p className="text-indigo-300 text-[10px] sm:text-xs font-bold uppercase tracking-widest mb-1">{isToday ? "Today's Revenue" : "Day's Revenue"}</p>
-          <h2 className="text-3xl sm:text-4xl font-black text-white flex items-baseline gap-1">
-            {formatCurrency(totalEarnings)}
-          </h2>
-        </div>
-        <div className="text-right">
-          <div className="flex items-center justify-end gap-2 text-green-400 font-bold mb-1">
-            <TrendingUp className="w-4 h-4" />
-            <span className="text-sm sm:text-base">{filteredHistory.length} Sessions</span>
+      <div className="bg-gradient-to-br from-indigo-900/40 to-slate-900 border border-indigo-500/20 rounded-3xl p-5 sm:p-6 shadow-2xl">
+        <div className="flex justify-between items-center">
+          <div>
+            <p className="text-indigo-300 text-[10px] sm:text-xs font-bold uppercase tracking-widest mb-1">{isToday ? "Today's Revenue" : "Day's Revenue"}</p>
+            <h2 className="text-3xl sm:text-4xl font-black text-white flex items-baseline gap-1">
+              {formatCurrency(totalEarnings)}
+            </h2>
           </div>
-          <p className="text-slate-500 text-[10px] sm:text-xs font-medium">{totalServices} Services total</p>
+          <div className="text-right">
+            <div className="flex items-center justify-end gap-2 text-green-400 font-bold mb-1">
+              <TrendingUp className="w-4 h-4" />
+              <span className="text-sm sm:text-base">{filteredHistory.length} Sessions</span>
+            </div>
+            <p className="text-slate-500 text-[10px] sm:text-xs font-medium">{totalServices} Services total</p>
+            {totalTips > 0 && (
+              <p className="text-amber-400 text-[10px] sm:text-xs font-bold mt-0.5">Tips: {formatCurrency(totalTips)}</p>
+            )}
+          </div>
         </div>
+        {/* Payment Breakdown */}
+        {(paymentBreakdown.cash > 0 || paymentBreakdown.upi > 0 || paymentBreakdown.online > 0) && (
+          <div className="flex flex-wrap gap-3 mt-3 pt-3 border-t border-indigo-500/20">
+            {paymentBreakdown.cash > 0 && (
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-emerald-400">
+                <Banknote className="w-3 h-3" /> Cash {formatCurrency(paymentBreakdown.cash)}
+              </span>
+            )}
+            {paymentBreakdown.upi > 0 && (
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-orange-400">
+                <Smartphone className="w-3 h-3" /> UPI {formatCurrency(paymentBreakdown.upi)}
+              </span>
+            )}
+            {paymentBreakdown.online > 0 && (
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-blue-400">
+                <CreditCard className="w-3 h-3" /> Card {formatCurrency(paymentBreakdown.online)}
+              </span>
+            )}
+          </div>
+        )}
       </div>
 
       <h3 className="text-lg font-bold px-2">Service History</h3>
@@ -475,84 +732,40 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ history: localHistory,
           <div className="text-center py-10 px-4">
             <p className="text-slate-500">{searchQuery ? 'No sessions match your search.' : 'No sessions found for the selected date.'}</p>
           </div>
-        ) : filteredHistory.map((session) => {
-          const sessionTotal = (session.totalAmount || 0) + ((session.tipAmount as number) || 0);
-          const duration = session.endTime && session.startTime ? session.endTime - session.startTime : 0;
-          const sessionDate = new Date(session.endTime || session.startTime);
-          const time = sessionDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', timeZone: tz });
-          const dateStr = sessionDate.toLocaleDateString('en-IN', { timeZone: tz, day: '2-digit', month: 'short', year: 'numeric' });
-
-          return (
-            <div key={session.id} className="bg-slate-800/80 border border-slate-700 rounded-2xl p-4 sm:p-5 hover:border-slate-600 transition-colors">
-              <div className="flex flex-col sm:flex-row justify-between items-start mb-4 gap-4 sm:gap-0">
-                <div className="flex items-center gap-3 w-full sm:w-auto">
-                  <div className="w-10 h-10 sm:w-12 sm:h-12 bg-indigo-500/20 rounded-xl flex items-center justify-center text-indigo-400 font-bold text-lg sm:text-xl shrink-0">
-                    {(session.client?.name || 'G').charAt(0)}
-                  </div>
-                  <div className="min-w-0">
-                    <h4 className="font-bold text-base sm:text-lg truncate">{session.client?.name}</h4>
-                    <div className="flex items-center gap-3 text-xs text-slate-500 font-medium flex-wrap">
-                      <span className="flex items-center gap-1"><Calendar className="w-3 h-3" /> {dateStr}</span>
-                      <span className="flex items-center gap-1"><Clock className="w-3 h-3" /> {time}</span>
-                      <span className="text-slate-600">({formatDuration(duration)})</span>
-                      {session.storeName && (
-                        <span className="flex items-center gap-1 text-cyan-400"><Building2 className="w-3 h-3" /> {session.storeName}</span>
-                      )}
-                    </div>
-                  </div>
-                </div>
-                <div className="w-full sm:w-auto flex flex-row sm:flex-col justify-between sm:justify-start items-center sm:items-end border-t sm:border-t-0 border-slate-700/50 pt-3 sm:pt-0">
-                  <span className="sm:hidden text-xs font-bold text-slate-500 uppercase tracking-wider">Total</span>
-                  <div className="text-right">
-                    <p className="text-xl font-black text-white">{formatCurrency(sessionTotal)}</p>
-                    <div className="flex gap-1 justify-end mt-1">
-                      {session.splitPayments?.[PaymentMethod.CASH] ? <Banknote className="w-3 h-3 text-indigo-400" /> : null}
-                      {session.splitPayments?.[PaymentMethod.UPI] ? <IndianRupee className="w-3 h-3 text-orange-400" /> : null}
-                      {session.splitPayments?.[PaymentMethod.ONLINE] ? <CreditCard className="w-3 h-3 text-green-400" /> : null}
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <div className="space-y-2 mb-4">
-                {session.services.map((s, idx) => (
-                  <div key={idx} className="flex justify-between items-center text-xs sm:text-sm">
-                    <span className="text-slate-400 truncate pr-4">{s.name}</span>
-                    <span className="text-slate-300 font-mono shrink-0">{formatCurrency(s.price)}</span>
-                  </div>
-                ))}
-              </div>
-
-              {/* Tip amount - check > 0 directly to avoid rendering 0 */}
-              {(session.tipAmount as number) > 0 ? (
-                <div className="flex justify-between items-center py-2 border-t border-slate-700/50 text-xs sm:text-sm italic">
-                  <span className="text-pink-400 flex items-center gap-1"><Heart className="w-3 h-3" /> Gratuity</span>
-                  <span className="text-pink-400 font-mono">+{formatCurrency(session.tipAmount as number)}</span>
-                </div>
-              ) : null}
-
-              <div className="mt-3 pt-3 border-t border-slate-700/50 flex flex-wrap gap-2 items-center justify-between">
-                <div className="flex flex-wrap gap-2">
-                  {Object.entries(session.splitPayments || {}).map(([method, amount]) => (
-                    (amount as number) > 0 && (
-                      <span key={method} className="text-[10px] uppercase font-black bg-slate-900/50 px-2 py-1 rounded-md text-slate-500 border border-slate-700/50">
-                        {method}: {formatCurrency(amount as number)}
-                      </span>
-                    )
-                  ))}
-                </div>
-                {/* Receipt Button */}
+        ) : viewMode === 'hourly' ? (
+          /* Hourly grouped view */
+          hourlyGroups.map(group => {
+            const isCollapsed = collapsedHours.has(group.key);
+            return (
+              <div key={`hour-${group.key}`}>
+                {/* Hour group header */}
                 <button
-                  onClick={() => handleReceiptClick(session)}
-                  className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 hover:border-emerald-500/50 rounded-lg text-xs font-bold text-emerald-400 transition-all"
+                  onClick={() => toggleHourCollapse(group.key)}
+                  className="w-full flex items-center justify-between bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 hover:bg-slate-700/50 transition-colors mb-2"
                 >
-                  <FileText className="w-3 h-3" />
-                  <span>Receipt</span>
+                  <div className="flex items-center gap-2">
+                    {isCollapsed ? <ChevronRight className="w-4 h-4 text-slate-500" /> : <ChevronDown className="w-4 h-4 text-indigo-400" />}
+                    <span className="font-bold text-white text-sm">{group.label}</span>
+                    <span className="text-xs text-slate-500 font-bold">{group.count} session{group.count !== 1 ? 's' : ''}</span>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <span className="text-xs font-mono font-bold text-green-400">{formatCurrency(group.totalRevenue)}</span>
+                    {group.tipAmount > 0 && <span className="text-xs font-mono font-bold text-amber-400">Tips: {formatCurrency(group.tipAmount)}</span>}
+                  </div>
                 </button>
+                {/* Session cards inside group */}
+                {!isCollapsed && (
+                  <div className="space-y-3 ml-2 pl-4 border-l-2 border-indigo-500/20">
+                    {group.sessions.map(session => renderSessionCard(session))}
+                  </div>
+                )}
               </div>
-            </div>
-          );
-        })}
+            );
+          })
+        ) : (
+          /* Flat view */
+          filteredHistory.map(session => renderSessionCard(session))
+        )}
       </div>
 
       {/* Receipt Modal */}
