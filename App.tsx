@@ -1541,6 +1541,12 @@ const App: React.FC = () => {
 
   // --- Session Logic ---
   const handleStartSession = async (client: Client, type: SessionType) => {
+    // Prevent starting a session while on break
+    if (barber.status === BarberStatus.ON_BREAK) {
+      toast.warning(t('session:break.cannotStart', 'On Break'), t('session:break.resumeFirst', 'Please resume from break before attending a customer.'));
+      return;
+    }
+
     const staffId = barber.currentUser?.staffId || barber.currentUser?.id;
     const storeId = barber.currentUser?.storeId;
 

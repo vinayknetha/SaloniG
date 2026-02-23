@@ -8199,15 +8199,19 @@ app.post('/api/active-session', async (req, res) => {
     const today = new Date().toISOString().split('T')[0];
     
     const clockResult = await pool.query(`
-      SELECT current_working_store_id, store_id
+      SELECT current_working_store_id, store_id, break_start_time
       FROM employee_clock_records
-      WHERE staff_id = $1 AND clock_date = $2 AND status = 'clocked_in' 
+      WHERE staff_id = $1 AND clock_date = $2 AND status = 'clocked_in'
         AND clock_out_time IS NULL AND is_deleted = false
       ORDER BY clock_in_time DESC
       LIMIT 1
     `, [staffId, today]);
 
     if (clockResult.rows.length > 0) {
+      // Prevent starting a session while on break
+      if (clockResult.rows[0].break_start_time) {
+        return res.status(400).json({ error: 'Cannot start a session while on break. Please resume from break first.' });
+      }
       // Use current working store from clock record (may differ from original clock-in store)
       effectiveStoreId = clockResult.rows[0].current_working_store_id || clockResult.rows[0].store_id;
       console.log('Using current working store from clock record:', effectiveStoreId);
