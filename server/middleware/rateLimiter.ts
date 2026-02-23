@@ -9,7 +9,7 @@ const isDev = process.env.NODE_ENV === 'development';
  */
 export const apiLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
-  max: isDev ? 10000 : 500, // High limit in dev, 500 in production
+  max: isDev ? 10000 : 2000, // High limit in dev, 2000 in production
   message: {
     success: false,
     error: 'RATE_LIMIT_EXCEEDED',
@@ -28,7 +28,7 @@ export const apiLimiter = rateLimit({
  */
 export const writeLimiter = rateLimit({
   windowMs: 60 * 1000, // 1 minute
-  max: isDev ? 10000 : 50, // High limit in dev
+  max: isDev ? 10000 : 200, // High limit in dev
   message: {
     success: false,
     error: 'WRITE_RATE_LIMIT_EXCEEDED',
@@ -45,7 +45,7 @@ export const writeLimiter = rateLimit({
  */
 export const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
-  max: isDev ? 10000 : 5, // High limit in dev
+  max: isDev ? 10000 : 15, // High limit in dev
   message: {
     success: false,
     error: 'AUTH_RATE_LIMIT_EXCEEDED',
