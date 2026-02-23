@@ -11222,6 +11222,8 @@ app.get('/api/settings/discounts', async (req, res) => {
         allowed_percentages as "allowedPercentages",
         permission_scope as "permissionScope",
         require_reason as "requireReason",
+        allow_custom_amount as "allowCustomAmount",
+        max_discount_percentage as "maxDiscountPercentage",
         updated_at as "updatedAt"
       FROM discount_settings
       ${businessId ? 'WHERE business_id = $1' : ''}
@@ -11231,8 +11233,8 @@ app.get('/api/settings/discounts', async (req, res) => {
     if (result.rows.length === 0) {
       const insertParams = businessId ? [businessId] : [];
       result = await pool.query(`
-        INSERT INTO discount_settings (business_id, is_enabled, allowed_percentages, permission_scope, require_reason)
-        VALUES (${businessId ? '$1' : 'NULL'}, FALSE, '[5,10,15,20,25,30,40,50]'::jsonb, 'all_stores', TRUE)
+        INSERT INTO discount_settings (business_id, is_enabled, allowed_percentages, permission_scope, require_reason, allow_custom_amount, max_discount_percentage)
+        VALUES (${businessId ? '$1' : 'NULL'}, FALSE, '[5,10,15,20,25,30,40,50]'::jsonb, 'all_stores', TRUE, FALSE, 30)
         RETURNING
           setting_id as "settingId",
           business_id as "businessId",
@@ -11240,6 +11242,8 @@ app.get('/api/settings/discounts', async (req, res) => {
           allowed_percentages as "allowedPercentages",
           permission_scope as "permissionScope",
           require_reason as "requireReason",
+          allow_custom_amount as "allowCustomAmount",
+          max_discount_percentage as "maxDiscountPercentage",
           updated_at as "updatedAt"
       `, insertParams);
     }
@@ -11291,7 +11295,9 @@ app.put('/api/settings/discounts', writeLimiter, async (req, res) => {
       isEnabled: 'is_enabled',
       allowedPercentages: 'allowed_percentages',
       permissionScope: 'permission_scope',
-      requireReason: 'require_reason'
+      requireReason: 'require_reason',
+      allowCustomAmount: 'allow_custom_amount',
+      maxDiscountPercentage: 'max_discount_percentage'
     };
 
     for (const [key, dbColumn] of Object.entries(fieldMap)) {
@@ -11358,6 +11364,8 @@ app.put('/api/settings/discounts', writeLimiter, async (req, res) => {
         allowed_percentages as "allowedPercentages",
         permission_scope as "permissionScope",
         require_reason as "requireReason",
+        allow_custom_amount as "allowCustomAmount",
+        max_discount_percentage as "maxDiscountPercentage",
         updated_at as "updatedAt"
     `, params);
 
@@ -11404,20 +11412,21 @@ app.get('/api/discount-eligibility', async (req, res) => {
     }
 
     const settingsResult = await pool.query(`
-      SELECT is_enabled, allowed_percentages, permission_scope
+      SELECT is_enabled, allowed_percentages, permission_scope, allow_custom_amount, max_discount_percentage
       FROM discount_settings
       WHERE business_id = $1
       LIMIT 1
     `, [businessId]);
 
     if (settingsResult.rows.length === 0 || !settingsResult.rows[0].is_enabled) {
-      return sendSuccess(res, { eligible: false, allowedPercentages: [] });
+      return sendSuccess(res, { eligible: false, allowedPercentages: [], allowCustomAmount: false, maxDiscountPercentage: 30 });
     }
 
-    const { allowed_percentages, permission_scope } = settingsResult.rows[0];
+    const { allowed_percentages, permission_scope, allow_custom_amount, max_discount_percentage } = settingsResult.rows[0];
+    const extraFields = { allowCustomAmount: allow_custom_amount || false, maxDiscountPercentage: parseFloat(max_discount_percentage) || 30 };
 
     if (permission_scope === 'all_stores') {
-      return sendSuccess(res, { eligible: true, allowedPercentages: allowed_percentages || [] });
+      return sendSuccess(res, { eligible: true, allowedPercentages: allowed_percentages || [], ...extraFields });
     }
 
     if (permission_scope === 'specific_stores' && storeId) {
@@ -11427,7 +11436,8 @@ app.get('/api/discount-eligibility', async (req, res) => {
       );
       return sendSuccess(res, {
         eligible: check.rows.length > 0,
-        allowedPercentages: check.rows.length > 0 ? (allowed_percentages || []) : []
+        allowedPercentages: check.rows.length > 0 ? (allowed_percentages || []) : [],
+        ...extraFields
       });
     }
 
@@ -11438,11 +11448,12 @@ app.get('/api/discount-eligibility', async (req, res) => {
       );
       return sendSuccess(res, {
         eligible: check.rows.length > 0,
-        allowedPercentages: check.rows.length > 0 ? (allowed_percentages || []) : []
+        allowedPercentages: check.rows.length > 0 ? (allowed_percentages || []) : [],
+        ...extraFields
       });
     }
 
-    sendSuccess(res, { eligible: false, allowedPercentages: [] });
+    sendSuccess(res, { eligible: false, allowedPercentages: [], allowCustomAmount: false, maxDiscountPercentage: 30 });
   } catch (error: any) {
     console.error('Error checking discount eligibility:', error);
     sendInternalError(res, 'Failed to check discount eligibility');

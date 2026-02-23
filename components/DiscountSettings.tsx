@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Percent, Store, Users, Check } from 'lucide-react';
+import { Percent, Store, Users, Check, IndianRupee } from 'lucide-react';
 import { useAuth } from '../src/contexts/AuthContext';
 import type { Store as StoreType, Employee } from '../types';
 
@@ -9,6 +9,8 @@ interface DiscountSettingsData {
   allowedPercentages: number[];
   permissionScope: 'all_stores' | 'specific_stores' | 'per_employee';
   requireReason: boolean;
+  allowCustomAmount: boolean;
+  maxDiscountPercentage: number;
   storePermissions: { storeId: string; storeName: string }[];
   employeePermissions: { staffId: string; staffName: string }[];
 }
@@ -26,6 +28,8 @@ const defaultSettings: DiscountSettingsData = {
   allowedPercentages: [5, 10, 15, 20, 25, 30, 40, 50],
   permissionScope: 'all_stores',
   requireReason: true,
+  allowCustomAmount: false,
+  maxDiscountPercentage: 30,
   storePermissions: [],
   employeePermissions: [],
 };
@@ -259,6 +263,56 @@ export const DiscountSettings: React.FC<DiscountSettingsProps> = ({ onClose, sto
                 );
               })}
             </div>
+          </div>
+        </div>
+
+        {/* Custom Amount & Max Discount */}
+        <div className={`bg-slate-800 rounded-xl shadow-sm border border-slate-700 overflow-hidden ${!settings.isEnabled ? 'opacity-50 pointer-events-none' : ''}`}>
+          <div className="px-4 py-3 border-b border-slate-700 bg-slate-800/50">
+            <div className="flex items-center">
+              <IndianRupee className="w-5 h-5 text-emerald-400 mr-2" />
+              <h2 className="text-base font-semibold text-white">Custom Amount Discount</h2>
+            </div>
+            <p className="text-xs text-slate-400 mt-1">Allow staff to enter a flat rupee amount as discount</p>
+          </div>
+          <div className="p-4 space-y-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sm font-medium text-white">Allow Custom Amount</p>
+                <p className="text-xs text-slate-400">Staff can type a rupee value instead of picking a percentage</p>
+              </div>
+              <button
+                onClick={() => setSettings(prev => ({ ...prev, allowCustomAmount: !prev.allowCustomAmount }))}
+                className={`relative inline-flex h-7 w-14 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ${
+                  settings.allowCustomAmount ? 'bg-emerald-600' : 'bg-slate-600'
+                }`}
+              >
+                <span
+                  className={`pointer-events-none inline-block h-6 w-6 transform rounded-full bg-white shadow ring-0 transition duration-200 ${
+                    settings.allowCustomAmount ? 'translate-x-7' : 'translate-x-0'
+                  }`}
+                />
+              </button>
+            </div>
+            {settings.allowCustomAmount && (
+              <div>
+                <label className="block text-sm font-medium text-white mb-2">Maximum Discount Percentage</label>
+                <div className="flex items-center gap-3">
+                  <input
+                    type="number"
+                    min={1}
+                    max={100}
+                    value={settings.maxDiscountPercentage}
+                    onChange={(e) => {
+                      const val = Math.min(100, Math.max(1, Number(e.target.value) || 1));
+                      setSettings(prev => ({ ...prev, maxDiscountPercentage: val }));
+                    }}
+                    className="w-24 bg-slate-900 border border-slate-700 rounded-lg py-2 px-3 text-white text-center focus:border-emerald-500 outline-none"
+                  />
+                  <span className="text-sm text-slate-400">% of service total (caps both custom amounts and preset buttons)</span>
+                </div>
+              </div>
+            )}
           </div>
         </div>
 

@@ -98,6 +98,11 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
   const [allowedPercentages, setAllowedPercentages] = useState<number[]>([]);
   const [discountPercent, setDiscountPercent] = useState(0);
   const [discountReason, setDiscountReason] = useState('');
+  const [allowCustomAmount, setAllowCustomAmount] = useState(false);
+  const [maxDiscountPercentage, setMaxDiscountPercentage] = useState(30);
+  const [useCustomAmount, setUseCustomAmount] = useState(false);
+  const [customDiscountAmount, setCustomDiscountAmount] = useState('');
+  const [customDiscountError, setCustomDiscountError] = useState('');
 
   // Confirmation modal state
   const [confirmModal, setConfirmModal] = useState<{
@@ -244,6 +249,8 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
           if (data.success && data.data) {
             setDiscountEligible(data.data.eligible || false);
             setAllowedPercentages(data.data.allowedPercentages || []);
+            setAllowCustomAmount(data.data.allowCustomAmount || false);
+            setMaxDiscountPercentage(data.data.maxDiscountPercentage || 30);
           }
         }
       } catch { /* ignore */ }
@@ -261,7 +268,9 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
   // Fix: Explicitly type reduce callback parameters and cast Object.values to number array to resolve unknown type errors
   const serviceTotal: number = session.services.reduce((acc: number, s: SessionService) => acc + (s.status === ServiceStatus.NO_SHOW ? 0 : s.price), 0);
   // Discount applied before GST
-  const discountAmount: number = discountPercent > 0 ? Math.round(serviceTotal * discountPercent / 100) : 0;
+  const discountAmount: number = useCustomAmount && customDiscountAmount && !customDiscountError
+    ? Math.round(Number(customDiscountAmount))
+    : discountPercent > 0 ? Math.round(serviceTotal * discountPercent / 100) : 0;
   const discountedServiceTotal: number = serviceTotal - discountAmount;
   // Tax calculation (additive) — skip if GST toggle is off for this session; applied on discounted total
   const taxAmount: number = (billingSettings.gstEnabled && !gstSkipped) ? Math.round(discountedServiceTotal * billingSettings.gstRate / 100) : 0;
@@ -558,7 +567,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
     if (pendingCompletion) {
         setPendingCompletion(false);
         sendReceiptToClient(typeToUse, valueToUse);
-        onCompleteSession(PaymentMethod.CASH, sendReview, undefined, gstSkipped, discountPercent > 0 ? { discountPercentage: discountPercent, discountAmount, discountReason } : undefined);
+        onCompleteSession(PaymentMethod.CASH, sendReview, undefined, gstSkipped, hasActiveDiscount ? { discountPercentage: discountPercent, discountAmount, discountReason } : undefined);
     }
   };
 
@@ -645,9 +654,9 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
       previousPoints: isRewardsEligible ? (rewardsCustomer?.points || 0) : undefined,
       totalPointsBalance: isRewardsEligible ? (rewardsCustomer?.points || 0) + pointsPerVisit : undefined,
       customerCode,
-      discountPercentage: discountPercent > 0 ? discountPercent : undefined,
-      discountAmount: discountAmount > 0 ? discountAmount : undefined,
-      discountReason: discountPercent > 0 ? discountReason : undefined,
+      discountPercentage: hasActiveDiscount ? discountPercent : undefined,
+      discountAmount: hasActiveDiscount && discountAmount > 0 ? discountAmount : undefined,
+      discountReason: hasActiveDiscount ? discountReason : undefined,
     });
     
     // Store client for when receipt is closed, then show receipt
@@ -662,7 +671,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
     
     // Now complete the session
     if (pendingFinalClient) {
-      onCompleteSession(PaymentMethod.CASH, sendReview, pendingFinalClient, gstSkipped, discountPercent > 0 ? { discountPercentage: discountPercent, discountAmount, discountReason } : undefined);
+      onCompleteSession(PaymentMethod.CASH, sendReview, pendingFinalClient, gstSkipped, hasActiveDiscount ? { discountPercentage: discountPercent, discountAmount, discountReason } : undefined);
       setPendingFinalClient(null);
     }
   };
@@ -673,7 +682,8 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
   const hasPendingServices = session.services.some(s => s.status === ServiceStatus.PENDING);
   const hasInProgressServices = session.services.some(s => s.status === ServiceStatus.IN_PROGRESS);
   const isFullyPaid = Math.abs(balanceRemaining) < 0.01;
-  const discountReasonMissing = discountPercent > 0 && !discountReason.trim();
+  const hasActiveDiscount = useCustomAmount ? (Number(customDiscountAmount) > 0 && !customDiscountError) : discountPercent > 0;
+  const discountReasonMissing = hasActiveDiscount && !discountReason.trim();
 
   const hasServices = session.services.length > 0;
 
@@ -966,40 +976,121 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
       )}
 
       {/* Discount Section */}
-      {hasServices && discountEligible && allowedPercentages.length > 0 && (
+      {hasServices && discountEligible && (allowedPercentages.length > 0 || allowCustomAmount) && (
         <div className="bg-slate-800 p-4 sm:p-6 rounded-2xl border border-slate-700">
           <div className="flex items-center gap-2 mb-4 sm:mb-6">
             <Percent className="w-4 h-4 sm:w-5 sm:h-5 text-emerald-500" />
             <h3 className="text-lg sm:text-xl font-bold">Discount</h3>
           </div>
-          <div className="grid grid-cols-4 gap-2 mb-4">
-            {allowedPercentages.map((pct: number) => {
-              const calculated = Math.round(serviceTotal * pct / 100);
-              const isActive = discountPercent === pct;
-              return (
-                <button
-                  key={pct}
-                  onClick={() => {
-                    if (discountPercent === pct) {
+
+          {/* Mode toggle when custom amount is allowed */}
+          {allowCustomAmount && (
+            <div className="flex gap-2 mb-4">
+              <button
+                onClick={() => {
+                  setUseCustomAmount(false);
+                  setCustomDiscountAmount('');
+                  setCustomDiscountError('');
+                }}
+                className={`flex-1 py-2 rounded-xl border-2 text-sm font-bold transition-all ${
+                  !useCustomAmount
+                    ? 'bg-emerald-600 border-emerald-400 text-white'
+                    : 'bg-slate-700/50 border-slate-700 text-slate-400'
+                }`}
+              >
+                % Percentage
+              </button>
+              <button
+                onClick={() => {
+                  setUseCustomAmount(true);
+                  setDiscountPercent(0);
+                  setDiscountReason('');
+                }}
+                className={`flex-1 py-2 rounded-xl border-2 text-sm font-bold transition-all ${
+                  useCustomAmount
+                    ? 'bg-emerald-600 border-emerald-400 text-white'
+                    : 'bg-slate-700/50 border-slate-700 text-slate-400'
+                }`}
+              >
+                ₹ Custom
+              </button>
+            </div>
+          )}
+
+          {/* Percentage buttons */}
+          {!useCustomAmount && (
+            <div className="grid grid-cols-4 gap-2 mb-4">
+              {allowedPercentages
+                .filter((pct: number) => !allowCustomAmount || pct <= maxDiscountPercentage)
+                .map((pct: number) => {
+                const calculated = Math.round(serviceTotal * pct / 100);
+                const isActive = discountPercent === pct;
+                return (
+                  <button
+                    key={pct}
+                    onClick={() => {
+                      if (discountPercent === pct) {
+                        setDiscountPercent(0);
+                        setDiscountReason('');
+                      } else {
+                        setDiscountPercent(pct);
+                      }
+                    }}
+                    className={`py-2 sm:py-3 px-1 rounded-xl border-2 transition-all flex flex-col items-center justify-center gap-0.5 sm:gap-1 ${
+                      isActive
+                        ? 'bg-emerald-600 border-emerald-400 text-white'
+                        : 'bg-slate-700/50 border-slate-700 text-slate-400'
+                    }`}
+                  >
+                    <span className="font-black text-sm sm:text-lg">{pct}%</span>
+                    <span className="text-[9px] sm:text-[10px] uppercase font-bold opacity-80">-{formatCurrency(calculated)}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Custom rupee amount input */}
+          {useCustomAmount && (
+            <div className="mb-4">
+              <div className="relative">
+                <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
+                  <span className="text-slate-500 font-bold">₹</span>
+                </div>
+                <input
+                  type="number"
+                  min="0"
+                  placeholder="Enter discount amount"
+                  value={customDiscountAmount}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setCustomDiscountAmount(val);
+                    const amt = Number(val);
+                    if (!val || amt <= 0) {
+                      setCustomDiscountError('');
                       setDiscountPercent(0);
-                      setDiscountReason('');
+                      return;
+                    }
+                    const maxAmount = Math.round(serviceTotal * maxDiscountPercentage / 100);
+                    if (amt > maxAmount) {
+                      setCustomDiscountError(`Discount cannot exceed ${maxDiscountPercentage}% (₹${maxAmount})`);
+                      setDiscountPercent(0);
                     } else {
-                      setDiscountPercent(pct);
+                      setCustomDiscountError('');
+                      setDiscountPercent(Math.round(amt / serviceTotal * 10000) / 100);
                     }
                   }}
-                  className={`py-2 sm:py-3 px-1 rounded-xl border-2 transition-all flex flex-col items-center justify-center gap-0.5 sm:gap-1 ${
-                    isActive
-                      ? 'bg-emerald-600 border-emerald-400 text-white'
-                      : 'bg-slate-700/50 border-slate-700 text-slate-400'
-                  }`}
-                >
-                  <span className="font-black text-sm sm:text-lg">{pct}%</span>
-                  <span className="text-[9px] sm:text-[10px] uppercase font-bold opacity-80">-{formatCurrency(calculated)}</span>
-                </button>
-              );
-            })}
-          </div>
-          {discountPercent > 0 && (
+                  className="w-full bg-slate-900 border border-slate-700 rounded-xl py-3 pl-10 pr-4 focus:border-emerald-500 outline-none text-white placeholder-slate-600 text-sm sm:text-base"
+                />
+              </div>
+              {customDiscountError && (
+                <p className="text-red-400 text-xs mt-2">{customDiscountError}</p>
+              )}
+            </div>
+          )}
+
+          {/* Reason + summary for percentage mode */}
+          {!useCustomAmount && discountPercent > 0 && (
             <>
               <div className="relative mb-3">
                 <input
@@ -1013,6 +1104,25 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
               <div className="bg-emerald-500/10 border border-emerald-500/30 rounded-xl p-3 flex items-center justify-between">
                 <span className="text-emerald-400 text-sm font-bold">Discount {discountPercent}%</span>
                 <span className="text-emerald-300 font-black text-lg">-{formatCurrency(discountAmount)}</span>
+              </div>
+            </>
+          )}
+
+          {/* Reason + summary for custom amount mode */}
+          {useCustomAmount && Number(customDiscountAmount) > 0 && !customDiscountError && (
+            <>
+              <div className="relative mb-3">
+                <input
+                  type="text"
+                  placeholder="Reason for discount (required)"
+                  value={discountReason}
+                  onChange={(e) => setDiscountReason(e.target.value)}
+                  className="w-full bg-slate-900 border border-slate-700 rounded-xl py-3 pl-4 pr-4 focus:border-emerald-500 outline-none text-white placeholder-slate-600 text-sm sm:text-base"
+                />
+              </div>
+              <div className="bg-emerald-500/10 border border-emerald-500/30 rounded-xl p-3 flex items-center justify-between">
+                <span className="text-emerald-400 text-sm font-bold">Discount ₹{customDiscountAmount} ({Math.round(Number(customDiscountAmount) / serviceTotal * 100)}%)</span>
+                <span className="text-emerald-300 font-black text-lg">-{formatCurrency(Number(customDiscountAmount))}</span>
               </div>
             </>
           )}
@@ -1106,7 +1216,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
                 </div>
                 {discountAmount > 0 && (
                   <div className="flex justify-between items-center text-emerald-400 text-xs sm:text-sm">
-                    <span>Discount ({discountPercent}%)</span>
+                    <span>Discount {useCustomAmount ? `₹${customDiscountAmount}` : `(${discountPercent}%)`}</span>
                     <span className="font-mono">- {formatCurrency(discountAmount)}</span>
                   </div>
                 )}
