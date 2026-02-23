@@ -6354,11 +6354,17 @@ app.post('/api/staff', async (req, res) => {
     // Validate businessId exists and is not suspended
     if (!await validateBusinessId(businessId, res)) return;
 
-    // Hash password if provided (Quick Add mode)
+    // Hash password if provided (Quick Add mode), or auto-generate one
     let passwordHash: string | null = null;
+    let generatedPassword: string | null = null;
     if (password) {
       passwordHash = await bcrypt.hash(password, 12);
       console.log(`[Staff Create] Password provided, hash generated: ${passwordHash ? 'yes' : 'no'}, length: ${passwordHash?.length}`);
+    } else if (email && firstName) {
+      // Auto-generate default password: FirstName@123
+      generatedPassword = `${firstName.charAt(0).toUpperCase()}${firstName.slice(1).toLowerCase()}@123`;
+      passwordHash = await bcrypt.hash(generatedPassword, 12);
+      console.log(`[Staff Create] Auto-generated password for ${email}, hash generated: yes`);
     }
 
     let userId: string;
@@ -6401,7 +6407,12 @@ app.post('/api/staff', async (req, res) => {
               [existingRecord.staff_id, primaryStoreId]
             );
           }
-          return res.json({ id: existingRecord.staff_id, employeeCode: existingRecord.employee_code || `SM-STF-${Date.now().toString().slice(-6)}`, success: true });
+          const reactivateResponse: any = { id: existingRecord.staff_id, employeeCode: existingRecord.employee_code || `SM-STF-${Date.now().toString().slice(-6)}`, success: true };
+          if (generatedPassword && email) {
+            reactivateResponse.generatedPassword = generatedPassword;
+            reactivateResponse.email = email;
+          }
+          return res.json(reactivateResponse);
         }
       } else {
         const userResult = await pool.query(
@@ -6481,7 +6492,12 @@ app.post('/api/staff', async (req, res) => {
       }
     }
     
-    res.json({ id: staffId, employeeCode: staffResult.rows[0].employeeCode, success: true });
+    const response: any = { id: staffId, employeeCode: staffResult.rows[0].employeeCode, success: true };
+    if (generatedPassword && email) {
+      response.generatedPassword = generatedPassword;
+      response.email = email;
+    }
+    res.json(response);
   } catch (error: any) {
     console.error('Error creating staff:', error);
     console.error('[Staff Create] Error details - code:', error?.code, 'constraint:', error?.constraint, 'detail:', error?.detail);

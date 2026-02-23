@@ -2020,6 +2020,7 @@ const App: React.FC = () => {
           idProofUrl: newEmployee.idProofUrl,
           addressProofUrl: newEmployee.addressProofUrl,
           photoUrl: newEmployee.photoUrl,
+          password: (newEmployee as any).password,
           status: newEmployee.status,
           primaryStoreId: newEmployee.storeId,
           businessId: barber.currentUser?.businessId
@@ -2033,7 +2034,11 @@ const App: React.FC = () => {
           ...prev,
           staff: [...prev.staff, staffWithId]
         }));
-        toast.success('Staff Added', `${newEmployee.firstName} ${newEmployee.lastName} has been added successfully`);
+        if (result.generatedPassword && result.email) {
+          toast.success('Staff Added - Login Credentials', `${newEmployee.firstName} ${newEmployee.lastName} has been added.\n\nLogin Email: ${result.email}\nAuto-generated Password: ${result.generatedPassword}\n\nPlease share these credentials with the staff member.`);
+        } else {
+          toast.success('Staff Added', `${newEmployee.firstName} ${newEmployee.lastName} has been added successfully`);
+        }
       } else {
         const errorData = await response.json().catch(() => ({}));
         const errorMsg = errorData.error || 'Failed to add staff member';
