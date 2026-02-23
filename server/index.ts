@@ -4393,10 +4393,10 @@ app.post('/api/service-history', async (req, res) => {
 
     const sessionId = `sess_${Date.now()}`;
     const result = await pool.query(
-      `INSERT INTO service_history (id, client_id, client_name, client_phone, client_email, services, start_time, end_time, total_amount, tip_amount, payment_method, session_type, store_id, employee_id, employee_name, split_payments, gst_skipped, discount_percentage, discount_amount_checkout, discount_reason_checkout, discount_applied_by)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21)
+      `INSERT INTO service_history (id, client_id, client_name, client_phone, client_email, services, start_time, end_time, total_amount, tip_amount, payment_method, session_type, store_id, employee_id, employee_name, split_payments, gst_skipped, discount_percentage, discount_amount_checkout, discount_reason_checkout, discount_applied_by, original_amount)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22)
        RETURNING id`,
-      [sessionId, clientId, clientName, clientPhone, clientEmail, JSON.stringify(services), new Date(startTime), endTime ? new Date(endTime) : null, totalAmount, tipAmount || 0, paymentMethod, sessionType, storeId, employeeId, employeeName, splitPayments ? JSON.stringify(splitPayments) : null, gstSkipped || false, discountPercentage || 0, discountAmount || 0, discountReason || null, discountAppliedBy || null]
+      [sessionId, clientId, clientName, clientPhone, clientEmail, JSON.stringify(services), new Date(startTime), endTime ? new Date(endTime) : null, totalAmount, tipAmount || 0, paymentMethod, sessionType, storeId, employeeId, employeeName, splitPayments ? JSON.stringify(splitPayments) : null, gstSkipped || false, discountPercentage || 0, discountAmount || 0, discountReason || null, discountAppliedBy || null, discountAmount ? (totalAmount + discountAmount) : null]
     );
 
     // If appointmentId is provided, update the appointment status to completed

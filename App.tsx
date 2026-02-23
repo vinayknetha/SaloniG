@@ -1834,7 +1834,7 @@ const App: React.FC = () => {
           services: completedSession.services,
           startTime: completedSession.startTime,
           endTime,
-          totalAmount: completedSession.totalAmount || 0,
+          totalAmount: discountData?.discountAmount ? (completedSession.totalAmount || 0) - discountData.discountAmount : (completedSession.totalAmount || 0),
           tipAmount: completedSession.tipAmount || 0,
           paymentMethod: completedSession.paymentMethod || method,
           sessionType: completedSession.type || 'walk-in',
