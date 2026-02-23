@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { ActiveSession, Employee, Store, PaymentMethod, CashRequest, CashOp } from '../types';
 import { formatCurrency } from '../constants';
 import { isSameDay } from '../utils/date';
-import { Banknote, Calendar, ChevronLeft, ChevronRight, TrendingUp, Wallet, Building2, User, ArrowRight, HandCoins, ArrowDownCircle, ArrowUpCircle, Plus, Check, X, AlertCircle, Lock, Eye, Clock, Loader2, CreditCard, Smartphone } from 'lucide-react';
+import { Banknote, Calendar, ChevronLeft, ChevronRight, TrendingUp, Wallet, Building2, User, ArrowRight, HandCoins, ArrowDownCircle, ArrowUpCircle, Plus, Check, X, AlertCircle, Lock, Eye, Clock, Loader2, CreditCard, Smartphone, Search, ChevronDown, ChevronUp } from 'lucide-react';
 import { useToast } from '../src/contexts';
 import { useRoleBasedFiltering } from '../src/hooks/useRoleBasedFiltering';
 import { useTimezone } from '../src/hooks';
@@ -39,7 +39,12 @@ export const CashManagement: React.FC<CashManagementProps> = ({
   const [receiptModal, setReceiptModal] = useState<{ open: boolean; session: ActiveSession | null; receipt: any | null; loading: boolean }>({ open: false, session: null, receipt: null, loading: false });
   const [filterPayment, setFilterPayment] = useState<string>('all');
   const [filterBarber, setFilterBarber] = useState<string>('all');
-  
+  const [searchQuery, setSearchQuery] = useState('');
+  const [sortField, setSortField] = useState<'time' | 'amount'>('time');
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
+  const [viewMode, setViewMode] = useState<'flat' | 'hourly'>('flat');
+  const [collapsedHours, setCollapsedHours] = useState<Set<string>>(new Set());
+
   // Forms
   // Handle receipt view - fetch from DB API (read-only, never creates)
   const handleViewReceipt = async (session: ActiveSession) => {
@@ -71,7 +76,10 @@ export const CashManagement: React.FC<CashManagementProps> = ({
   useEffect(() => {
     const fetchSessions = async () => {
       try {
-        const response = await fetch('/api/service-history');
+        const dateStr = selectedDate.toISOString().split('T')[0];
+        const params = new URLSearchParams({ limit: '100', date: dateStr });
+        if (currentUser.businessId) params.set('businessId', currentUser.businessId);
+        const response = await fetch(`/api/service-history?${params}`);
         if (!response.ok) {
           throw new Error('Failed to load session data');
         }
@@ -84,7 +92,7 @@ export const CashManagement: React.FC<CashManagementProps> = ({
       }
     };
     fetchSessions();
-  }, [selectedDate]);
+  }, [selectedDate, currentUser.businessId]);
 
   // --- Date Logic ---
   const handlePrevDay = () => {
@@ -287,6 +295,130 @@ export const CashManagement: React.FC<CashManagementProps> = ({
     return filtered;
   }, [allTransactions, filterPayment, filterBarber]);
 
+  // Search
+  const searchedTransactions = useMemo(() => {
+    if (!searchQuery.trim()) return filteredTransactions;
+    const q = searchQuery.toLowerCase().trim();
+    return filteredTransactions.filter(txn => {
+      // Match description (client name for sessions, advance/expense desc)
+      if (txn.description.toLowerCase().includes(q)) return true;
+      // Match staff name
+      if (txn.person.toLowerCase().includes(q)) return true;
+      // Match amount
+      if (String(txn.amount).includes(q)) return true;
+      // Session-specific matches
+      if (txn.type === 'session') {
+        const session = txn.originalData as ActiveSession;
+        // Service names and categories
+        if (session.services?.some(s => s.name.toLowerCase().includes(q) || s.category?.toLowerCase().includes(q))) return true;
+        // Client phone
+        if (session.client?.phone?.includes(q)) return true;
+        // Payment method text
+        const sp = session.splitPayments;
+        if (q === 'cash' && (sp ? (sp[PaymentMethod.CASH] || 0) > 0 : session.paymentMethod === PaymentMethod.CASH)) return true;
+        if (q === 'upi' && (sp ? (sp[PaymentMethod.UPI] || 0) > 0 : session.paymentMethod === PaymentMethod.UPI)) return true;
+        if (q === 'card' && (sp ? (sp[PaymentMethod.ONLINE] || 0) > 0 : session.paymentMethod === PaymentMethod.ONLINE)) return true;
+      }
+      return false;
+    });
+  }, [filteredTransactions, searchQuery]);
+
+  // Sort
+  const sortedTransactions = useMemo(() => {
+    const sorted = [...searchedTransactions];
+    sorted.sort((a, b) => {
+      const mul = sortDir === 'asc' ? 1 : -1;
+      if (sortField === 'time') return (a.time - b.time) * mul;
+      return (a.amount - b.amount) * mul;
+    });
+    return sorted;
+  }, [searchedTransactions, sortField, sortDir]);
+
+  // Hourly groups
+  type HourlyGroup = {
+    key: string;
+    label: string;
+    transactions: TransactionItem[];
+    totalInflow: number;
+    totalOutflow: number;
+    netAmount: number;
+    tipAmount: number;
+    count: number;
+  };
+
+  const hourlyGroups = useMemo((): HourlyGroup[] => {
+    if (viewMode !== 'hourly') return [];
+    const groups = new Map<string, TransactionItem[]>();
+    sortedTransactions.forEach(txn => {
+      const d = new Date(txn.time);
+      const hour = parseInt(d.toLocaleTimeString([], { hour: '2-digit', hour12: false, timeZone: tz }));
+      const key = String(hour).padStart(2, '0');
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key)!.push(txn);
+    });
+    const formatHour = (h: number) => {
+      const suffix = h >= 12 ? 'PM' : 'AM';
+      const h12 = h === 0 ? 12 : h > 12 ? h - 12 : h;
+      return `${h12}:00 ${suffix}`;
+    };
+    return Array.from(groups.entries())
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([key, txns]) => {
+        const hour = parseInt(key);
+        let totalInflow = 0, totalOutflow = 0, tipAmount = 0;
+        txns.forEach(txn => {
+          if (txn.isOutflow) totalOutflow += txn.amount;
+          else totalInflow += txn.amount;
+          if (txn.type === 'session') {
+            tipAmount += ((txn.originalData as ActiveSession).tipAmount || 0);
+          }
+        });
+        return {
+          key,
+          label: `${formatHour(hour)} – ${formatHour((hour + 1) % 24)}`,
+          transactions: txns,
+          totalInflow,
+          totalOutflow,
+          netAmount: totalInflow - totalOutflow,
+          tipAmount,
+          count: txns.length,
+        };
+      });
+  }, [sortedTransactions, viewMode, tz]);
+
+  // Quick stats for hourly mode
+  const hourlyStats = useMemo(() => {
+    if (hourlyGroups.length === 0) return null;
+    const peakGroup = hourlyGroups.reduce((best, g) => g.totalInflow > best.totalInflow ? g : best, hourlyGroups[0]);
+    // Top staff by session count
+    const staffCounts = new Map<string, number>();
+    sortedTransactions.filter(t => t.type === 'session').forEach(t => {
+      staffCounts.set(t.person, (staffCounts.get(t.person) || 0) + 1);
+    });
+    let topStaff: { name: string; count: number } | null = null;
+    staffCounts.forEach((count, name) => {
+      if (!topStaff || count > topStaff.count) topStaff = { name, count };
+    });
+    return { peakGroup, topStaff };
+  }, [hourlyGroups, sortedTransactions]);
+
+  const toggleHourCollapse = (key: string) => {
+    setCollapsedHours(prev => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  };
+
+  const handleSort = (field: 'time' | 'amount') => {
+    if (sortField === field) {
+      setSortDir(d => d === 'asc' ? 'desc' : 'asc');
+    } else {
+      setSortField(field);
+      setSortDir(field === 'time' ? 'desc' : 'desc');
+    }
+  };
 
   // --- Calculations ---
 
@@ -559,14 +691,43 @@ export const CashManagement: React.FC<CashManagementProps> = ({
 
           {/* Transactions Table */}
           <div className="bg-slate-800/50 border border-slate-700 rounded-3xl overflow-hidden mt-2">
-             <div className="p-4 sm:p-6 border-b border-slate-700/50">
-                <div className="flex justify-between items-center mb-3">
-                  <h3 className="font-bold text-white text-lg">{t('labels.salesHistory')}</h3>
-                  <span className="text-xs font-bold text-slate-500 uppercase bg-slate-800 px-3 py-1 rounded-lg border border-slate-700">
-                     {t('labels.transactions', { count: filteredTransactions.length })}
-                  </span>
+             <div className="p-4 sm:p-6 border-b border-slate-700/50 space-y-3">
+                {/* Row 1: Title + count + view toggle */}
+                <div className="flex flex-wrap justify-between items-center gap-2">
+                  <div className="flex items-center gap-3">
+                    <h3 className="font-bold text-white text-lg">{t('labels.salesHistory')}</h3>
+                    <span className="text-xs font-bold text-slate-500 uppercase bg-slate-800 px-3 py-1 rounded-lg border border-slate-700">
+                       {sortedTransactions.length}
+                    </span>
+                  </div>
+                  <div className="flex bg-slate-800 p-0.5 rounded-lg border border-slate-700">
+                    <button
+                      onClick={() => { setViewMode('flat'); setCollapsedHours(new Set()); }}
+                      className={`px-3 py-1.5 rounded-md text-xs font-bold transition-all ${viewMode === 'flat' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}`}
+                    >Flat</button>
+                    <button
+                      onClick={() => setViewMode('hourly')}
+                      className={`px-3 py-1.5 rounded-md text-xs font-bold transition-all ${viewMode === 'hourly' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}`}
+                    >Hourly</button>
+                  </div>
                 </div>
+                {/* Row 2: Search + filters */}
                 <div className="flex flex-wrap gap-2">
+                  <div className="relative w-full sm:w-auto sm:flex-1 sm:max-w-xs">
+                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500" />
+                    <input
+                      type="text"
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      placeholder="Search client, service, phone..."
+                      className="w-full bg-slate-800 text-slate-300 text-xs font-bold border border-slate-700 rounded-lg pl-9 pr-3 py-2 focus:outline-none focus:border-indigo-500 placeholder:text-slate-600"
+                    />
+                    {searchQuery && (
+                      <button onClick={() => setSearchQuery('')} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-500 hover:text-white">
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
                   <select
                     value={filterPayment}
                     onChange={(e) => setFilterPayment(e.target.value)}
@@ -593,24 +754,59 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                   )}
                 </div>
              </div>
+
+             {/* Quick stats pills (hourly mode only) */}
+             {viewMode === 'hourly' && hourlyStats && (
+               <div className="px-4 sm:px-6 py-3 border-b border-slate-700/50 flex flex-col sm:flex-row gap-2">
+                 {hourlyStats.peakGroup && (
+                   <span className="inline-flex items-center gap-1.5 text-[11px] font-bold bg-amber-500/10 text-amber-400 px-3 py-1.5 rounded-lg border border-amber-500/20">
+                     <TrendingUp className="w-3 h-3" />
+                     Peak: {hourlyStats.peakGroup.label} ({formatCurrency(hourlyStats.peakGroup.totalInflow)})
+                   </span>
+                 )}
+                 {hourlyStats.topStaff && (
+                   <span className="inline-flex items-center gap-1.5 text-[11px] font-bold bg-indigo-500/10 text-indigo-400 px-3 py-1.5 rounded-lg border border-indigo-500/20">
+                     <User className="w-3 h-3" />
+                     Top Staff: {hourlyStats.topStaff.name} ({hourlyStats.topStaff.count} sessions)
+                   </span>
+                 )}
+               </div>
+             )}
+
              <div className="overflow-x-auto">
                <table className="w-full text-left text-sm">
                  <thead className="bg-slate-800 text-slate-400 uppercase font-bold text-xs">
                    <tr>
-                     <th className="px-6 py-4">{t('labels.time')}</th>
+                     <th
+                       className="px-6 py-4 cursor-pointer select-none hover:text-white transition-colors"
+                       onClick={() => handleSort('time')}
+                     >
+                       <span className="inline-flex items-center gap-1">
+                         {t('labels.time')}
+                         {sortField === 'time' && (sortDir === 'asc' ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />)}
+                       </span>
+                     </th>
                      <th className="px-6 py-4">Payment</th>
                      <th className="px-6 py-4">{t('labels.description', 'Description')}</th>
                      {(isOwner || isManager) && <th className="px-6 py-4">{t('labels.by', 'By')}</th>}
-                     <th className="px-6 py-4 text-right">{t('labels.amount')}</th>
+                     <th
+                       className="px-6 py-4 text-right cursor-pointer select-none hover:text-white transition-colors"
+                       onClick={() => handleSort('amount')}
+                     >
+                       <span className="inline-flex items-center gap-1 justify-end">
+                         {t('labels.amount')}
+                         {sortField === 'amount' && (sortDir === 'asc' ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />)}
+                       </span>
+                     </th>
                      {totals.tips > 0 && <th className="px-6 py-4 text-right">Tip</th>}
                      <th className="px-6 py-4 text-center">{t('labels.actions', 'Actions')}</th>
                    </tr>
                  </thead>
                  <tbody className="divide-y divide-slate-700/50">
-                   {filteredTransactions.length === 0 ? (
+                   {sortedTransactions.length === 0 ? (
                       <tr><td colSpan={7 + (totals.tips > 0 ? 1 : 0)} className="px-6 py-12 text-center text-slate-500 italic">{t('labels.noTransactions')}</td></tr>
-                   ) : (
-                      filteredTransactions.map(txn => {
+                   ) : viewMode === 'flat' ? (
+                      sortedTransactions.map(txn => {
                         const time = new Date(txn.time).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit', timeZone: tz});
                         const session = txn.type === 'session' ? txn.originalData as ActiveSession : null;
                         return (
@@ -665,6 +861,95 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                               )}
                             </td>
                           </tr>
+                        );
+                      })
+                   ) : (
+                      /* Hourly grouped view */
+                      hourlyGroups.map(group => {
+                        const isCollapsed = collapsedHours.has(group.key);
+                        const colCount = 5 + (isOwner || isManager ? 1 : 0) + (totals.tips > 0 ? 1 : 0);
+                        return (
+                          <React.Fragment key={`hour-${group.key}`}>
+                            {/* Hour group header */}
+                            <tr
+                              className="bg-slate-900/80 cursor-pointer hover:bg-slate-900 transition-colors"
+                              onClick={() => toggleHourCollapse(group.key)}
+                            >
+                              <td colSpan={colCount} className="px-6 py-3">
+                                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 sm:gap-4">
+                                  <div className="flex items-center gap-2">
+                                    {isCollapsed ? <ChevronRight className="w-4 h-4 text-slate-500" /> : <ChevronDown className="w-4 h-4 text-indigo-400" />}
+                                    <span className="font-bold text-white text-sm">{group.label}</span>
+                                    <span className="text-xs text-slate-500 font-bold">{group.count} txn{group.count !== 1 ? 's' : ''}</span>
+                                  </div>
+                                  <div className="flex flex-wrap items-center gap-3 ml-6 sm:ml-0">
+                                    <span className="text-xs font-mono font-bold text-green-400">+{formatCurrency(group.totalInflow)}</span>
+                                    {group.totalOutflow > 0 && <span className="text-xs font-mono font-bold text-red-400">-{formatCurrency(group.totalOutflow)}</span>}
+                                    {group.tipAmount > 0 && <span className="text-xs font-mono font-bold text-amber-400">Tips: {formatCurrency(group.tipAmount)}</span>}
+                                    <span className={`text-xs font-mono font-bold ${group.netAmount >= 0 ? 'text-indigo-400' : 'text-red-400'}`}>Net: {formatCurrency(group.netAmount)}</span>
+                                  </div>
+                                </div>
+                              </td>
+                            </tr>
+                            {/* Transaction rows (hidden when collapsed) */}
+                            {!isCollapsed && group.transactions.map(txn => {
+                              const time = new Date(txn.time).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit', timeZone: tz});
+                              const session = txn.type === 'session' ? txn.originalData as ActiveSession : null;
+                              return (
+                                <tr key={`${txn.type}-${txn.id}`} className="hover:bg-slate-800/80 transition-colors">
+                                  <td className="px-6 py-4 font-mono text-slate-400">{time}</td>
+                                  <td className="px-6 py-4">
+                                    {txn.type === 'session' && session && (() => {
+                                      const sp = session.splitPayments;
+                                      const hasCash = sp ? (sp[PaymentMethod.CASH] || 0) > 0 : session.paymentMethod === PaymentMethod.CASH;
+                                      const hasUpi = sp ? (sp[PaymentMethod.UPI] || 0) > 0 : session.paymentMethod === PaymentMethod.UPI;
+                                      const hasOnline = sp ? (sp[PaymentMethod.ONLINE] || 0) > 0 : session.paymentMethod === PaymentMethod.ONLINE;
+                                      const methods: React.ReactElement[] = [];
+                                      if (hasCash) methods.push(<span key="cash" className="inline-flex items-center gap-1 text-[10px] font-bold bg-emerald-500/10 text-emerald-400 px-2 py-1 rounded border border-emerald-500/20"><Banknote className="w-3 h-3" />Cash</span>);
+                                      if (hasUpi) methods.push(<span key="upi" className="inline-flex items-center gap-1 text-[10px] font-bold bg-orange-500/10 text-orange-400 px-2 py-1 rounded border border-orange-500/20"><Smartphone className="w-3 h-3" />UPI</span>);
+                                      if (hasOnline) methods.push(<span key="online" className="inline-flex items-center gap-1 text-[10px] font-bold bg-blue-500/10 text-blue-400 px-2 py-1 rounded border border-blue-500/20"><CreditCard className="w-3 h-3" />Card</span>);
+                                      if (methods.length === 0) methods.push(<span key="cash" className="inline-flex items-center gap-1 text-[10px] font-bold bg-emerald-500/10 text-emerald-400 px-2 py-1 rounded border border-emerald-500/20"><Banknote className="w-3 h-3" />Cash</span>);
+                                      return <div className="flex flex-wrap gap-1">{methods}</div>;
+                                    })()}
+                                    {txn.type === 'advance' && (
+                                      <span className="text-[10px] font-bold bg-purple-500/10 text-purple-400 px-2 py-1 rounded border border-purple-500/20">ADVANCE</span>
+                                    )}
+                                    {txn.type === 'expense' && (
+                                      <span className="text-[10px] font-bold bg-red-500/10 text-red-400 px-2 py-1 rounded border border-red-500/20">EXPENSE</span>
+                                    )}
+                                  </td>
+                                  <td className="px-6 py-4 font-bold text-white">{txn.description}</td>
+                                  {(isOwner || isManager) && (
+                                      <td className="px-6 py-4 text-slate-300">
+                                         <div className="flex items-center gap-2">
+                                           <User className="w-3 h-3 text-slate-500" />
+                                           {txn.person}
+                                         </div>
+                                      </td>
+                                  )}
+                                  <td className={`px-6 py-4 text-right font-mono font-bold ${txn.isOutflow ? 'text-red-400' : 'text-green-400'}`}>
+                                    {txn.isOutflow ? '-' : '+'}{formatCurrency(txn.amount)}
+                                  </td>
+                                  {totals.tips > 0 && (
+                                    <td className="px-6 py-4 text-right font-mono font-bold text-amber-400">
+                                      {session && (session.tipAmount || 0) > 0 ? formatCurrency(session.tipAmount || 0) : <span className="text-slate-600">-</span>}
+                                    </td>
+                                  )}
+                                  <td className="px-6 py-4 text-center">
+                                    {txn.type === 'session' && session && (
+                                      <button
+                                        onClick={() => handleViewReceipt(session)}
+                                        className="p-2 rounded-lg bg-slate-700/50 hover:bg-indigo-600 text-slate-400 hover:text-white transition-colors"
+                                        title={t('labels.viewReceipt', 'View Receipt')}
+                                      >
+                                        <Eye className="w-4 h-4" />
+                                      </button>
+                                    )}
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </React.Fragment>
                         );
                       })
                    )}
