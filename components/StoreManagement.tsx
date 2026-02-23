@@ -1105,7 +1105,7 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff,
                         const response = await fetch(`/api/stores/${editingStore.storeId || editingStore.id}/hours`, {
                           method: 'PUT',
                           headers: { 'Content-Type': 'application/json' },
-                          body: JSON.stringify({ operatingHours: storeTimings })
+                          body: JSON.stringify({ operatingHours: storeTimings, businessId })
                         });
                         if (response.ok) {
                           toast.success('Success', 'Operating hours saved!');
