@@ -37,6 +37,8 @@ export const CashManagement: React.FC<CashManagementProps> = ({
   const [isRequestModalOpen, setIsRequestModalOpen] = useState(false);
   const [isOpModalOpen, setIsOpModalOpen] = useState(false);
   const [receiptModal, setReceiptModal] = useState<{ open: boolean; session: ActiveSession | null; receipt: any | null; loading: boolean }>({ open: false, session: null, receipt: null, loading: false });
+  const [filterPayment, setFilterPayment] = useState<string>('all');
+  const [filterBarber, setFilterBarber] = useState<string>('all');
   
   // Forms
   // Handle receipt view - fetch from DB API (read-only, never creates)
@@ -262,6 +264,28 @@ export const CashManagement: React.FC<CashManagementProps> = ({
     // Sort by time descending (most recent first)
     return transactions.sort((a, b) => b.time - a.time);
   }, [viewSessions, viewRequests, viewOps, selectedDate]);
+
+  const filteredTransactions = useMemo(() => {
+    let filtered = allTransactions;
+    if (filterPayment !== 'all') {
+      filtered = filtered.filter(txn => {
+        if (txn.type === 'session') {
+          const session = txn.originalData as ActiveSession;
+          const sp = session.splitPayments;
+          if (filterPayment === 'CASH') return sp ? (sp[PaymentMethod.CASH] || 0) > 0 : session.paymentMethod === PaymentMethod.CASH;
+          if (filterPayment === 'UPI') return sp ? (sp[PaymentMethod.UPI] || 0) > 0 : session.paymentMethod === PaymentMethod.UPI;
+          if (filterPayment === 'ONLINE') return sp ? (sp[PaymentMethod.ONLINE] || 0) > 0 : session.paymentMethod === PaymentMethod.ONLINE;
+        }
+        if (txn.type === 'advance') return filterPayment === 'ADVANCE';
+        if (txn.type === 'expense') return filterPayment === 'EXPENSE';
+        return false;
+      });
+    }
+    if (filterBarber !== 'all') {
+      filtered = filtered.filter(txn => txn.person === filterBarber);
+    }
+    return filtered;
+  }, [allTransactions, filterPayment, filterBarber]);
 
 
   // --- Calculations ---
@@ -535,11 +559,39 @@ export const CashManagement: React.FC<CashManagementProps> = ({
 
           {/* Transactions Table */}
           <div className="bg-slate-800/50 border border-slate-700 rounded-3xl overflow-hidden mt-2">
-             <div className="p-4 sm:p-6 border-b border-slate-700/50 flex justify-between items-center">
-                <h3 className="font-bold text-white text-lg">{t('labels.salesHistory')}</h3>
-                <span className="text-xs font-bold text-slate-500 uppercase bg-slate-800 px-3 py-1 rounded-lg border border-slate-700">
-                   {t('labels.transactions', { count: allTransactions.length })}
-                </span>
+             <div className="p-4 sm:p-6 border-b border-slate-700/50">
+                <div className="flex justify-between items-center mb-3">
+                  <h3 className="font-bold text-white text-lg">{t('labels.salesHistory')}</h3>
+                  <span className="text-xs font-bold text-slate-500 uppercase bg-slate-800 px-3 py-1 rounded-lg border border-slate-700">
+                     {t('labels.transactions', { count: filteredTransactions.length })}
+                  </span>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <select
+                    value={filterPayment}
+                    onChange={(e) => setFilterPayment(e.target.value)}
+                    className="bg-slate-800 text-slate-300 text-xs font-bold border border-slate-700 rounded-lg px-3 py-2 focus:outline-none focus:border-indigo-500"
+                  >
+                    <option value="all">All Payments</option>
+                    <option value="CASH">Cash</option>
+                    <option value="UPI">UPI</option>
+                    <option value="ONLINE">Card</option>
+                    <option value="ADVANCE">Advance</option>
+                    <option value="EXPENSE">Expense</option>
+                  </select>
+                  {(isOwner || isManager) && (
+                    <select
+                      value={filterBarber}
+                      onChange={(e) => setFilterBarber(e.target.value)}
+                      className="bg-slate-800 text-slate-300 text-xs font-bold border border-slate-700 rounded-lg px-3 py-2 focus:outline-none focus:border-indigo-500"
+                    >
+                      <option value="all">All Staff</option>
+                      {[...new Set(allTransactions.map(t => t.person))].sort().map(name => (
+                        <option key={name} value={name}>{name}</option>
+                      ))}
+                    </select>
+                  )}
+                </div>
              </div>
              <div className="overflow-x-auto">
                <table className="w-full text-left text-sm">
@@ -555,10 +607,10 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                    </tr>
                  </thead>
                  <tbody className="divide-y divide-slate-700/50">
-                   {allTransactions.length === 0 ? (
+                   {filteredTransactions.length === 0 ? (
                       <tr><td colSpan={7 + (totals.tips > 0 ? 1 : 0)} className="px-6 py-12 text-center text-slate-500 italic">{t('labels.noTransactions')}</td></tr>
                    ) : (
-                      allTransactions.map(txn => {
+                      filteredTransactions.map(txn => {
                         const time = new Date(txn.time).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit', timeZone: tz});
                         const session = txn.type === 'session' ? txn.originalData as ActiveSession : null;
                         return (
@@ -570,7 +622,7 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                                 const hasCash = sp ? (sp[PaymentMethod.CASH] || 0) > 0 : session.paymentMethod === PaymentMethod.CASH;
                                 const hasUpi = sp ? (sp[PaymentMethod.UPI] || 0) > 0 : session.paymentMethod === PaymentMethod.UPI;
                                 const hasOnline = sp ? (sp[PaymentMethod.ONLINE] || 0) > 0 : session.paymentMethod === PaymentMethod.ONLINE;
-                                const methods: JSX.Element[] = [];
+                                const methods: React.ReactElement[] = [];
                                 if (hasCash) methods.push(<span key="cash" className="inline-flex items-center gap-1 text-[10px] font-bold bg-emerald-500/10 text-emerald-400 px-2 py-1 rounded border border-emerald-500/20"><Banknote className="w-3 h-3" />Cash</span>);
                                 if (hasUpi) methods.push(<span key="upi" className="inline-flex items-center gap-1 text-[10px] font-bold bg-orange-500/10 text-orange-400 px-2 py-1 rounded border border-orange-500/20"><Smartphone className="w-3 h-3" />UPI</span>);
                                 if (hasOnline) methods.push(<span key="online" className="inline-flex items-center gap-1 text-[10px] font-bold bg-blue-500/10 text-blue-400 px-2 py-1 rounded border border-blue-500/20"><CreditCard className="w-3 h-3" />Card</span>);
