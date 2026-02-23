@@ -1095,7 +1095,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
               <div className="relative mb-3">
                 <input
                   type="text"
-                  placeholder="Reason for discount (required)"
+                  placeholder="Reason for discount (optional)"
                   value={discountReason}
                   onChange={(e) => setDiscountReason(e.target.value)}
                   className="w-full bg-slate-900 border border-slate-700 rounded-xl py-3 pl-4 pr-4 focus:border-emerald-500 outline-none text-white placeholder-slate-600 text-sm sm:text-base"
@@ -1114,7 +1114,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
               <div className="relative mb-3">
                 <input
                   type="text"
-                  placeholder="Reason for discount (required)"
+                  placeholder="Reason for discount (optional)"
                   value={discountReason}
                   onChange={(e) => setDiscountReason(e.target.value)}
                   className="w-full bg-slate-900 border border-slate-700 rounded-xl py-3 pl-4 pr-4 focus:border-emerald-500 outline-none text-white placeholder-slate-600 text-sm sm:text-base"
@@ -1144,9 +1144,10 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
             ].map(method => {
               const currentValue = payments[method.id] || 0;
               const showError = isOverpaid && currentValue > 0;
-              
+              const showUnderpaid = allCompleted && !isFullyPaid && !isOverpaid;
+
               return (
-              <div key={method.id} className={`flex flex-col sm:flex-row items-stretch sm:items-center gap-3 sm:gap-4 bg-slate-900/50 p-3 sm:p-4 rounded-2xl border ${showError ? 'border-red-500/50 bg-red-500/5' : 'border-slate-700/50'}`}>
+              <div key={method.id} className={`flex flex-col sm:flex-row items-stretch sm:items-center gap-3 sm:gap-4 bg-slate-900/50 p-3 sm:p-4 rounded-2xl border ${showError ? 'border-red-500/50 bg-red-500/5' : showUnderpaid ? 'border-orange-500/50 bg-orange-500/5' : 'border-slate-700/50'}`}>
                 <div className="flex items-center gap-3 w-full sm:w-32">
                   <div className={`p-2 rounded-lg bg-${method.color}-500/10 text-${method.color}-400 shrink-0`}><method.icon className="w-5 h-5" /></div>
                   <span className="font-bold text-slate-300">{method.label}</span>
@@ -1154,7 +1155,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
                 <div className="flex-1 w-full flex flex-col gap-1">
                   <div className="flex gap-2">
                     <div className="relative flex-1">
-                      <div className={`absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none font-bold ${showError ? 'text-red-500' : 'text-slate-500'}`}>₹</div>
+                      <div className={`absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none font-bold ${showError ? 'text-red-500' : showUnderpaid ? 'text-orange-500' : 'text-slate-500'}`}>₹</div>
                       <input
                         type="number"
                         min="0"
@@ -1165,7 +1166,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
                         }}
                         value={payments[method.id] || ''}
                         onChange={(e) => handlePaymentChange(method.id, e.target.value)}
-                        className={`w-full bg-slate-800 border rounded-xl py-2 pl-7 pr-3 outline-none font-mono text-sm sm:text-base transition-colors ${showError ? 'border-red-500 focus:border-red-500 text-red-500' : 'border-slate-700 focus:border-indigo-500 text-white'}`}
+                        className={`w-full bg-slate-800 border rounded-xl py-2 pl-7 pr-3 outline-none font-mono text-sm sm:text-base transition-colors ${showError ? 'border-red-500 focus:border-red-500 text-red-500' : showUnderpaid ? 'border-orange-500 focus:border-orange-500 text-orange-400' : 'border-slate-700 focus:border-indigo-500 text-white'}`}
                         placeholder="0.00"
                       />
                     </div>
@@ -1285,11 +1286,24 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
                 </div>
             </div>
 
+            {(!allCompleted || !isFullyPaid) && (
+              <div className={`flex items-center gap-3 p-4 rounded-2xl border ${!allCompleted ? 'bg-red-500/10 border-red-500/40' : 'bg-orange-500/10 border-orange-500/40'}`}>
+                <AlertCircle className={`w-5 h-5 shrink-0 ${!allCompleted ? 'text-red-400' : 'text-orange-400'}`} />
+                <span className={`font-bold text-sm ${!allCompleted ? 'text-red-400' : 'text-orange-400'}`}>
+                  {!allCompleted && !isFullyPaid
+                    ? 'Complete all services and enter payment'
+                    : !allCompleted
+                    ? 'Complete all services before recording'
+                    : 'Enter full payment amount to continue'}
+                </span>
+              </div>
+            )}
+
             <button
-              disabled={!allCompleted || !isFullyPaid || discountReasonMissing}
+              disabled={!allCompleted || !isFullyPaid}
               onClick={handleCompleteClick}
               className={`w-full py-4 sm:py-5 rounded-2xl font-black text-lg sm:text-xl flex items-center justify-center gap-3 shadow-lg transition-all active:scale-95 ${
-                allCompleted && isFullyPaid && !discountReasonMissing ? 'bg-green-600 hover:bg-green-500 text-white shadow-green-600/20' : 'bg-slate-700 text-slate-500 cursor-not-allowed'
+                allCompleted && isFullyPaid ? 'bg-green-600 hover:bg-green-500 text-white shadow-green-600/20' : 'bg-slate-700 text-slate-500 cursor-not-allowed'
               }`}
             >
               <span className="truncate">{t('complete.completeAndRecord')}</span> <CheckCircle2 className="w-6 h-6 shrink-0" />
