@@ -11314,13 +11314,26 @@ app.put('/api/settings/discounts', writeLimiter, async (req, res) => {
       return sendBadRequest(res, 'No settings to update');
     }
 
-    // Ensure a settings row exists (upsert)
+    // Ensure a settings row exists for this business
     if (businessId) {
-      await pool.query(`
-        INSERT INTO discount_settings (business_id)
-        VALUES ($1)
-        ON CONFLICT (business_id) DO NOTHING
-      `, [businessId]);
+      // Check if a row already exists for this business
+      const existing = await pool.query(
+        'SELECT setting_id FROM discount_settings WHERE business_id = $1 LIMIT 1',
+        [businessId]
+      );
+      if (existing.rows.length === 0) {
+        // Claim any orphan NULL row for this business, or create new
+        const claimed = await pool.query(
+          'UPDATE discount_settings SET business_id = $1 WHERE business_id IS NULL RETURNING setting_id',
+          [businessId]
+        );
+        if (claimed.rows.length === 0) {
+          await pool.query(
+            'INSERT INTO discount_settings (business_id) VALUES ($1) ON CONFLICT (business_id) DO NOTHING',
+            [businessId]
+          );
+        }
+      }
     } else {
       await pool.query(`
         INSERT INTO discount_settings (business_id)
@@ -11330,7 +11343,7 @@ app.put('/api/settings/discounts', writeLimiter, async (req, res) => {
 
     const whereClause = businessId
       ? `WHERE business_id = $${paramIndex}`
-      : '';
+      : 'WHERE business_id IS NULL';
     if (businessId) {
       params.push(businessId);
     }
