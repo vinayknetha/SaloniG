@@ -86,6 +86,9 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
   const [showStartingCashModal, setShowStartingCashModal] = useState<Store | null>(null);
   const [startingCashAmount, setStartingCashAmount] = useState<string>('');
   const [startingCashLoading, setStartingCashLoading] = useState(false);
+  const [showReverseCloseModal, setShowReverseCloseModal] = useState<Store | null>(null);
+  const [reverseCloseReason, setReverseCloseReason] = useState<string>('');
+  const [reverseCloseLoading, setReverseCloseLoading] = useState(false);
 
   // Check if employee has permission to open/close stores
   // Any staff member can open/close unless explicitly disabled (canOpenStore === false)
@@ -210,6 +213,8 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
     normalizedRoles.includes('owner') ||
     normalizedRoles.includes('admin') ||
     normalizedRoles.includes('superadmin');
+
+  const isOwner = normalizedRole === 'owner' || normalizedRoles.includes('owner');
 
   const managerStoreId =
     !isOwnerOrAdmin && currentUser?.storeId && currentUser.storeId.includes('-')
@@ -600,6 +605,46 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
     }
   };
 
+  const handleReverseClose = async (store: Store) => {
+    const storeUuid = store.storeId || store.id;
+    if (!reverseCloseReason.trim()) {
+      setErrorMessage('Please provide a reason for reversing the closure.');
+      return;
+    }
+    setReverseCloseLoading(true);
+    try {
+      const res = await fetch('/api/store-operations/reverse-close', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          storeId: storeUuid,
+          reversedBy: currentUser?.id,
+          reversedByName: currentUser?.name,
+          reason: reverseCloseReason.trim()
+        })
+      });
+
+      if (res.ok) {
+        const data = await res.json();
+        await fetchStoreStatuses();
+        await fetchWeeklyOperations();
+        setShowReverseCloseModal(null);
+        setReverseCloseReason('');
+        setErrorMessage(null);
+      } else {
+        const error = await res.json();
+        setShowReverseCloseModal(null);
+        setReverseCloseReason('');
+        setErrorMessage(error.message || 'Failed to reverse store closure');
+      }
+    } catch (error) {
+      console.error('Failed to reverse store closure:', error);
+      setErrorMessage('Failed to reverse store closure. Please try again.');
+    } finally {
+      setReverseCloseLoading(false);
+    }
+  };
+
   const handleUpdateOpeningCash = async (storeId: string, amount: number) => {
     try {
       const res = await fetch('/api/store-operations/update-cash', {
@@ -793,6 +838,35 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
                         <>
                           <DoorClosed className="w-5 h-5" />
                           Close Store
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* Reverse Close - Owner only, when store was closed today */}
+              {!isOpen && status?.alreadyClosedToday && isOwner && (
+                <div className="bg-amber-500/10 border border-amber-500/30 rounded-xl p-4 mb-4">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <p className="text-amber-400 font-bold">Accidentally closed?</p>
+                      <p className="text-slate-400 text-sm">You can reverse the closure and reopen the store</p>
+                    </div>
+                    <button
+                      onClick={() => {
+                        setReverseCloseReason('');
+                        setShowReverseCloseModal(store);
+                      }}
+                      disabled={reverseCloseLoading}
+                      className="px-6 py-3 bg-amber-600 hover:bg-amber-500 text-white font-bold rounded-xl transition-colors disabled:opacity-50 flex items-center gap-2"
+                    >
+                      {reverseCloseLoading ? (
+                        <Loader2 className="w-5 h-5 animate-spin" />
+                      ) : (
+                        <>
+                          <DoorOpen className="w-5 h-5" />
+                          Reverse Close
                         </>
                       )}
                     </button>
@@ -1100,9 +1174,22 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
                           );
                         } else if (liveStatus?.alreadyClosedToday) {
                           return (
-                            <div className="flex items-center justify-center gap-2 py-3 text-emerald-400 font-bold">
-                              <CheckCircle2 className="w-5 h-5" />
-                              Store operations completed for today
+                            <div className="text-center py-3">
+                              <div className="flex items-center justify-center gap-2 text-emerald-400 font-bold">
+                                <CheckCircle2 className="w-5 h-5" />
+                                Store operations completed for today
+                              </div>
+                              {isOwner && (
+                                <button
+                                  onClick={() => {
+                                    setReverseCloseReason('');
+                                    setShowReverseCloseModal(store);
+                                  }}
+                                  className="mt-2 text-amber-400 hover:text-amber-300 text-xs font-medium underline underline-offset-2 transition-colors"
+                                >
+                                  Reverse Close (Owner)
+                                </button>
+                              )}
                             </div>
                           );
                         } else if (canOpenStore) {
@@ -1485,6 +1572,54 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
               </div>
             </div>
           </div>
+      )}
+
+      {/* Reverse Close Confirmation Modal */}
+      {showReverseCloseModal && (
+        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+          <div className="bg-slate-800 rounded-3xl p-6 w-full max-w-md border border-amber-500/30">
+            <div className="text-center mb-6">
+              <div className="w-16 h-16 bg-amber-500/10 rounded-full flex items-center justify-center mx-auto mb-4">
+                <DoorOpen className="w-8 h-8 text-amber-400" />
+              </div>
+              <h3 className="text-xl font-bold text-white mb-2">Reverse Store Closure</h3>
+              <p className="text-slate-400 text-sm">
+                This will reopen <span className="text-white font-semibold">{showReverseCloseModal.name}</span> and restore any employee shifts that were force-clocked-out during the closure.
+              </p>
+            </div>
+            <div className="mb-4">
+              <label className="block text-slate-300 text-sm font-medium mb-2">
+                Reason for reversal <span className="text-red-400">*</span>
+              </label>
+              <textarea
+                value={reverseCloseReason}
+                onChange={(e) => setReverseCloseReason(e.target.value)}
+                placeholder="e.g., Accidentally closed the store"
+                rows={3}
+                className="w-full bg-slate-900 border border-slate-600 rounded-xl px-4 py-3 text-white placeholder-slate-500 focus:outline-none focus:border-amber-500 resize-none"
+              />
+            </div>
+            <div className="flex gap-3">
+              <button
+                onClick={() => {
+                  setShowReverseCloseModal(null);
+                  setReverseCloseReason('');
+                }}
+                disabled={reverseCloseLoading}
+                className="flex-1 py-3 px-4 bg-slate-700 hover:bg-slate-600 text-white font-bold rounded-xl transition-colors disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={() => handleReverseClose(showReverseCloseModal)}
+                disabled={reverseCloseLoading || !reverseCloseReason.trim()}
+                className="flex-1 py-3 px-4 bg-amber-600 hover:bg-amber-500 text-white font-bold rounded-xl transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+              >
+                {reverseCloseLoading ? <Loader2 className="w-5 h-5 animate-spin" /> : 'Confirm Reversal'}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {locationError && (

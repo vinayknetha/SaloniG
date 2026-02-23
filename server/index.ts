@@ -8729,6 +8729,147 @@ app.post('/api/store-operations/close', async (req, res) => {
   }
 });
 
+// Reverse a same-day store closure (owner only)
+app.post('/api/store-operations/reverse-close', async (req, res) => {
+  const client = await pool.connect();
+  try {
+    const { storeId, reversedBy, reversedByName, reason } = req.body;
+
+    if (!storeId || !isValidUUID(storeId)) {
+      return res.status(400).json({ error: 'Invalid store ID' });
+    }
+    if (!reason || typeof reason !== 'string' || !reason.trim()) {
+      return res.status(400).json({ error: 'A reason for reversal is required' });
+    }
+
+    // Owner check - verify requester is an owner for this store's business
+    if (!reversedBy || !isValidUUID(reversedBy)) {
+      return res.status(400).json({ error: 'Invalid user ID' });
+    }
+
+    const ownerCheck = await pool.query(`
+      SELECT u.user_id, u.user_type, s.business_id
+      FROM users u
+      JOIN stores s ON s.business_id = u.business_id
+      WHERE u.user_id = $1 AND s.store_id = $2 AND u.user_type = 'owner' AND u.status = 'active'
+    `, [reversedBy, storeId]);
+
+    if (ownerCheck.rows.length === 0) {
+      return res.status(403).json({
+        error: 'Permission denied',
+        message: 'Only business owners can reverse a store closure'
+      });
+    }
+
+    // Get today's business date for this store
+    const { today, now } = await timezoneService.getBusinessDateAndNow(storeId);
+
+    // Find today's closed operation
+    const closedOp = await pool.query(
+      `SELECT * FROM store_daily_operations WHERE store_id = $1 AND operation_date = $2 AND status = 'closed'`,
+      [storeId, today]
+    );
+
+    if (closedOp.rows.length === 0) {
+      return res.status(400).json({
+        error: 'No closed operation found',
+        message: 'There is no closed store operation for today to reverse.'
+      });
+    }
+
+    const operation = closedOp.rows[0];
+
+    await client.query('BEGIN');
+
+    // Build audit snapshot of original closure
+    const closureSnapshot = JSON.stringify({
+      closed_at: operation.closed_at,
+      closed_by: operation.closed_by,
+      closing_notes: operation.closing_notes,
+      actual_closing_balance: operation.actual_closing_balance,
+      expected_closing_balance: operation.expected_closing_balance,
+      cash_variance: operation.cash_variance,
+      auto_closed: operation.auto_closed
+    });
+    const auditNote = `\n[CLOSURE REVERSED by ${reversedByName || 'Owner'} at ${now.toISOString()} | Reason: ${reason.trim()} | Original closure: ${closureSnapshot}]`;
+    const updatedNotes = (operation.opening_notes || '') + auditNote;
+
+    // Reset store_daily_operations to opened state
+    await client.query(`
+      UPDATE store_daily_operations
+      SET status = 'opened',
+          closed_at = NULL,
+          closed_by = NULL,
+          closing_notes = NULL,
+          actual_closing_balance = NULL,
+          expected_closing_balance = NULL,
+          cash_variance = NULL,
+          closing_responsibility_accepted = FALSE,
+          auto_closed = FALSE,
+          auto_closed_at = NULL,
+          opening_notes = $1,
+          updated_at = $2
+      WHERE store_id = $3 AND operation_date = $4
+    `, [updatedNotes, now, storeId, today]);
+
+    // Restore force-clocked-out employees (only those force-logged-out, not manually clocked out)
+    const forceClocked = await client.query(`
+      SELECT clock_id, staff_id, store_id, current_working_store_id, clock_in_time, break_hours
+      FROM employee_clock_records
+      WHERE (store_id = $1 OR current_working_store_id = $1)
+        AND clock_date = $2
+        AND clock_out_method = 'force_logout'
+        AND is_deleted = false
+    `, [storeId, today]);
+
+    let restoredCount = 0;
+    for (const record of forceClocked.rows) {
+      // Restore clock record - keep original clock_in_time and break_hours intact
+      await client.query(`
+        UPDATE employee_clock_records
+        SET clock_out_time = NULL,
+            clock_out_method = NULL,
+            clock_out_latitude = NULL,
+            clock_out_longitude = NULL,
+            clock_out_accuracy = NULL,
+            actual_hours = NULL,
+            break_start_time = NULL,
+            status = 'clocked_in',
+            clock_out_notes = CONCAT(COALESCE(clock_out_notes, ''), $1::text),
+            updated_at = $2
+        WHERE clock_id = $3
+      `, [` | [Restored by closure reversal at ${now.toISOString()}]`, now, record.clock_id]);
+
+      // Recreate tracking session
+      try {
+        await client.query(`
+          INSERT INTO employee_tracking_sessions
+            (staff_id, store_id, clock_record_id, status, tracking_reason, started_at)
+          VALUES ($1, $2, $3, 'active', 'closure_reversal', $4)
+        `, [record.staff_id, record.current_working_store_id || record.store_id, record.clock_id, now]);
+      } catch (trackingError) {
+        console.error('Error creating tracking session during reversal (non-fatal):', trackingError);
+      }
+
+      restoredCount++;
+    }
+
+    await client.query('COMMIT');
+
+    res.json({
+      success: true,
+      message: `Store closure reversed successfully. ${restoredCount} employee shift(s) restored.`,
+      restoredStaffCount: restoredCount
+    });
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => {});
+    console.error('Error reversing store closure:', error);
+    res.status(500).json({ error: 'Failed to reverse store closure' });
+  } finally {
+    client.release();
+  }
+});
+
 // Get clocked-in staff for a store (includes employees currently working here, even if assigned elsewhere)
 app.get('/api/store-operations/clocked-in-staff/:storeId', async (req, res) => {
   try {
