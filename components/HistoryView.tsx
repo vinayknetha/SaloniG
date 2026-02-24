@@ -88,7 +88,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ history: localHistory,
     };
 
     fetchData();
-  }, [employeeId, businessId, selectedDate, localHistory]);
+  }, [employeeId, businessId, storeId, selectedDate, localHistory]);
 
   // Fetch stores for receipt modal
   useEffect(() => {
@@ -146,7 +146,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ history: localHistory,
     if (!Array.isArray(clockRecords) || clockRecords.length === 0) return null;
     
     // Format selectedDate as YYYY-MM-DD for comparison
-    const selectedDateStr = selectedDate.toISOString().split('T')[0];
+    const selectedDateStr = `${selectedDate.getFullYear()}-${String(selectedDate.getMonth() + 1).padStart(2, '0')}-${String(selectedDate.getDate()).padStart(2, '0')}`;
     
     return clockRecords.find(record => {
       // clockDate from DB is typically "YYYY-MM-DD" or ISO string
@@ -321,17 +321,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ history: localHistory,
     );
   }
 
-  if (history.length === 0) {
-    return (
-      <div className="text-center py-20 px-4">
-        <div className="bg-slate-800/50 w-20 h-20 rounded-full flex items-center justify-center mx-auto mb-6">
-          <Calendar className="w-10 h-10 text-slate-600" />
-        </div>
-        <h3 className="text-xl font-bold text-slate-400">No history yet</h3>
-        <p className="text-slate-500 mt-2">Completed sessions will appear here.</p>
-      </div>
-    );
-  }
+  const isEmpty = history.length === 0;
 
   const renderSessionCard = (session: ActiveSession) => {
     const sessionTotal = (session.totalAmount || 0) + ((session.tipAmount as number) || 0);
@@ -428,6 +418,16 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ history: localHistory,
           <ChevronRight className="w-5 h-5" />
         </button>
       </div>
+
+      {isEmpty ? (
+        <div className="text-center py-16 px-4">
+          <div className="bg-slate-800/50 w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4">
+            <Calendar className="w-8 h-8 text-slate-600" />
+          </div>
+          <h3 className="text-lg font-bold text-slate-400">No history yet</h3>
+          <p className="text-slate-500 mt-1 text-sm">Completed sessions will appear here.</p>
+        </div>
+      ) : (<>
 
       {/* Search, Sort, and View Toggle */}
       <div className="flex flex-wrap gap-3">
@@ -790,6 +790,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ history: localHistory,
           receipt={receiptModal.receipt}
         />
       )}
+      </>)}
     </div>
   );
 };

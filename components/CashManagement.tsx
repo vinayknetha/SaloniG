@@ -76,7 +76,7 @@ export const CashManagement: React.FC<CashManagementProps> = ({
   useEffect(() => {
     const fetchSessions = async () => {
       try {
-        const dateStr = selectedDate.toISOString().split('T')[0];
+        const dateStr = `${selectedDate.getFullYear()}-${String(selectedDate.getMonth() + 1).padStart(2, '0')}-${String(selectedDate.getDate()).padStart(2, '0')}`;
         const params = new URLSearchParams({ limit: '100', date: dateStr });
         if (currentUser.businessId) params.set('businessId', currentUser.businessId);
         const response = await fetch(`/api/service-history?${params}`);
@@ -172,7 +172,7 @@ export const CashManagement: React.FC<CashManagementProps> = ({
   const viewSessions = useMemo(() => {
     if (showAggregate) return dailyHistory;
     let filtered = dailyHistory.filter(h => h.storeId === effectiveStoreId);
-    if (!isOwner && !isManager) {
+    if (!isOwner && !isManager && !isShopIncharge) {
       filtered = filtered.filter(h => h.employeeId === currentUser.id);
     }
     return filtered;
