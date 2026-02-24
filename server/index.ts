@@ -8469,7 +8469,7 @@ app.get('/api/store-operations/status', async (req, res) => {
              sdo.actual_closing_balance as "closingCash",
              sdo.opening_notes as notes,
              sdo.status,
-             sdo.operation_date as "operationDate",
+             TO_CHAR(sdo.operation_date, 'YYYY-MM-DD') as "operationDate",
              CASE WHEN sdo.operation_date = $1 AND sdo.opened_at IS NOT NULL THEN true ELSE false END as "alreadyOpenedToday",
              CASE WHEN sdo.operation_date = $1 AND sdo.closed_at IS NOT NULL THEN true ELSE false END as "alreadyClosedToday",
              s.closing_time as "closingTime",
@@ -9199,7 +9199,7 @@ app.get('/api/store-operations/history', async (req, res) => {
         sdo.id,
         sdo.store_id as "storeId",
         s.store_name as "storeName",
-        sdo.operation_date as "operationDate",
+        TO_CHAR(sdo.operation_date, 'YYYY-MM-DD') as "operationDate",
         sdo.opened_at as "openedAt",
         sdo.opened_by as "openedBy",
         COALESCE(
