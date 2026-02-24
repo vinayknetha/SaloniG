@@ -32,9 +32,10 @@ interface HistoryViewProps {
   history: ActiveSession[];
   employeeId?: string;
   businessId?: string;
+  storeId?: string;
 }
 
-export const HistoryView: React.FC<HistoryViewProps> = ({ history: localHistory, employeeId, businessId }) => {
+export const HistoryView: React.FC<HistoryViewProps> = ({ history: localHistory, employeeId, businessId, storeId }) => {
   const { tz } = useTimezone();
   const [history, setHistory] = useState<ActiveSession[]>([]);
   const [clockRecords, setClockRecords] = useState<ClockRecord[]>([]);
@@ -53,9 +54,10 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ history: localHistory,
       setLoading(true);
       try {
         // Fetch service history with proper params (like CashManagement)
-        const dateStr = selectedDate.toISOString().split('T')[0];
+        const dateStr = `${selectedDate.getFullYear()}-${String(selectedDate.getMonth() + 1).padStart(2, '0')}-${String(selectedDate.getDate()).padStart(2, '0')}`;
         const params = new URLSearchParams({ limit: '200', date: dateStr });
         if (businessId) params.set('businessId', businessId);
+        if (storeId) params.set('storeId', storeId);
         if (employeeId) params.set('employeeId', employeeId);
         const historyResponse = await fetch(`/api/service-history?${params}`);
         if (historyResponse.ok) {

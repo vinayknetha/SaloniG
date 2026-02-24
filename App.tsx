@@ -2676,7 +2676,7 @@ const App: React.FC = () => {
         ) : viewMode === 'help' ? (
              <HelpCenter />
         ) : viewMode === 'activity' ? (
-             <HistoryView history={barber.history} employeeId={isOwner ? undefined : (barber.currentUser?.staffId || barber.currentUser?.id)} businessId={barber.currentUser?.businessId} />
+             <HistoryView history={barber.history} employeeId={isOwner || isManagementRole ? undefined : (barber.currentUser?.staffId || barber.currentUser?.id)} storeId={!isOwner && isManagementRole ? barber.currentUser?.storeId : undefined} businessId={barber.currentUser?.businessId} />
         ) : viewMode === 'cash' ? (
              <CashManagement
                 currentUser={barber.currentUser!}

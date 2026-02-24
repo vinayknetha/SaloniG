@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Scissors,
@@ -43,17 +43,30 @@ export const ManagerPanel: React.FC<ManagerPanelProps> = ({
   const isIdle = barberStatus === BarberStatus.IDLE;
   const storeName = currentUser?.storeName || 'Your Store';
 
-  // Today's stats for this store
-  const todayStats = useMemo(() => {
-    const storeId = currentUser?.storeId;
-    const todaySessions = history.filter(s => {
-      const isToday = s.endTime && isSameDay(s.endTime, Date.now());
-      const isThisStore = !storeId || s.storeId === storeId;
-      return isToday && isThisStore;
-    });
-    const revenue = todaySessions.reduce((acc, s) => acc + (s.totalAmount || 0) + ((s.tipAmount as number) || 0), 0);
-    return { sessions: todaySessions.length, revenue };
-  }, [history, currentUser?.storeId]);
+  // Today's stats - fetched from API for accuracy
+  const [todayStats, setTodayStats] = useState({ sessions: 0, revenue: 0 });
+  useEffect(() => {
+    const fetchTodayStats = async () => {
+      try {
+        const now = new Date();
+        const dateStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+        const params = new URLSearchParams({ limit: '200', date: dateStr });
+        if (currentUser?.businessId) params.set('businessId', currentUser.businessId);
+        const myId = currentUser?.staffId || currentUser?.id;
+        if (myId) params.set('employeeId', myId);
+        const res = await fetch(`/api/service-history?${params}`);
+        if (res.ok) {
+          const result = await res.json();
+          const sessions = Array.isArray(result) ? result : (result.data || []);
+          const revenue = sessions.reduce((acc: number, s: any) => acc + (parseFloat(s.totalAmount) || 0) + (parseFloat(s.tipAmount) || 0), 0);
+          setTodayStats({ sessions: sessions.length, revenue });
+        }
+      } catch (error) {
+        console.error('Error fetching today stats:', error);
+      }
+    };
+    fetchTodayStats();
+  }, [currentUser?.businessId, currentUser?.staffId, currentUser?.id]);
 
   // Staff at this store
   const storeStaff = useMemo(() => {
