@@ -86,7 +86,6 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff,
     name: '',
     address: '',
     phone: '',
-    managerName: '',
     isActive: true,
     latitude: undefined as number | undefined,
     longitude: undefined as number | undefined,
@@ -336,9 +335,11 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff,
         toast.success('Manager Assigned', `${data.data.managerName} is now the manager of this store`);
         // Refresh the managers list
         await fetchAvailableManagers(storeId);
-        // Update the store in parent (will trigger re-render)
+        // Update both local state and parent
         if (editingStore) {
-          onUpdateStore({ ...editingStore, managerName: data.data.managerName, managerId: data.data.managerId });
+          const updated = { ...editingStore, managerName: data.data.managerName, managerId: data.data.managerId };
+          setEditingStore(updated);
+          onUpdateStore(updated);
         }
       } else {
         toast.error('Error', 'Failed to assign manager');
@@ -362,9 +363,11 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff,
         toast.success('Manager Removed', 'Manager has been removed from this store');
         // Refresh the managers list
         await fetchAvailableManagers(storeId);
-        // Update the store in parent
+        // Update both local state and parent
         if (editingStore) {
-          onUpdateStore({ ...editingStore, managerName: '', managerId: undefined });
+          const updated = { ...editingStore, managerName: '', managerId: undefined };
+          setEditingStore(updated);
+          onUpdateStore(updated);
         }
       } else {
         toast.error('Error', 'Failed to remove manager');
@@ -432,7 +435,6 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff,
       name: '',
       address: '',
       phone: '',
-      managerName: '',
       isActive: true,
       latitude: undefined,
       longitude: undefined,
@@ -523,7 +525,6 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff,
       name: store.name,
       address: store.address,
       phone: store.phone,
-      managerName: store.managerName || '',
       isActive: store.isActive,
       latitude: store.latitude,
       longitude: store.longitude,
@@ -1014,7 +1015,7 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff,
 
                   <div className="grid grid-cols-2 gap-4">
                     <div><label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Phone</label><input type="tel" required value={storeFormData.phone} onChange={(e) => setStoreFormData({...storeFormData, phone: e.target.value})} className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none" /></div>
-                    <div><label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Manager</label><input type="text" value={storeFormData.managerName} onChange={(e) => setStoreFormData({...storeFormData, managerName: e.target.value})} className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none" /></div>
+                    <div><label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Manager</label><div className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 min-h-[48px] flex items-center">{editingStore?.managerName ? (<span className="inline-flex items-center gap-1.5 bg-indigo-600/20 text-indigo-300 border border-indigo-500/30 px-3 py-1 rounded-lg text-sm font-bold"><User className="w-3.5 h-3.5" />{editingStore.managerName}</span>) : (<span className="text-slate-500 text-sm">No manager assigned</span>)}</div></div>
                   </div>
                   <button type="submit" className="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-black py-4 rounded-xl flex items-center justify-center gap-2 shadow-xl shadow-indigo-600/20 active:scale-95 transition-all mt-4"><Save className="w-5 h-5" /> {editingStore ? 'Save Profile' : 'Create Store'}</button>
                 </form>
