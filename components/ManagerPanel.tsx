@@ -1,5 +1,6 @@
-import React, { useMemo, useState, useEffect } from 'react';
+import React, { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useTodayStats } from '../src/hooks/useTodayStats';
 import {
   Scissors,
   Activity,
@@ -43,31 +44,11 @@ export const ManagerPanel: React.FC<ManagerPanelProps> = ({
   const isIdle = barberStatus === BarberStatus.IDLE;
   const storeName = currentUser?.storeName || 'Your Store';
 
-  // Today's stats - fetched from API for accuracy
-  const [todayStats, setTodayStats] = useState({ sessions: 0, revenue: 0 });
-  useEffect(() => {
-    const fetchTodayStats = async () => {
-      try {
-        const now = new Date();
-        const dateStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-        const params = new URLSearchParams({ limit: '200', date: dateStr });
-        if (currentUser?.businessId) params.set('businessId', currentUser.businessId);
-        const myId = currentUser?.staffId || currentUser?.id;
-        if (myId) params.set('employeeId', myId);
-        const res = await fetch(`/api/service-history?${params}`);
-        if (res.ok) {
-          const result = await res.json();
-          const sessions = Array.isArray(result) ? result : (result.data || []);
-          const revenue = sessions.reduce((acc: number, s: any) => acc + (parseFloat(s.totalAmount) || 0) + (parseFloat(s.tipAmount) || 0), 0);
-          setTodayStats({ sessions: sessions.length, revenue });
-        }
-      } catch (error) {
-        console.error('Error fetching today stats:', error);
-      }
-    };
-    fetchTodayStats();
-  }, [currentUser?.businessId, currentUser?.staffId, currentUser?.id]);
-
+  // Today's stats - fetched from API for accuracy (manager sees their own sessions)
+  const todayStats = useTodayStats({
+    businessId: currentUser?.businessId,
+    employeeId: currentUser?.staffId || currentUser?.id
+  });
   // Staff at this store
   const storeStaff = useMemo(() => {
     const storeId = currentUser?.storeId;
@@ -203,6 +184,15 @@ export const ManagerPanel: React.FC<ManagerPanelProps> = ({
               <p className="text-lg sm:text-2xl font-black text-white mt-0.5">₹{todayStats.revenue.toLocaleString('en-IN')}</p>
             </div>
           </div>
+          {todayStats.revenue > 0 && (
+            <p className="text-[9px] sm:text-[10px] text-indigo-300/60 mt-1.5">
+              {todayStats.paymentBreakdown.cash > 0 && `Cash ₹${todayStats.paymentBreakdown.cash.toLocaleString('en-IN')}`}
+              {todayStats.paymentBreakdown.cash > 0 && todayStats.paymentBreakdown.upi > 0 && ' · '}
+              {todayStats.paymentBreakdown.upi > 0 && `UPI ₹${todayStats.paymentBreakdown.upi.toLocaleString('en-IN')}`}
+              {(todayStats.paymentBreakdown.cash > 0 || todayStats.paymentBreakdown.upi > 0) && todayStats.paymentBreakdown.online > 0 && ' · '}
+              {todayStats.paymentBreakdown.online > 0 && `Online ₹${todayStats.paymentBreakdown.online.toLocaleString('en-IN')}`}
+            </p>
+          )}
         </div>
 
         <div className="min-w-0 bg-gradient-to-br from-emerald-600/20 to-emerald-900/30 rounded-2xl p-3 sm:p-4 border border-emerald-500/30">

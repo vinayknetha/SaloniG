@@ -1,5 +1,6 @@
-import React, { useMemo } from 'react';
+import React from 'react';
 import { useTranslation } from 'react-i18next';
+import { useTodayStats } from '../src/hooks/useTodayStats';
 import {
   Scissors,
   Activity,
@@ -36,17 +37,11 @@ export const BarberPanel: React.FC<BarberPanelProps> = ({
   const isIdle = barberStatus === BarberStatus.IDLE;
   const storeName = currentUser?.storeName || 'Your Store';
 
-  // Today's stats for this barber (filtered by their own sessions)
-  const todayStats = useMemo(() => {
-    const myId = currentUser?.staffId || currentUser?.id;
-    const todaySessions = history.filter(s => {
-      const isToday = s.endTime && isSameDay(s.endTime, Date.now());
-      const isMine = !myId || s.employeeId === myId;
-      return isToday && isMine;
-    });
-    const revenue = todaySessions.reduce((acc, s) => acc + (s.totalAmount || 0) + ((s.tipAmount as number) || 0), 0);
-    return { sessions: todaySessions.length, revenue };
-  }, [history, currentUser?.staffId, currentUser?.id]);
+  // Today's stats - fetched from API for accuracy
+  const todayStats = useTodayStats({
+    businessId: currentUser?.businessId,
+    employeeId: currentUser?.staffId || currentUser?.id
+  });
 
   const quickActions = [
     {
@@ -148,6 +143,15 @@ export const BarberPanel: React.FC<BarberPanelProps> = ({
               <p className="text-lg sm:text-2xl font-black text-white mt-0.5">₹{todayStats.revenue.toLocaleString('en-IN')}</p>
             </div>
           </div>
+          {todayStats.revenue > 0 && (
+            <p className="text-[9px] sm:text-[10px] text-indigo-300/60 mt-1.5">
+              {todayStats.paymentBreakdown.cash > 0 && `Cash ₹${todayStats.paymentBreakdown.cash.toLocaleString('en-IN')}`}
+              {todayStats.paymentBreakdown.cash > 0 && todayStats.paymentBreakdown.upi > 0 && ' · '}
+              {todayStats.paymentBreakdown.upi > 0 && `UPI ₹${todayStats.paymentBreakdown.upi.toLocaleString('en-IN')}`}
+              {(todayStats.paymentBreakdown.cash > 0 || todayStats.paymentBreakdown.upi > 0) && todayStats.paymentBreakdown.online > 0 && ' · '}
+              {todayStats.paymentBreakdown.online > 0 && `Online ₹${todayStats.paymentBreakdown.online.toLocaleString('en-IN')}`}
+            </p>
+          )}
         </div>
 
         <div className="min-w-0 bg-gradient-to-br from-emerald-600/20 to-emerald-900/30 rounded-2xl p-3 sm:p-4 border border-emerald-500/30">
