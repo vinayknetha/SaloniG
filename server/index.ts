@@ -9104,7 +9104,14 @@ app.post('/api/store-operations/force-clockout-all/:storeId', async (req, res) =
 app.get('/api/store-operations/expected-balance/:storeId', async (req, res) => {
   try {
     const { storeId } = req.params;
-    const today = new Date().toISOString().split('T')[0];
+    const dateParam = req.query.date as string | undefined;
+    let today: string;
+    if (dateParam && /^\d{4}-\d{2}-\d{2}$/.test(dateParam)) {
+      today = dateParam;
+    } else {
+      const bizDate = await timezoneService.getBusinessDateAndNow(storeId);
+      today = bizDate.today;
+    }
     
     // Get opening cash from today's store operation
     const opsResult = await pool.query(

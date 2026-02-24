@@ -133,7 +133,8 @@ export const CashManagement: React.FC<CashManagementProps> = ({
       }
       
       try {
-        const response = await fetch(`/api/store-operations/expected-balance/${effectiveStoreId}`);
+        const dateStr = `${selectedDate.getFullYear()}-${String(selectedDate.getMonth() + 1).padStart(2, '0')}-${String(selectedDate.getDate()).padStart(2, '0')}`;
+        const response = await fetch(`/api/store-operations/expected-balance/${effectiveStoreId}?date=${dateStr}`);
         if (response.ok) {
           const data = await response.json();
           setOpeningBalance(data.openingCash || 0);
