@@ -1537,9 +1537,9 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff,
                                   </div>
                                 </div>
                                 <div className="flex items-center gap-2">
-                                  {manager.userType === 'manager' && (
-                                    <span className="text-xs bg-amber-500/20 text-amber-400 px-2 py-1 rounded">
-                                      Manager
+                                  {isCurrentManager && (
+                                    <span className="text-xs bg-indigo-500/20 text-indigo-400 px-2 py-1 rounded">
+                                      Current
                                     </span>
                                   )}
                                   {isCurrentManager ? (
