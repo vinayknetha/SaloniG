@@ -8580,6 +8580,26 @@ app.get('/api/store-operations/status', async (req, res) => {
       }
     }
 
+    // Check which stores have ever been operational (to hide "Set Cash" for non-new stores)
+    // Use last_opened_at OR last_closed_at from stores table, plus check store_daily_operations
+    const operationalStoresResult = businessId
+      ? await pool.query(`
+          SELECT store_id AS "storeId" FROM stores WHERE (last_opened_at IS NOT NULL OR last_closed_at IS NOT NULL) AND business_id = $1
+          UNION
+          SELECT sdo.store_id AS "storeId" FROM store_daily_operations sdo JOIN stores s ON s.store_id = sdo.store_id WHERE s.business_id = $1 GROUP BY sdo.store_id
+        `, [businessId])
+      : await pool.query(`
+          SELECT store_id AS "storeId" FROM stores WHERE last_opened_at IS NOT NULL OR last_closed_at IS NOT NULL
+          UNION
+          SELECT store_id AS "storeId" FROM store_daily_operations GROUP BY store_id
+        `);
+    const operationalStoreIds = new Set(operationalStoresResult.rows.map((r: any) => r.storeId));
+
+    // Add hasTransactions flag to all combined records
+    for (const row of combined) {
+      (row as any).hasTransactions = operationalStoreIds.has(row.storeId);
+    }
+
     // Ensure stores with starting_cash (but no operations records) are included
     const existingStoreIds = new Set(combined.map((r: any) => r.storeId));
     const startingCashQuery = businessId
@@ -8609,7 +8629,43 @@ app.get('/api/store-operations/status', async (req, res) => {
           lastClosedDate: null,
           lastClosingCash: null,
           lastClosedBy: null,
-          lastAutoClosed: false
+          lastAutoClosed: false,
+          hasTransactions: operationalStoreIds.has(row.storeId)
+        });
+      }
+    }
+
+    // Ensure ALL stores are included so frontend gets hasTransactions for every store
+    const allStoreIds = new Set(combined.map((r: any) => r.storeId));
+    const remainingStoresQuery = businessId
+      ? await pool.query('SELECT store_id as "storeId", starting_cash as "startingCash", closing_time as "closingTime", opening_time as "openingTime" FROM stores WHERE business_id = $1', [businessId])
+      : await pool.query('SELECT store_id as "storeId", starting_cash as "startingCash", closing_time as "closingTime", opening_time as "openingTime" FROM stores');
+
+    for (const row of remainingStoresQuery.rows) {
+      if (!allStoreIds.has(row.storeId)) {
+        combined.push({
+          storeId: row.storeId,
+          isOpen: false,
+          openedAt: null,
+          closedAt: null,
+          openingCash: null,
+          closingCash: null,
+          notes: null,
+          status: null,
+          operationDate: null,
+          alreadyOpenedToday: false,
+          alreadyClosedToday: false,
+          closingTime: row.closingTime || null,
+          openingTime: row.openingTime || null,
+          autoClosed: false,
+          openedBy: null,
+          startingCash: row.startingCash ? parseFloat(row.startingCash) : null,
+          lastClosedAt: null,
+          lastClosedDate: null,
+          lastClosingCash: null,
+          lastClosedBy: null,
+          lastAutoClosed: false,
+          hasTransactions: operationalStoreIds.has(row.storeId)
         });
       }
     }
@@ -8701,6 +8757,12 @@ app.post('/api/store-operations/open', async (req, res) => {
         VALUES ($1, $2, $3, $4, $5, $6, 'opened', true, $7)
       `, [storeId, businessId, today, now, openingNotes, openingCash || 0, openedByStaffId]);
     }
+    // Update stores table with last_opened_at so other features (clock-in, etc.) know the store is active
+    await pool.query(
+      'UPDATE stores SET last_opened_at = $1, last_opened_by = $2, operational_status = $3, updated_at = $1 WHERE store_id = $4',
+      [now, openedByStaffId, 'open', storeId]
+    );
+
     res.json({ success: true, message: 'Store opened successfully' });
   } catch (error) {
     console.error('Error opening store:', error);
@@ -8779,6 +8841,12 @@ app.post('/api/store-operations/close', async (req, res) => {
           closing_responsibility_accepted = $6, closed_by = $7
       WHERE store_id = $3 AND operation_date = $4
     `, [now, notes || '', storeId, operationDate, closingCash || 0, closingResponsibility === true, closedByStaffId, expectedClosingBalance || 0, cashVariance || 0]);
+
+    // Update stores table with last_closed_at
+    await pool.query(
+      'UPDATE stores SET last_closed_at = $1, operational_status = $2, updated_at = $1 WHERE store_id = $3',
+      [now, 'closed', storeId]
+    );
 
     res.json({ success: true, message: 'Store closed successfully' });
   } catch (error) {

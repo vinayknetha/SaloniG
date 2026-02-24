@@ -315,6 +315,12 @@ export class StoreClosingService {
       WHERE operation_id = $1
     `, [store.operationId]);
 
+    // Update stores table with last_closed_at
+    await this.pool.query(
+      'UPDATE stores SET last_closed_at = CURRENT_TIMESTAMP, operational_status = $1, updated_at = CURRENT_TIMESTAMP WHERE store_id = $2',
+      ['closed', store.storeId]
+    );
+
     // Notify owners about auto-close
     const owners = await this.getOwnerContacts(store.storeId);
     for (const owner of owners) {
@@ -465,12 +471,19 @@ export class StoreClosingService {
         WHERE store_daily_operations.store_id = s.store_id
           AND store_daily_operations.operation_date < $1::date
           AND store_daily_operations.status = 'opened'
-        RETURNING store_daily_operations.operation_id, store_daily_operations.operation_date
+        RETURNING store_daily_operations.operation_id, store_daily_operations.operation_date, store_daily_operations.store_id
       `, [today]);
 
       if (result.rowCount && result.rowCount > 0) {
         console.log(`Auto-closed ${result.rowCount} past unclosed sessions:`,
           result.rows.map(r => r.operation_date).join(', '));
+
+        // Update stores table with last_closed_at for all auto-closed stores
+        const storeIds = [...new Set(result.rows.map(r => r.store_id))];
+        await this.pool.query(
+          `UPDATE stores SET last_closed_at = CURRENT_TIMESTAMP, operational_status = 'closed', updated_at = CURRENT_TIMESTAMP WHERE store_id = ANY($1)`,
+          [storeIds]
+        );
       }
 
       return result.rowCount || 0;

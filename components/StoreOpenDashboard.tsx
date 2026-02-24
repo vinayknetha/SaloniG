@@ -35,6 +35,7 @@ interface StoreStatus {
   lastClosedBy?: string;
   lastAutoClosed?: boolean;
   startingCash?: number;
+  hasTransactions?: boolean;
 }
 
 interface DayOperation {
@@ -304,8 +305,16 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
       const weekEnd = new Date(currentWeekStart);
       weekEnd.setDate(weekEnd.getDate() + 6);
 
-      const startDate = currentWeekStart.toISOString().split('T')[0];
-      const endDate = weekEnd.toISOString().split('T')[0];
+      // Use local date strings to avoid UTC timezone shift (toISOString shifts date back for IST)
+      const toLocalDateStr = (d: Date) => {
+        const year = d.getFullYear();
+        const month = String(d.getMonth() + 1).padStart(2, '0');
+        const day = String(d.getDate()).padStart(2, '0');
+        return `${year}-${month}-${day}`;
+      };
+
+      const startDate = toLocalDateStr(currentWeekStart);
+      const endDate = toLocalDateStr(weekEnd);
 
       const weekOps: Record<string, DayOperation[]> = {};
       const today = new Date();
@@ -331,7 +340,7 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
         for (let i = 0; i < 7; i++) {
           const dayDate = new Date(currentWeekStart);
           dayDate.setDate(dayDate.getDate() + i);
-          const dateStr = dayDate.toISOString().split('T')[0];
+          const dateStr = toLocalDateStr(dayDate);
 
           dayDate.setHours(0, 0, 0, 0);
           const isToday = dayDate.getTime() === today.getTime();
@@ -350,18 +359,23 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
           let status: 'open' | 'closed' | 'not_opened' | 'future' = 'not_opened';
           if (isFuture) {
             status = 'future';
+          } else if (useLiveData && liveStatus.isOpen) {
+            // Store is currently open - use live status (most accurate)
+            status = 'open';
+          } else if (operation) {
+            // Use history data (handles timezone mismatches between server and browser)
+            status = operation.status === 'closed' ? 'closed' : 'open';
           } else if (useLiveData) {
-            // Use live status for today
-            if (liveStatus.isOpen) {
-              status = 'open';
-            } else if (liveStatus.alreadyClosedToday) {
+            // No history record - fall back to live status
+            if (liveStatus.alreadyClosedToday) {
               status = 'closed';
             } else {
               status = 'not_opened';
             }
-          } else if (operation) {
-            status = operation.status === 'closed' ? 'closed' : 'open';
           }
+
+          // Use live data only when store is currently open and no history record, otherwise prefer history
+          const useHistoryData = !!operation && !(useLiveData && liveStatus.isOpen);
 
           days.push({
             date: dateStr,
@@ -370,14 +384,14 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
             dayNum: dayDate.getDate(),
             isToday,
             isFuture,
-            openedAt: useLiveData ? (liveStatus.openedAt || null) : (operation?.openedAt || null),
-            openedBy: useLiveData ? (liveStatus.openedBy || null) : (operation?.openedByName || null),
-            openingCash: useLiveData ? (liveStatus.openingCash ?? null) : (operation?.openingCash ?? null),
-            closedAt: useLiveData ? (liveStatus.closedAt || null) : (operation?.closedAt || null),
-            closedBy: useLiveData ? (liveStatus.closedBy || null) : (operation?.closedByName || null),
-            closingCash: useLiveData ? (liveStatus.closingCash ?? null) : (operation?.closingCash ?? null),
+            openedAt: useHistoryData ? (operation.openedAt || null) : (useLiveData ? (liveStatus.openedAt || null) : (operation?.openedAt || null)),
+            openedBy: useHistoryData ? (operation.openedByName || null) : (useLiveData ? (liveStatus.openedBy || null) : (operation?.openedByName || null)),
+            openingCash: useHistoryData ? (operation.openingCash ?? null) : (useLiveData ? (liveStatus.openingCash ?? null) : (operation?.openingCash ?? null)),
+            closedAt: useHistoryData ? (operation.closedAt || null) : (useLiveData ? (liveStatus.closedAt || null) : (operation?.closedAt || null)),
+            closedBy: useHistoryData ? (operation.closedByName || null) : (useLiveData ? (liveStatus.closedBy || null) : (operation?.closedByName || null)),
+            closingCash: useHistoryData ? (operation.closingCash ?? null) : (useLiveData ? (liveStatus.closingCash ?? null) : (operation?.closingCash ?? null)),
             status,
-            autoClosed: useLiveData ? (liveStatus.autoClosed || false) : (operation?.autoClosed || false)
+            autoClosed: useHistoryData ? (operation.autoClosed || false) : (useLiveData ? (liveStatus.autoClosed || false) : (operation?.autoClosed || false))
           });
         }
 
@@ -893,7 +907,7 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
                           </div>
                         </div>
                       )}
-                      {status?.startingCash == null && isOwnerOrAdmin && (
+                      {status?.startingCash == null && !status?.hasTransactions && isOwnerOrAdmin && (
                         <button
                           onClick={() => {
                             setStartingCashAmount('');
