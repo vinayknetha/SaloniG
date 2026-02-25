@@ -11,6 +11,7 @@ import {
   Play,
   Briefcase,
   Store as StoreIcon,
+  DoorOpen,
 } from 'lucide-react';
 import { ActiveSession, Employee, Store, BarberStatus } from '../types';
 import { isSameDay } from '../utils/date';
@@ -43,6 +44,8 @@ export const BarberPanel: React.FC<BarberPanelProps> = ({
     employeeId: currentUser?.staffId || currentUser?.id
   });
 
+  const canOpenStore = currentUser?.canOpenStore === true;
+
   const quickActions = [
     {
       id: 'work',
@@ -69,6 +72,18 @@ export const BarberPanel: React.FC<BarberPanelProps> = ({
       hoverBorder: 'hover:border-amber-400/60',
       view: 'activity',
     },
+    ...(canOpenStore ? [{
+      id: 'storeOpen',
+      label: t('navigation.storeOpen'),
+      description: 'Open or close store',
+      icon: DoorOpen,
+      color: 'from-orange-600 to-orange-700',
+      iconBg: 'bg-orange-500/20',
+      iconColor: 'text-orange-400',
+      borderColor: 'border-orange-500/30',
+      hoverBorder: 'hover:border-orange-400/60',
+      view: 'storeOpen',
+    }] : []),
     {
       id: 'appointments',
       label: t('navigation.appointments'),
