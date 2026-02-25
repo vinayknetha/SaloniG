@@ -2908,12 +2908,18 @@ const App: React.FC = () => {
                       </div>
                     )}
 
-                    {/* Client Search */}
-                    <ClientSearch
-                      onSelectClient={handleStartSession}
-                      history={barber.history}
-                      businessId={barber.currentUser?.businessId}
-                    />
+                    {/* New Client Walk-in */}
+                    <div className="animate-in fade-in slide-in-from-bottom-4 duration-700">
+                      <div className="flex items-center gap-3 mb-4 sm:mb-6 px-2 sm:px-4">
+                        <ClipboardList className="w-5 h-5 sm:w-6 sm:h-6 text-indigo-500" />
+                        <h2 className="text-xl sm:text-2xl font-bold">New Client Walk-in</h2>
+                      </div>
+                      <ClientSearch
+                        onSelectClient={handleStartSession}
+                        history={barber.history}
+                        businessId={barber.currentUser?.businessId}
+                      />
+                    </div>
                   </>
                 ) : null}
 
@@ -3427,16 +3433,6 @@ const App: React.FC = () => {
                             ))}
                         </div>
                     </div>
-                )}
-
-                {barber.status !== BarberStatus.IDLE && !barber.activeSession && (
-                  <div className="mt-6 sm:mt-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
-                    <div className="flex items-center gap-3 mb-4 sm:mb-6 px-2 sm:px-4">
-                      <ClipboardList className="w-5 h-5 sm:w-6 sm:h-6 text-indigo-500" />
-                      <h2 className="text-xl sm:text-2xl font-bold">New Client Walk-in</h2>
-                    </div>
-                    <ClientSearch onSelectClient={handleStartSession} history={barber.history} businessId={barber.currentUser?.businessId} />
-                  </div>
                 )}
 
                 {barber.activeSession && (selectedClient || barber.activeSession.client) && (
