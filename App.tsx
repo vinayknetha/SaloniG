@@ -2411,7 +2411,7 @@ const App: React.FC = () => {
   // Owner with multiple stores shouldn't see clock panel or checked-in customers (unless they switch to Barber role)
   const isMultiStoreOwner = isOwner && barber.stores.length > 1 && activeRole === 'Owner';
   // Hide nav tabs for all roles — panels provide navigation via quick actions
-  const hideNavTabs = false;
+  const hideNavTabs = true;
   
   // Filter incoming sessions for the current user's store
   const incomingForStore = barber.incomingSessions.filter(s => 

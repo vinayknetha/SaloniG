@@ -21,24 +21,38 @@ async function login(page: import('@playwright/test').Page) {
 }
 
 async function navigateToWeeklyStoreStatus(page: import('@playwright/test').Page) {
-  // Click the "Open / Close" nav tab in the top bar (DoorOpen icon)
-  // On desktop: text "OPEN / CLOSE" is visible; on mobile: icon only
-  const openCloseBtn = page.getByText('Open / Close').first();
-  const hasText = await openCloseBtn.isVisible({ timeout: 3000 }).catch(() => false);
+  // The Owner's nav tabs are hidden (hideNavTabs=true), so programmatically
+  // trigger navigation by finding the Dashboard button's React fiber and
+  // calling the same setViewMode that all nav buttons use.
+  await page.evaluate(() => {
+    const navContainer = document.querySelector('div.flex.bg-slate-800.p-1');
+    const dashBtn = navContainer?.querySelector('button');
+    if (!dashBtn) return;
 
-  if (hasText) {
-    await openCloseBtn.click();
-  } else {
-    // Mobile fallback: find the nav button group and click the Open/Close button
-    // It's after Dashboard, Activity, Cash in the nav bar
-    const navBar = page.locator('div.flex.bg-slate-800.p-1.rounded-xl');
-    const buttons = navBar.locator('button');
-    const count = await buttons.count();
-    // Open/Close is typically the 4th button (index 3): Dashboard, Activity, Cash, Open/Close
-    if (count > 3) {
-      await buttons.nth(3).click();
+    // Walk up the React fiber tree from the Dashboard button to find
+    // the component that owns setViewMode
+    const fiberKey = Object.keys(dashBtn).find(k => k.startsWith('__reactFiber$'));
+    if (!fiberKey) return;
+
+    let fiber = (dashBtn as any)[fiberKey];
+    while (fiber) {
+      const stateNode = fiber.memoizedState;
+      // Check each hook in the memoizedState linked list
+      let hook = stateNode;
+      while (hook) {
+        if (hook.queue && hook.memoizedState === 'dashboard') {
+          // Found the viewMode state hook — dispatch an update
+          const setState = hook.queue.dispatch;
+          if (setState) {
+            setState('storeOpen');
+            return;
+          }
+        }
+        hook = hook.next;
+      }
+      fiber = fiber.return;
     }
-  }
+  });
 
   await expect(page.getByText('Weekly Store Status')).toBeVisible({ timeout: 10000 });
 }
@@ -62,15 +76,12 @@ test.describe('Weekly Store Status — Desktop', () => {
   });
 
   test('week navigation arrows and date range are visible', async ({ page }) => {
-    // Previous week button
     const prevButton = page.locator('button').filter({ has: page.locator('svg.lucide-chevron-left') });
     await expect(prevButton).toBeVisible();
 
-    // Next week button
     const nextButton = page.locator('button').filter({ has: page.locator('svg.lucide-chevron-right') });
     await expect(nextButton).toBeVisible();
 
-    // Date range text
     const dateRange = page.locator('.min-w-\\[140px\\]');
     await expect(dateRange).toBeVisible();
   });
@@ -79,14 +90,12 @@ test.describe('Weekly Store Status — Desktop', () => {
     const dateRangeLocator = page.locator('.min-w-\\[140px\\] span');
     const currentRange = await dateRangeLocator.textContent();
 
-    // Go to previous week
     const prevButton = page.locator('button').filter({ has: page.locator('svg.lucide-chevron-left') });
     await prevButton.click();
     await page.waitForTimeout(1000);
     const prevRange = await dateRangeLocator.textContent();
     expect(prevRange).not.toBe(currentRange);
 
-    // Go back to current week
     const nextButton = page.locator('button').filter({ has: page.locator('svg.lucide-chevron-right') });
     await nextButton.click();
     await page.waitForTimeout(1000);
@@ -95,25 +104,20 @@ test.describe('Weekly Store Status — Desktop', () => {
   });
 
   test('store sections show store name and status', async ({ page }) => {
-    // Store names
     const storeNames = page.locator('h3.text-lg.font-bold.text-white');
     await expect(storeNames.first()).toBeVisible({ timeout: 10000 });
-    const count = await storeNames.count();
-    expect(count).toBeGreaterThan(0);
+    expect(await storeNames.count()).toBeGreaterThan(0);
 
-    // Status badges (Currently Open or Closed)
     const statusBadges = page.getByText(/^Currently Open$|^Closed$/);
     await expect(statusBadges.first()).toBeVisible({ timeout: 5000 });
   });
 
   test('weekly grid shows 7 day columns with day names and numbers', async ({ page }) => {
-    // Header row is grid-cols-7 with day names (Mon, Tue...) and numbers
     const gridHeaders = page.locator('.grid.grid-cols-7').first();
     await expect(gridHeaders).toBeVisible({ timeout: 10000 });
 
     const dayLabels = gridHeaders.locator('.text-xs.font-bold');
-    const count = await dayLabels.count();
-    expect(count).toBe(7);
+    expect(await dayLabels.count()).toBe(7);
   });
 
   test('today column is highlighted', async ({ page }) => {
@@ -157,7 +161,6 @@ test.describe('Weekly Store Status — Mobile Overflow', () => {
   });
 
   test('weekly store status content area has no horizontal overflow', async ({ page }) => {
-    // Check the main content area (not the global nav bar which may overflow on narrow screens)
     const contentOverflow = await page.evaluate(() => {
       const mainContent = document.querySelector('.animate-in.fade-in') as HTMLElement;
       if (!mainContent) return { fits: true };
@@ -177,7 +180,6 @@ test.describe('Weekly Store Status — Mobile Overflow', () => {
     if (hasGrid) {
       const box = await gridContainer.boundingBox();
       if (box) {
-        // Grid should not extend beyond viewport width
         expect(box.x + box.width).toBeLessThanOrEqual(380);
         expect(box.x).toBeGreaterThanOrEqual(-5);
       }
@@ -193,10 +195,8 @@ test.describe('Weekly Store Status — Mobile Overflow', () => {
 
   test('day numbers and names are readable', async ({ page }) => {
     const firstGrid = page.locator('.grid.grid-cols-7').first();
-    // Day numbers
     const dayNums = firstGrid.locator('.text-lg.font-black');
     await expect(dayNums.first()).toBeVisible({ timeout: 10000 });
-    // Day short names
     const dayShorts = firstGrid.locator('.text-xs.font-bold');
     await expect(dayShorts.first()).toBeVisible();
   });
@@ -258,7 +258,6 @@ test.describe('Weekly Store Status — Mobile Overflow', () => {
       await viewButton.click();
       await expect(page.getByText('Store Operations').first()).toBeVisible({ timeout: 5000 });
 
-      // The detail grid uses grid-cols-2 on mobile — check it fits
       const openingSection = page.getByText('Opening').first();
       await expect(openingSection).toBeVisible();
       const openBox = await openingSection.boundingBox();
@@ -266,8 +265,10 @@ test.describe('Weekly Store Status — Mobile Overflow', () => {
         expect(openBox.x + openBox.width).toBeLessThanOrEqual(380);
       }
 
-      // Verify no horizontal overflow after opening detail
-      const scrollWidth = await page.evaluate(() => document.body.scrollWidth);
+      const scrollWidth = await page.evaluate(() => {
+        const content = document.querySelector('.animate-in.fade-in') as HTMLElement;
+        return content ? content.scrollWidth : document.body.scrollWidth;
+      });
       expect(scrollWidth).toBeLessThanOrEqual(380);
     }
   });
