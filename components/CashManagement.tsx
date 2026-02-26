@@ -616,7 +616,7 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                         )}
                      </div>
                      <h3 className="font-bold text-white text-lg mb-1">{store.name}</h3>
-                     <p className="text-slate-400 text-xs mb-4">{store.managerName ? `${t('labels.manager')}: ${store.managerName}` : t('labels.noManager')}</p>
+                     <p className="text-slate-400 text-xs mb-4">{store.managers?.length ? `${t('labels.manager')}: ${store.managers.map((m: any) => m.name).join(', ')}` : store.managerName ? `${t('labels.manager')}: ${store.managerName}` : t('labels.noManager')}</p>
 
                      <div className="pt-4 border-t border-slate-700/50 flex justify-between items-end">
                         <div>

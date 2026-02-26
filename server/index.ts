@@ -2887,7 +2887,13 @@ app.get('/api/superadmin/global-stores', async (req, res) => {
         s.state,
         s.pincode,
         s.business_id as "businessId",
-        be.business_name as "businessName"
+        be.business_name as "businessName",
+        (SELECT json_agg(json_build_object('userId', u.user_id, 'name', TRIM(CONCAT(u.first_name, ' ', u.last_name))))
+         FROM staff_store_assignments ssa2
+         JOIN staff st2 ON st2.staff_id = ssa2.staff_id
+         JOIN users u ON u.user_id = st2.user_id
+         WHERE ssa2.store_id = s.store_id AND ssa2.is_manager = TRUE AND ssa2.status = 'active'
+        ) as managers
       FROM stores s
       LEFT JOIN business_entities be ON s.business_id = be.business_id
       WHERE (be.status IS NULL OR be.status != 'suspended')
@@ -2902,6 +2908,7 @@ app.get('/api/superadmin/global-stores', async (req, res) => {
       phone: row.phone,
       isActive: row.isActive,
       managerName: row.managerName,
+      managers: row.managers || [],
       latitude: row.latitude,
       longitude: row.longitude,
       city: row.city,
@@ -3779,7 +3786,13 @@ app.get('/api/stores', async (req, res) => {
              s.timezone,
              (s.operating_hours->>'openTime')::text as "openingTime",
              (s.operating_hours->>'closeTime')::text as "closingTime",
-             s.operating_hours as "operatingHours"
+             s.operating_hours as "operatingHours",
+             (SELECT json_agg(json_build_object('userId', u.user_id, 'name', TRIM(CONCAT(u.first_name, ' ', u.last_name))))
+              FROM staff_store_assignments ssa2
+              JOIN staff st2 ON st2.staff_id = ssa2.staff_id
+              JOIN users u ON u.user_id = st2.user_id
+              WHERE ssa2.store_id = s.store_id AND ssa2.is_manager = TRUE AND ssa2.status = 'active'
+             ) as managers
       FROM stores s
       JOIN business_entities be ON s.business_id = be.business_id
       ${whereClause}
@@ -4056,7 +4069,7 @@ app.get('/api/stores/:storeId/available-managers', async (req, res) => {
       return sendBadRequest(res, 'Invalid store ID');
     }
 
-    // Get employees assigned to this store who are not already managers of another store
+    // Get employees assigned to this store; mark who is already a manager here
     const result = await pool.query(`
       SELECT
         u.user_id as "userId",
@@ -4067,15 +4080,14 @@ app.get('/api/stores/:storeId/available-managers', async (req, res) => {
         st.staff_id as "staffId",
         st.employee_code as "employeeCode",
         st.designation,
-        CASE WHEN s.manager_id = u.user_id THEN true ELSE false END as "isCurrentManager"
+        COALESCE(ssa.is_manager, false) as "isCurrentManager"
       FROM users u
       JOIN staff st ON st.user_id = u.user_id
       JOIN staff_store_assignments ssa ON ssa.staff_id = st.staff_id AND ssa.status = 'active'
-      LEFT JOIN stores s ON s.store_id = ssa.store_id
       WHERE ssa.store_id = $1
         AND u.status = 'active'
         AND st.status = 'active'
-      ORDER BY u.first_name, u.last_name
+      ORDER BY ssa.is_manager DESC, u.first_name, u.last_name
     `, [storeId]);
 
     sendSuccess(res, result.rows);
@@ -4152,7 +4164,7 @@ app.put('/api/stores/:storeId/staff-permissions', writeLimiter, async (req, res)
   }
 });
 
-// Assign a manager to a store (Owner only)
+// Add a manager to a store (Owner only) — supports multiple managers
 app.put('/api/stores/:storeId/manager', writeLimiter, async (req, res) => {
   try {
     const { storeId } = req.params;
@@ -4178,7 +4190,6 @@ app.put('/api/stores/:storeId/manager', writeLimiter, async (req, res) => {
     }
 
     const user = userResult.rows[0];
-    const managerName = `${user.first_name || ''} ${user.last_name || ''}`.trim() || 'Manager';
 
     // Update the user's type to manager if they're currently an employee
     if (user.user_type === 'employee') {
@@ -4188,13 +4199,32 @@ app.put('/api/stores/:storeId/manager', writeLimiter, async (req, res) => {
       `, [userId]);
     }
 
-    // Assign as manager to the store
+    // Mark this staff member as manager in their store assignment
+    await pool.query(`
+      UPDATE staff_store_assignments SET is_manager = TRUE, updated_at = CURRENT_TIMESTAMP
+      WHERE store_id = $1 AND staff_id = (SELECT staff_id FROM staff WHERE user_id = $2)
+        AND status = 'active'
+    `, [storeId, userId]);
+
+    // Recalculate denormalized stores.manager_name / manager_id from all is_manager rows
+    const managersResult = await pool.query(`
+      SELECT u.user_id, TRIM(CONCAT(u.first_name, ' ', u.last_name)) as full_name
+      FROM staff_store_assignments ssa
+      JOIN staff st ON st.staff_id = ssa.staff_id
+      JOIN users u ON u.user_id = st.user_id
+      WHERE ssa.store_id = $1 AND ssa.is_manager = TRUE AND ssa.status = 'active'
+      ORDER BY u.first_name, u.last_name
+    `, [storeId]);
+
+    const managerNames = managersResult.rows.map((r: any) => r.full_name).join(', ');
+    const firstManagerId = managersResult.rows.length > 0 ? managersResult.rows[0].user_id : null;
+
     const result = await pool.query(`
       UPDATE stores
       SET manager_id = $1, manager_name = $2, updated_at = CURRENT_TIMESTAMP
       WHERE store_id = $3
       RETURNING store_id as "storeId", store_name as "storeName", manager_id as "managerId", manager_name as "managerName"
-    `, [userId, managerName, storeId]);
+    `, [firstManagerId, managerNames || null, storeId]);
 
     if (result.rows.length === 0) {
       return sendNotFound(res, 'Store');
@@ -4206,57 +4236,80 @@ app.put('/api/stores/:storeId/manager', writeLimiter, async (req, res) => {
       WHERE user_id = $1
     `, [userId]);
 
-    sendSuccess(res, result.rows[0], 'Manager assigned successfully');
+    // Return updated managers array
+    const managers = managersResult.rows.map((r: any) => ({ userId: r.user_id, name: r.full_name }));
+
+    sendSuccess(res, { ...result.rows[0], managers }, 'Manager assigned successfully');
   } catch (error) {
     console.error('Error assigning manager:', error);
     sendInternalError(res, 'Failed to assign manager');
   }
 });
 
-// Remove manager from a store (Owner only)
+// Remove a specific manager from a store (Owner only)
 app.delete('/api/stores/:storeId/manager', writeLimiter, async (req, res) => {
   try {
     const { storeId } = req.params;
-    const { demoteToEmployee } = req.query; // Optional: demote user back to employee
+    const { userId, demoteToEmployee } = req.query;
 
     if (!isValidUUID(storeId)) {
       return sendBadRequest(res, 'Invalid store ID');
     }
 
-    // Get current manager before removing
-    const storeResult = await pool.query(`
-      SELECT manager_id FROM stores WHERE store_id = $1
+    if (!userId || !isValidUUID(userId as string)) {
+      return sendBadRequest(res, 'Valid userId query param is required');
+    }
+
+    // Unmark this staff member as manager in their store assignment
+    await pool.query(`
+      UPDATE staff_store_assignments SET is_manager = FALSE, updated_at = CURRENT_TIMESTAMP
+      WHERE store_id = $1 AND staff_id = (SELECT staff_id FROM staff WHERE user_id = $2)
+        AND status = 'active'
+    `, [storeId, userId]);
+
+    // Recalculate denormalized stores.manager_name / manager_id
+    const managersResult = await pool.query(`
+      SELECT u.user_id, TRIM(CONCAT(u.first_name, ' ', u.last_name)) as full_name
+      FROM staff_store_assignments ssa
+      JOIN staff st ON st.staff_id = ssa.staff_id
+      JOIN users u ON u.user_id = st.user_id
+      WHERE ssa.store_id = $1 AND ssa.is_manager = TRUE AND ssa.status = 'active'
+      ORDER BY u.first_name, u.last_name
     `, [storeId]);
 
-    if (storeResult.rows.length === 0) {
+    const managerNames = managersResult.rows.map((r: any) => r.full_name).join(', ');
+    const firstManagerId = managersResult.rows.length > 0 ? managersResult.rows[0].user_id : null;
+
+    const result = await pool.query(`
+      UPDATE stores
+      SET manager_id = $1, manager_name = $2, updated_at = CURRENT_TIMESTAMP
+      WHERE store_id = $3
+      RETURNING store_id as "storeId", store_name as "storeName", manager_id as "managerId", manager_name as "managerName"
+    `, [firstManagerId, managerNames || null, storeId]);
+
+    if (result.rows.length === 0) {
       return sendNotFound(res, 'Store');
     }
 
-    const currentManagerId = storeResult.rows[0].manager_id;
+    // Optionally demote the user back to employee if they have zero is_manager assignments anywhere
+    if (demoteToEmployee === 'true') {
+      const otherManagerCount = await pool.query(`
+        SELECT COUNT(*) as count FROM staff_store_assignments ssa
+        JOIN staff st ON st.staff_id = ssa.staff_id
+        WHERE st.user_id = $1 AND ssa.is_manager = TRUE AND ssa.status = 'active'
+      `, [userId]);
 
-    // Remove manager from store
-    const result = await pool.query(`
-      UPDATE stores
-      SET manager_id = NULL, manager_name = NULL, updated_at = CURRENT_TIMESTAMP
-      WHERE store_id = $1
-      RETURNING store_id as "storeId", store_name as "storeName"
-    `, [storeId]);
-
-    // Optionally demote the user back to employee if they're not managing any other store
-    if (demoteToEmployee === 'true' && currentManagerId) {
-      const otherStoresCount = await pool.query(`
-        SELECT COUNT(*) as count FROM stores WHERE manager_id = $1 AND store_id != $2
-      `, [currentManagerId, storeId]);
-
-      if (parseInt(otherStoresCount.rows[0].count) === 0) {
+      if (parseInt(otherManagerCount.rows[0].count) === 0) {
         await pool.query(`
           UPDATE users SET user_type = 'employee', updated_at = CURRENT_TIMESTAMP
           WHERE user_id = $1 AND user_type = 'manager'
-        `, [currentManagerId]);
+        `, [userId as string]);
       }
     }
 
-    sendSuccess(res, result.rows[0], 'Manager removed successfully');
+    const managers = managersResult.rows.map((r: any) => ({ userId: r.user_id, name: r.full_name }));
+
+    sendSuccess(res, { ...result.rows[0], managers }, 'Manager removed successfully');
   } catch (error) {
     console.error('Error removing manager:', error);
     sendInternalError(res, 'Failed to remove manager');
@@ -4267,7 +4320,7 @@ app.delete('/api/stores/:storeId/manager', writeLimiter, async (req, res) => {
 app.get('/api/managers', async (req, res) => {
   try {
     const result = await pool.query(`
-      SELECT
+      SELECT DISTINCT
         u.user_id as "userId",
         u.first_name as "firstName",
         u.last_name as "lastName",
@@ -4280,9 +4333,9 @@ app.get('/api/managers', async (req, res) => {
         s.store_name as "storeName"
       FROM users u
       JOIN staff st ON st.user_id = u.user_id
-      LEFT JOIN stores s ON s.manager_id = u.user_id
-      WHERE u.user_type = 'manager'
-        AND u.status = 'active'
+      JOIN staff_store_assignments ssa ON ssa.staff_id = st.staff_id AND ssa.is_manager = TRUE AND ssa.status = 'active'
+      JOIN stores s ON s.store_id = ssa.store_id
+      WHERE u.status = 'active'
       ORDER BY u.first_name, u.last_name
     `);
 
@@ -6182,11 +6235,13 @@ app.get('/api/staff', async (req, res) => {
              )) FROM staff_store_assignments ssa
              JOIN stores st ON ssa.store_id = st.store_id
              WHERE ssa.staff_id = s.staff_id AND ssa.status = 'active') as stores,
-             EXISTS(SELECT 1 FROM stores ms WHERE ms.manager_id = u.user_id) as "isManager",
+             EXISTS(SELECT 1 FROM staff_store_assignments mssa WHERE mssa.staff_id = s.staff_id AND mssa.is_manager = TRUE AND mssa.status = 'active') as "isManager",
              (SELECT json_agg(json_build_object(
                'storeId', ms.store_id,
                'storeName', ms.store_name
-             )) FROM stores ms WHERE ms.manager_id = u.user_id) as "managedStores"
+             )) FROM staff_store_assignments mssa2
+             JOIN stores ms ON ms.store_id = mssa2.store_id
+             WHERE mssa2.staff_id = s.staff_id AND mssa2.is_manager = TRUE AND mssa2.status = 'active') as "managedStores"
       FROM staff s
       JOIN users u ON s.user_id = u.user_id
       LEFT JOIN employee_balances eb ON s.staff_id = eb.staff_id

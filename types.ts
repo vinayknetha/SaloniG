@@ -210,6 +210,11 @@ export interface Employee {
   activeClockRecordId?: string;
 }
 
+export interface StoreManager {
+  userId: string;
+  name: string;
+}
+
 export interface Store {
   id: string;
   storeId?: string;
@@ -219,6 +224,7 @@ export interface Store {
   isActive: boolean;
   managerId?: string;
   managerName?: string;
+  managers?: StoreManager[];
   openingTime?: string; // e.g., "09:00"
   closingTime?: string; // e.g., "21:00"
   latitude?: number;

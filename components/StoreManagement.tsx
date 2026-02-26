@@ -332,12 +332,14 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff,
       });
       if (response.ok) {
         const data = await response.json();
-        toast.success('Manager Assigned', `${data.data.managerName} is now the manager of this store`);
+        toast.success('Manager Assigned', `Manager added to this store`);
         // Refresh the managers list
         await fetchAvailableManagers(storeId);
-        // Update both local state and parent
+        // Update both local state and parent with new managers list
         if (editingStore) {
-          const updated = { ...editingStore, managerName: data.data.managerName, managerId: data.data.managerId };
+          const managers = data.data?.managers || [];
+          const managerName = data.data.managerName || managers.map((m: any) => m.name).join(', ');
+          const updated = { ...editingStore, managerName, managerId: data.data.managerId, managers };
           setEditingStore(updated);
           onUpdateStore(updated);
         }
@@ -352,20 +354,23 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff,
     }
   };
 
-  // Remove manager from store
-  const removeManager = async (storeId: string, demoteToEmployee: boolean = false) => {
+  // Remove a specific manager from store
+  const removeManager = async (storeId: string, userId: string, demoteToEmployee: boolean = false) => {
     setSavingManager(true);
     try {
-      const response = await fetch(`/api/stores/${storeId}/manager?demoteToEmployee=${demoteToEmployee}`, {
+      const response = await fetch(`/api/stores/${storeId}/manager?userId=${userId}&demoteToEmployee=${demoteToEmployee}`, {
         method: 'DELETE'
       });
       if (response.ok) {
+        const data = await response.json();
         toast.success('Manager Removed', 'Manager has been removed from this store');
         // Refresh the managers list
         await fetchAvailableManagers(storeId);
-        // Update both local state and parent
+        // Update both local state and parent with new managers list
         if (editingStore) {
-          const updated = { ...editingStore, managerName: '', managerId: undefined };
+          const managers = data.data?.managers || [];
+          const managerName = managers.map((m: any) => m.name).join(', ');
+          const updated = { ...editingStore, managerName: managerName || '', managerId: managers[0]?.userId, managers };
           setEditingStore(updated);
           onUpdateStore(updated);
         }
@@ -728,11 +733,11 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff,
                     <p className="text-slate-400 text-sm flex items-center gap-2">
                       <Phone className="w-3.5 h-3.5" /> {store.phone}
                     </p>
-                    {store.managerName && (
+                    {(store.managers?.length || store.managerName) ? (
                       <p className="text-slate-500 text-xs flex items-center gap-2 pt-1">
-                        <User className="w-3 h-3" /> Managed by {store.managerName}
+                        <User className="w-3 h-3" /> Managed by {store.managers?.length ? store.managers.map(m => m.name).join(', ') : store.managerName}
                       </p>
-                    )}
+                    ) : null}
                   </div>
                 </div>
                 
@@ -1015,7 +1020,7 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff,
 
                   <div className="grid grid-cols-2 gap-4">
                     <div><label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Phone</label><input type="tel" required value={storeFormData.phone} onChange={(e) => setStoreFormData({...storeFormData, phone: e.target.value})} className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none" /></div>
-                    <div><label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Manager</label><div className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 min-h-[48px] flex items-center">{editingStore?.managerName ? (<span className="inline-flex items-center gap-1.5 bg-indigo-600/20 text-indigo-300 border border-indigo-500/30 px-3 py-1 rounded-lg text-sm font-bold"><User className="w-3.5 h-3.5" />{editingStore.managerName}</span>) : (<span className="text-slate-500 text-sm">No manager assigned</span>)}</div></div>
+                    <div><label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Manager(s)</label><div className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 min-h-[48px] flex items-center flex-wrap gap-1.5">{(editingStore?.managers?.length) ? editingStore.managers.map(m => (<span key={m.userId} className="inline-flex items-center gap-1.5 bg-indigo-600/20 text-indigo-300 border border-indigo-500/30 px-3 py-1 rounded-lg text-sm font-bold"><User className="w-3.5 h-3.5" />{m.name}</span>)) : editingStore?.managerName ? (<span className="inline-flex items-center gap-1.5 bg-indigo-600/20 text-indigo-300 border border-indigo-500/30 px-3 py-1 rounded-lg text-sm font-bold"><User className="w-3.5 h-3.5" />{editingStore.managerName}</span>) : (<span className="text-slate-500 text-sm">No manager assigned</span>)}</div></div>
                   </div>
                   <button type="submit" className="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-black py-4 rounded-xl flex items-center justify-center gap-2 shadow-xl shadow-indigo-600/20 active:scale-95 transition-all mt-4"><Save className="w-5 h-5" /> {editingStore ? 'Save Profile' : 'Create Store'}</button>
                 </form>
@@ -1452,42 +1457,54 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff,
               {activeEditTab === 'manager' && editingStore && (
                 <div className="p-6 space-y-4">
                   <p className="text-sm text-slate-400 mb-4">
-                    Assign a manager to this store. Managers have elevated permissions for store operations.
+                    Manage store managers. You can assign multiple managers to a single store.
                   </p>
 
-                  {/* Current Manager Display */}
-                  {editingStore.managerName && (
-                    <div className="bg-indigo-600/10 border border-indigo-500/30 rounded-xl p-4 mb-4">
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-3">
-                          <div className="w-12 h-12 bg-indigo-600 rounded-full flex items-center justify-center">
-                            <User className="w-6 h-6 text-white" />
-                          </div>
-                          <div>
-                            <p className="text-white font-bold">{editingStore.managerName}</p>
-                            <p className="text-indigo-300 text-xs">Current Store Manager</p>
-                          </div>
-                        </div>
-                        <button
-                          onClick={() => {
-                            if (window.confirm(`Remove ${editingStore.managerName} as manager of this store?`)) {
-                              removeManager(editingStore.storeId || editingStore.id, true);
-                            }
-                          }}
-                          disabled={savingManager}
-                          className="bg-red-500/20 hover:bg-red-500/30 text-red-400 px-4 py-2 rounded-xl text-sm font-bold flex items-center gap-2 transition-colors disabled:opacity-50"
-                        >
-                          {savingManager ? <Loader2 className="w-4 h-4 animate-spin" /> : <X className="w-4 h-4" />}
-                          Remove
-                        </button>
+                  {/* Current Managers Display */}
+                  {(() => {
+                    const currentManagers = availableManagers.filter(m => m.isCurrentManager);
+                    if (currentManagers.length === 0) return null;
+                    return (
+                      <div className="space-y-2 mb-4">
+                        <h4 className="text-xs font-bold text-slate-500 uppercase tracking-wider">Current Managers</h4>
+                        {currentManagers.map(manager => {
+                          const fullName = `${manager.firstName || ''} ${manager.lastName || ''}`.trim() || manager.email;
+                          return (
+                            <div key={manager.userId} className="bg-indigo-600/10 border border-indigo-500/30 rounded-xl p-4">
+                              <div className="flex items-center justify-between">
+                                <div className="flex items-center gap-3">
+                                  <div className="w-10 h-10 bg-indigo-600 rounded-full flex items-center justify-center text-sm font-bold text-white">
+                                    {fullName.charAt(0).toUpperCase()}
+                                  </div>
+                                  <div>
+                                    <p className="text-white font-bold">{fullName}</p>
+                                    <p className="text-indigo-300 text-xs">{manager.designation || 'Staff'} • {manager.employeeCode}</p>
+                                  </div>
+                                </div>
+                                <button
+                                  onClick={() => {
+                                    if (window.confirm(`Remove ${fullName} as manager of this store?`)) {
+                                      removeManager(editingStore.storeId || editingStore.id, manager.userId, true);
+                                    }
+                                  }}
+                                  disabled={savingManager}
+                                  className="bg-red-500/20 hover:bg-red-500/30 text-red-400 px-3 py-1.5 rounded-xl text-sm font-bold flex items-center gap-1.5 transition-colors disabled:opacity-50"
+                                >
+                                  {savingManager ? <Loader2 className="w-4 h-4 animate-spin" /> : <X className="w-4 h-4" />}
+                                  Remove
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })}
                       </div>
-                    </div>
-                  )}
+                    );
+                  })()}
 
-                  {/* Available Managers List */}
+                  {/* Available Staff List — click to add as manager */}
                   <div className="space-y-2">
                     <h4 className="text-xs font-bold text-slate-500 uppercase tracking-wider">
-                      {editingStore.managerName ? 'Change Manager' : 'Select a Manager'}
+                      Add Manager
                     </h4>
 
                     {loadingManagers ? (
@@ -1498,62 +1515,45 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff,
                       <div className="text-center py-8 text-slate-500">
                         <Users className="w-8 h-8 mx-auto mb-2 opacity-50" />
                         <p>No staff assigned to this store yet.</p>
-                        <p className="text-xs mt-1">Assign staff to this store first, then you can promote one to manager.</p>
+                        <p className="text-xs mt-1">Assign staff to this store first, then you can promote them to manager.</p>
                       </div>
                     ) : (
                       <div className="space-y-2 max-h-[350px] overflow-y-auto">
-                        {availableManagers.map(manager => {
-                          const isCurrentManager = manager.isCurrentManager;
+                        {availableManagers.filter(m => !m.isCurrentManager).map(manager => {
                           const fullName = `${manager.firstName || ''} ${manager.lastName || ''}`.trim() || manager.email;
 
                           return (
                             <div
                               key={manager.userId}
                               onClick={() => {
-                                if (!isCurrentManager && !savingManager) {
+                                if (!savingManager) {
                                   assignManager(editingStore.storeId || editingStore.id, manager.userId);
                                 }
                               }}
-                              className={`p-4 rounded-xl border cursor-pointer transition-all ${
-                                isCurrentManager
-                                  ? 'bg-indigo-600/20 border-indigo-500/50 cursor-default'
-                                  : 'bg-slate-800/50 border-slate-700 hover:bg-slate-800 hover:border-indigo-500/30'
-                              }`}
+                              className="p-4 rounded-xl border cursor-pointer transition-all bg-slate-800/50 border-slate-700 hover:bg-slate-800 hover:border-indigo-500/30"
                             >
                               <div className="flex items-center justify-between">
                                 <div className="flex items-center gap-3">
-                                  <div className={`w-10 h-10 rounded-full flex items-center justify-center text-sm font-bold ${
-                                    isCurrentManager ? 'bg-indigo-600 text-white' : 'bg-slate-700 text-slate-300'
-                                  }`}>
+                                  <div className="w-10 h-10 rounded-full flex items-center justify-center text-sm font-bold bg-slate-700 text-slate-300">
                                     {fullName.charAt(0).toUpperCase()}
                                   </div>
                                   <div>
-                                    <p className={`font-bold ${isCurrentManager ? 'text-indigo-200' : 'text-slate-300'}`}>
-                                      {fullName}
-                                    </p>
+                                    <p className="font-bold text-slate-300">{fullName}</p>
                                     <p className="text-xs text-slate-500">
                                       {manager.designation || 'Staff'} • {manager.employeeCode}
                                     </p>
                                   </div>
                                 </div>
-                                <div className="flex items-center gap-2">
-                                  {isCurrentManager && (
-                                    <span className="text-xs bg-indigo-500/20 text-indigo-400 px-2 py-1 rounded">
-                                      Current
-                                    </span>
-                                  )}
-                                  {isCurrentManager ? (
-                                    <div className="w-6 h-6 bg-indigo-500 rounded-full flex items-center justify-center">
-                                      <Check className="w-4 h-4 text-white" />
-                                    </div>
-                                  ) : (
-                                    <div className="w-6 h-6 border-2 border-slate-600 rounded-full" />
-                                  )}
+                                <div className="text-xs bg-slate-700/50 text-slate-400 px-3 py-1.5 rounded-lg font-bold hover:bg-indigo-600/20 hover:text-indigo-300 transition-colors">
+                                  + Add
                                 </div>
                               </div>
                             </div>
                           );
                         })}
+                        {availableManagers.filter(m => !m.isCurrentManager).length === 0 && (
+                          <p className="text-center text-slate-500 text-sm py-4">All assigned staff are already managers.</p>
+                        )}
                       </div>
                     )}
                   </div>
