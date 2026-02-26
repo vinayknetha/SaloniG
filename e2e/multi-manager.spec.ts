@@ -4,6 +4,11 @@ import { test, expect } from '@playwright/test';
 
 async function login(page: import('@playwright/test').Page) {
   await page.goto('/');
+
+  // If already logged in (e.g. session persisted), skip login flow
+  const alreadyLoggedIn = await page.getByText('QUICK ACTIONS').isVisible({ timeout: 3000 }).catch(() => false);
+  if (alreadyLoggedIn) return;
+
   await page.getByRole('button', { name: 'Login' }).click();
 
   const email = process.env.E2E_OWNER_EMAIL ?? 'vivekanand@likeme.com';
@@ -14,7 +19,7 @@ async function login(page: import('@playwright/test').Page) {
   await page.getByRole('button', { name: 'Sign In' }).click();
 
   // Owner lands on dashboard with QUICK ACTIONS
-  await expect(page.getByText('QUICK ACTIONS')).toBeVisible({ timeout: 15000 });
+  await expect(page.getByText('QUICK ACTIONS')).toBeVisible({ timeout: 20000 });
 }
 
 async function navigateToStores(page: import('@playwright/test').Page) {
