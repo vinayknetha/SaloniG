@@ -1,6 +1,6 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { Employee, Store, EmploymentType, PayType, SkillLevel, StaffStatus, Department, CommissionType } from '../types';
-import { UserPlus, Search, User, Briefcase, MapPin, BadgeCheck, Shield, Users, Edit2, X, Save, HandCoins, Phone, Mail, Calendar, Clock, IndianRupee, Star, Building2, CreditCard, FileText, Award, ChevronRight, Eye, EyeOff, Send, Copy, RefreshCw, Trash2, KeyRound, Upload, Loader2, Image, File, AlertTriangle, UserX } from 'lucide-react';
+import { UserPlus, Search, User, Briefcase, MapPin, BadgeCheck, Shield, Users, Edit2, X, Save, HandCoins, Phone, Mail, Calendar, Clock, IndianRupee, Star, Building2, CreditCard, FileText, Award, ChevronRight, Eye, EyeOff, Send, Copy, RefreshCw, Trash2, KeyRound, Upload, Loader2, Image, File, AlertTriangle, UserX, Grid2X2, Columns3, ArrowLeft } from 'lucide-react';
 import { useToast } from '../src/contexts/ToastContext';
 
 interface Invitation {
@@ -202,6 +202,12 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({ staff, stores,
   const [isValidatingPhone, setIsValidatingPhone] = useState(false);
   const emailValidationTimeout = useRef<NodeJS.Timeout | null>(null);
   const phoneValidationTimeout = useRef<NodeJS.Timeout | null>(null);
+
+  // View mode state
+  const [viewMode, setViewMode] = useState<'grid' | 'hierarchy'>('grid');
+  const [millerSelectedStoreId, setMillerSelectedStoreId] = useState<string | null>(null);
+  const [millerSelectedEmployee, setMillerSelectedEmployee] = useState<Employee | null>(null);
+  const [millerMobileColumn, setMillerMobileColumn] = useState<'stores' | 'staff' | 'detail'>('stores');
 
   // File upload state
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
@@ -901,6 +907,55 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({ staff, stores,
 
     return matchesSearch && matchesStoreFilter && matchesManagerFilter;
   });
+
+  // Group staff by store for grid view
+  const staffByStore = useMemo(() => {
+    const groups: { storeId: string; storeName: string; staff: Employee[] }[] = [];
+    const storeMap = new Map<string, Employee[]>();
+
+    filteredStaff.forEach(emp => {
+      const sId = (emp as any).stores?.[0]?.storeId || emp.storeId || 'unassigned';
+      if (!storeMap.has(sId)) storeMap.set(sId, []);
+      storeMap.get(sId)!.push(emp);
+    });
+
+    storeMap.forEach((staffList, sId) => {
+      // Sort managers first
+      staffList.sort((a, b) => {
+        const aM = (a as any).isManager ? 1 : 0;
+        const bM = (b as any).isManager ? 1 : 0;
+        return bM - aM;
+      });
+      groups.push({
+        storeId: sId,
+        storeName: sId === 'unassigned' ? 'Unassigned' : (stores.find(s => s.id === sId || s.storeId === sId)?.name || 'Unknown Store'),
+        staff: staffList,
+      });
+    });
+
+    // Sort groups: named stores first alphabetically, then unassigned
+    groups.sort((a, b) => {
+      if (a.storeId === 'unassigned') return 1;
+      if (b.storeId === 'unassigned') return -1;
+      return a.storeName.localeCompare(b.storeName);
+    });
+
+    return groups;
+  }, [filteredStaff, stores]);
+
+  // Staff list for the selected store in Miller view
+  const millerStoreStaff = useMemo(() => {
+    if (!millerSelectedStoreId) return [];
+    const group = staffByStore.find(g => g.storeId === millerSelectedStoreId);
+    return group?.staff || [];
+  }, [millerSelectedStoreId, staffByStore]);
+
+  // Reset Miller selections when filters change
+  useEffect(() => {
+    setMillerSelectedStoreId(null);
+    setMillerSelectedEmployee(null);
+    setMillerMobileColumn('stores');
+  }, [searchTerm, filterByStore, filterByManager]);
 
   const tabs: { id: FormTab; label: string; icon: React.ReactNode }[] = [
     { id: 'basic', label: 'Basic Info', icon: <User className="w-4 h-4" /> },
@@ -1779,6 +1834,131 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({ staff, stores,
     }
   };
 
+  const renderMillerDetailPanel = (employee: Employee) => (
+    <div className="p-5 space-y-5">
+      {/* Header */}
+      <div className="flex items-start gap-4">
+        <div className="w-16 h-16 bg-slate-700 rounded-full flex items-center justify-center text-slate-300 flex-shrink-0">
+          {employee.profileImage || employee.photoUrl ? (
+            <img src={employee.profileImage || employee.photoUrl} alt={employee.displayName || employee.name} className="w-full h-full rounded-full object-cover" />
+          ) : (
+            <User className="w-8 h-8" />
+          )}
+        </div>
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center gap-2">
+            <h3 className="font-bold text-white text-lg">{employee.displayName || employee.name}</h3>
+            {(employee as any).isManager && <Star className="w-4 h-4 text-amber-400 fill-amber-400" />}
+          </div>
+          <p className="text-indigo-400 text-sm font-medium">{employee.designation || 'Staff'}</p>
+          <div className="flex items-center gap-2 mt-1">
+            <span className="text-xs font-mono text-slate-500">{employee.employeeCode || employee.id}</span>
+            <span className={`px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-wider border ${getStatusColor(employee.status)}`}>
+              {employee.status || 'active'}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <button
+        onClick={() => handleOpenEdit(employee)}
+        className="w-full flex items-center justify-center gap-2 px-4 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-sm font-medium transition-colors"
+      >
+        <Edit2 className="w-4 h-4" />
+        Edit Profile
+      </button>
+
+      {/* Contact */}
+      <div className="space-y-2">
+        <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider">Contact</h4>
+        <div className="space-y-1.5 text-sm">
+          <div className="flex items-center gap-2 text-slate-300">
+            <Mail className="w-4 h-4 text-slate-500" />
+            <span className="truncate">{employee.email || '-'}</span>
+          </div>
+          <div className="flex items-center gap-2 text-slate-300">
+            <Phone className="w-4 h-4 text-slate-500" />
+            <span>{employee.phone || '-'}</span>
+          </div>
+        </div>
+      </div>
+
+      {/* Employment */}
+      <div className="space-y-2">
+        <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider">Employment</h4>
+        <div className="space-y-1.5 text-sm">
+          <div className="flex items-center gap-2 text-slate-300">
+            <Building2 className="w-4 h-4 text-slate-500" />
+            <span>{employee.stores?.[0]?.storeName || getStoreName(employee.storeId)}</span>
+          </div>
+          <div className="flex items-center gap-2 text-slate-300">
+            <Briefcase className="w-4 h-4 text-slate-500" />
+            <span className="capitalize">{employee.employmentType?.replace('_', ' ') || 'Full Time'}</span>
+          </div>
+          {employee.hireDate && (
+            <div className="flex items-center gap-2 text-slate-300">
+              <Calendar className="w-4 h-4 text-slate-500" />
+              <span>Since {new Date(employee.hireDate).toLocaleDateString('en-IN', { month: 'short', year: 'numeric' })}</span>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Compensation */}
+      <div className="space-y-2">
+        <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider">Compensation</h4>
+        <div className="space-y-1.5 text-sm">
+          {employee.baseSalary ? (
+            <div className="flex items-center gap-2 text-slate-300">
+              <IndianRupee className="w-4 h-4 text-slate-500" />
+              <span className="font-mono">₹{employee.baseSalary.toLocaleString('en-IN')}/mo</span>
+            </div>
+          ) : null}
+          {employee.commissionPercentage ? (
+            <div className="flex items-center gap-2 text-green-400">
+              <Award className="w-4 h-4" />
+              <span>{employee.commissionPercentage}% commission</span>
+            </div>
+          ) : null}
+        </div>
+      </div>
+
+      {/* Rating */}
+      <div className="space-y-2">
+        <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider">Rating</h4>
+        <div className="flex items-center gap-2 text-yellow-400 text-sm">
+          <Star className="w-4 h-4 fill-current" />
+          <span>{(employee.rating ?? 0).toFixed(1)} ({employee.totalReviews || 0} reviews)</span>
+        </div>
+      </div>
+
+      {/* Financial Summary */}
+      <div className="space-y-2">
+        <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider">Financial Summary</h4>
+        <div className="grid grid-cols-3 gap-2 text-xs">
+          <div className="bg-slate-900/50 rounded-lg p-2 text-center">
+            <p className={`font-mono font-bold ${(employee.advanceBalance ?? 0) > 0 ? 'text-red-400' : 'text-slate-500'}`}>
+              ₹{(employee.advanceBalance ?? 0).toLocaleString('en-IN')}
+            </p>
+            <p className="text-slate-500 mt-0.5">Advance</p>
+          </div>
+          <div className="bg-slate-900/50 rounded-lg p-2 text-center">
+            <p className={`font-mono font-bold ${(employee.commissionPending ?? 0) > 0 ? 'text-green-400' : 'text-slate-500'}`}>
+              ₹{(employee.commissionPending ?? 0).toLocaleString('en-IN')}
+            </p>
+            <p className="text-slate-500 mt-0.5">Pending</p>
+          </div>
+          <div className="bg-slate-900/50 rounded-lg p-2 text-center">
+            <p className={`font-mono font-bold ${(employee.tipsPending ?? 0) > 0 ? 'text-yellow-400' : 'text-slate-500'}`}>
+              ₹{(employee.tipsPending ?? 0).toLocaleString('en-IN')}
+            </p>
+            <p className="text-slate-500 mt-0.5">Tips</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+
   return (
     <div className="space-y-6 animate-in fade-in duration-500">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
@@ -2156,105 +2336,244 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({ staff, stores,
           <Shield className="w-4 h-4" />
           Managers Only
         </button>
+        {/* View mode toggle */}
+        <div className="flex bg-slate-800 border border-slate-700 rounded-2xl p-1 sm:ml-auto self-stretch sm:self-auto">
+          <button
+            onClick={() => setViewMode('grid')}
+            className={`flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-sm font-medium transition-all flex-1 sm:flex-initial ${
+              viewMode === 'grid' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-slate-300'
+            }`}
+          >
+            <Grid2X2 className="w-4 h-4" />
+            Grid
+          </button>
+          <button
+            onClick={() => setViewMode('hierarchy')}
+            className={`flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-sm font-medium transition-all flex-1 sm:flex-initial ${
+              viewMode === 'hierarchy' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-slate-300'
+            }`}
+          >
+            <Columns3 className="w-4 h-4" />
+            Hierarchy
+          </button>
+        </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        {filteredStaff.map(employee => (
-          <div key={employee.id} className="bg-slate-800 border border-slate-700 rounded-2xl p-5 hover:border-slate-600 transition-all group relative">
-            <button 
-              onClick={() => handleOpenEdit(employee)}
-              className="absolute top-4 right-4 p-2 bg-slate-700/50 hover:bg-indigo-600 text-slate-400 hover:text-white rounded-lg transition-colors"
-            >
-              <Edit2 className="w-4 h-4" />
-            </button>
+      {filteredStaff.length === 0 ? (
+        <div className="text-center py-10 text-slate-500 bg-slate-800/30 rounded-2xl border border-dashed border-slate-700">
+          <Users className="w-10 h-10 mx-auto mb-3 opacity-50" />
+          <p>No staff members found matching your search.</p>
+        </div>
+      ) : viewMode === 'grid' ? (
+        /* ─── Grid View: grouped by store ─── */
+        <div className="space-y-6">
+          {staffByStore.map(group => (
+            <div key={group.storeId}>
+              <div className="flex items-center gap-2 mb-3">
+                <Building2 className="w-4 h-4 text-indigo-400" />
+                <h3 className="text-white font-bold text-sm">{group.storeName}</h3>
+                <span className="text-slate-500 text-xs">({group.staff.length})</span>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+                {group.staff.map(employee => (
+                  <button
+                    key={employee.id}
+                    onClick={() => handleOpenEdit(employee)}
+                    className="bg-slate-800 border border-slate-700 rounded-2xl p-4 hover:border-indigo-500/50 transition-all text-left group"
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className="w-10 h-10 bg-slate-700 rounded-full flex items-center justify-center text-slate-300 flex-shrink-0">
+                        {employee.profileImage || employee.photoUrl ? (
+                          <img src={employee.profileImage || employee.photoUrl} alt={employee.displayName || employee.name} className="w-full h-full rounded-full object-cover" />
+                        ) : (
+                          <User className="w-5 h-5" />
+                        )}
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-2">
+                          <h4 className="font-bold text-white text-sm truncate">{employee.displayName || employee.name}</h4>
+                          {(employee as any).isManager && (
+                            <Star className="w-3.5 h-3.5 text-amber-400 fill-amber-400 flex-shrink-0" />
+                          )}
+                        </div>
+                        <p className="text-indigo-400 text-xs font-medium truncate">{employee.designation || 'Staff'}</p>
+                      </div>
+                      <span className={`px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-wider border flex-shrink-0 ${getStatusColor(employee.status)}`}>
+                        {employee.status || 'active'}
+                      </span>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : (
+        /* ─── Hierarchy View: Miller Columns ─── */
+        <>
+          {/* Desktop: 3-column layout */}
+          <div className="hidden md:grid grid-cols-[260px_300px_1fr] gap-0 bg-slate-800 border border-slate-700 rounded-2xl overflow-hidden" style={{ minHeight: '500px' }}>
+            {/* Column 1: Stores */}
+            <div className="border-r border-slate-700 overflow-y-auto">
+              <div className="px-3 py-2 border-b border-slate-700 bg-slate-800/80 sticky top-0">
+                <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">Stores</span>
+              </div>
+              {staffByStore.map(group => (
+                <button
+                  key={group.storeId}
+                  onClick={() => { setMillerSelectedStoreId(group.storeId); setMillerSelectedEmployee(null); }}
+                  className={`w-full flex items-center gap-3 px-3 py-3 text-left transition-colors border-b border-slate-700/50 ${
+                    millerSelectedStoreId === group.storeId
+                      ? 'bg-indigo-600/20 text-white'
+                      : 'text-slate-300 hover:bg-slate-700/50'
+                  }`}
+                >
+                  <Building2 className="w-4 h-4 text-slate-400 flex-shrink-0" />
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-medium truncate">{group.storeName}</p>
+                    <p className="text-xs text-slate-500">{group.staff.length} staff</p>
+                  </div>
+                  <ChevronRight className="w-4 h-4 text-slate-500 flex-shrink-0" />
+                </button>
+              ))}
+            </div>
 
-            <div className="flex items-start gap-4">
-              <div className="w-14 h-14 bg-slate-700 rounded-full flex items-center justify-center text-slate-300 font-bold text-lg flex-shrink-0">
-                {employee.profileImage || employee.photoUrl ? (
-                  <img src={employee.profileImage || employee.photoUrl} alt={employee.displayName || employee.name} className="w-full h-full rounded-full object-cover" />
+            {/* Column 2: Staff in selected store */}
+            <div className="border-r border-slate-700 overflow-y-auto">
+              <div className="px-3 py-2 border-b border-slate-700 bg-slate-800/80 sticky top-0">
+                <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">Staff</span>
+              </div>
+              {millerSelectedStoreId ? (
+                millerStoreStaff.length > 0 ? (
+                  millerStoreStaff.map(employee => (
+                    <button
+                      key={employee.id}
+                      onClick={() => setMillerSelectedEmployee(employee)}
+                      className={`w-full flex items-center gap-3 px-3 py-3 text-left transition-colors border-b border-slate-700/50 ${
+                        millerSelectedEmployee?.id === employee.id
+                          ? 'bg-indigo-600/20 text-white'
+                          : 'text-slate-300 hover:bg-slate-700/50'
+                      }`}
+                    >
+                      <div className="w-8 h-8 bg-slate-700 rounded-full flex items-center justify-center flex-shrink-0">
+                        {employee.profileImage || employee.photoUrl ? (
+                          <img src={employee.profileImage || employee.photoUrl} alt={employee.displayName || employee.name} className="w-full h-full rounded-full object-cover" />
+                        ) : (
+                          <User className="w-4 h-4 text-slate-400" />
+                        )}
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <p className="text-sm font-medium truncate">{employee.displayName || employee.name}</p>
+                          {(employee as any).isManager && <Star className="w-3 h-3 text-amber-400 fill-amber-400 flex-shrink-0" />}
+                        </div>
+                        <p className="text-xs text-slate-500 truncate">{employee.designation || 'Staff'}</p>
+                      </div>
+                      <span className={`px-1.5 py-0.5 rounded text-[9px] font-black uppercase border flex-shrink-0 ${getStatusColor(employee.status)}`}>
+                        {employee.status || 'active'}
+                      </span>
+                      <ChevronRight className="w-4 h-4 text-slate-500 flex-shrink-0" />
+                    </button>
+                  ))
                 ) : (
-                  <User className="w-7 h-7" />
-                )}
-              </div>
-              <div className="flex-1 min-w-0 pr-10">
-                <h3 className="font-bold text-white text-lg truncate">{employee.displayName || employee.name}</h3>
-                <p className="text-indigo-400 text-sm font-medium">{employee.designation || 'Staff'}</p>
-                <div className="flex items-center gap-2 mt-1 flex-wrap">
-                  <span className="text-xs font-mono text-slate-500">{employee.employeeCode || employee.id}</span>
-                  <span className={`px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-wider border ${getStatusColor(employee.status)}`}>
-                    {employee.status || 'active'}
-                  </span>
-                  {(employee as any).isManager && (
-                    <span className="px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-wider border bg-amber-500/10 text-amber-400 border-amber-500/20">
-                      Manager
-                    </span>
-                  )}
-                </div>
-              </div>
-            </div>
-            
-            <div className="mt-4 pt-4 border-t border-slate-700/50 grid grid-cols-2 gap-3 text-sm">
-              <div className="flex items-center gap-2 text-slate-400">
-                <Mail className="w-4 h-4" />
-                <span className="truncate">{employee.email || '-'}</span>
-              </div>
-              <div className="flex items-center gap-2 text-slate-400">
-                <Phone className="w-4 h-4" />
-                <span>{employee.phone || '-'}</span>
-              </div>
-              <div className="flex items-center gap-2 text-slate-400">
-                <Building2 className="w-4 h-4" />
-                <span className="truncate">{employee.stores?.[0]?.storeName || getStoreName(employee.storeId)}</span>
-              </div>
-              <div className="flex items-center gap-2 text-slate-400">
-                <Briefcase className="w-4 h-4" />
-                <span className="capitalize">{employee.employmentType?.replace('_', ' ') || 'Full Time'}</span>
-              </div>
-              {employee.baseSalary && (
-                <div className="flex items-center gap-2 text-slate-400">
-                  <IndianRupee className="w-4 h-4" />
-                  <span className="font-mono">{employee.baseSalary.toLocaleString('en-IN')}/mo</span>
-                </div>
-              )}
-              {employee.commissionPercentage && (
-                <div className="flex items-center gap-2 text-green-400">
-                  <Award className="w-4 h-4" />
-                  <span>{employee.commissionPercentage}% commission</span>
-                </div>
-              )}
-              <div className="flex items-center gap-2 text-yellow-400">
-                <Star className="w-4 h-4 fill-current" />
-                <span>{(employee.rating ?? 0).toFixed(1)} ({employee.totalReviews || 0} reviews)</span>
-              </div>
-              {employee.hireDate && (
-                <div className="flex items-center gap-2 text-slate-400">
-                  <Calendar className="w-4 h-4" />
-                  <span>Since {new Date(employee.hireDate).toLocaleDateString('en-IN', { month: 'short', year: 'numeric' })}</span>
+                  <div className="p-4 text-center text-slate-500 text-sm">No staff in this store</div>
+                )
+              ) : (
+                <div className="flex items-center justify-center h-full text-slate-500 text-sm">
+                  <p>Select a store</p>
                 </div>
               )}
             </div>
 
-            <div className="mt-3 pt-3 border-t border-slate-700/50 flex gap-4 text-xs">
-              <span className={`${(employee.advanceBalance ?? 0) > 0 ? 'text-red-400' : 'text-slate-500'}`}>
-                Advance: ₹{(employee.advanceBalance ?? 0).toLocaleString('en-IN')}
-              </span>
-              <span className={`${(employee.commissionPending ?? 0) > 0 ? 'text-green-400' : 'text-slate-500'}`}>
-                Pending: ₹{(employee.commissionPending ?? 0).toLocaleString('en-IN')}
-              </span>
-              <span className={`${(employee.tipsPending ?? 0) > 0 ? 'text-yellow-400' : 'text-slate-500'}`}>
-                Tips: ₹{(employee.tipsPending ?? 0).toLocaleString('en-IN')}
-              </span>
+            {/* Column 3: Detail panel */}
+            <div className="overflow-y-auto">
+              <div className="px-3 py-2 border-b border-slate-700 bg-slate-800/80 sticky top-0">
+                <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">Profile</span>
+              </div>
+              {millerSelectedEmployee ? (
+                renderMillerDetailPanel(millerSelectedEmployee)
+              ) : (
+                <div className="flex items-center justify-center h-full text-slate-500 text-sm">
+                  <p>Select a staff member</p>
+                </div>
+              )}
             </div>
           </div>
-        ))}
-        
-        {filteredStaff.length === 0 && (
-          <div className="col-span-1 lg:col-span-2 text-center py-10 text-slate-500 bg-slate-800/30 rounded-2xl border border-dashed border-slate-700">
-            <Users className="w-10 h-10 mx-auto mb-3 opacity-50" />
-            <p>No staff members found matching your search.</p>
+
+          {/* Mobile: single column at a time */}
+          <div className="md:hidden">
+            {millerMobileColumn === 'stores' && (
+              <div className="bg-slate-800 border border-slate-700 rounded-2xl overflow-hidden">
+                <div className="px-4 py-3 border-b border-slate-700">
+                  <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">Stores</span>
+                </div>
+                {staffByStore.map(group => (
+                  <button
+                    key={group.storeId}
+                    onClick={() => { setMillerSelectedStoreId(group.storeId); setMillerSelectedEmployee(null); setMillerMobileColumn('staff'); }}
+                    className="w-full flex items-center gap-3 px-4 py-3 text-left text-slate-300 hover:bg-slate-700/50 transition-colors border-b border-slate-700/50"
+                  >
+                    <Building2 className="w-4 h-4 text-slate-400" />
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-medium">{group.storeName}</p>
+                      <p className="text-xs text-slate-500">{group.staff.length} staff</p>
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-slate-500" />
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {millerMobileColumn === 'staff' && (
+              <div className="bg-slate-800 border border-slate-700 rounded-2xl overflow-hidden">
+                <div className="px-4 py-3 border-b border-slate-700 flex items-center gap-2">
+                  <button onClick={() => setMillerMobileColumn('stores')} className="p-1 hover:bg-slate-700 rounded-lg transition-colors">
+                    <ArrowLeft className="w-4 h-4 text-slate-400" />
+                  </button>
+                  <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">
+                    {staffByStore.find(g => g.storeId === millerSelectedStoreId)?.storeName || 'Staff'}
+                  </span>
+                </div>
+                {millerStoreStaff.map(employee => (
+                  <button
+                    key={employee.id}
+                    onClick={() => { setMillerSelectedEmployee(employee); setMillerMobileColumn('detail'); }}
+                    className="w-full flex items-center gap-3 px-4 py-3 text-left text-slate-300 hover:bg-slate-700/50 transition-colors border-b border-slate-700/50"
+                  >
+                    <div className="w-8 h-8 bg-slate-700 rounded-full flex items-center justify-center flex-shrink-0">
+                      {employee.profileImage || employee.photoUrl ? (
+                        <img src={employee.profileImage || employee.photoUrl} alt={employee.displayName || employee.name} className="w-full h-full rounded-full object-cover" />
+                      ) : (
+                        <User className="w-4 h-4 text-slate-400" />
+                      )}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <p className="text-sm font-medium">{employee.displayName || employee.name}</p>
+                        {(employee as any).isManager && <Star className="w-3 h-3 text-amber-400 fill-amber-400" />}
+                      </div>
+                      <p className="text-xs text-slate-500">{employee.designation || 'Staff'}</p>
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-slate-500" />
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {millerMobileColumn === 'detail' && millerSelectedEmployee && (
+              <div className="bg-slate-800 border border-slate-700 rounded-2xl overflow-hidden">
+                <div className="px-4 py-3 border-b border-slate-700 flex items-center gap-2">
+                  <button onClick={() => setMillerMobileColumn('staff')} className="p-1 hover:bg-slate-700 rounded-lg transition-colors">
+                    <ArrowLeft className="w-4 h-4 text-slate-400" />
+                  </button>
+                  <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">Profile</span>
+                </div>
+                {renderMillerDetailPanel(millerSelectedEmployee)}
+              </div>
+            )}
           </div>
-        )}
-      </div>
+        </>
+      )}
     </div>
   );
 };
