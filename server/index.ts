@@ -699,7 +699,7 @@ app.post('/api/auth/login', writeLimiter, validate(loginSchema), async (req, res
           COALESCE(st.store_name, (SELECT store_name FROM stores WHERE business_id = COALESCE(u.business_id, s.business_id) LIMIT 1)) as "storeName"
         FROM users u
         LEFT JOIN staff s ON s.user_id = u.user_id AND s.status = 'active'
-        LEFT JOIN staff_store_assignments ssa ON s.staff_id = ssa.staff_id
+        LEFT JOIN staff_store_assignments ssa ON s.staff_id = ssa.staff_id AND ssa.status = 'active'
         LEFT JOIN stores st ON ssa.store_id = st.store_id
         WHERE u.user_id = $1
         LIMIT 1
@@ -2391,7 +2391,7 @@ app.get('/api/superadmin/users', async (req, res) => {
       FROM users u
       LEFT JOIN business_entities be ON u.business_id = be.business_id
       LEFT JOIN staff s ON s.user_id = u.user_id AND s.status = 'active'
-      LEFT JOIN staff_store_assignments ssa ON s.staff_id = ssa.staff_id
+      LEFT JOIN staff_store_assignments ssa ON s.staff_id = ssa.staff_id AND ssa.status = 'active'
       LEFT JOIN stores st ON ssa.store_id = st.store_id
       ${whereClause}
       ${orderBy}
@@ -2600,7 +2600,7 @@ app.post('/api/superadmin/impersonate', writeLimiter, async (req, res) => {
       FROM users u
       LEFT JOIN business_entities be ON u.business_id = be.business_id
       LEFT JOIN staff s ON s.user_id = u.user_id AND s.status = 'active'
-      LEFT JOIN staff_store_assignments ssa ON s.staff_id = ssa.staff_id
+      LEFT JOIN staff_store_assignments ssa ON s.staff_id = ssa.staff_id AND ssa.status = 'active'
       LEFT JOIN stores st ON ssa.store_id = st.store_id
       WHERE u.user_id = $1
       LIMIT 1
@@ -4070,7 +4070,7 @@ app.get('/api/stores/:storeId/available-managers', async (req, res) => {
         CASE WHEN s.manager_id = u.user_id THEN true ELSE false END as "isCurrentManager"
       FROM users u
       JOIN staff st ON st.user_id = u.user_id
-      JOIN staff_store_assignments ssa ON ssa.staff_id = st.staff_id
+      JOIN staff_store_assignments ssa ON ssa.staff_id = st.staff_id AND ssa.status = 'active'
       LEFT JOIN stores s ON s.store_id = ssa.store_id
       WHERE ssa.store_id = $1
         AND u.status = 'active'
@@ -4105,7 +4105,7 @@ app.get('/api/stores/:storeId/staff-permissions', async (req, res) => {
         COALESCE(st.can_close_store, false) as "canCloseStore"
       FROM staff st
       JOIN users u ON u.user_id = st.user_id
-      JOIN staff_store_assignments ssa ON ssa.staff_id = st.staff_id
+      JOIN staff_store_assignments ssa ON ssa.staff_id = st.staff_id AND ssa.status = 'active'
       WHERE ssa.store_id = $1
         AND u.status = 'active'
         AND st.status = 'active'
