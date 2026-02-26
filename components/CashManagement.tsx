@@ -32,6 +32,7 @@ export const CashManagement: React.FC<CashManagementProps> = ({
   const [selectedStoreId, setSelectedStoreId] = useState<string | null>(null);
   const [history, setHistory] = useState<ActiveSession[]>([]);
   const [openingBalance, setOpeningBalance] = useState<number>(0);
+  const [storeOpeningBalances, setStoreOpeningBalances] = useState<Record<string, number>>({});
 
   // Modal States
   const [isRequestModalOpen, setIsRequestModalOpen] = useState(false);
@@ -148,6 +149,24 @@ export const CashManagement: React.FC<CashManagementProps> = ({
     };
     fetchOpeningBalance();
   }, [effectiveStoreId, selectedDate, showAggregate]);
+
+  // Fetch per-store opening balances for aggregate view
+  useEffect(() => {
+    if (!showAggregate) { setStoreOpeningBalances({}); return; }
+    const fetchAll = async () => {
+      const dateStr = `${selectedDate.getFullYear()}-${String(selectedDate.getMonth() + 1).padStart(2, '0')}-${String(selectedDate.getDate()).padStart(2, '0')}`;
+      const balances: Record<string, number> = {};
+      await Promise.all(stores.filter(s => s.isActive).map(async (store) => {
+        const sid = store.storeId || store.id;
+        try {
+          const res = await fetch(`/api/store-operations/expected-balance/${sid}?date=${dateStr}`);
+          if (res.ok) { const d = await res.json(); balances[sid] = d.openingCash || 0; }
+        } catch { /* ignore */ }
+      }));
+      setStoreOpeningBalances(balances);
+    };
+    fetchAll();
+  }, [showAggregate, stores, selectedDate]);
 
   // Check if there are other approvers (managers/owners/shop_incharge) in the system besides current user
   const otherApprovers = useMemo(() => {
@@ -464,10 +483,40 @@ export const CashManagement: React.FC<CashManagementProps> = ({
     return { totalSales, cashCollected, onlineCollected, upiCollected, tips, cashIn, cashOut, advancesPaid, drawerBalance };
   };
 
-  const totals = useMemo(() => 
-    calculateTotals(viewSessions, viewOps, requests),
-    [viewSessions, viewOps, requests, openingBalance]
-  ); 
+  const totals = useMemo(() =>
+    calculateTotals(viewSessions, viewOps, viewRequests),
+    [viewSessions, viewOps, viewRequests, openingBalance]
+  );
+
+  // Per-store drawer balances for aggregate view (computed locally)
+  const storeDrawerBalances = useMemo(() => {
+    if (!showAggregate) return {} as Record<string, number>;
+    const balances: Record<string, number> = {};
+    stores.filter(s => s.isActive).forEach(store => {
+      const sid = store.storeId || store.id;
+      const storeSessions = dailyHistory.filter(h => h.storeId === sid);
+      const storeOps = ops.filter(o => isSameDay(new Date(o.date), selectedDate) && o.storeId === sid);
+      const storeRequests = requests.filter(r => r.storeId === sid);
+      const ob = storeOpeningBalances[sid] || 0;
+
+      let cashCollected = 0;
+      storeSessions.forEach(s => {
+        if (s.splitPayments) {
+          cashCollected += (s.splitPayments[PaymentMethod.CASH] || 0);
+        } else if (s.paymentMethod === PaymentMethod.CASH) {
+          cashCollected += (s.totalAmount + (s.tipAmount || 0));
+        }
+      });
+      const cashIn = storeOps.filter(o => o.type === 'IN').reduce((sum, o) => sum + o.amount, 0);
+      const cashOut = storeOps.filter(o => o.type === 'OUT').reduce((sum, o) => sum + o.amount, 0);
+      const advances = storeRequests
+        .filter(r => r.status === 'APPROVED' && r.processedAt && isSameDay(new Date(r.processedAt), selectedDate))
+        .reduce((sum, r) => sum + r.amount, 0);
+
+      balances[sid] = ob + cashCollected + cashIn - cashOut - advances;
+    });
+    return balances;
+  }, [showAggregate, stores, dailyHistory, ops, requests, selectedDate, storeOpeningBalances]);
 
   // --- Handlers ---
 
@@ -598,6 +647,7 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                const storeSessions = dailyHistory.filter(h => h.storeId === storeUUID);
                // Simple totals for grid preview
                const stTotal = storeSessions.reduce((acc, s) => acc + s.totalAmount + (s.tipAmount || 0), 0);
+               const stDrawer = storeDrawerBalances[storeUUID];
                
                return (
                   <button 
@@ -623,7 +673,12 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                            <p className="text-[10px] font-bold text-slate-500 uppercase">{t('labels.totalSales')}</p>
                            <p className="text-xl font-black text-white group-hover:text-indigo-300 transition-colors">{formatCurrency(stTotal)}</p>
                         </div>
-                        <ArrowRight className="w-5 h-5 text-slate-600 group-hover:text-indigo-400 -translate-x-2 group-hover:translate-x-0 transition-all opacity-0 group-hover:opacity-100" />
+                        {stDrawer !== undefined && (
+                          <div className="text-right">
+                             <p className="text-[10px] font-bold text-slate-500 uppercase">Net Cash</p>
+                             <p className={`text-xl font-black ${stDrawer >= 0 ? 'text-green-400' : 'text-red-400'}`}>{formatCurrency(stDrawer)}</p>
+                          </div>
+                        )}
                      </div>
                   </button>
                );

@@ -4369,8 +4369,14 @@ app.get('/api/service-history', async (req, res) => {
       conditions.push(`sh.store_id = $${params.length}`);
     }
     if (date && typeof date === 'string') {
+      // Use timezone-aware end_time for date filtering
+      let btz = 'Asia/Kolkata';
+      if (businessId) {
+        try { btz = await timezoneService.getBusinessTimezone(businessId as string); } catch {}
+      }
       params.push(date);
-      conditions.push(`DATE(sh.created_at) = $${params.length}::date`);
+      params.push(btz);
+      conditions.push(`DATE(sh.end_time AT TIME ZONE 'UTC' AT TIME ZONE $${params.length}) = $${params.length - 1}::date`);
     }
 
     if (conditions.length > 0) {
@@ -4627,7 +4633,9 @@ app.get('/api/dashboard/today-summary', async (req, res) => {
       return sendBadRequest(res, 'businessId is required');
     }
 
-    const today = new Date().toISOString().split('T')[0];
+    // Use business timezone for "today" so it matches what the UI displays
+    const btz = await timezoneService.getBusinessTimezone(businessId as string);
+    const today = await timezoneService.getBusinessDateForTimezone(btz);
 
     const result = await pool.query(`
       SELECT
@@ -4659,17 +4667,102 @@ app.get('/api/dashboard/today-summary', async (req, res) => {
         ), 0)::numeric as online
       FROM service_history
       WHERE store_id IN (SELECT store_id FROM stores WHERE business_id = $1)
-        AND DATE(end_time) = $2::date
+        AND DATE(end_time AT TIME ZONE 'UTC' AT TIME ZONE $3) = $2::date
         AND is_deleted = false
-    `, [businessId, today]);
+    `, [businessId, today, btz]);
 
     const row = result.rows[0];
+
+    // Additional counts for quick action cards
+    const [servicesRes, clockedInRes, openStoresRes, appointmentsRes, drawerRes] = await Promise.all([
+      pool.query(`SELECT COUNT(*)::int as count FROM services WHERE business_id = $1 AND is_deleted = FALSE AND status = 'active'`, [businessId]),
+      pool.query(`
+        SELECT COUNT(DISTINCT ecr.staff_id)::int as count
+        FROM employee_clock_records ecr
+        JOIN staff s ON s.staff_id = ecr.staff_id
+        WHERE s.business_id = $1 AND ecr.status = 'clocked_in' AND ecr.clock_date = $2::date
+      `, [businessId, today]),
+      pool.query(`
+        SELECT COUNT(*)::int as count FROM stores
+        WHERE business_id = $1 AND is_active = true
+          AND store_id IN (
+            SELECT store_id FROM store_daily_operations
+            WHERE operation_date = $2::date AND status = 'opened'
+          )
+      `, [businessId, today]),
+      pool.query(`
+        SELECT COUNT(*)::int as count FROM appointments
+        WHERE store_id IN (SELECT store_id FROM stores WHERE business_id = $1)
+          AND appointment_date = $2::date AND is_deleted = false
+      `, [businessId, today]),
+      // Per-store net cash in drawer (timezone-aware)
+      pool.query(`
+        SELECT
+          s.store_id as "storeId",
+          s.store_name as "storeName",
+          COALESCE(sdo.opening_cash, 0)::numeric as "openingCash",
+          COALESCE((
+            SELECT SUM(
+              CASE
+                WHEN sh.split_payments IS NOT NULL THEN COALESCE((sh.split_payments->>'CASH')::numeric, 0)
+                WHEN sh.payment_method = 'CASH' THEN sh.total_amount + COALESCE(sh.tip_amount, 0)
+                ELSE 0
+              END
+            ) FROM service_history sh
+            WHERE sh.store_id = s.store_id AND DATE(sh.end_time AT TIME ZONE 'UTC' AT TIME ZONE $3) = $2::date AND sh.is_deleted = false
+          ), 0)::numeric as "cashSales",
+          COALESCE((
+            SELECT SUM(cr.amount) FROM cash_requests cr
+            WHERE cr.store_id = s.store_id AND cr.status = 'APPROVED'
+              AND DATE(to_timestamp(cr.processed_at / 1000) AT TIME ZONE 'UTC' AT TIME ZONE $3) = $2::date
+          ), 0)::numeric as "advances",
+          COALESCE((
+            SELECT SUM(co.amount) FROM cash_ops co
+            WHERE co.store_id = s.store_id AND co.type = 'OUT' AND co.date = $2::date
+          ), 0)::numeric as "expenses",
+          COALESCE((
+            SELECT SUM(co.amount) FROM cash_ops co
+            WHERE co.store_id = s.store_id AND co.type = 'IN' AND co.date = $2::date
+          ), 0)::numeric as "cashIn"
+        FROM stores s
+        LEFT JOIN store_daily_operations sdo ON sdo.store_id = s.store_id AND sdo.operation_date = $2::date
+        WHERE s.business_id = $1 AND s.is_active = true
+        ORDER BY s.store_name
+      `, [businessId, today, btz]),
+    ]);
+
+    // Calculate per-store drawer balances
+    const storeDrawers = drawerRes.rows.map((r: any) => {
+      const openingCash = parseFloat(r.openingCash);
+      const cashSales = parseFloat(r.cashSales);
+      const cashIn = parseFloat(r.cashIn);
+      const advances = parseFloat(r.advances);
+      const expenses = parseFloat(r.expenses);
+      return {
+        storeId: r.storeId,
+        storeName: r.storeName,
+        openingCash,
+        cashSales,
+        cashIn,
+        expenses,
+        advances,
+        drawerBalance: openingCash + cashSales + cashIn - expenses - advances,
+      };
+    });
+    const totalDrawerBalance = storeDrawers.reduce((sum: number, s: any) => sum + s.drawerBalance, 0);
+
     sendSuccess(res, {
       sessions: row.sessions || 0,
       revenue: parseFloat(row.revenue) || 0,
       cash: parseFloat(row.cash) || 0,
       upi: parseFloat(row.upi) || 0,
       online: parseFloat(row.online) || 0,
+      servicesCount: servicesRes.rows[0]?.count || 0,
+      clockedInStaff: clockedInRes.rows[0]?.count || 0,
+      openStores: openStoresRes.rows[0]?.count || 0,
+      todayAppointments: appointmentsRes.rows[0]?.count || 0,
+      totalDrawerBalance,
+      storeDrawers,
     });
   } catch (error) {
     console.error('Error fetching today summary:', error);
@@ -9183,60 +9276,67 @@ app.get('/api/store-operations/expected-balance/:storeId', async (req, res) => {
     const { storeId } = req.params;
     const dateParam = req.query.date as string | undefined;
     let today: string;
+    let btz: string;
     if (dateParam && /^\d{4}-\d{2}-\d{2}$/.test(dateParam)) {
       today = dateParam;
     } else {
       const bizDate = await timezoneService.getBusinessDateAndNow(storeId);
       today = bizDate.today;
     }
-    
+    // Get business timezone for date-aware queries
+    const storeRow = await pool.query('SELECT business_id FROM stores WHERE store_id = $1', [storeId]);
+    btz = storeRow.rows[0]?.business_id
+      ? await timezoneService.getBusinessTimezone(storeRow.rows[0].business_id)
+      : 'Asia/Kolkata';
+
     // Get opening cash from today's store operation
     const opsResult = await pool.query(
       'SELECT opening_cash FROM store_daily_operations WHERE store_id = $1 AND operation_date = $2',
       [storeId, today]
     );
-    
+
     const openingCash = parseFloat(opsResult.rows[0]?.opening_cash || 0);
-    
-    // Get cash from service sessions (split_payments->>'CASH')
+
+    // Get cash from service sessions (split_payments->>'CASH') — timezone-aware
     const cashResult = await pool.query(`
       SELECT COALESCE(SUM(
-        CASE 
-          WHEN split_payments IS NOT NULL THEN (split_payments->>'CASH')::numeric
-          WHEN payment_method = 'cash' THEN total_amount + COALESCE(tip_amount, 0)
-          ELSE 0 
+        CASE
+          WHEN split_payments IS NOT NULL THEN COALESCE((split_payments->>'CASH')::numeric, 0)
+          WHEN payment_method = 'CASH' THEN total_amount + COALESCE(tip_amount, 0)
+          ELSE 0
         END
       ), 0) as total_cash
       FROM service_history
-      WHERE store_id = $1 AND DATE(end_time) = $2
-    `, [storeId, today]);
-    
+      WHERE store_id = $1 AND DATE(end_time AT TIME ZONE 'UTC' AT TIME ZONE $3) = $2::date AND is_deleted = false
+    `, [storeId, today, btz]);
+
     const todayCash = parseFloat(cashResult.rows[0]?.total_cash || 0);
-    
-    // Get approved cash advances (outflow)
+
+    // Get approved cash advances (outflow) — timezone-aware
     const advancesResult = await pool.query(`
       SELECT COALESCE(SUM(amount), 0) as total_advances
       FROM cash_requests
-      WHERE store_id = $1 AND status = 'APPROVED' AND DATE(to_timestamp(processed_at / 1000)) = $2
-    `, [storeId, today]);
-    
+      WHERE store_id = $1 AND status = 'APPROVED'
+        AND DATE(to_timestamp(processed_at / 1000) AT TIME ZONE 'UTC' AT TIME ZONE $3) = $2::date
+    `, [storeId, today, btz]);
+
     const totalAdvances = parseFloat(advancesResult.rows[0]?.total_advances || 0);
-    
+
     // Get store expenses (outflow - type = 'OUT')
     const expensesResult = await pool.query(`
       SELECT COALESCE(SUM(amount), 0) as total_expenses
       FROM cash_ops
       WHERE store_id = $1 AND type = 'OUT' AND date = $2
     `, [storeId, today]);
-    
+
     const totalExpenses = parseFloat(expensesResult.rows[0]?.total_expenses || 0);
-    
+
     // Net Cash in Drawer = Opening + Sales Cash - Advances - Expenses
     const expectedBalance = openingCash + todayCash - totalAdvances - totalExpenses;
-    
-    res.json({ 
-      expectedBalance, 
-      openingCash, 
+
+    res.json({
+      expectedBalance,
+      openingCash,
       todayCash,
       totalAdvances,
       totalExpenses

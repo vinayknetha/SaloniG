@@ -24,6 +24,11 @@ interface TodaySummary {
   cash: number;
   upi: number;
   online: number;
+  servicesCount: number;
+  clockedInStaff: number;
+  openStores: number;
+  todayAppointments: number;
+  totalDrawerBalance: number;
 }
 
 interface OwnerPanelProps {
@@ -42,7 +47,7 @@ export const OwnerPanel: React.FC<OwnerPanelProps> = ({
   const { t } = useTranslation(['dashboard', 'common']);
 
   // Today's stats from dedicated API
-  const [todayStats, setTodayStats] = useState<TodaySummary>({ sessions: 0, revenue: 0, cash: 0, upi: 0, online: 0 });
+  const [todayStats, setTodayStats] = useState<TodaySummary>({ sessions: 0, revenue: 0, cash: 0, upi: 0, online: 0, servicesCount: 0, clockedInStaff: 0, openStores: 0, todayAppointments: 0, totalDrawerBalance: 0 });
 
   useEffect(() => {
     const businessId = currentUser?.businessId;
@@ -52,7 +57,7 @@ export const OwnerPanel: React.FC<OwnerPanelProps> = ({
       .then(res => res.json())
       .then(json => {
         if (json.success && json.data) {
-          setTodayStats(json.data);
+          setTodayStats(prev => ({ ...prev, ...json.data }));
         }
       })
       .catch(err => console.error('Failed to fetch today summary:', err));
@@ -73,7 +78,7 @@ export const OwnerPanel: React.FC<OwnerPanelProps> = ({
       id: 'stores',
       label: t('navigation.stores'),
       description: `${stores.length} store${stores.length !== 1 ? 's' : ''}`,
-      stat: `${openStoresCount} open`,
+      stat: `Active: ${openStoresCount}`,
       icon: StoreIcon,
       color: 'from-blue-600 to-blue-700',
       iconBg: 'bg-blue-500/20',
@@ -86,7 +91,7 @@ export const OwnerPanel: React.FC<OwnerPanelProps> = ({
       id: 'staff',
       label: t('navigation.staff'),
       description: `${staff.length} member${staff.length !== 1 ? 's' : ''}`,
-      stat: `${activeStaffCount} active`,
+      stat: `Active: ${activeStaffCount}`,
       icon: Users,
       color: 'from-violet-600 to-violet-700',
       iconBg: 'bg-violet-500/20',
@@ -99,6 +104,7 @@ export const OwnerPanel: React.FC<OwnerPanelProps> = ({
       id: 'services',
       label: t('navigation.services'),
       description: 'Service catalog',
+      stat: `Active: ${todayStats.servicesCount}`,
       icon: Scissors,
       color: 'from-pink-600 to-pink-700',
       iconBg: 'bg-pink-500/20',
@@ -111,6 +117,7 @@ export const OwnerPanel: React.FC<OwnerPanelProps> = ({
       id: 'tracking',
       label: t('navigation.liveTracking'),
       description: 'Staff & store status',
+      stat: `Staff: ${todayStats.clockedInStaff} · Stores: ${todayStats.openStores}`,
       icon: MapPin,
       color: 'from-emerald-600 to-emerald-700',
       iconBg: 'bg-emerald-500/20',
@@ -123,7 +130,7 @@ export const OwnerPanel: React.FC<OwnerPanelProps> = ({
       id: 'activity',
       label: t('navigation.activity'),
       description: 'Session history',
-      stat: todayStats.sessions > 0 ? `${todayStats.sessions} today` : undefined,
+      stat: `Today: ${todayStats.sessions}`,
       icon: Activity,
       color: 'from-amber-600 to-amber-700',
       iconBg: 'bg-amber-500/20',
@@ -136,6 +143,7 @@ export const OwnerPanel: React.FC<OwnerPanelProps> = ({
       id: 'cash',
       label: t('navigation.cash'),
       description: 'Cash & expenses',
+      stat: `Cash: ₹${todayStats.totalDrawerBalance.toLocaleString('en-IN')}`,
       icon: Wallet,
       color: 'from-teal-600 to-teal-700',
       iconBg: 'bg-teal-500/20',
@@ -148,6 +156,7 @@ export const OwnerPanel: React.FC<OwnerPanelProps> = ({
       id: 'appointments',
       label: t('navigation.appointments'),
       description: 'Bookings & schedule',
+      stat: `Today: ${todayStats.todayAppointments}`,
       icon: Calendar,
       color: 'from-cyan-600 to-cyan-700',
       iconBg: 'bg-cyan-500/20',
