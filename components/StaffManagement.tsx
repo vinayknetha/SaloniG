@@ -1036,23 +1036,27 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({ staff, stores,
                 <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Primary Store</label>
                 <select
                   value={formData.primaryStoreId}
+                  disabled={!!editingEmployee}
                   onChange={e => {
                     const newStoreId = e.target.value;
                     const selectedStore = stores.find(s => s.id === newStoreId || s.storeId === newStoreId);
                     const isEmployeeTheManager = editingEmployee && selectedStore?.managerId === editingEmployee.userId;
-                    
+
                     setFormData({
-                      ...formData, 
+                      ...formData,
                       primaryStoreId: newStoreId,
                       // Auto-set reportsTo to store manager (unless employee is the manager)
                       reportsTo: isEmployeeTheManager ? '' : (selectedStore?.managerId || formData.reportsTo)
                     });
                   }}
-                  className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none"
+                  className={`w-full border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none ${editingEmployee ? 'bg-slate-800/50 text-slate-500 cursor-not-allowed' : 'bg-slate-800'}`}
                 >
                   <option value="">-- Select Store --</option>
                   {stores.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
                 </select>
+                {editingEmployee && (
+                  <p className="text-[10px] text-slate-600 mt-1 ml-1">Store assignment is managed from the Store Management page</p>
+                )}
               </div>
             </div>
             <div>
