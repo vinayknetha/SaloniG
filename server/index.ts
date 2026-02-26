@@ -8733,11 +8733,22 @@ app.post('/api/store-operations/open', async (req, res) => {
     const bizResult = await pool.query('SELECT business_id FROM stores WHERE store_id = $1', [storeId]);
     const businessId = bizResult.rows[0]?.business_id;
 
+    // Clean up any stale unclosed records from previous days before opening
+    await pool.query(`
+      UPDATE store_daily_operations
+      SET closed_at = $1, status = 'closed', updated_at = $1, auto_closed = true,
+          closing_notes = COALESCE(closing_notes, '') || ' [Auto-closed: stale record cleaned up during store open]'
+      WHERE store_id = $2
+        AND operation_date < $3
+        AND status = 'opened'
+        AND closed_at IS NULL
+    `, [now, storeId, today]);
+
     const existing = await pool.query(
       'SELECT * FROM store_daily_operations WHERE store_id = $1 AND operation_date = $2',
       [storeId, today]
     );
-    
+
     if (existing.rows.length > 0) {
       const record = existing.rows[0];
       if (record.opened_at) {
@@ -8841,6 +8852,17 @@ app.post('/api/store-operations/close', async (req, res) => {
           closing_responsibility_accepted = $6, closed_by = $7
       WHERE store_id = $3 AND operation_date = $4
     `, [now, notes || '', storeId, operationDate, closingCash || 0, closingResponsibility === true, closedByStaffId, expectedClosingBalance || 0, cashVariance || 0]);
+
+    // Also close any stale unclosed records from previous days to prevent ghost "open" status
+    await pool.query(`
+      UPDATE store_daily_operations
+      SET closed_at = $1, status = 'closed', updated_at = $1, auto_closed = true,
+          closing_notes = COALESCE(closing_notes, '') || ' [Auto-closed: stale record cleaned up during store close]'
+      WHERE store_id = $2
+        AND operation_date != $3
+        AND status = 'opened'
+        AND closed_at IS NULL
+    `, [now, storeId, operationDate]);
 
     // Update stores table with last_closed_at
     await pool.query(
