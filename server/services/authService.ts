@@ -1,7 +1,7 @@
 import { Pool } from 'pg';
 import * as bcrypt from 'bcrypt';
 import * as crypto from 'crypto';
-import { seedDefaultServices } from './serviceSeedHelper';
+import { seedDefaultServices } from './serviceSeedHelper.js';
 
 const SALT_ROUNDS = 12;
 const EMAIL_VERIFICATION_EXPIRY_HOURS = 24;
@@ -361,7 +361,7 @@ export class AuthService {
         await client.query(`
           INSERT INTO staff_store_assignments (staff_id, store_id, is_primary, assignment_type, is_manager, status)
           VALUES ($1, $2, TRUE, 'primary', TRUE, 'active')
-          ON CONFLICT (staff_id, store_id, effective_from) DO NOTHING
+          ON CONFLICT (staff_id, store_id) DO NOTHING
         `, [staffId, storeId]);
 
         // Update store manager
@@ -374,7 +374,6 @@ export class AuthService {
       await client.query(`
         INSERT INTO business_notification_settings (business_id)
         VALUES ($1)
-        ON CONFLICT DO NOTHING
       `, [businessId]);
 
       // 4. Loyalty settings

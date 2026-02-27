@@ -117,8 +117,8 @@ const GLOBAL_CATEGORY_IDS: Record<string, string> = {
 
 /**
  * Seed default services for a new business based on industry type.
- * Uses the global service_categories (business_id = NULL) from migration 017.
- * Creates services for the business and links them to the store via store_services.
+ * Creates business-specific categories as needed, then inserts services
+ * and links them to the store via store_services.
  */
 export async function seedDefaultServices(
   client: PoolClient,
@@ -128,12 +128,50 @@ export async function seedDefaultServices(
 ): Promise<void> {
   const services = SERVICE_MAP[industryType] || SERVICE_MAP['salon'];
 
+  // Collect unique categories needed
+  const neededCategories = new Map<string, string>();
+  for (const svc of services) {
+    neededCategories.set(svc.categoryCode, svc.categoryName);
+  }
+
+  // Resolve category IDs: try global first, then create business-specific
+  const categoryIdMap: Record<string, string> = {};
+  for (const [code, name] of neededCategories) {
+    // Check if global category exists
+    const globalId = GLOBAL_CATEGORY_IDS[code];
+    if (globalId) {
+      const exists = await client.query(
+        'SELECT category_id FROM service_categories WHERE category_id = $1', [globalId]
+      );
+      if (exists.rows.length > 0) {
+        categoryIdMap[code] = globalId;
+        continue;
+      }
+    }
+    // Check if business-specific category already exists
+    const bizCat = await client.query(
+      'SELECT category_id FROM service_categories WHERE business_id = $1 AND category_code = $2',
+      [businessId, code]
+    );
+    if (bizCat.rows.length > 0) {
+      categoryIdMap[code] = bizCat.rows[0].category_id;
+    } else {
+      // Create business-specific category
+      const newCat = await client.query(
+        `INSERT INTO service_categories (business_id, category_code, category_name, display_order)
+         VALUES ($1, $2, $3, $4) RETURNING category_id`,
+        [businessId, code, name, Array.from(neededCategories.keys()).indexOf(code) + 1]
+      );
+      categoryIdMap[code] = newCat.rows[0].category_id;
+    }
+  }
+
+  // Insert services
   for (let i = 0; i < services.length; i++) {
     const svc = services[i];
-    const categoryId = GLOBAL_CATEGORY_IDS[svc.categoryCode] || GLOBAL_CATEGORY_IDS['OTHER'];
+    const categoryId = categoryIdMap[svc.categoryCode];
     const serviceCode = `${svc.serviceCode}-${Date.now()}-${i}`;
 
-    // Insert service
     const svcResult = await client.query(`
       INSERT INTO services (
         business_id, category_id, service_code, service_name, service_description,

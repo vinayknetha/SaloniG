@@ -22,6 +22,7 @@ export const registerSchema = z.object({
     .max(255, 'Business name must be less than 255 characters'),
   tradingName: z.string().max(255).optional(),
   industryType: z.enum(['salon', 'barbershop', 'spa', 'beauty_parlor']).default('salon'),
+  businessScale: z.enum(['solo', 'small_team', 'multi_store']).default('solo'),
 
   // Owner info
   firstName: z.string()
