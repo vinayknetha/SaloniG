@@ -1269,7 +1269,7 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff,
                   ) : (
                     <div className="space-y-2 max-h-[400px] overflow-y-auto">
                       {allServices
-                        .filter(s => s.name.toLowerCase().includes(serviceSearch.toLowerCase()))
+                        .filter(s => s.name.toLowerCase().includes(serviceSearch.toLowerCase()) || s.price?.toString().includes(serviceSearch.trim()))
                         .map(service => {
                           const storeService = storeServices.find(ss => ss.serviceId === service.id);
                           const isEnabled = storeService?.isAvailable ?? false;

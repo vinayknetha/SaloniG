@@ -233,7 +233,8 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({ stores, allStaff, on
   // Filter services based on search query
   const filteredServices = serviceSearchQuery.trim()
     ? storeServices.filter(s =>
-        s.name.toLowerCase().includes(serviceSearchQuery.toLowerCase())
+        s.name.toLowerCase().includes(serviceSearchQuery.toLowerCase()) ||
+        s.price?.toString().includes(serviceSearchQuery.trim())
       )
     : storeServices; // Show all services
 

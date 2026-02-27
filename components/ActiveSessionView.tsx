@@ -1401,7 +1401,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
                 const filtered = availableServices.filter(s => {
                   if (!serviceSearch.trim()) return true;
                   const term = serviceSearch.toLowerCase();
-                  return s.name.toLowerCase().includes(term) || (s.category && s.category.toLowerCase().includes(term));
+                  return s.name.toLowerCase().includes(term) || (s.category && s.category.toLowerCase().includes(term)) || s.price?.toString().includes(serviceSearch.trim());
                 });
                 return filtered.length === 0 ? (
                   <div className="text-center py-8 text-slate-500">
