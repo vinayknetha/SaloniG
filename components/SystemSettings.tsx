@@ -485,6 +485,33 @@ export const SystemSettings: React.FC<SystemSettingsProps> = ({ stores, business
                       <p className="text-xs text-slate-500 mt-1">Area around the store where employees can clock in</p>
                     </div>
 
+                    {/* Location Coordinates */}
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-xs text-slate-400 mb-1">Latitude</label>
+                        <input
+                          type="number"
+                          step="0.000001"
+                          placeholder="e.g. 12.9716"
+                          value={store.latitude ?? ''}
+                          onChange={(e) => updateStoreConfig(store.storeId, 'latitude', e.target.value ? parseFloat(e.target.value) : null)}
+                          className="w-full px-3 py-2 bg-slate-900 border border-slate-600 rounded-lg text-white focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs text-slate-400 mb-1">Longitude</label>
+                        <input
+                          type="number"
+                          step="0.000001"
+                          placeholder="e.g. 77.5946"
+                          value={store.longitude ?? ''}
+                          onChange={(e) => updateStoreConfig(store.storeId, 'longitude', e.target.value ? parseFloat(e.target.value) : null)}
+                          className="w-full px-3 py-2 bg-slate-900 border border-slate-600 rounded-lg text-white focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm"
+                        />
+                      </div>
+                    </div>
+                    <p className="text-xs text-slate-500 -mt-2">Used for distance display on the public page. Leave blank to auto-detect from address.</p>
+
                     {/* Toggles */}
                     <div className="border-t border-slate-700 pt-3">
                       <ToggleSwitch

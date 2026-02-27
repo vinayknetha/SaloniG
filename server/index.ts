@@ -11235,7 +11235,8 @@ app.put('/api/settings/system/stores/:storeId', async (req, res) => {
     const {
       openingTime, closingTime, timezone, geofenceRadiusMeters,
       totalChairs, acceptsWalkins, acceptsOnlineBooking,
-      autoCloseEnabled, autoCloseAfterMinutes, businessId
+      autoCloseEnabled, autoCloseAfterMinutes, businessId,
+      latitude, longitude
     } = req.body;
 
     if (!isValidUUID(storeId)) {
@@ -11261,14 +11262,17 @@ app.put('/api/settings/system/stores/:storeId', async (req, res) => {
         accepts_online_booking = COALESCE($7, accepts_online_booking),
         auto_close_enabled = COALESCE($8, auto_close_enabled),
         auto_close_after_minutes = COALESCE($9, auto_close_after_minutes),
+        latitude = COALESCE($10, latitude),
+        longitude = COALESCE($11, longitude),
         updated_at = CURRENT_TIMESTAMP
-      WHERE store_id = $10
+      WHERE store_id = $12
       RETURNING store_id as "storeId", store_name as "storeName"
     `, [
       openingTime || null, closingTime || null, timezone || null,
       geofenceRadiusMeters ?? null, totalChairs ?? null,
       acceptsWalkins ?? null, acceptsOnlineBooking ?? null,
       autoCloseEnabled ?? null, autoCloseAfterMinutes ?? null,
+      latitude ?? null, longitude ?? null,
       storeId
     ]);
 

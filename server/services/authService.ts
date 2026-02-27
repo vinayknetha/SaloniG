@@ -2,6 +2,7 @@ import { Pool } from 'pg';
 import * as bcrypt from 'bcrypt';
 import * as crypto from 'crypto';
 import { seedDefaultServices } from './serviceSeedHelper.js';
+import { geocodeAddress } from './geocodeHelper.js';
 
 const SALT_ROUNDS = 12;
 const EMAIL_VERIFICATION_EXPIRY_HOURS = 24;
@@ -332,6 +333,22 @@ export class AuthService {
           JSON.stringify({ monday: { open: '09:00', close: '21:00', isOpen: true }, tuesday: { open: '09:00', close: '21:00', isOpen: true }, wednesday: { open: '09:00', close: '21:00', isOpen: true }, thursday: { open: '09:00', close: '21:00', isOpen: true }, friday: { open: '09:00', close: '21:00', isOpen: true }, saturday: { open: '09:00', close: '21:00', isOpen: true }, sunday: { open: '09:00', close: '21:00', isOpen: true } })
         ]);
         storeId = storeResult.rows[0].store_id;
+
+        // Auto-geocode store address (best-effort, non-blocking to transaction)
+        try {
+          const coords = await geocodeAddress(
+            data.storeAddress || '', data.storeCity || '', data.storeState || '', data.storePincode || ''
+          );
+          if (coords) {
+            await client.query(
+              'UPDATE stores SET latitude = $1, longitude = $2 WHERE store_id = $3',
+              [coords.lat, coords.lng, storeId]
+            );
+          }
+        } catch (geoErr) {
+          // Geocoding failure is non-fatal — store is created without coordinates
+          console.error('Geocoding failed (non-fatal):', geoErr);
+        }
       }
 
       // === Auto-seed onboarding data ===
