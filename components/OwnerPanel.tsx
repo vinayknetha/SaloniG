@@ -230,8 +230,8 @@ export const OwnerPanel: React.FC<OwnerPanelProps> = ({
               <Building2 className="w-4 h-4 sm:w-5 sm:h-5 text-blue-400" />
             </div>
             <div className="min-w-0">
-              <p className="text-[9px] sm:text-[10px] font-bold uppercase tracking-wider text-blue-300/70 truncate">Stores</p>
-              <p className="text-lg sm:text-2xl font-black text-white mt-0.5">{openStoresCount}<span className="text-sm font-bold text-slate-500">/{stores.length}</span></p>
+              <p className="text-[9px] sm:text-[10px] font-bold uppercase tracking-wider text-blue-300/70 truncate">Stores Open</p>
+              <p className="text-lg sm:text-2xl font-black text-white mt-0.5">{todayStats.openStores}<span className="text-sm font-bold text-slate-500">/{stores.length}</span></p>
             </div>
           </div>
         </div>
@@ -242,8 +242,8 @@ export const OwnerPanel: React.FC<OwnerPanelProps> = ({
               <UserCheck className="w-4 h-4 sm:w-5 sm:h-5 text-violet-400" />
             </div>
             <div className="min-w-0">
-              <p className="text-[9px] sm:text-[10px] font-bold uppercase tracking-wider text-violet-300/70 truncate">Active Staff</p>
-              <p className="text-lg sm:text-2xl font-black text-white mt-0.5">{activeStaffCount}<span className="text-sm font-bold text-slate-500">/{staff.length}</span></p>
+              <p className="text-[9px] sm:text-[10px] font-bold uppercase tracking-wider text-violet-300/70 truncate">Clocked In</p>
+              <p className="text-lg sm:text-2xl font-black text-white mt-0.5">{todayStats.clockedInStaff}<span className="text-sm font-bold text-slate-500">/{staff.length}</span></p>
             </div>
           </div>
         </div>
