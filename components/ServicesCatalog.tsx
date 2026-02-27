@@ -497,10 +497,11 @@ export const ServicesCatalog: React.FC<ServicesCatalogProps> = ({ businessId }) 
   // Filter services
   const filteredServices = useMemo(() => {
     return services.filter(service => {
-      const matchesSearch = !searchQuery || 
+      const matchesSearch = !searchQuery ||
         service.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
         service.description?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        service.code?.toLowerCase().includes(searchQuery.toLowerCase());
+        service.code?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        service.price?.toString().includes(searchQuery.trim());
       const matchesCategory = selectedCategory === 'all' || service.categoryCode === selectedCategory;
       const matchesSubCategory = selectedSubCategory === 'all' || service.subCategory === selectedSubCategory;
       const matchesStatus = showInactive || service.status === 'active';

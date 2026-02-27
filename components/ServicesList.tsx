@@ -174,7 +174,8 @@ export const ServicesList: React.FC<ServicesListProps> = ({ storeId, storeName, 
       const matchesSearch = !searchQuery ||
         service.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
         service.description?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        service.code?.toLowerCase().includes(searchQuery.toLowerCase());
+        service.code?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        service.price?.toString().includes(searchQuery.trim());
       const matchesCategory = selectedCategory === 'all' || service.categoryCode === selectedCategory;
       const matchesSubCategory = selectedSubCategory === 'all' || service.subCategory === selectedSubCategory;
       const matchesGender = genderFilter === 'all' || service.genderApplicable === genderFilter;

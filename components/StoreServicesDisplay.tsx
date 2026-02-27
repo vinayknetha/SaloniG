@@ -90,15 +90,15 @@ export const StoreServicesDisplay: React.FC<StoreServicesDisplayProps> = ({ stor
     fetchServices();
   }, [storeId]);
 
+  const getDisplayPrice = (svc: ServiceItem) => svc.customPrice ?? svc.price;
+
   // Filter services by search query (name or price)
   const filteredServices = searchQuery.trim()
     ? services.filter(svc => {
         const q = searchQuery.trim().toLowerCase();
         const price = getDisplayPrice(svc);
-        // Match service name or category
         if (svc.name.toLowerCase().includes(q)) return true;
         if (svc.category.toLowerCase().includes(q)) return true;
-        // Match price — e.g. typing "500" finds services priced at 500
         if (price.toString().includes(q)) return true;
         return false;
       })
@@ -113,8 +113,6 @@ export const StoreServicesDisplay: React.FC<StoreServicesDisplayProps> = ({ stor
   }, {});
 
   const categories = Object.keys(grouped);
-
-  const getDisplayPrice = (svc: ServiceItem) => svc.customPrice ?? svc.price;
 
   const formatDuration = (mins: number) => {
     if (mins < 60) return `${mins} min`;
