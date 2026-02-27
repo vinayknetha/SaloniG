@@ -311,8 +311,8 @@ export class AuthService {
         const storeCode = `st${Date.now()}`;
         const storeResult = await client.query(`
           INSERT INTO stores (
-            business_id, store_code, store_name, address_line1, city, state, pincode, store_phone, is_active
-          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, true)
+            business_id, store_code, store_name, address_line1, city, state, pincode, store_phone, is_active, operating_hours
+          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, true, $9)
           RETURNING store_id
         `, [
           businessId,
@@ -322,7 +322,8 @@ export class AuthService {
           data.storeCity || '',
           data.storeState || '',
           data.storePincode || '',
-          data.storePhone || ''
+          data.storePhone || '',
+          JSON.stringify({ monday: { open: '09:00', close: '21:00', isOpen: true }, tuesday: { open: '09:00', close: '21:00', isOpen: true }, wednesday: { open: '09:00', close: '21:00', isOpen: true }, thursday: { open: '09:00', close: '21:00', isOpen: true }, friday: { open: '09:00', close: '21:00', isOpen: true }, saturday: { open: '09:00', close: '21:00', isOpen: true }, sunday: { open: '09:00', close: '21:00', isOpen: true } })
         ]);
         storeId = storeResult.rows[0].store_id;
       }

@@ -1935,8 +1935,8 @@ app.post('/api/tenants', writeLimiter, validate(createTenantSchema), async (req,
       const storeResult = await client.query(`
         INSERT INTO stores (
           business_id, store_code, store_name, address_line1,
-          city, state, pincode, store_phone, is_active
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, true)
+          city, state, pincode, store_phone, is_active, operating_hours
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, true, $9)
         RETURNING store_id
       `, [
         businessId,
@@ -1946,7 +1946,8 @@ app.post('/api/tenants', writeLimiter, validate(createTenantSchema), async (req,
         data.storeCity || '',
         data.storeState || '',
         data.storePincode || '',
-        data.storePhone || ''
+        data.storePhone || '',
+        JSON.stringify({ monday: { open: '09:00', close: '21:00', isOpen: true }, tuesday: { open: '09:00', close: '21:00', isOpen: true }, wednesday: { open: '09:00', close: '21:00', isOpen: true }, thursday: { open: '09:00', close: '21:00', isOpen: true }, friday: { open: '09:00', close: '21:00', isOpen: true }, saturday: { open: '09:00', close: '21:00', isOpen: true }, sunday: { open: '09:00', close: '21:00', isOpen: true } })
       ]);
       storeId = storeResult.rows[0].store_id;
     }
@@ -3869,10 +3870,10 @@ app.post('/api/stores', writeLimiter, validate(createStoreSchema), async (req, r
     const legacyId = `st${Date.now()}`;
 
     const result = await pool.query(
-      `INSERT INTO stores (business_id, store_code, store_name, address_line1, city, state, pincode, store_phone, is_active, manager_name, legacy_id, latitude, longitude)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+      `INSERT INTO stores (business_id, store_code, store_name, address_line1, city, state, pincode, store_phone, is_active, manager_name, legacy_id, latitude, longitude, operating_hours)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
        RETURNING legacy_id as id, store_name as name, address_line1 as address, store_phone as phone, is_active as "isActive", manager_name as "managerName", store_id as "storeId", latitude, longitude, city, state, pincode`,
-      [businessId, legacyId, name, address, city || '', state || '', pincode || '', phone || '', isActive ?? true, managerName || '', legacyId, latitude || null, longitude || null]
+      [businessId, legacyId, name, address, city || '', state || '', pincode || '', phone || '', isActive ?? true, managerName || '', legacyId, latitude || null, longitude || null, JSON.stringify({ monday: { open: '09:00', close: '21:00', isOpen: true }, tuesday: { open: '09:00', close: '21:00', isOpen: true }, wednesday: { open: '09:00', close: '21:00', isOpen: true }, thursday: { open: '09:00', close: '21:00', isOpen: true }, friday: { open: '09:00', close: '21:00', isOpen: true }, saturday: { open: '09:00', close: '21:00', isOpen: true }, sunday: { open: '09:00', close: '21:00', isOpen: true } })]
     );
 
     sendCreated(res, result.rows[0], 'Store created successfully');
