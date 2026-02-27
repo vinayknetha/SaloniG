@@ -208,6 +208,10 @@ export interface Employee {
   currentWorkingStoreId?: string;
   currentWorkingStoreName?: string;
   activeClockRecordId?: string;
+
+  // Onboarding
+  onboardingCompleted?: boolean;
+  businessScale?: string;
 }
 
 export interface StoreManager {

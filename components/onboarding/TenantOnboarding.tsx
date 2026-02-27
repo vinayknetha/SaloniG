@@ -10,6 +10,7 @@ type Step = 'setup' | 'business' | 'owner' | 'store';
 
 interface FormData {
   // Setup info (pre-page)
+  businessScale: 'solo' | 'small_team' | 'multi_store';
   numberOfStores: string;
   seatCapacity: string;
   numberOfEmployees: string;
@@ -56,6 +57,7 @@ interface PricingConfig {
 export const TenantOnboarding: React.FC<TenantOnboardingProps> = ({ onSuccess, onBack }) => {
   const [currentStep, setCurrentStep] = useState<Step>('setup');
   const [formData, setFormData] = useState<FormData>({
+    businessScale: 'solo',
     numberOfStores: '1',
     seatCapacity: '1',
     numberOfEmployees: '1',
@@ -360,6 +362,33 @@ export const TenantOnboarding: React.FC<TenantOnboardingProps> = ({ onSuccess, o
               <div className="text-center mb-6">
                 <h2 className="text-lg font-bold text-white mb-2">Tell us about your business</h2>
                 <p className="text-slate-400 text-sm">This helps us customize SalonMate for you</p>
+              </div>
+
+              {/* Business Scale */}
+              <div className="space-y-2">
+                <label className="text-xs font-bold uppercase tracking-widest text-slate-500 ml-1">Business Scale *</label>
+                <div className="grid grid-cols-3 gap-3">
+                  {([
+                    { value: 'solo', label: 'Solo', desc: 'Just me', icon: <User className="w-5 h-5" /> },
+                    { value: 'small_team', label: 'Small Team', desc: '2-10 staff', icon: <Users className="w-5 h-5" /> },
+                    { value: 'multi_store', label: 'Multi-Store', desc: 'Multiple locations', icon: <Building2 className="w-5 h-5" /> },
+                  ] as const).map(opt => (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => updateField('businessScale', opt.value)}
+                      className={`p-3 rounded-xl text-center transition-all ${
+                        formData.businessScale === opt.value
+                          ? 'bg-indigo-600 text-white border border-indigo-500'
+                          : 'bg-slate-800/50 text-slate-300 border border-slate-700 hover:border-slate-600'
+                      }`}
+                    >
+                      <div className="flex justify-center mb-1">{opt.icon}</div>
+                      <div className="text-xs font-bold">{opt.label}</div>
+                      <div className={`text-[10px] mt-0.5 ${formData.businessScale === opt.value ? 'text-indigo-200' : 'text-slate-500'}`}>{opt.desc}</div>
+                    </button>
+                  ))}
+                </div>
               </div>
 
               <div className="space-y-2">

@@ -42,6 +42,7 @@ import { PasscodeSetup } from './components/auth/PasscodeSetup';
 import { PasscodeLogin } from './components/auth/PasscodeLogin';
 import { SecuritySettings } from './components/auth/SecuritySettings';
 import { TenantOnboarding } from './components/onboarding/TenantOnboarding';
+import { PostLoginOnboarding } from './components/onboarding/PostLoginOnboarding';
 import { UserProfile } from './components/profile/UserProfile';
 import { ImpersonationBanner } from './components/ImpersonationBanner';
 import { CustomerKiosk } from './components/CustomerKiosk';
@@ -123,6 +124,8 @@ const App: React.FC = () => {
   const [showSecuritySettings, setShowSecuritySettings] = useState(false);
   const [recognizedUser, setRecognizedUser] = useState<{ userId: string; displayName: string; hasPasscode: boolean } | null>(null);
   const [pendingLoginUser, setPendingLoginUser] = useState<Employee | null>(null);
+  const [showOnboarding, setShowOnboarding] = useState(false);
+  const [onboardingMeta, setOnboardingMeta] = useState<{ businessId: string; storeId: string; businessScale: string }>({ businessId: '', storeId: '', businessScale: 'solo' });
 
   // Theme state (dark by default)
   const [isDarkTheme, setIsDarkTheme] = useState(() => {
@@ -958,6 +961,16 @@ const App: React.FC = () => {
       setViewMode('superadmin');
     } else {
       setViewMode('dashboard');
+    }
+
+    // Check if post-login onboarding is needed
+    if (employee.onboardingCompleted === false && activeRole !== 'SuperAdmin') {
+      setOnboardingMeta({
+        businessId: employee.businessId || '',
+        storeId: assignedStoreId || '',
+        businessScale: employee.businessScale || 'solo'
+      });
+      setShowOnboarding(true);
     }
 
     // Check if user should be prompted to set up passcode
@@ -2392,6 +2405,18 @@ const App: React.FC = () => {
           setSelectedLandingStore(store);
           setAppMode('kiosk');
         }}
+      />
+    );
+  }
+
+  // Post-login onboarding wizard
+  if (showOnboarding && onboardingMeta.businessId) {
+    return (
+      <PostLoginOnboarding
+        businessId={onboardingMeta.businessId}
+        storeId={onboardingMeta.storeId}
+        businessScale={onboardingMeta.businessScale}
+        onComplete={() => setShowOnboarding(false)}
       />
     );
   }

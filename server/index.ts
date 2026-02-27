@@ -696,11 +696,14 @@ app.post('/api/auth/login', writeLimiter, validate(loginSchema), async (req, res
           COALESCE(s.can_open_store, FALSE) as "canOpenStore",
           COALESCE(s.can_close_store, FALSE) as "canCloseStore",
           COALESCE(ssa.store_id, (SELECT store_id FROM stores WHERE business_id = COALESCE(u.business_id, s.business_id) LIMIT 1)) as "storeId",
-          COALESCE(st.store_name, (SELECT store_name FROM stores WHERE business_id = COALESCE(u.business_id, s.business_id) LIMIT 1)) as "storeName"
+          COALESCE(st.store_name, (SELECT store_name FROM stores WHERE business_id = COALESCE(u.business_id, s.business_id) LIMIT 1)) as "storeName",
+          COALESCE(be.onboarding_completed, TRUE) as "onboardingCompleted",
+          be.business_scale as "businessScale"
         FROM users u
         LEFT JOIN staff s ON s.user_id = u.user_id AND s.status = 'active'
         LEFT JOIN staff_store_assignments ssa ON s.staff_id = ssa.staff_id AND ssa.status = 'active'
         LEFT JOIN stores st ON ssa.store_id = st.store_id
+        LEFT JOIN business_entities be ON be.business_id = COALESCE(u.business_id, s.business_id)
         WHERE u.user_id = $1
         LIMIT 1
       `, [authResult.user.userId]);
@@ -846,6 +849,7 @@ app.post('/api/auth/register', writeLimiter, validate(registerSchema), async (re
       businessName: req.body.businessName,
       tradingName: req.body.tradingName,
       industryType: req.body.industryType,
+      businessScale: req.body.businessScale,
       firstName: req.body.firstName,
       lastName: req.body.lastName,
       email: req.body.email,
@@ -875,6 +879,24 @@ app.post('/api/auth/register', writeLimiter, validate(registerSchema), async (re
   } catch (error) {
     console.error('Registration error:', error);
     sendInternalError(res, 'Registration failed');
+  }
+});
+
+// Mark onboarding as complete
+app.put('/api/onboarding/complete', async (req, res) => {
+  try {
+    const { businessId } = req.body;
+    if (!businessId) {
+      return sendBadRequest(res, 'businessId is required');
+    }
+    await pool.query(
+      'UPDATE business_entities SET onboarding_completed = TRUE WHERE business_id = $1',
+      [businessId]
+    );
+    sendSuccess(res, { onboardingCompleted: true }, 'Onboarding completed');
+  } catch (error) {
+    console.error('Onboarding complete error:', error);
+    sendInternalError(res, 'Failed to complete onboarding');
   }
 });
 

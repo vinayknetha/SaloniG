@@ -1,6 +1,7 @@
 import { Pool } from 'pg';
 import * as bcrypt from 'bcrypt';
 import * as crypto from 'crypto';
+import { seedDefaultServices } from './serviceSeedHelper';
 
 const SALT_ROUNDS = 12;
 const EMAIL_VERIFICATION_EXPIRY_HOURS = 24;
@@ -161,6 +162,7 @@ export class AuthService {
     businessName: string;
     tradingName?: string;
     industryType?: string;
+    businessScale?: string;
     firstName: string;
     lastName: string;
     email: string;
@@ -251,18 +253,21 @@ export class AuthService {
         calculatedAt: new Date().toISOString()
       };
 
+      const businessScale = data.businessScale || 'solo';
+      const industryType = data.industryType || 'salon';
+
       // Create business entity with pending_approval status (requires SuperAdmin approval)
       const businessResult = await client.query(`
         INSERT INTO business_entities (
           business_name, trading_name, industry_type, primary_email, primary_phone, status,
           subscription_type, trial_started_at, trial_ends_at, planned_stores, planned_employees, planned_seat_capacity,
-          registration_pricing
-        ) VALUES ($1, $2, $3, $4, $5, 'pending_approval', $6, $7, $8, $9, $10, $11, $12)
+          registration_pricing, business_scale, onboarding_completed
+        ) VALUES ($1, $2, $3, $4, $5, 'pending_approval', $6, $7, $8, $9, $10, $11, $12, $13, FALSE)
         RETURNING business_id
       `, [
         data.businessName,
         data.tradingName || null,
-        data.industryType || 'salon',
+        industryType,
         data.email,
         data.phone || null,
         subscriptionType,
@@ -271,7 +276,8 @@ export class AuthService {
         plannedStores,
         plannedEmployees,
         plannedSeatCapacity,
-        JSON.stringify(registrationPricing)
+        JSON.stringify(registrationPricing),
+        businessScale
       ]);
 
       const businessId = businessResult.rows[0].business_id;
@@ -328,6 +334,68 @@ export class AuthService {
         storeId = storeResult.rows[0].store_id;
       }
 
+      // === Auto-seed onboarding data ===
+      const ownerName = `${data.firstName} ${data.lastName}`;
+
+      // 1. Create staff record for the owner
+      const employeeCode = `emp${Date.now()}`;
+      const staffResult = await client.query(`
+        INSERT INTO staff (
+          user_id, business_id, primary_store_id, employee_code,
+          designation, department, employment_type, hire_date,
+          can_open_store, can_close_store, status
+        ) VALUES ($1, $2, $3, $4, $5, $6, 'full_time', CURRENT_DATE, TRUE, TRUE, 'active')
+        RETURNING staff_id
+      `, [
+        userId,
+        businessId,
+        storeId || null,
+        employeeCode,
+        businessScale === 'solo' ? 'Stylist' : 'Owner',
+        'hair'
+      ]);
+      const staffId = staffResult.rows[0].staff_id;
+
+      // 2. Create staff_store_assignments if a store was created
+      if (storeId) {
+        await client.query(`
+          INSERT INTO staff_store_assignments (staff_id, store_id, is_primary, assignment_type, is_manager, status)
+          VALUES ($1, $2, TRUE, 'primary', TRUE, 'active')
+          ON CONFLICT (staff_id, store_id, effective_from) DO NOTHING
+        `, [staffId, storeId]);
+
+        // Update store manager
+        await client.query(`
+          UPDATE stores SET manager_id = $1, manager_name = $2 WHERE store_id = $3
+        `, [userId, ownerName, storeId]);
+      }
+
+      // 3. Business notification settings
+      await client.query(`
+        INSERT INTO business_notification_settings (business_id)
+        VALUES ($1)
+        ON CONFLICT DO NOTHING
+      `, [businessId]);
+
+      // 4. Loyalty settings
+      await client.query(`
+        INSERT INTO loyalty_settings (business_id, is_enabled, points_per_visit, earn_mode, redemption_value, min_redemption_points, max_redemption_percentage, points_expiry_days, reminder_enabled, reminder_interval_days)
+        VALUES ($1, FALSE, 10, 'per_visit', 1.0, 10, 50, 365, FALSE, 25)
+        ON CONFLICT DO NOTHING
+      `, [businessId]);
+
+      // 5. Discount settings
+      await client.query(`
+        INSERT INTO discount_settings (business_id, is_enabled, allowed_percentages, permission_scope, require_reason, allow_custom_amount, max_discount_percentage)
+        VALUES ($1, FALSE, '[5,10,15,20,25,30,40,50]'::jsonb, 'all_stores', TRUE, FALSE, 30)
+        ON CONFLICT DO NOTHING
+      `, [businessId]);
+
+      // 6. Seed default services based on industry type
+      if (storeId) {
+        await seedDefaultServices(client, businessId, storeId, industryType);
+      }
+
       await client.query('COMMIT');
 
       return {
@@ -335,7 +403,6 @@ export class AuthService {
         userId,
         businessId,
         storeId,
-        // In a real app, send verification email here with verificationToken
       };
     } catch (error) {
       await client.query('ROLLBACK');

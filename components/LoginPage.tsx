@@ -116,7 +116,9 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin, onEnterClientPort
           storeName: user.storeName,
           businessId: user.businessId,
           canOpenStore: user.canOpenStore || false,
-          canCloseStore: user.canCloseStore || false
+          canCloseStore: user.canCloseStore || false,
+          onboardingCompleted: user.onboardingCompleted,
+          businessScale: user.businessScale
         });
       } else {
         const error = await response.json();
