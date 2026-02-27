@@ -11,6 +11,7 @@ import { StaffManagement } from './components/StaffManagement';
 import { CashManagement } from './components/CashManagement';
 import { ClientPortal } from './components/ClientPortal';
 import { PublicLandingPage } from './components/PublicLandingPage';
+import { StoreServicesDisplay } from './components/StoreServicesDisplay';
 import { AppointmentsDashboard } from './components/AppointmentsDashboard';
 import { StoreOpenDashboard } from './components/StoreOpenDashboard';
 import { OwnerPanel } from './components/OwnerPanel';
@@ -116,6 +117,7 @@ const App: React.FC = () => {
   const [authView, setAuthView] = useState<AuthView>('login');
   const [authToken, setAuthToken] = useState<string>('');
   const [selectedLandingStore, setSelectedLandingStore] = useState<Store | null>(null);
+  const [servicesDisplayStore, setServicesDisplayStore] = useState<Store | null>(null);
   const [sessionRestoring, setSessionRestoring] = useState(true);
 
   // Passcode login states
@@ -2244,6 +2246,16 @@ const App: React.FC = () => {
     );
   }
 
+  // RENDER: Store Services Display (TV screen)
+  if (appMode === 'landing' && servicesDisplayStore) {
+    return (
+      <StoreServicesDisplay
+        store={servicesDisplayStore}
+        onBack={() => setServicesDisplayStore(null)}
+      />
+    );
+  }
+
   // RENDER: Public Landing Page (new default)
   if (appMode === 'landing') {
     return (
@@ -2254,6 +2266,7 @@ const App: React.FC = () => {
           setSelectedLandingStore(store);
           setAppMode('client');
         }}
+        onViewServices={(store) => setServicesDisplayStore(store)}
       />
     );
   }

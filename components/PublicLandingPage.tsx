@@ -1,6 +1,6 @@
 import React, { useState, useEffect, lazy, Suspense } from 'react';
 import { Store } from '../types';
-import { MapPin, Phone, Clock, Navigation, Search, ChevronRight, Scissors, Star, LogIn, Loader2, X, List, Map as MapIcon, Lightbulb, LightbulbOff } from 'lucide-react';
+import { MapPin, Phone, Clock, Navigation, Search, ChevronRight, Scissors, Star, LogIn, Loader2, X, List, Map as MapIcon, Lightbulb, LightbulbOff, ClipboardList } from 'lucide-react';
 
 // Lazy load the map component to reduce initial bundle size
 const StoreMap = lazy(() => import('./StoreMap'));
@@ -9,6 +9,7 @@ interface PublicLandingPageProps {
   onLogin: () => void;
   onRegister: () => void;
   onSelectStore: (store: Store) => void;
+  onViewServices?: (store: Store) => void;
 }
 
 interface DayOperatingHours {
@@ -112,7 +113,7 @@ const isStoreOpenNow = (store: any): boolean => {
   return currentTime >= openTime && currentTime < closeTime;
 };
 
-export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, onRegister, onSelectStore }) => {
+export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, onRegister, onSelectStore, onViewServices }) => {
   const [stores, setStores] = useState<DisplayStore[]>([]);
   const [loading, setLoading] = useState(true);
   const [userLocation, setUserLocation] = useState<{lat: number, lng: number} | null>(null);
@@ -586,23 +587,34 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, o
                 </div>
 
                 {/* Action Buttons */}
-                <div className="px-5 pb-5 flex gap-3">
-                  <a
-                    href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(store.address)}`}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="flex-1 bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold py-3 rounded-xl text-sm flex items-center justify-center gap-2 border border-slate-700 transition-colors"
-                  >
-                    <Navigation className="w-4 h-4" />
-                    Directions
-                  </a>
-                  <button
-                    onClick={() => onSelectStore(store)}
-                    className="flex-[2] bg-indigo-600 hover:bg-indigo-500 text-white font-bold py-3 rounded-xl text-sm flex items-center justify-center gap-2 shadow-lg shadow-indigo-600/20 transition-all hover:shadow-indigo-500/30"
-                  >
-                    Book Now
-                    <ChevronRight className="w-4 h-4" />
-                  </button>
+                <div className="px-5 pb-5 space-y-2">
+                  <div className="flex gap-3">
+                    <a
+                      href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(store.address)}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="flex-1 bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold py-3 rounded-xl text-sm flex items-center justify-center gap-2 border border-slate-700 transition-colors"
+                    >
+                      <Navigation className="w-4 h-4" />
+                      Directions
+                    </a>
+                    <button
+                      onClick={() => onSelectStore(store)}
+                      className="flex-[2] bg-indigo-600 hover:bg-indigo-500 text-white font-bold py-3 rounded-xl text-sm flex items-center justify-center gap-2 shadow-lg shadow-indigo-600/20 transition-all hover:shadow-indigo-500/30"
+                    >
+                      Book Now
+                      <ChevronRight className="w-4 h-4" />
+                    </button>
+                  </div>
+                  {onViewServices && (
+                    <button
+                      onClick={() => onViewServices(store)}
+                      className="w-full bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold py-2.5 rounded-xl text-sm flex items-center justify-center gap-2 border border-slate-700 transition-colors"
+                    >
+                      <ClipboardList className="w-4 h-4" />
+                      View Services
+                    </button>
+                  )}
                 </div>
               </div>
             ))}
