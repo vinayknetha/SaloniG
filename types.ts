@@ -57,6 +57,8 @@ export interface Service {
   price: number;
   estimatedDuration: number; // in minutes
   category?: string;
+  code?: string;
+  description?: string;
 }
 
 export interface Client {

@@ -201,7 +201,9 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
               name: s.name,
               price: s.price,
               estimatedDuration: s.duration || 30,
-              category: s.category
+              category: s.category,
+              code: s.code,
+              description: s.description
             })));
           }
         }
@@ -1401,7 +1403,8 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
                 const filtered = availableServices.filter(s => {
                   if (!serviceSearch.trim()) return true;
                   const term = serviceSearch.toLowerCase();
-                  return s.name.toLowerCase().includes(term) || (s.category && s.category.toLowerCase().includes(term)) || s.price?.toString().includes(serviceSearch.trim());
+                  const priceStr = s.price != null && !isNaN(s.price) ? Math.round(s.price).toString() : '';
+                  return s.name.toLowerCase().includes(term) || (s.category && s.category.toLowerCase().includes(term)) || priceStr.includes(serviceSearch.trim()) || (s.code && s.code.toLowerCase().includes(term)) || (s.description && s.description.toLowerCase().includes(term));
                 });
                 return filtered.length === 0 ? (
                   <div className="text-center py-8 text-slate-500">
