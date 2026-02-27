@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Store } from '../types';
-import { ArrowLeft, Clock, IndianRupee, Scissors, Loader2, Maximize, Minimize, Play, Pause, MapPin } from 'lucide-react';
+import { ArrowLeft, Clock, IndianRupee, Scissors, Loader2, Maximize, Minimize, Play, Pause, MapPin, Search, X } from 'lucide-react';
 
 interface StoreServicesDisplayProps {
   store: Store;
@@ -33,6 +33,7 @@ export const StoreServicesDisplay: React.FC<StoreServicesDisplayProps> = ({ stor
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [slideshowActive, setSlideshowActive] = useState(false);
   const [slideshowIndex, setSlideshowIndex] = useState(0);
+  const [searchQuery, setSearchQuery] = useState('');
 
   const containerRef = useRef<HTMLDivElement>(null);
   const slideshowTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -89,8 +90,22 @@ export const StoreServicesDisplay: React.FC<StoreServicesDisplayProps> = ({ stor
     fetchServices();
   }, [storeId]);
 
+  // Filter services by search query (name or price)
+  const filteredServices = searchQuery.trim()
+    ? services.filter(svc => {
+        const q = searchQuery.trim().toLowerCase();
+        const price = getDisplayPrice(svc);
+        // Match service name or category
+        if (svc.name.toLowerCase().includes(q)) return true;
+        if (svc.category.toLowerCase().includes(q)) return true;
+        // Match price — e.g. typing "500" finds services priced at 500
+        if (price.toString().includes(q)) return true;
+        return false;
+      })
+    : services;
+
   // Group services by category
-  const grouped = services.reduce<Record<string, ServiceItem[]>>((acc, svc) => {
+  const grouped = filteredServices.reduce<Record<string, ServiceItem[]>>((acc, svc) => {
     const cat = svc.category || 'Other';
     if (!acc[cat]) acc[cat] = [];
     acc[cat].push(svc);
@@ -219,6 +234,30 @@ export const StoreServicesDisplay: React.FC<StoreServicesDisplayProps> = ({ stor
 
       {/* Content */}
       <main className="flex-1 max-w-7xl w-full mx-auto px-6 py-8">
+        {/* Search Bar */}
+        {!loading && !error && services.length > 0 && !slideshowActive && (
+          <div className="relative max-w-md mx-auto mb-8">
+            <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
+              <Search className="w-4 h-4 text-slate-500" />
+            </div>
+            <input
+              type="text"
+              placeholder="Search by service name or price..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full bg-slate-900/80 border border-slate-700 rounded-xl pl-11 pr-10 py-3 text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 transition-all text-sm"
+            />
+            {searchQuery && (
+              <button
+                onClick={() => setSearchQuery('')}
+                className="absolute inset-y-0 right-0 pr-4 flex items-center text-slate-500 hover:text-white"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
+          </div>
+        )}
+
         {loading ? (
           <div className="flex flex-col items-center justify-center py-32">
             <Loader2 className="w-10 h-10 text-indigo-500 animate-spin mb-4" />
@@ -240,6 +279,17 @@ export const StoreServicesDisplay: React.FC<StoreServicesDisplayProps> = ({ stor
               <Scissors className="w-8 h-8 text-slate-600" />
             </div>
             <p className="text-slate-400 text-xl">No services available</p>
+          </div>
+        ) : !slideshowActive && searchQuery && filteredServices.length === 0 ? (
+          <div className="flex flex-col items-center justify-center py-20">
+            <Search className="w-10 h-10 text-slate-700 mb-4" />
+            <p className="text-slate-400 text-lg">No services matching "{searchQuery}"</p>
+            <button
+              onClick={() => setSearchQuery('')}
+              className="mt-4 text-indigo-400 hover:text-indigo-300 text-sm font-medium transition-colors"
+            >
+              Clear search
+            </button>
           </div>
         ) : slideshowActive && currentSlide ? (
           /* Slideshow Mode */
