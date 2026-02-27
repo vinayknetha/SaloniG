@@ -695,6 +695,7 @@ app.post('/api/auth/login', writeLimiter, validate(loginSchema), async (req, res
           s.photo_url as "photoUrl",
           COALESCE(s.can_open_store, FALSE) as "canOpenStore",
           COALESCE(s.can_close_store, FALSE) as "canCloseStore",
+          COALESCE(ssa.is_manager, FALSE) as "isStoreManager",
           COALESCE(ssa.store_id, (SELECT store_id FROM stores WHERE business_id = COALESCE(u.business_id, s.business_id) LIMIT 1)) as "storeId",
           COALESCE(st.store_name, (SELECT store_name FROM stores WHERE business_id = COALESCE(u.business_id, s.business_id) LIMIT 1)) as "storeName",
           COALESCE(be.onboarding_completed, TRUE) as "onboardingCompleted",
@@ -765,6 +766,8 @@ app.post('/api/auth/login', writeLimiter, validate(loginSchema), async (req, res
         canApproveAdvances = true;
       } else {
         const designation = (userData.designation || '').toLowerCase();
+        const isStoreManager = userData.isStoreManager === true;
+
         if (designation.includes('owner')) {
           role = 'Owner';
           roles = ['Owner', 'Manager', 'Barber'];
@@ -790,7 +793,8 @@ app.post('/api/auth/login', writeLimiter, validate(loginSchema), async (req, res
           canConfirmClosing = true;
           canViewAllStores = false;
           canApproveAdvances = true;
-        } else if (designation.includes('manager') || designation.includes('incharge')) {
+        } else if (isStoreManager || designation.includes('manager') || designation.includes('incharge')) {
+          // Staff assigned as store manager OR with manager/incharge designation
           role = 'Manager';
           roles = ['Manager', 'Barber'];
           canOpenStore = true;
@@ -1054,14 +1058,20 @@ app.post('/api/auth/passcode/verify', writeLimiter, validate(verifyPasscodeSchem
         u.email,
         s.designation,
         s.photo_url as "photoUrl",
-        s.primary_store_id as "storeId",
-        st.store_name as "storeName",
-        u.business_id as "businessId",
-        u.user_type as "userType"
+        u.user_type as "userType",
+        COALESCE(s.can_open_store, FALSE) as "canOpenStore",
+        COALESCE(s.can_close_store, FALSE) as "canCloseStore",
+        COALESCE(ssa.is_manager, FALSE) as "isStoreManager",
+        COALESCE(ssa.store_id, s.primary_store_id, (SELECT store_id FROM stores WHERE business_id = COALESCE(u.business_id, s.business_id) LIMIT 1)) as "storeId",
+        COALESCE(st2.store_name, st.store_name, (SELECT store_name FROM stores WHERE business_id = COALESCE(u.business_id, s.business_id) LIMIT 1)) as "storeName",
+        COALESCE(u.business_id, s.business_id) as "businessId"
       FROM users u
-      LEFT JOIN staff s ON u.user_id = s.user_id
+      LEFT JOIN staff s ON u.user_id = s.user_id AND s.status = 'active'
       LEFT JOIN stores st ON s.primary_store_id = st.store_id
+      LEFT JOIN staff_store_assignments ssa ON s.staff_id = ssa.staff_id AND ssa.status = 'active'
+      LEFT JOIN stores st2 ON ssa.store_id = st2.store_id
       WHERE u.user_id = $1 AND u.status = 'active'
+      LIMIT 1
     `, [userId]);
 
     if (staffResult.rows.length === 0) {
@@ -1069,13 +1079,44 @@ app.post('/api/auth/passcode/verify', writeLimiter, validate(verifyPasscodeSchem
     }
 
     const user = staffResult.rows[0];
+    const userType = user.userType || 'employee';
+    const designation = (user.designation || '').toLowerCase();
+    const isStoreManager = user.isStoreManager === true;
 
-    // Capitalize role for consistency (owner -> Owner, manager -> Manager)
-    const rawRole = user.designation || user.userType || 'Staff';
-    const role = rawRole.charAt(0).toUpperCase() + rawRole.slice(1).toLowerCase();
+    // Determine role using same logic as main login
+    let role = 'Barber';
+    let roles: string[] = ['Barber'];
+    let canOpenStore = user.canOpenStore || false;
+    let canCloseStore = user.canCloseStore || false;
 
-    // Owners and managers can open/close stores
-    const isOwnerOrManager = ['owner', 'manager'].includes(rawRole.toLowerCase());
+    if (userType === 'owner' || designation.includes('owner')) {
+      role = 'Owner';
+      roles = ['Owner', 'Manager', 'Barber'];
+      canOpenStore = true;
+      canCloseStore = true;
+    } else if (userType === 'superadmin') {
+      role = 'SuperAdmin';
+      roles = ['SuperAdmin'];
+    } else if (userType === 'accountant' || designation.includes('accountant')) {
+      role = 'Accountant';
+      roles = ['Accountant'];
+    } else if (userType === 'shop_incharge' || (designation.includes('shop') && designation.includes('incharge'))) {
+      role = 'ShopIncharge';
+      roles = ['ShopIncharge', 'Manager', 'Barber'];
+      canOpenStore = true;
+      canCloseStore = true;
+    } else if (isStoreManager || designation.includes('manager') || designation.includes('incharge')) {
+      role = 'Manager';
+      roles = ['Manager', 'Barber'];
+      canOpenStore = true;
+      canCloseStore = true;
+    } else if (designation.includes('barber') || designation.includes('stylist')) {
+      role = 'Barber';
+      roles = ['Barber'];
+    } else if (designation.includes('receptionist')) {
+      role = 'Receptionist';
+      roles = ['Receptionist'];
+    }
 
     sendSuccess(res, {
       id: user.staffId,
@@ -1084,14 +1125,15 @@ app.post('/api/auth/passcode/verify', writeLimiter, validate(verifyPasscodeSchem
       name: user.displayName,
       displayName: user.displayName,
       email: user.email,
-      role: role,
+      role,
+      roles,
       designation: user.designation,
       photoUrl: user.photoUrl,
       storeId: user.storeId,
       storeName: user.storeName,
       businessId: user.businessId,
-      canOpenStore: isOwnerOrManager,
-      canCloseStore: isOwnerOrManager
+      canOpenStore,
+      canCloseStore
     }, 'Login successful');
   } catch (error) {
     console.error('Passcode verify error:', error);
