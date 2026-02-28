@@ -18,16 +18,17 @@ interface CashManagementProps {
   onRequestAdvance: (req: CashRequest) => void;
   onProcessRequest: (reqId: string, status: 'APPROVED' | 'REJECTED') => void;
   onAddOp: (op: CashOp) => void;
+  initialTab?: 'overview' | 'advances' | 'expenses';
 }
 
 export const CashManagement: React.FC<CashManagementProps> = ({
   currentUser, stores, staff, requests, ops,
-  onRequestAdvance, onProcessRequest, onAddOp
+  onRequestAdvance, onProcessRequest, onAddOp, initialTab
 }) => {
   const { t } = useTranslation(['cash', 'common']);
   const toast = useToast();
   const { tz } = useTimezone();
-  const [activeTab, setActiveTab] = useState<'overview' | 'advances' | 'expenses'>('overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'advances' | 'expenses'>(initialTab || 'overview');
   const [selectedDate, setSelectedDate] = useState(new Date());
   const [selectedStoreId, setSelectedStoreId] = useState<string | null>(null);
   const [history, setHistory] = useState<ActiveSession[]>([]);
@@ -216,8 +217,13 @@ export const CashManagement: React.FC<CashManagementProps> = ({
   const viewOps = useMemo(() => {
     let filtered = ops.filter(o => isSameDay(new Date(o.date), selectedDate));
     if (showAggregate) return filtered;
-    return filtered.filter(o => o.storeId === effectiveStoreId);
-  }, [ops, selectedDate, showAggregate, effectiveStoreId]);
+    filtered = filtered.filter(o => o.storeId === effectiveStoreId);
+    // Barber sees only their own expenses
+    if (!isOwner && !isManager && !isAccountant && !isShopIncharge) {
+      filtered = filtered.filter(o => o.performedBy === currentUser.name);
+    }
+    return filtered;
+  }, [ops, selectedDate, showAggregate, effectiveStoreId, isOwner, isManager, isAccountant, isShopIncharge, currentUser.name]);
 
   // 4. Combined All Transactions (Sessions + Approved Advances + Expenses)
   type TransactionItem = {
@@ -622,13 +628,14 @@ export const CashManagement: React.FC<CashManagementProps> = ({
         </div>
       </div>
 
-      {/* Tabs */}
+      {/* Tabs - hidden when opened via direct quick action (initialTab) */}
+      {!initialTab && (
       <div className="flex bg-slate-800 p-1 rounded-xl w-full sm:w-fit overflow-x-auto no-scrollbar">
          {[
            { id: 'overview', label: t('tabs.dailyOverview'), icon: TrendingUp },
            { id: 'advances', label: t('tabs.cashAdvances'), icon: HandCoins },
-           { id: 'expenses', label: t('tabs.storeExpenses'), icon: Banknote, hidden: !isManager && !isOwner && !isAccountant && !isShopIncharge }
-         ].map(tab => !tab.hidden && (
+           { id: 'expenses', label: t('tabs.storeExpenses'), icon: Banknote }
+         ].map(tab => (
            <button
              key={tab.id}
              onClick={() => setActiveTab(tab.id as any)}
@@ -638,6 +645,7 @@ export const CashManagement: React.FC<CashManagementProps> = ({
            </button>
          ))}
       </div>
+      )}
 
       {/* Owner Aggregate View: Store Grid (Only visible on Overview when no store selected) */}
       {showAggregate && activeTab === 'overview' && (
@@ -1116,7 +1124,7 @@ export const CashManagement: React.FC<CashManagementProps> = ({
       )}
 
       {/* 3. EXPENSES TAB */}
-      {activeTab === 'expenses' && (isManager || isOwner || isAccountant || isShopIncharge) && (
+      {activeTab === 'expenses' && (
          <div className="space-y-6">
             <div className="flex justify-between items-center bg-slate-800/50 p-4 rounded-2xl border border-slate-700">
                <div>

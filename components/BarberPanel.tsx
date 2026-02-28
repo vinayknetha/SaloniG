@@ -12,6 +12,8 @@ import {
   Briefcase,
   Store as StoreIcon,
   DoorOpen,
+  HandCoins,
+  Banknote,
 } from 'lucide-react';
 import { ActiveSession, Employee, Store, BarberStatus } from '../types';
 import { isSameDay } from '../utils/date';
@@ -84,6 +86,30 @@ export const BarberPanel: React.FC<BarberPanelProps> = ({
       hoverBorder: 'hover:border-orange-400/60',
       view: 'storeOpen',
     }] : []),
+    {
+      id: 'cashAdvances',
+      label: 'Cash Advance',
+      description: 'Request advance',
+      icon: HandCoins,
+      color: 'from-emerald-600 to-emerald-700',
+      iconBg: 'bg-emerald-500/20',
+      iconColor: 'text-emerald-400',
+      borderColor: 'border-emerald-500/30',
+      hoverBorder: 'hover:border-emerald-400/60',
+      view: 'cashAdvances',
+    },
+    {
+      id: 'storeExpenses',
+      label: 'Store Expenses',
+      description: 'Add & view expenses',
+      icon: Banknote,
+      color: 'from-rose-600 to-rose-700',
+      iconBg: 'bg-rose-500/20',
+      iconColor: 'text-rose-400',
+      borderColor: 'border-rose-500/30',
+      hoverBorder: 'hover:border-rose-400/60',
+      view: 'storeExpenses',
+    },
     {
       id: 'appointments',
       label: t('navigation.appointments'),

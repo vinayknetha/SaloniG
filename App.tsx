@@ -35,7 +35,7 @@ import { useToast } from './src/contexts';
 import { isSameDay } from './utils/date';
 import * as SessionPersistence from './src/utils/sessionPersistence';
 import { AuthPersistence } from './src/utils/authPersistence';
-import { Scissors, ClipboardList, CheckCircle, History as HistoryIcon, LayoutDashboard, LogOut, User, ChevronDown, ChevronRight, BarChart3, Repeat, Store as StoreIcon, Users, Wallet, Globe, ArrowRight as ArrowRightIcon, Bell, Star, Calendar, DoorOpen, ShieldCheck, Settings, MapPin, Loader2, Smartphone, Lightbulb, LightbulbOff, Clock, X, BookOpen, Activity, Briefcase, IndianRupee, TrendingUp } from 'lucide-react';
+import { Scissors, ClipboardList, CheckCircle, History as HistoryIcon, LayoutDashboard, LogOut, User, ChevronDown, ChevronRight, BarChart3, Repeat, Store as StoreIcon, Users, Wallet, Globe, ArrowRight as ArrowRightIcon, Bell, Star, Calendar, DoorOpen, ShieldCheck, Settings, MapPin, Loader2, Smartphone, Lightbulb, LightbulbOff, Clock, X, BookOpen, Activity, Briefcase, IndianRupee, TrendingUp, HandCoins, Banknote } from 'lucide-react';
 import { ForgotPassword } from './components/auth/ForgotPassword';
 import { ResetPassword } from './components/auth/ResetPassword';
 import { AcceptInvite } from './components/auth/AcceptInvite';
@@ -53,7 +53,7 @@ import { getDeviceFingerprint } from './src/utils/deviceFingerprint';
 import { hasSkippedPasscodeSetup, saveRecognizedUser, getRecognizedUser, clearRecognizedUser } from './src/utils/passcodePersistence';
 import type { ImpersonationState } from './src/utils/authPersistence';
 
-type ViewMode = 'dashboard' | 'history' | 'activity' | 'work' | 'stores' | 'staff' | 'cash' | 'appointments' | 'storeOpen' | 'superadmin' | 'settings' | 'liveTracking' | 'services' | 'servicesCatalog' | 'productInventory' | 'profile' | 'help';
+type ViewMode = 'dashboard' | 'history' | 'activity' | 'work' | 'stores' | 'staff' | 'cash' | 'cashAdvances' | 'storeExpenses' | 'appointments' | 'storeOpen' | 'superadmin' | 'settings' | 'liveTracking' | 'services' | 'servicesCatalog' | 'productInventory' | 'profile' | 'help';
 type ServiceTabMode = 'catalog' | 'inventory';
 type AppMode = 'landing' | 'staff' | 'client' | 'kiosk' | 'register';
 type AuthView = 'login' | 'forgot-password' | 'reset-password' | 'accept-invite' | 'signup';
@@ -2732,6 +2732,30 @@ const App: React.FC = () => {
                 onProcessRequest={handleProcessCashRequest}
                 onAddOp={handleAddCashOp}
              />
+        ) : viewMode === 'cashAdvances' ? (
+             <CashManagement
+                currentUser={barber.currentUser!}
+                stores={barber.stores}
+                staff={barber.staff}
+                requests={barber.cashRequests}
+                ops={barber.cashOps}
+                onRequestAdvance={handleAddCashRequest}
+                onProcessRequest={handleProcessCashRequest}
+                onAddOp={handleAddCashOp}
+                initialTab="advances"
+             />
+        ) : viewMode === 'storeExpenses' ? (
+             <CashManagement
+                currentUser={barber.currentUser!}
+                stores={barber.stores}
+                staff={barber.staff}
+                requests={barber.cashRequests}
+                ops={barber.cashOps}
+                onRequestAdvance={handleAddCashRequest}
+                onProcessRequest={handleProcessCashRequest}
+                onAddOp={handleAddCashOp}
+                initialTab="expenses"
+             />
         ) : viewMode === 'storeOpen' ? (
              <StoreOpenDashboard
                 stores={barber.stores}
@@ -3259,6 +3283,8 @@ const App: React.FC = () => {
                         {[
                           { id: 'work', label: t('navigation.work'), desc: 'Shift & clients', icon: Briefcase, iconColor: 'text-indigo-400', iconBg: 'bg-indigo-500/20', borderColor: 'border-indigo-500/30', hoverBorder: 'hover:border-indigo-400/50' },
                           { id: 'activity', label: t('navigation.activity'), desc: 'Session history', icon: Activity, iconColor: 'text-amber-400', iconBg: 'bg-amber-500/20', borderColor: 'border-amber-500/30', hoverBorder: 'hover:border-amber-400/50' },
+                          { id: 'cashAdvances', label: 'Cash Advance', desc: 'Request advance', icon: HandCoins, iconColor: 'text-emerald-400', iconBg: 'bg-emerald-500/20', borderColor: 'border-emerald-500/30', hoverBorder: 'hover:border-emerald-400/50' },
+                          { id: 'storeExpenses', label: 'Store Expenses', desc: 'Add & view expenses', icon: Banknote, iconColor: 'text-rose-400', iconBg: 'bg-rose-500/20', borderColor: 'border-rose-500/30', hoverBorder: 'hover:border-rose-400/50' },
                           { id: 'appointments', label: t('navigation.appointments'), desc: 'Upcoming bookings', icon: Calendar, iconColor: 'text-cyan-400', iconBg: 'bg-cyan-500/20', borderColor: 'border-cyan-500/30', hoverBorder: 'hover:border-cyan-400/50' },
                           { id: 'services', label: t('navigation.services'), desc: 'Service catalog', icon: Scissors, iconColor: 'text-pink-400', iconBg: 'bg-pink-500/20', borderColor: 'border-pink-500/30', hoverBorder: 'hover:border-pink-400/50' },
                         ].map(item => {
