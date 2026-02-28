@@ -317,7 +317,9 @@ const App: React.FC = () => {
               storeName: storedAuth.storeName,
               name: staffData.displayName || staffData.name || storedAuth.userName,
               role: storedAuth.role,
-              roles: restoredRoles
+              roles: restoredRoles,
+              canOpenStore: staffData.canOpenStore ?? storedAuth.canOpenStore ?? false,
+              canCloseStore: staffData.canCloseStore ?? storedAuth.canCloseStore ?? false
             },
             status: restoredStatus,
             ...shiftState,
@@ -372,7 +374,9 @@ const App: React.FC = () => {
             storeName: storedAuth.storeName,
             name: storedAuth.userName,
             role: storedAuth.role,
-            roles: storedAuth.roles && storedAuth.roles.length > 0 ? storedAuth.roles : [storedAuth.role]
+            roles: storedAuth.roles && storedAuth.roles.length > 0 ? storedAuth.roles : [storedAuth.role],
+            canOpenStore: storedAuth.canOpenStore ?? false,
+            canCloseStore: storedAuth.canCloseStore ?? false
           },
           status: BarberStatus.IDLE,
           activeSession: restoredSession
@@ -954,7 +958,9 @@ const App: React.FC = () => {
         storeName: storeName,
         userName: employee.name || employee.displayName || '',
         role: activeRole,
-        roles: fullRoles
+        roles: fullRoles,
+        canOpenStore: employee.canOpenStore || false,
+        canCloseStore: employee.canCloseStore || false
       });
     }
 

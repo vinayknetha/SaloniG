@@ -16,6 +16,8 @@ interface StoredAuth {
   expiresAt: number;
   hasPasscode?: boolean;
   deviceRegistered?: boolean;
+  canOpenStore?: boolean;
+  canCloseStore?: boolean;
 }
 
 interface ImpersonationState {
