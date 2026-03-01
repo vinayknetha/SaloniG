@@ -81,6 +81,16 @@ export interface SessionService extends Service {
   notes?: string;
 }
 
+export interface SessionProduct {
+  productId: string;
+  name: string;
+  sellingPrice: number;
+  quantity: number;
+  unit?: string;
+  category?: string;
+  gstRate?: number;
+}
+
 export interface ActiveSession {
   id: string;
   clientId: string;
@@ -103,6 +113,7 @@ export interface ActiveSession {
   discountAmount?: number;
   discountReason?: string;
   discountAppliedBy?: string;
+  products?: SessionProduct[];
 }
 
 export type EmploymentType = 'full_time' | 'part_time' | 'contract' | 'freelance' | 'intern' | 'trainee';

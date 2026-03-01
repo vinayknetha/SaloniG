@@ -27,7 +27,8 @@ import { LiveTrackingMap } from './components/LiveTrackingMap';
 import { FirstArrivalStoreOpen } from './components/FirstArrivalStoreOpen';
 import { ServicesList } from './components/ServicesList';
 import { ServicesCatalog } from './components/ServicesCatalog';
-import { ProductInventory } from './components/ProductInventory';
+import { ProductsCatalog } from './components/ProductsCatalog';
+import { ProductsList } from './components/ProductsList';
 import { LanguageSwitcher } from './components/LanguageSwitcher';
 import { GeofenceExitPrompt, useGeofenceExitMonitor } from './components/GeofenceExitPrompt';
 import { useLocationTracking } from './src/hooks/useLocationTracking';
@@ -35,7 +36,7 @@ import { useToast } from './src/contexts';
 import { isSameDay } from './utils/date';
 import * as SessionPersistence from './src/utils/sessionPersistence';
 import { AuthPersistence } from './src/utils/authPersistence';
-import { Scissors, ClipboardList, CheckCircle, History as HistoryIcon, LayoutDashboard, LogOut, User, ChevronDown, ChevronRight, BarChart3, Repeat, Store as StoreIcon, Users, Wallet, Globe, ArrowRight as ArrowRightIcon, Bell, Star, Calendar, DoorOpen, ShieldCheck, Settings, MapPin, Loader2, Smartphone, Lightbulb, LightbulbOff, Clock, X, BookOpen, Activity, Briefcase, IndianRupee, TrendingUp, HandCoins, Banknote } from 'lucide-react';
+import { Scissors, ClipboardList, CheckCircle, History as HistoryIcon, LayoutDashboard, LogOut, User, ChevronDown, ChevronRight, BarChart3, Repeat, Store as StoreIcon, Users, Wallet, Globe, ArrowRight as ArrowRightIcon, Bell, Star, Calendar, DoorOpen, ShieldCheck, Settings, MapPin, Loader2, Smartphone, Lightbulb, LightbulbOff, Clock, X, BookOpen, Activity, Briefcase, IndianRupee, TrendingUp, HandCoins, Banknote, Package } from 'lucide-react';
 import { ForgotPassword } from './components/auth/ForgotPassword';
 import { ResetPassword } from './components/auth/ResetPassword';
 import { AcceptInvite } from './components/auth/AcceptInvite';
@@ -53,8 +54,7 @@ import { getDeviceFingerprint } from './src/utils/deviceFingerprint';
 import { hasSkippedPasscodeSetup, saveRecognizedUser, getRecognizedUser, clearRecognizedUser } from './src/utils/passcodePersistence';
 import type { ImpersonationState } from './src/utils/authPersistence';
 
-type ViewMode = 'dashboard' | 'history' | 'activity' | 'work' | 'stores' | 'staff' | 'cash' | 'cashAdvances' | 'storeExpenses' | 'appointments' | 'storeOpen' | 'superadmin' | 'settings' | 'liveTracking' | 'services' | 'servicesCatalog' | 'productInventory' | 'profile' | 'help';
-type ServiceTabMode = 'catalog' | 'inventory';
+type ViewMode = 'dashboard' | 'history' | 'activity' | 'work' | 'stores' | 'staff' | 'cash' | 'cashAdvances' | 'storeExpenses' | 'appointments' | 'storeOpen' | 'superadmin' | 'settings' | 'liveTracking' | 'services' | 'servicesCatalog' | 'productsCatalog' | 'products' | 'profile' | 'help';
 type AppMode = 'landing' | 'staff' | 'client' | 'kiosk' | 'register';
 type AuthView = 'login' | 'forgot-password' | 'reset-password' | 'accept-invite' | 'signup';
 
@@ -407,7 +407,6 @@ const App: React.FC = () => {
   const [showCompletionMessage, setShowCompletionMessage] = useState(false);
   const [viewMode, setViewMode] = useState<ViewMode>('dashboard');
   const [settingsTab, setSettingsTab] = useState<'notifications' | 'rewards' | 'discounts' | 'support' | 'system'>('notifications');
-  const [serviceTabMode, setServiceTabMode] = useState<ServiceTabMode>('catalog');
   const [selectedEmployeeForView, setSelectedEmployeeForView] = useState<Employee | null>(null);
   const [selectedStoreIdForMap, setSelectedStoreIdForMap] = useState<string | undefined>(undefined);
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
@@ -1932,6 +1931,29 @@ const App: React.FC = () => {
         }).catch(err => console.error('Loyalty earn failed:', err));
       }
 
+      // Record product sales if session has products
+      if (completedSession.products && completedSession.products.length > 0 && response.ok && barber.currentUser?.businessId) {
+        fetch('/api/product-sales', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            businessId: barber.currentUser.businessId,
+            storeId: barber.currentUser.storeId || '',
+            items: completedSession.products.map(p => ({
+              productId: p.productId,
+              productName: p.name,
+              quantity: p.quantity,
+              unitPrice: p.sellingPrice,
+            })),
+            customerName: client?.name || 'Walk-in',
+            customerPhone: client?.phone || '',
+            paymentMethod: completedSession.paymentMethod || method || 'CASH',
+            linkedSessionId: completedSession.id,
+            soldBy: barber.currentUser.staffId || barber.currentUser.id,
+          })
+        }).catch(err => console.error('Product sale recording failed:', err));
+      }
+
       // Delete active session from server and clear localStorage
       const staffIdToDelete = barber.currentUser?.staffId || barber.currentUser?.id;
       if (staffIdToDelete) {
@@ -2589,6 +2611,14 @@ const App: React.FC = () => {
                         <Scissors className="w-3.5 h-3.5" />
                         <span className="hidden md:inline">{t('navigation.services')}</span>
                       </button>
+
+                      <button
+                        onClick={() => setViewMode(isOwner ? 'productsCatalog' : 'products')}
+                        className={`p-2 rounded-lg transition-all flex items-center gap-2 text-[10px] font-black uppercase tracking-widest ${viewMode === 'productsCatalog' || viewMode === 'products' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}`}
+                      >
+                        <Package className="w-3.5 h-3.5" />
+                        <span className="hidden md:inline">Products</span>
+                      </button>
                       </>
                     )}
                   </>
@@ -2772,37 +2802,15 @@ const App: React.FC = () => {
                 businessId={barber.currentUser?.businessId}
              />
         ) : viewMode === 'servicesCatalog' && isOwner ? (
-             <div className="space-y-4">
-               <div className="flex gap-2 px-4 pt-4">
-                 <button
-                   onClick={() => setServiceTabMode('catalog')}
-                   className={`px-4 py-2 rounded-xl font-medium transition-all ${
-                     serviceTabMode === 'catalog'
-                       ? 'bg-emerald-600 text-white'
-                       : 'bg-slate-800 text-slate-400 hover:bg-slate-700'
-                   }`}
-                 >
-                   <Scissors className="w-4 h-4 inline-block mr-2" />
-                   Services Catalog
-                 </button>
-                 <button
-                   onClick={() => setServiceTabMode('inventory')}
-                   className={`px-4 py-2 rounded-xl font-medium transition-all ${
-                     serviceTabMode === 'inventory'
-                       ? 'bg-violet-600 text-white'
-                       : 'bg-slate-800 text-slate-400 hover:bg-slate-700'
-                   }`}
-                 >
-                   <LayoutDashboard className="w-4 h-4 inline-block mr-2" />
-                   Product Inventory
-                 </button>
-               </div>
-               {serviceTabMode === 'catalog' ? (
-                 <ServicesCatalog businessId={barber.currentUser?.businessId} />
-               ) : (
-                 <ProductInventory businessId={barber.currentUser?.businessId} storeId={barber.currentUser?.storeId} />
-               )}
-             </div>
+             <ServicesCatalog businessId={barber.currentUser?.businessId} />
+        ) : viewMode === 'productsCatalog' && isOwner ? (
+             <ProductsCatalog businessId={barber.currentUser?.businessId} />
+        ) : viewMode === 'products' ? (
+             <ProductsList
+                storeId={barber.currentUser?.storeId}
+                storeName={barber.currentUser?.storeName}
+                businessId={barber.currentUser?.businessId}
+             />
         ) : viewMode === 'superadmin' && isSuperAdmin ? (
              <SuperAdminDashboard
                 tenants={tenants}
@@ -3164,6 +3172,7 @@ const App: React.FC = () => {
                                 { id: 'cash', label: t('navigation.cash'), desc: 'Cash & expenses', icon: Wallet, iconColor: 'text-teal-400', iconBg: 'bg-teal-500/20', borderColor: 'border-teal-500/30', hoverBorder: 'hover:border-teal-400/50' },
                                 { id: 'appointments', label: t('navigation.appointments'), desc: 'Upcoming bookings', icon: Calendar, iconColor: 'text-cyan-400', iconBg: 'bg-cyan-500/20', borderColor: 'border-cyan-500/30', hoverBorder: 'hover:border-cyan-400/50' },
                                 { id: 'services', label: t('navigation.services'), desc: 'Service catalog', icon: Scissors, iconColor: 'text-pink-400', iconBg: 'bg-pink-500/20', borderColor: 'border-pink-500/30', hoverBorder: 'hover:border-pink-400/50' },
+                                { id: 'products', label: 'Products', desc: 'Store products', icon: Package, iconColor: 'text-violet-400', iconBg: 'bg-violet-500/20', borderColor: 'border-violet-500/30', hoverBorder: 'hover:border-violet-400/50' },
                               ].map(item => {
                                 const Icon = item.icon;
                                 return (
@@ -3289,6 +3298,7 @@ const App: React.FC = () => {
                           { id: 'storeExpenses', label: 'Store Expenses', desc: 'Add & view expenses', icon: Banknote, iconColor: 'text-rose-400', iconBg: 'bg-rose-500/20', borderColor: 'border-rose-500/30', hoverBorder: 'hover:border-rose-400/50' },
                           { id: 'appointments', label: t('navigation.appointments'), desc: 'Upcoming bookings', icon: Calendar, iconColor: 'text-cyan-400', iconBg: 'bg-cyan-500/20', borderColor: 'border-cyan-500/30', hoverBorder: 'hover:border-cyan-400/50' },
                           { id: 'services', label: t('navigation.services'), desc: 'Service catalog', icon: Scissors, iconColor: 'text-pink-400', iconBg: 'bg-pink-500/20', borderColor: 'border-pink-500/30', hoverBorder: 'hover:border-pink-400/50' },
+                          { id: 'products', label: 'Products', desc: 'View products', icon: Package, iconColor: 'text-violet-400', iconBg: 'bg-violet-500/20', borderColor: 'border-violet-500/30', hoverBorder: 'hover:border-violet-400/50' },
                         ].map(item => {
                           const Icon = item.icon;
                           return (

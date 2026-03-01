@@ -15,6 +15,7 @@ import {
   UserCheck,
   Building2,
   ChevronRight,
+  Package,
 } from 'lucide-react';
 import { Employee, Store } from '../types';
 
@@ -25,6 +26,7 @@ interface TodaySummary {
   upi: number;
   online: number;
   servicesCount: number;
+  productsCount: number;
   clockedInStaff: number;
   openStores: number;
   todayAppointments: number;
@@ -47,7 +49,7 @@ export const OwnerPanel: React.FC<OwnerPanelProps> = ({
   const { t } = useTranslation(['dashboard', 'common']);
 
   // Today's stats from dedicated API
-  const [todayStats, setTodayStats] = useState<TodaySummary>({ sessions: 0, revenue: 0, cash: 0, upi: 0, online: 0, servicesCount: 0, clockedInStaff: 0, openStores: 0, todayAppointments: 0, totalDrawerBalance: 0 });
+  const [todayStats, setTodayStats] = useState<TodaySummary>({ sessions: 0, revenue: 0, cash: 0, upi: 0, online: 0, servicesCount: 0, productsCount: 0, clockedInStaff: 0, openStores: 0, todayAppointments: 0, totalDrawerBalance: 0 });
 
   useEffect(() => {
     const businessId = currentUser?.businessId;
@@ -112,6 +114,19 @@ export const OwnerPanel: React.FC<OwnerPanelProps> = ({
       borderColor: 'border-pink-500/30',
       hoverBorder: 'hover:border-pink-400/60',
       view: 'servicesCatalog',
+    },
+    {
+      id: 'products',
+      label: 'Products',
+      description: 'Product catalog',
+      stat: `Active: ${todayStats.productsCount || 0}`,
+      icon: Package,
+      color: 'from-violet-600 to-violet-700',
+      iconBg: 'bg-violet-500/20',
+      iconColor: 'text-violet-400',
+      borderColor: 'border-violet-500/30',
+      hoverBorder: 'hover:border-violet-400/60',
+      view: 'productsCatalog',
     },
     {
       id: 'tracking',

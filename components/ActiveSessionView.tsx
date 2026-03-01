@@ -1,10 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActiveSession, Client, ServiceStatus, Service, SessionService, PaymentMethod, SessionType } from '../types';
+import { ActiveSession, Client, ServiceStatus, Service, SessionService, SessionProduct, PaymentMethod, SessionType } from '../types';
 import { AVAILABLE_SERVICES, formatCurrency } from '../constants';
 import { formatDuration } from '../utils/time';
 import { useTimezone } from '../src/hooks';
-import { CheckCircle2, Circle, Clock, Plus, IndianRupee, CreditCard, Banknote, Send, Check, Heart, Coins, AlertCircle, Trash2, UserX, XCircle, StickyNote, FileText, Mail, MessageSquare, Smartphone, X, Save, Receipt, Loader2, User, Phone, Star, Percent, Search } from 'lucide-react';
+import { CheckCircle2, Circle, Clock, Plus, Minus, IndianRupee, CreditCard, Banknote, Send, Check, Heart, Coins, AlertCircle, Trash2, UserX, XCircle, StickyNote, FileText, Mail, MessageSquare, Smartphone, X, Save, Receipt, Loader2, User, Phone, Star, Percent, Search, ShoppingBag, Package } from 'lucide-react';
 
 interface ActiveSessionViewProps {
   session: ActiveSession;
@@ -43,6 +43,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
   const [receiptData, setReceiptData] = useState<{
     clientName: string;
     services: { name: string; price: number; startedAt?: number; completedAt?: number }[];
+    products?: { name: string; sellingPrice: number; quantity: number }[];
     tip: number;
     total: number;
     taxAmount: number;
@@ -103,6 +104,13 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
   const [useCustomAmount, setUseCustomAmount] = useState(false);
   const [customDiscountAmount, setCustomDiscountAmount] = useState('');
   const [customDiscountError, setCustomDiscountError] = useState('');
+
+  // Product state
+  const [sessionProducts, setSessionProducts] = useState<SessionProduct[]>(session.products || []);
+  const [showAddProduct, setShowAddProduct] = useState(false);
+  const [availableProducts, setAvailableProducts] = useState<any[]>([]);
+  const [productSearch, setProductSearch] = useState('');
+  const [loadingProducts, setLoadingProducts] = useState(false);
 
   // Confirmation modal state
   const [confirmModal, setConfirmModal] = useState<{
@@ -276,8 +284,10 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
   const discountedServiceTotal: number = serviceTotal - discountAmount;
   // Tax calculation (additive) — skip if GST toggle is off for this session; applied on discounted total
   const taxAmount: number = (billingSettings.gstEnabled && !gstSkipped) ? Math.round(discountedServiceTotal * billingSettings.gstRate / 100) : 0;
+  // Product total
+  const productTotal: number = sessionProducts.reduce((acc: number, p: SessionProduct) => acc + p.sellingPrice * p.quantity, 0);
   // Fix: Ensure serviceTotal and tipAmount are explicitly treated as numbers for the addition operation
-  const finalTotal: number = (discountedServiceTotal as number) + (tipAmount as number) + taxAmount;
+  const finalTotal: number = (discountedServiceTotal as number) + (tipAmount as number) + taxAmount + productTotal;
   // Fix: Cast Object.values to number[] to ensure reduce operation is valid on number types
   const totalPaid: number = (Object.values(payments) as number[]).reduce((a: number, b: number) => a + b, 0);
   const balanceRemaining: number = finalTotal - totalPaid;
@@ -367,6 +377,68 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
         });
         setConfirmModal({ open: false, title: '', message: '', onConfirm: () => {} });
       }
+    });
+  };
+
+  // --- Product functions ---
+  const fetchProducts = async () => {
+    if (!businessId) return;
+    setLoadingProducts(true);
+    try {
+      const params = new URLSearchParams({ businessId });
+      if (storeId) params.append('storeId', storeId);
+      params.append('active', 'true');
+      const response = await fetch(`/api/products?${params}`);
+      if (response.ok) {
+        const data = await response.json();
+        setAvailableProducts(data.products || data || []);
+      }
+    } catch (error) {
+      console.error('Failed to fetch products:', error);
+    } finally {
+      setLoadingProducts(false);
+    }
+  };
+
+  const addProduct = (product: any) => {
+    setSessionProducts(prev => {
+      const existing = prev.find(p => p.productId === product.productId);
+      let updated: SessionProduct[];
+      if (existing) {
+        updated = prev.map(p => p.productId === product.productId ? { ...p, quantity: p.quantity + 1 } : p);
+      } else {
+        updated = [...prev, {
+          productId: product.productId,
+          name: product.name,
+          sellingPrice: Number(product.sellingPrice),
+          quantity: 1,
+          unit: product.unit,
+          category: product.category,
+          gstRate: product.gstRate ? Number(product.gstRate) : undefined,
+        }];
+      }
+      onUpdateSession({ ...session, products: updated });
+      return updated;
+    });
+  };
+
+  const updateProductQuantity = (productId: string, qty: number) => {
+    if (qty < 1) {
+      removeProduct(productId);
+      return;
+    }
+    setSessionProducts(prev => {
+      const updated = prev.map(p => p.productId === productId ? { ...p, quantity: qty } : p);
+      onUpdateSession({ ...session, products: updated });
+      return updated;
+    });
+  };
+
+  const removeProduct = (productId: string) => {
+    setSessionProducts(prev => {
+      const updated = prev.filter(p => p.productId !== productId);
+      onUpdateSession({ ...session, products: updated });
+      return updated;
     });
   };
 
@@ -508,6 +580,13 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
       }
     });
 
+    if (sessionProducts.length > 0) {
+      text += `\nProducts:\n`;
+      sessionProducts.forEach(p => {
+        text += `- ${p.name} × ${p.quantity}: ₹${p.sellingPrice * p.quantity}\n`;
+      });
+    }
+
     if (tipAmount > 0) {
       text += `\nTip: ₹${tipAmount}`;
     }
@@ -639,6 +718,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
     setReceiptData({
       clientName: finalClient.name,
       services: completedServices,
+      products: sessionProducts.length > 0 ? sessionProducts.map(p => ({ name: p.name, sellingPrice: p.sellingPrice, quantity: p.quantity })) : undefined,
       tip: tipAmount,
       total: finalTotal,
       taxAmount: taxAmount,
@@ -680,7 +760,8 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
 
   // ---------------------
 
-  const allCompleted = session.services.length > 0 && session.services.every(s => s.status === ServiceStatus.COMPLETED);
+  const allServicesCompleted = session.services.length === 0 || session.services.every(s => s.status === ServiceStatus.COMPLETED);
+  const allCompleted = (session.services.length > 0 || sessionProducts.length > 0) && allServicesCompleted;
   const hasPendingServices = session.services.some(s => s.status === ServiceStatus.PENDING);
   const hasInProgressServices = session.services.some(s => s.status === ServiceStatus.IN_PROGRESS);
   const isFullyPaid = Math.abs(balanceRemaining) < 0.01;
@@ -688,6 +769,8 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
   const discountReasonMissing = hasActiveDiscount && !discountReason.trim();
 
   const hasServices = session.services.length > 0;
+  const hasProducts = sessionProducts.length > 0;
+  const hasItems = hasServices || hasProducts;
 
   // Render logic helper
   const getServiceStatusStyles = (status: ServiceStatus) => {
@@ -826,9 +909,14 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
       <div className="space-y-4">
         <div className="flex justify-between items-center mb-2 sm:mb-4 px-1">
           <h3 className="text-lg sm:text-xl font-bold">{t('services.title')}</h3>
-          <button onClick={() => setShowAddService(true)} className="flex items-center gap-2 text-indigo-400 hover:text-indigo-300 font-bold transition-colors text-sm sm:text-base">
-            <Plus className="w-4 h-4 sm:w-5 sm:h-5" /> {t('services.addService')}
-          </button>
+          <div className="flex items-center gap-3">
+            <button onClick={() => { setShowAddProduct(true); fetchProducts(); }} className="flex items-center gap-2 text-emerald-400 hover:text-emerald-300 font-bold transition-colors text-sm sm:text-base">
+              <ShoppingBag className="w-4 h-4 sm:w-5 sm:h-5" /> Add Product
+            </button>
+            <button onClick={() => setShowAddService(true)} className="flex items-center gap-2 text-indigo-400 hover:text-indigo-300 font-bold transition-colors text-sm sm:text-base">
+              <Plus className="w-4 h-4 sm:w-5 sm:h-5" /> {t('services.addService')}
+            </button>
+          </div>
         </div>
 
         {hasServices && !allCompleted && (
@@ -947,15 +1035,57 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
             )}
           </div>
         ))}
-        {!hasServices && (
+        {!hasServices && !hasProducts && (
           <div className="bg-slate-800/30 border-2 border-dashed border-slate-800 rounded-3xl p-8 sm:p-12 text-center text-slate-500">
             <p className="text-sm sm:text-base">{t('services.noServicesSelected')}</p>
+          </div>
+        )}
+
+        {/* Products List */}
+        {hasProducts && (
+          <div className="mt-4">
+            <div className="flex items-center gap-2 mb-3 px-1">
+              <Package className="w-4 h-4 text-emerald-400" />
+              <h4 className="text-sm font-bold text-emerald-400 uppercase tracking-wider">Products</h4>
+            </div>
+            {sessionProducts.map(product => (
+              <div key={product.productId} className="p-3 sm:p-4 rounded-2xl border bg-emerald-900/10 border-emerald-500/30 mb-3 flex items-center justify-between gap-3">
+                <div className="min-w-0 flex-1">
+                  <p className="font-bold text-base truncate">{product.name}</p>
+                  <p className="text-slate-400 text-xs">{formatCurrency(product.sellingPrice)} each{product.category ? ` • ${product.category}` : ''}</p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => updateProductQuantity(product.productId, product.quantity - 1)}
+                    className="w-8 h-8 rounded-lg bg-slate-700 hover:bg-slate-600 text-white flex items-center justify-center transition-colors"
+                  >
+                    <Minus className="w-4 h-4" />
+                  </button>
+                  <span className="w-8 text-center font-mono font-bold text-lg">{product.quantity}</span>
+                  <button
+                    onClick={() => updateProductQuantity(product.productId, product.quantity + 1)}
+                    className="w-8 h-8 rounded-lg bg-slate-700 hover:bg-slate-600 text-white flex items-center justify-center transition-colors"
+                  >
+                    <Plus className="w-4 h-4" />
+                  </button>
+                  <span className="font-mono font-bold text-emerald-400 ml-2 min-w-[60px] text-right">
+                    {formatCurrency(product.sellingPrice * product.quantity)}
+                  </span>
+                  <button
+                    onClick={() => removeProduct(product.productId)}
+                    className="p-2 rounded-full hover:bg-red-500/10 text-slate-500 hover:text-red-500 transition-colors"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            ))}
           </div>
         )}
       </div>
 
       {/* Tip Section */}
-      {hasServices && (
+      {hasItems && (
         <div className="bg-slate-800 p-4 sm:p-6 rounded-2xl border border-slate-700">
           <div className="flex items-center gap-2 mb-4 sm:mb-6"><Heart className="w-4 h-4 sm:w-5 sm:h-5 text-pink-500" /><h3 className="text-lg sm:text-xl font-bold">{t('tip.title')}</h3></div>
           <div className="grid grid-cols-4 gap-2 mb-4">
@@ -978,7 +1108,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
       )}
 
       {/* Discount Section */}
-      {hasServices && discountEligible && (allowedPercentages.length > 0 || allowCustomAmount) && (
+      {hasItems && discountEligible && (allowedPercentages.length > 0 || allowCustomAmount) && (
         <div className="bg-slate-800 p-4 sm:p-6 rounded-2xl border border-slate-700">
           <div className="flex items-center gap-2 mb-4 sm:mb-6">
             <Percent className="w-4 h-4 sm:w-5 sm:h-5 text-emerald-500" />
@@ -1132,7 +1262,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
       )}
 
       {/* Payment Section */}
-      {hasServices && (
+      {hasItems && (
         <div className="bg-slate-800 p-4 sm:p-6 rounded-2xl border border-slate-700">
           <div className="flex items-center justify-between mb-4 sm:mb-6">
             <h3 className="text-lg sm:text-xl font-bold">{t('common:payment.paymentBreakdown')}</h3>
@@ -1238,6 +1368,12 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
                   <span>SGST @ {(billingSettings.gstRate / 2).toFixed(1)}%: {formatCurrency(Math.round(taxAmount / 2))}</span>
                 </div>
               </>
+            )}
+            {productTotal > 0 && (
+              <div className="flex justify-between items-center text-emerald-400 text-xs sm:text-sm">
+                <span>Products ({sessionProducts.reduce((a, p) => a + p.quantity, 0)} items)</span>
+                <span className="font-mono">{formatCurrency(productTotal)}</span>
+              </div>
             )}
             <div className="flex justify-between items-center text-slate-400 text-sm sm:text-base">
               <span>{t('common:payment.billAmount')}</span>
@@ -1432,6 +1568,103 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
         </div>
       )}
 
+      {/* Add Product Modal */}
+      {showAddProduct && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm">
+          <div className="bg-slate-800 w-full max-w-lg rounded-3xl p-4 sm:p-6 shadow-2xl border border-slate-700 max-h-[80vh] overflow-y-auto">
+            <div className="flex justify-between items-center mb-6">
+              <h4 className="text-lg sm:text-xl font-bold flex items-center gap-2">
+                <ShoppingBag className="w-5 h-5 text-emerald-400" /> Add Product
+              </h4>
+              <button onClick={() => { setShowAddProduct(false); setProductSearch(''); }} className="text-slate-500 hover:text-white text-2xl">&times;</button>
+            </div>
+            {!loadingProducts && availableProducts.length > 0 && (
+              <div className="relative mb-4">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+                <input
+                  type="text"
+                  autoFocus
+                  value={productSearch}
+                  onChange={e => setProductSearch(e.target.value)}
+                  placeholder="Search products..."
+                  className="w-full pl-10 pr-10 py-2.5 bg-slate-900 border border-slate-600 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent"
+                />
+                {productSearch && (
+                  <button onClick={() => setProductSearch('')} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white">
+                    <X className="w-4 h-4" />
+                  </button>
+                )}
+              </div>
+            )}
+            <div className="space-y-3">
+              {loadingProducts ? (
+                <div className="flex items-center justify-center py-8">
+                  <Loader2 className="w-6 h-6 text-emerald-400 animate-spin" />
+                  <span className="ml-2 text-slate-400">Loading products...</span>
+                </div>
+              ) : availableProducts.length === 0 ? (
+                <div className="text-center py-8 text-slate-500">
+                  <p>No products available</p>
+                </div>
+              ) : (() => {
+                const filtered = availableProducts.filter((p: any) => {
+                  if (!productSearch.trim()) return true;
+                  const term = productSearch.toLowerCase();
+                  return p.name?.toLowerCase().includes(term) || p.category?.toLowerCase().includes(term) || p.brand?.toLowerCase().includes(term) || p.sku?.toLowerCase().includes(term);
+                });
+                return filtered.length === 0 ? (
+                  <div className="text-center py-8 text-slate-500">
+                    <p>No products match your search</p>
+                  </div>
+                ) : filtered.map((p: any) => {
+                  // Only treat as tracked inventory if there's an actual inventory record
+                  // (COALESCE in the API returns 0 even when no inventory row exists)
+                  const hasInventoryRecord = p.lastRestockedAt != null;
+                  const stock = hasInventoryRecord ? Number(p.currentStock) : null;
+                  const isOutOfStock = stock !== null && stock <= 0;
+                  const alreadyInSession = sessionProducts.find(sp => sp.productId === p.productId);
+                  return (
+                    <button
+                      key={p.productId}
+                      onClick={() => !isOutOfStock && addProduct(p)}
+                      disabled={isOutOfStock}
+                      className={`w-full p-3 sm:p-4 border rounded-xl flex justify-between items-center transition-all group ${
+                        isOutOfStock
+                          ? 'bg-slate-800/50 border-slate-700 text-slate-500 cursor-not-allowed opacity-60'
+                          : 'bg-slate-700/50 hover:bg-emerald-600 border-slate-600 hover:border-emerald-400'
+                      }`}
+                    >
+                      <div className="flex items-center gap-3 text-left">
+                        <Package className="w-5 h-5 shrink-0 text-emerald-400" />
+                        <div>
+                          <span className="font-bold block text-sm sm:text-base">{p.name}</span>
+                          <span className="text-[10px] text-slate-400">
+                            {p.category || ''}
+                            {stock !== null && (
+                              <span className={`ml-2 ${isOutOfStock ? 'text-red-400 font-bold' : stock <= 5 ? 'text-orange-400' : 'text-slate-400'}`}>
+                                {isOutOfStock ? 'Out of stock' : `${stock} in stock`}
+                              </span>
+                            )}
+                          </span>
+                          {alreadyInSession && (
+                            <span className="text-[10px] uppercase tracking-wider text-emerald-500 font-bold ml-2">
+                              ×{alreadyInSession.quantity} in cart
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      <span className={`font-mono font-bold text-sm sm:text-base ${isOutOfStock ? 'text-slate-600' : 'group-hover:text-white text-emerald-400'}`}>
+                        {formatCurrency(Number(p.sellingPrice))}
+                      </span>
+                    </button>
+                  );
+                });
+              })()}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Confirmation Modal */}
       {confirmModal.open && (
         <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-4">
@@ -1513,10 +1746,18 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
                 <span className="text-slate-400 text-sm">{t('common:labels.client', 'Client')}</span>
                 <span className="text-white font-bold">{client.name}</span>
               </div>
-              <div className="flex justify-between items-center mb-2">
-                <span className="text-slate-400 text-sm">{t('common:labels.services', 'Services')}</span>
-                <span className="text-white">{session.services.length}</span>
-              </div>
+              {session.services.length > 0 && (
+                <div className="flex justify-between items-center mb-2">
+                  <span className="text-slate-400 text-sm">{t('common:labels.services', 'Services')}</span>
+                  <span className="text-white">{session.services.length}</span>
+                </div>
+              )}
+              {sessionProducts.length > 0 && (
+                <div className="flex justify-between items-center mb-2">
+                  <span className="text-slate-400 text-sm">Products</span>
+                  <span className="text-white">{sessionProducts.reduce((a, p) => a + p.quantity, 0)}</span>
+                </div>
+              )}
               <div className="flex justify-between items-center pt-2 border-t border-slate-700">
                 <span className="text-slate-400 text-sm font-bold">{t('common:labels.total', 'Total')}</span>
                 <span className="text-xl text-indigo-400 font-black">{formatCurrency(finalTotal)}</span>
@@ -1607,6 +1848,19 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
                   </div>
                 )}
               </div>
+
+              {/* Products */}
+              {receiptData.products && receiptData.products.length > 0 && (
+                <div className="border-b border-dashed border-slate-300 pb-2 mb-3">
+                  <h4 className="text-[10px] font-bold text-slate-400 uppercase mb-2">Products</h4>
+                  {receiptData.products.map((product, idx) => (
+                    <div key={idx} className="flex justify-between text-xs mb-1">
+                      <span className="text-slate-700">{product.name} × {product.quantity}</span>
+                      <span className="text-slate-800 font-medium">₹{product.sellingPrice * product.quantity}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
 
               {/* Discount */}
               {receiptData.discountPercentage && receiptData.discountPercentage > 0 && (

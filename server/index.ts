@@ -4759,8 +4759,9 @@ app.get('/api/dashboard/today-summary', async (req, res) => {
     const row = result.rows[0];
 
     // Additional counts for quick action cards
-    const [servicesRes, clockedInRes, openStoresRes, appointmentsRes, drawerRes] = await Promise.all([
+    const [servicesRes, productsRes, clockedInRes, openStoresRes, appointmentsRes, drawerRes] = await Promise.all([
       pool.query(`SELECT COUNT(*)::int as count FROM services WHERE business_id = $1 AND is_deleted = FALSE AND status = 'active'`, [businessId]),
+      pool.query(`SELECT COUNT(*)::int as count FROM products WHERE business_id = $1 AND is_deleted = false AND is_active = true`, [businessId]),
       pool.query(`
         SELECT COUNT(DISTINCT ecr.staff_id)::int as count
         FROM employee_clock_records ecr
@@ -4843,6 +4844,7 @@ app.get('/api/dashboard/today-summary', async (req, res) => {
       upi: parseFloat(row.upi) || 0,
       online: parseFloat(row.online) || 0,
       servicesCount: servicesRes.rows[0]?.count || 0,
+      productsCount: productsRes.rows[0]?.count || 0,
       clockedInStaff: clockedInRes.rows[0]?.count || 0,
       openStores: openStoresRes.rows[0]?.count || 0,
       todayAppointments: appointmentsRes.rows[0]?.count || 0,

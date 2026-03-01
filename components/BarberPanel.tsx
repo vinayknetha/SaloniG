@@ -14,6 +14,7 @@ import {
   DoorOpen,
   HandCoins,
   Banknote,
+  Package,
 } from 'lucide-react';
 import { ActiveSession, Employee, Store, BarberStatus } from '../types';
 import { isSameDay } from '../utils/date';
@@ -133,6 +134,18 @@ export const BarberPanel: React.FC<BarberPanelProps> = ({
       borderColor: 'border-pink-500/30',
       hoverBorder: 'hover:border-pink-400/60',
       view: 'services',
+    },
+    {
+      id: 'products',
+      label: 'Products',
+      description: 'View products',
+      icon: Package,
+      color: 'from-violet-600 to-violet-700',
+      iconBg: 'bg-violet-500/20',
+      iconColor: 'text-violet-400',
+      borderColor: 'border-violet-500/30',
+      hoverBorder: 'hover:border-violet-400/60',
+      view: 'products',
     },
   ];
 
