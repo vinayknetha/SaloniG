@@ -119,7 +119,7 @@ export default function StaffQuickRegister({ stores, onAddStaff, onClose, curren
       case 'name':
         return firstName.trim().length >= 2 && lastName.trim().length >= 2;
       case 'contact':
-        const phoneOk = skipPhone || (phone.length === 10 && !phoneError && !isValidatingPhone);
+        const phoneOk = phone.length === 10 && !phoneError && !isValidatingPhone;
         const emailOk = !email || (validateEmail(email) && !emailError);
         return phoneOk && emailOk;
       case 'store':
@@ -175,7 +175,7 @@ export default function StaffQuickRegister({ stores, onAddStaff, onClose, curren
       firstName: firstName.trim(),
       lastName: lastName.trim(),
       displayName: `${firstName.trim()} ${lastName.trim()}`,
-      phone: skipPhone ? undefined : (phone || undefined),
+      phone: phone || undefined,
       email: email.trim() || undefined,
       designation: designation || 'Staff',
       department: 'hair',
@@ -342,12 +342,12 @@ export default function StaffQuickRegister({ stores, onAddStaff, onClose, curren
                   <Phone className="w-6 h-6 text-indigo-400" />
                 </div>
                 <h4 className="text-xl font-bold text-white">Contact details</h4>
-                <p className="text-sm text-slate-500 mt-1">Phone and email are optional — can be added later</p>
+                <p className="text-sm text-slate-500 mt-1">Phone is required, email is optional</p>
               </div>
 
-              {/* Phone */}
+              {/* Phone (mandatory) */}
               <div>
-                <label className="text-sm font-medium text-slate-400 mb-1 block">Phone Number</label>
+                <label className="text-sm font-medium text-slate-400 mb-1 block">Phone Number <span className="text-red-400">*</span></label>
                 <div className="relative">
                   <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500 font-mono text-lg">+91</span>
                   <input
@@ -356,10 +356,9 @@ export default function StaffQuickRegister({ stores, onAddStaff, onClose, curren
                     value={phone}
                     onChange={e => handlePhoneChange(e.target.value)}
                     placeholder="9876543210"
-                    disabled={skipPhone}
                     className={`w-full bg-slate-800 border rounded-xl pl-14 pr-4 py-3 text-white text-lg font-mono placeholder-slate-600 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition-all ${
                       phoneError ? 'border-red-500' : 'border-slate-700'
-                    } ${skipPhone ? 'opacity-50' : ''}`}
+                    }`}
                     maxLength={10}
                     autoFocus
                   />
@@ -370,25 +369,14 @@ export default function StaffQuickRegister({ stores, onAddStaff, onClose, curren
                   )}
                 </div>
                 {phoneError && <p className="text-red-400 text-xs mt-1">{phoneError}</p>}
-                {phone.length > 0 && phone.length < 10 && !skipPhone && (
+                {phone.length > 0 && phone.length < 10 && (
                   <p className="text-slate-500 text-xs mt-1">{10 - phone.length} digits remaining</p>
                 )}
-                <button
-                  type="button"
-                  onClick={() => { setSkipPhone(!skipPhone); setPhone(''); setPhoneError(null); }}
-                  className={`text-sm font-medium transition-all mt-1 ${
-                    skipPhone
-                      ? 'text-indigo-400 hover:text-indigo-300'
-                      : 'text-slate-500 hover:text-slate-400'
-                  }`}
-                >
-                  {skipPhone ? '+ Add phone number' : 'Skip phone'}
-                </button>
               </div>
 
               {/* Email */}
               <div>
-                <label className="text-sm font-medium text-slate-400 mb-1 block">Email Address</label>
+                <label className="text-sm font-medium text-slate-400 mb-1 block">Email Address <span className="text-slate-600">(Optional)</span></label>
                 <div className="relative">
                   <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
                     <Mail className="h-5 w-5 text-slate-500" />
@@ -561,7 +549,7 @@ export default function StaffQuickRegister({ stores, onAddStaff, onClose, curren
                 <div className="flex items-center justify-between p-4">
                   <div>
                     <p className="text-xs text-slate-500 uppercase tracking-wider font-bold">Phone</p>
-                    <p className="text-white font-medium">{skipPhone ? 'Not provided' : (phone ? `+91 ${phone}` : 'Not provided')}</p>
+                    <p className="text-white font-medium">{phone ? `+91 ${phone}` : '—'}</p>
                   </div>
                   <button type="button" onClick={() => setCurrentStep('contact')} className="text-xs text-indigo-400 hover:text-indigo-300 font-medium">Edit</button>
                 </div>
