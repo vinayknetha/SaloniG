@@ -3970,12 +3970,32 @@ app.put('/api/stores/:storeId/hours', async (req, res) => {
       return res.status(403).json({ error: 'Store does not belong to this business' });
     }
 
+    // Sync opening_time/closing_time columns from operating_hours JSON
+    // Extract earliest open and latest close from all active days
+    // Supports both key formats: open/close and openTime/closeTime
+    const days = ['monday','tuesday','wednesday','thursday','friday','saturday','sunday'];
+    let earliestOpen: string | null = null;
+    let latestClose: string | null = null;
+    for (const day of days) {
+      const d = operatingHours[day];
+      if (d && d.isOpen !== false) {
+        const dayOpen = d.open || d.openTime || null;
+        const dayClose = d.close || d.closeTime || null;
+        if (dayOpen && (!earliestOpen || dayOpen < earliestOpen)) earliestOpen = dayOpen;
+        if (dayClose && (!latestClose || dayClose > latestClose)) latestClose = dayClose;
+      }
+    }
+    const openTime = earliestOpen || operatingHours.openTime || null;
+    const closeTime = latestClose || operatingHours.closeTime || null;
+
     await pool.query(`
       UPDATE stores
       SET operating_hours = $1,
+          opening_time = COALESCE($3, opening_time),
+          closing_time = COALESCE($4, closing_time),
           updated_at = CURRENT_TIMESTAMP
       WHERE store_id = $2
-    `, [JSON.stringify(operatingHours), storeId]);
+    `, [JSON.stringify(operatingHours), storeId, openTime, closeTime]);
 
     res.json({ success: true, message: 'Operating hours updated' });
   } catch (error) {
