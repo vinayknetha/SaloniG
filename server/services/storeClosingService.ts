@@ -426,14 +426,8 @@ export class StoreClosingService {
             }
           }
 
-          // Auto-close after store-specific configured time
-          if (
-            store.autoCloseEnabled &&
-            minutesPastClose >= storeAutoCloseMinutes
-          ) {
-            await this.forceCloseStore(store, minutesPastClose);
-            result.autoClosed++;
-          }
+          // Note: Auto-close is disabled. Stores must be closed manually by staff.
+          // The system only sends reminders to staff and owners when closing time approaches/passes.
         } catch (error: any) {
           result.errors.push(`Error processing ${store.storeName}: ${error.message}`);
           console.error(`Error processing store ${store.storeName}:`, error);
@@ -449,48 +443,11 @@ export class StoreClosingService {
 
   /**
    * Close past unclosed sessions (for yesterday's forgotten close)
-   * Uses local date to avoid timezone issues with CURRENT_DATE
+   * Disabled: Stores must be closed manually by staff. System only sends reminders.
    */
   async closePastUnclosedSessions(): Promise<number> {
-    try {
-      // Use local date to avoid timezone issues
-      const today = new Date().toISOString().split('T')[0];
-
-      const result = await this.pool.query(`
-        UPDATE store_daily_operations
-        SET status = 'closed',
-            closed_at = COALESCE(
-              (operation_date + COALESCE(s.closing_time, '21:00'::time) + INTERVAL '2 hours')::timestamp,
-              CURRENT_TIMESTAMP
-            ),
-            auto_closed = TRUE,
-            auto_closed_at = CURRENT_TIMESTAMP,
-            closing_notes = 'Auto-closed by system - store was not closed on time',
-            closing_responsibility_accepted = FALSE
-        FROM stores s
-        WHERE store_daily_operations.store_id = s.store_id
-          AND store_daily_operations.operation_date < $1::date
-          AND store_daily_operations.status = 'opened'
-        RETURNING store_daily_operations.operation_id, store_daily_operations.operation_date, store_daily_operations.store_id
-      `, [today]);
-
-      if (result.rowCount && result.rowCount > 0) {
-        console.log(`Auto-closed ${result.rowCount} past unclosed sessions:`,
-          result.rows.map(r => r.operation_date).join(', '));
-
-        // Update stores table with last_closed_at for all auto-closed stores
-        const storeIds = [...new Set(result.rows.map(r => r.store_id))];
-        await this.pool.query(
-          `UPDATE stores SET last_closed_at = CURRENT_TIMESTAMP, operational_status = 'closed', updated_at = CURRENT_TIMESTAMP WHERE store_id = ANY($1)`,
-          [storeIds]
-        );
-      }
-
-      return result.rowCount || 0;
-    } catch (error) {
-      console.error('Error closing past sessions:', error);
-      return 0;
-    }
+    // No-op: stores are never auto-closed. Staff must close manually.
+    return 0;
   }
 
   /**
