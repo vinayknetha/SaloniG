@@ -672,11 +672,11 @@ app.get('/api/test-db', async (req, res) => {
 // Login endpoint - database-backed authentication
 app.post('/api/auth/login', writeLimiter, validate(loginSchema), async (req, res) => {
   try {
-    const { email, password } = req.body;
+    const { email, phone, password } = req.body;
     const ipAddress = req.ip || req.socket.remoteAddress;
 
     // First, try database authentication
-    const authResult = await authService.authenticateUser(email, password, ipAddress);
+    const authResult = await authService.authenticateUser(email, password, ipAddress, phone);
 
     if (authResult.success && authResult.user) {
       // User authenticated via database - fetch staff details
@@ -6627,6 +6627,7 @@ app.use((err: Error, req: express.Request, res: express.Response, next: express.
 });
 
 app.post('/api/staff', async (req, res) => {
+  const client = await pool.connect();
   try {
     const {
       employeeCode, firstName, lastName, displayName, email, phone, designation, department,
@@ -6635,73 +6636,73 @@ app.post('/api/staff', async (req, res) => {
       certifications, payType, baseSalary, hourlyRate, dailyRate, commissionEnabled, commissionPercentage,
       commissionType, tipEligible, tipPoolParticipant, bankName, bankAccountNumber, bankIfscCode,
       bankAccountHolderName, resumeUrl, idProofUrl, addressProofUrl, photoUrl, status, primaryStoreId,
-      businessId, password
+      businessId, password, canOpenStore, canCloseStore
     } = req.body;
 
     if (!firstName || !lastName) {
+      client.release();
       return res.status(400).json({ error: 'First name and last name are required' });
     }
 
     if (!businessId) {
+      client.release();
       return res.status(400).json({ error: 'businessId is required' });
     }
 
     // Validate businessId exists and is not suspended
-    if (!await validateBusinessId(businessId, res)) return;
+    if (!await validateBusinessId(businessId, res)) { client.release(); return; }
 
     // Hash password if provided (Quick Add mode), or auto-generate one
     let passwordHash: string | null = null;
     let generatedPassword: string | null = null;
     if (password) {
       passwordHash = await bcrypt.hash(password, 12);
-      console.log(`[Staff Create] Password provided, hash generated: ${passwordHash ? 'yes' : 'no'}, length: ${passwordHash?.length}`);
-    } else if (email && firstName) {
+    } else if ((email || phone) && firstName) {
       // Auto-generate default password: FirstName@123
       generatedPassword = `${firstName.charAt(0).toUpperCase()}${firstName.slice(1).toLowerCase()}@123`;
       passwordHash = await bcrypt.hash(generatedPassword, 12);
-      console.log(`[Staff Create] Auto-generated password for ${email}, hash generated: yes`);
     }
+
+    await client.query('BEGIN');
 
     let userId: string;
 
     // Check if a user with this email already exists (e.g. from a soft-deleted staff record)
     if (email) {
-      const existingUser = await pool.query('SELECT user_id FROM users WHERE email = $1', [email]);
+      const existingUser = await client.query('SELECT user_id FROM users WHERE email = $1', [email]);
       if (existingUser.rows.length > 0) {
         userId = existingUser.rows[0].user_id;
         // Update the existing user's business_id and other fields
-        await pool.query(
+        await client.query(
           `UPDATE users SET first_name = $1, last_name = $2, display_name = $3, phone = COALESCE($4, phone),
            status = 'active', profile_photo_url = COALESCE($5, profile_photo_url),
            password_hash = COALESCE($6, password_hash), business_id = COALESCE($7, business_id), updated_at = CURRENT_TIMESTAMP
            WHERE user_id = $8`,
           [firstName, lastName, displayName || `${firstName} ${lastName}`, phone || null, photoUrl || null, passwordHash, businessId, userId]
         );
-        console.log(`[Staff Create] Reusing existing user with id: ${userId}`);
 
         // Check if there's an existing staff record for this user (soft-deleted or active)
-        const existingStaff = await pool.query(
+        const existingStaff = await client.query(
           'SELECT staff_id, is_deleted, employee_code FROM staff WHERE user_id = $1 AND business_id = $2', [userId, businessId]
         );
-        console.log(`[Staff Create] Existing staff check: ${existingStaff.rows.length > 0 ? 'FOUND' : 'NOT FOUND'}`);
         if (existingStaff.rows.length > 0) {
           const existingRecord = existingStaff.rows[0];
           if (existingRecord.is_deleted) {
             // Reactivate soft-deleted record
-            await pool.query(
+            await client.query(
               'UPDATE staff SET is_deleted = false, deleted_at = NULL, status = $1, designation = $2, updated_at = CURRENT_TIMESTAMP WHERE staff_id = $3',
               [status || 'active', designation || null, existingRecord.staff_id]
             );
-            console.log(`[Staff Create] Reactivated soft-deleted staff record: ${existingRecord.staff_id}`);
           }
           if (primaryStoreId) {
-            await pool.query(
+            await client.query(
               `INSERT INTO staff_store_assignments (staff_id, store_id, assignment_type, status)
                VALUES ($1, $2, 'primary', 'active')
                ON CONFLICT DO NOTHING`,
               [existingRecord.staff_id, primaryStoreId]
             );
           }
+          await client.query('COMMIT');
           const reactivateResponse: any = { id: existingRecord.staff_id, employeeCode: existingRecord.employee_code || `SM-STF-${Date.now().toString().slice(-6)}`, success: true };
           if (generatedPassword && email) {
             reactivateResponse.generatedPassword = generatedPassword;
@@ -6710,28 +6711,25 @@ app.post('/api/staff', async (req, res) => {
           return res.json(reactivateResponse);
         }
       } else {
-        const userResult = await pool.query(
+        const userResult = await client.query(
           `INSERT INTO users (first_name, last_name, display_name, email, phone, status, profile_photo_url, password_hash, business_id)
            VALUES ($1, $2, $3, $4, $5, 'active', $6, $7, $8)
-           RETURNING user_id, password_hash`,
+           RETURNING user_id`,
           [firstName, lastName, displayName || `${firstName} ${lastName}`, email, phone || null, photoUrl || null, passwordHash, businessId]
         );
         userId = userResult.rows[0].user_id;
-        console.log(`[Staff Create] User created with id: ${userId}, password_hash saved: ${userResult.rows[0].password_hash ? 'yes' : 'no'}`);
       }
     } else {
-      const userResult = await pool.query(
+      const userResult = await client.query(
         `INSERT INTO users (first_name, last_name, display_name, phone, status, profile_photo_url, password_hash, business_id)
          VALUES ($1, $2, $3, $4, 'active', $5, $6, $7)
-         RETURNING user_id, password_hash`,
+         RETURNING user_id`,
         [firstName, lastName, displayName || `${firstName} ${lastName}`, phone || null, photoUrl || null, passwordHash, businessId]
       );
       userId = userResult.rows[0].user_id;
-      console.log(`[Staff Create] User created (no email) with id: ${userId}`);
     }
 
-    console.log(`[Staff Create] About to create staff record with userId: ${userId}, businessId: ${businessId}`);
-    const staffResult = await pool.query(
+    const staffResult = await client.query(
       `INSERT INTO staff (
         user_id, business_id, employee_code, designation, department, employment_type, hire_date,
         confirmation_date, probation_end_date, termination_date, termination_reason, reports_to,
@@ -6739,10 +6737,10 @@ app.post('/api/staff', async (req, res) => {
         certifications, pay_type, base_salary, hourly_rate, daily_rate, commission_enabled,
         commission_percentage, commission_type, tip_eligible, tip_pool_participant, bank_name,
         bank_account_number, bank_ifsc_code, bank_account_holder_name, resume_url, id_proof_url,
-        address_proof_url, photo_url, status
+        address_proof_url, photo_url, status, can_open_store, can_close_store
       ) VALUES (
         $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20,
-        $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35, $36
+        $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35, $36, $37, $38
       ) RETURNING staff_id as id, employee_code as "employeeCode"`,
       [
         userId, businessId, employeeCode || `SM-STF-${Date.now().toString().slice(-6)}`,
@@ -6758,44 +6756,46 @@ app.post('/api/staff', async (req, res) => {
         tipEligible ?? true, tipPoolParticipant ?? false, bankName || null,
         bankAccountNumber || null, bankIfscCode || null, bankAccountHolderName || null,
         resumeUrl || null, idProofUrl || null, addressProofUrl || null, photoUrl || null,
-        status || 'active'
+        status || 'active', canOpenStore ?? true, canCloseStore ?? true
       ]
     );
-    
+
     const staffId = staffResult.rows[0].id;
-    
+
     if (primaryStoreId) {
       // Resolve store_id - could be UUID or store code
       let resolvedStoreId = primaryStoreId;
       const isUUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(primaryStoreId);
       if (!isUUID) {
         // Look up by store code
-        const storeResult = await pool.query('SELECT store_id FROM stores WHERE store_code = $1', [primaryStoreId]);
+        const storeResult = await client.query('SELECT store_id FROM stores WHERE store_code = $1', [primaryStoreId]);
         if (storeResult.rows.length > 0) {
           resolvedStoreId = storeResult.rows[0].store_id;
         } else {
           console.warn(`[Staff Create] Store not found for code: ${primaryStoreId}`);
         }
       }
-      
+
       if (resolvedStoreId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(resolvedStoreId)) {
-        await pool.query(
+        await client.query(
           `INSERT INTO staff_store_assignments (staff_id, store_id, assignment_type, status)
            VALUES ($1, $2, 'primary', 'active')`,
           [staffId, resolvedStoreId]
         );
       }
     }
-    
+
+    await client.query('COMMIT');
+
     const response: any = { id: staffId, employeeCode: staffResult.rows[0].employeeCode, success: true };
-    if (generatedPassword && email) {
+    if (generatedPassword && (email || phone)) {
       response.generatedPassword = generatedPassword;
-      response.email = email;
+      if (email) response.email = email;
     }
     res.json(response);
   } catch (error: any) {
+    await client.query('ROLLBACK');
     console.error('Error creating staff:', error);
-    console.error('[Staff Create] Error details - code:', error?.code, 'constraint:', error?.constraint, 'detail:', error?.detail);
     if (error?.constraint === 'users_email_key' || error?.code === '23505' && error?.detail?.includes('email')) {
       return res.status(400).json({ error: 'A user with this email already exists' });
     }
@@ -6803,6 +6803,8 @@ app.post('/api/staff', async (req, res) => {
       return res.status(400).json({ error: 'A user with this phone number already exists' });
     }
     res.status(500).json({ error: 'Failed to create staff' });
+  } finally {
+    client.release();
   }
 });
 

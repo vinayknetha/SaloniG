@@ -10,8 +10,12 @@ const passwordSchema = z.string()
 
 // Login schema
 export const loginSchema = z.object({
-  email: z.string().email('Invalid email format'),
+  email: z.string().email('Invalid email format').optional(),
+  phone: z.string().optional(),
   password: z.string().min(1, 'Password is required')
+}).refine(data => data.email || data.phone, {
+  message: 'Email or phone number is required',
+  path: ['email']
 });
 
 // Registration schema (self-service business owner signup)

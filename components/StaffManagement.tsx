@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { Employee, Store, EmploymentType, PayType, SkillLevel, StaffStatus, Department, CommissionType } from '../types';
-import { UserPlus, Search, User, Briefcase, MapPin, BadgeCheck, Shield, Users, Edit2, X, Save, HandCoins, Phone, Mail, Calendar, Clock, IndianRupee, Star, Building2, CreditCard, FileText, Award, ChevronRight, Eye, EyeOff, Send, Copy, RefreshCw, Trash2, KeyRound, Upload, Loader2, Image, File, AlertTriangle, UserX, Grid2X2, Columns3, ArrowLeft } from 'lucide-react';
+import { UserPlus, Search, User, Briefcase, MapPin, BadgeCheck, Shield, Users, Edit2, X, Save, HandCoins, Phone, Mail, Calendar, Clock, IndianRupee, Star, Building2, CreditCard, FileText, Award, ChevronRight, Eye, EyeOff, Send, Copy, RefreshCw, Trash2, KeyRound, Upload, Loader2, Image, File, AlertTriangle, UserX, Grid2X2, Columns3, ArrowLeft, Wand2 } from 'lucide-react';
 import { useToast } from '../src/contexts/ToastContext';
+import StaffQuickRegister from './StaffQuickRegister';
 
 interface Invitation {
   id: string;
@@ -188,7 +189,7 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({ staff, stores,
   const [selectedEmployee, setSelectedEmployee] = useState<Employee | null>(null);
 
   // Onboarding mode state
-  const [onboardingMode, setOnboardingMode] = useState<'quick' | 'invite'>('quick');
+  const [onboardingMode, setOnboardingMode] = useState<'quick' | 'invite' | 'wizard'>('quick');
   const [tempPassword, setTempPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [pendingInvitations, setPendingInvitations] = useState<Invitation[]>([]);
@@ -1976,7 +1977,18 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({ staff, stores,
         </button>
       </div>
 
-      {isAddMode && (
+      {isAddMode && onboardingMode === 'wizard' && !editingEmployee && (
+        <StaffQuickRegister
+          stores={stores}
+          onAddStaff={(employee) => {
+            onAddStaff(employee);
+          }}
+          onClose={() => { setIsAddMode(false); setOnboardingMode('quick'); }}
+          currentUser={currentUser}
+        />
+      )}
+
+      {isAddMode && (onboardingMode !== 'wizard' || editingEmployee) && (
         <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-in fade-in duration-200 overflow-y-auto">
           <div className="bg-slate-900 w-full max-w-4xl rounded-3xl shadow-2xl border border-slate-700 my-8">
             <div className="flex justify-between items-center p-6 border-b border-slate-800">
@@ -2011,6 +2023,18 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({ staff, stores,
                     >
                       <Send className="w-3.5 h-3.5" />
                       Send Invite
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setOnboardingMode('wizard')}
+                      className={`px-3 py-1.5 rounded-md text-sm font-medium transition-all flex items-center gap-1.5 ${
+                        onboardingMode === 'wizard'
+                          ? 'bg-indigo-600 text-white shadow-lg'
+                          : 'text-slate-400 hover:text-white hover:bg-slate-700'
+                      }`}
+                    >
+                      <Wand2 className="w-3.5 h-3.5" />
+                      Easy Setup
                     </button>
                   </div>
                 )}

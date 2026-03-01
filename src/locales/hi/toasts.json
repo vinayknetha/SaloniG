@@ -30,7 +30,7 @@
   },
   "warning": {
     "missingFields": "अनुपलब्ध फ़ील्ड",
-    "pleaseEnterEmailPassword": "कृपया ईमेल और पासवर्ड दर्ज करें",
+    "pleaseEnterEmailPassword": "कृपया ईमेल/फ़ोन और पासवर्ड दर्ज करें",
     "sessionActive": "सत्र सक्रिय",
     "cannotBreakWithSession": "जब सत्र सक्रिय हो तो ब्रेक नहीं ले सकते। कृपया पहले सभी चल रही सेवाएं पूरी करें।",
     "cannotClockOutWithSession": "जब सत्र सक्रिय हो तो क्लॉक आउट नहीं कर सकते। कृपया पहले सभी चल रही सेवाएं पूरी करें।",

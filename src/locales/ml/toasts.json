@@ -30,7 +30,7 @@
   },
   "warning": {
     "missingFields": "ഫീൽഡുകൾ ഇല്ല",
-    "pleaseEnterEmailPassword": "ഇമെയിലും പാസ്വേഡും നൽകുക",
+    "pleaseEnterEmailPassword": "ഇമെയിൽ/ഫോണും പാസ്വേഡും നൽകുക",
     "sessionActive": "സെഷൻ സജീവം",
     "cannotBreakWithSession": "സെഷൻ സജീവമായിരിക്കുമ്പോൾ ബ്രേക്ക് എടുക്കാൻ കഴിയില്ല. ആദ്യം എല്ലാ സേവനങ്ങളും പൂർത്തിയാക്കുക.",
     "cannotClockOutWithSession": "സെഷൻ സജീവമായിരിക്കുമ്പോൾ ക്ലോക്ക് ഔട്ട് ചെയ്യാൻ കഴിയില്ല. ആദ്യം എല്ലാ സേവനങ്ങളും പൂർത്തിയാക്കുക.",

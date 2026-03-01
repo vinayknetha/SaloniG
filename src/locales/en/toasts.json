@@ -30,7 +30,7 @@
   },
   "warning": {
     "missingFields": "Missing Fields",
-    "pleaseEnterEmailPassword": "Please enter email and password",
+    "pleaseEnterEmailPassword": "Please enter email/phone and password",
     "sessionActive": "Session Active",
     "cannotBreakWithSession": "Cannot take a break while a session is active. Please complete all in-progress services first.",
     "cannotClockOutWithSession": "Cannot clock out while a session is active. Please complete all in-progress services first.",

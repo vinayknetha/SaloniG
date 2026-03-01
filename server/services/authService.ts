@@ -68,10 +68,23 @@ export class AuthService {
   }
 
   /**
-   * Authenticate user by email and password
+   * Authenticate user by email or phone and password
    */
-  async authenticateUser(email: string, password: string, ipAddress?: string): Promise<AuthResult> {
+  async authenticateUser(email: string | undefined, password: string, ipAddress?: string, phone?: string): Promise<AuthResult> {
     try {
+      // Build WHERE clause based on whether email or phone was provided
+      let whereClause: string;
+      let params: string[];
+      if (email) {
+        whereClause = 'LOWER(u.email) = LOWER($1)';
+        params = [email];
+      } else if (phone) {
+        whereClause = 'u.phone = $1';
+        params = [phone];
+      } else {
+        return { success: false, error: 'Email or phone is required' };
+      }
+
       const result = await this.pool.query(`
         SELECT
           u.user_id as "userId",
@@ -87,14 +100,14 @@ export class AuthService {
           be.status as "businessStatus"
         FROM users u
         LEFT JOIN business_entities be ON u.business_id = be.business_id
-        WHERE LOWER(u.email) = LOWER($1)
+        WHERE ${whereClause}
           AND u.status = 'active'
           AND u.is_deleted = false
-      `, [email]);
+      `, params);
 
       if (result.rows.length === 0) {
         await this.logAuthEvent(null, 'failed_login', ipAddress, false, 'User not found');
-        return { success: false, error: 'Invalid email or password' };
+        return { success: false, error: 'Invalid credentials' };
       }
 
       const user = result.rows[0];
@@ -123,7 +136,7 @@ export class AuthService {
           WHERE user_id = $1
         `, [user.userId]);
 
-        return { success: false, error: 'Invalid email or password' };
+        return { success: false, error: 'Invalid credentials' };
       }
 
       // Update last login

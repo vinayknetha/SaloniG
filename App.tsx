@@ -2043,6 +2043,8 @@ const App: React.FC = () => {
           photoUrl: newEmployee.photoUrl,
           password: (newEmployee as any).password,
           status: newEmployee.status,
+          canOpenStore: newEmployee.canOpenStore,
+          canCloseStore: newEmployee.canCloseStore,
           primaryStoreId: newEmployee.storeId,
           businessId: barber.currentUser?.businessId
         })

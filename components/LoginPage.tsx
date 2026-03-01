@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Scissors, Lock, User, ArrowRight, Globe, Loader2, KeyRound, UserPlus, Store as StoreIcon, ChevronRight, Star } from 'lucide-react';
+import { Scissors, Lock, User, Phone, ArrowRight, Globe, Loader2, KeyRound, UserPlus, Store as StoreIcon, ChevronRight, Star } from 'lucide-react';
 import { Employee, Store } from '../types';
 import { useToast } from '../src/contexts';
 import { LanguageSwitcher } from './LanguageSwitcher';
@@ -26,9 +26,11 @@ const KIOSK_STORE_KEY = 'salonmate_kiosk_store';
 export const LoginPage: React.FC<LoginPageProps> = ({ onLogin, onEnterClientPortal, onForgotPassword, onSignup, recognizedUser, onPasscodeLogin, onOpenKiosk }) => {
   const { t } = useTranslation(['auth', 'toasts']);
   const toast = useToast();
-  const [email, setEmail] = useState('');
+  const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+
+  const isPhone = /^\d+$/.test(identifier) && identifier.length > 0;
 
   // Kiosk Mode states
   const [stores, setStores] = useState<Store[]>([]);
@@ -77,7 +79,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin, onEnterClientPort
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    if (!email || !password) {
+    if (!identifier || !password) {
       toast.warning(t('toasts:warning.missingFields'), t('toasts:warning.pleaseEnterEmailPassword'));
       return;
     }
@@ -85,11 +87,16 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin, onEnterClientPort
     setIsLoading(true);
 
     try {
+      // Determine if identifier is email or phone
+      const loginBody = identifier.includes('@')
+        ? { email: identifier, password }
+        : { phone: identifier, password };
+
       // Authenticate against the API
       const response = await fetch('/api/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password })
+        body: JSON.stringify(loginBody)
       });
 
       if (response.ok) {
@@ -187,13 +194,12 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin, onEnterClientPort
               <label className="text-xs font-bold uppercase tracking-widest text-slate-500 ml-1">{t('login.emailLabel')}</label>
               <div className="relative">
                 <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
-                  <User className="h-5 w-5 text-slate-500" />
+                  {isPhone ? <Phone className="h-5 w-5 text-slate-500" /> : <User className="h-5 w-5 text-slate-500" />}
                 </div>
                 <input
-                  type="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  type="text"
+                  value={identifier}
+                  onChange={(e) => setIdentifier(e.target.value)}
                   placeholder={t('login.emailPlaceholder')}
                   className="w-full bg-slate-800/50 border border-slate-700 focus:border-indigo-500 rounded-2xl py-3 sm:py-4 pl-12 pr-4 outline-none text-white transition-all placeholder:text-slate-600"
                 />
