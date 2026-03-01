@@ -51,12 +51,14 @@ import { CustomerKiosk } from './components/CustomerKiosk';
 import { HelpCenter } from './components/HelpCenter';
 import { StaffDailySummary } from './components/StaffDailySummary';
 import { PaymentReport } from './components/PaymentReport';
+import { OwnerDailyReport } from './components/OwnerDailyReport';
+import { ExpensesReport } from './components/ExpensesReport';
 import { ShiftSummaryModal } from './components/ShiftSummaryModal';
 import { getDeviceFingerprint } from './src/utils/deviceFingerprint';
 import { hasSkippedPasscodeSetup, saveRecognizedUser, getRecognizedUser, clearRecognizedUser } from './src/utils/passcodePersistence';
 import type { ImpersonationState } from './src/utils/authPersistence';
 
-type ViewMode = 'dashboard' | 'history' | 'activity' | 'work' | 'stores' | 'staff' | 'cash' | 'cashAdvances' | 'storeExpenses' | 'appointments' | 'storeOpen' | 'superadmin' | 'settings' | 'liveTracking' | 'services' | 'servicesCatalog' | 'productsCatalog' | 'products' | 'profile' | 'help' | 'staffDailySummary' | 'paymentReport';
+type ViewMode = 'dashboard' | 'history' | 'activity' | 'work' | 'stores' | 'staff' | 'cash' | 'cashAdvances' | 'storeExpenses' | 'appointments' | 'storeOpen' | 'superadmin' | 'settings' | 'liveTracking' | 'services' | 'servicesCatalog' | 'productsCatalog' | 'products' | 'profile' | 'help' | 'staffDailySummary' | 'paymentReport' | 'ownerDailyReport' | 'expensesReport';
 type AppMode = 'landing' | 'staff' | 'client' | 'kiosk' | 'register';
 type AuthView = 'login' | 'forgot-password' | 'reset-password' | 'accept-invite' | 'signup';
 
@@ -2764,6 +2766,18 @@ const App: React.FC = () => {
              />
         ) : viewMode === 'paymentReport' && isOwner ? (
              <PaymentReport
+                businessId={barber.currentUser?.businessId}
+                stores={barber.stores}
+                onBack={() => setViewMode('dashboard')}
+             />
+        ) : viewMode === 'ownerDailyReport' && isOwner ? (
+             <OwnerDailyReport
+                businessId={barber.currentUser?.businessId}
+                stores={barber.stores}
+                onBack={() => setViewMode('dashboard')}
+             />
+        ) : viewMode === 'expensesReport' && isOwner ? (
+             <ExpensesReport
                 businessId={barber.currentUser?.businessId}
                 stores={barber.stores}
                 onBack={() => setViewMode('dashboard')}

@@ -17,6 +17,7 @@ import {
   ChevronRight,
   Package,
   BarChart3,
+  Receipt,
 } from 'lucide-react';
 import { Employee, Store } from '../types';
 
@@ -182,6 +183,31 @@ export const OwnerPanel: React.FC<OwnerPanelProps> = ({
       borderColor: 'border-lime-500/30',
       hoverBorder: 'hover:border-lime-400/60',
       view: 'paymentReport',
+    },
+    {
+      id: 'ownerDailyReport',
+      label: 'Daily Report',
+      description: 'Staff performance & revenue',
+      stat: todayStats.sessions > 0 ? `${todayStats.sessions} sessions` : undefined,
+      icon: TrendingUp,
+      color: 'from-sky-600 to-sky-700',
+      iconBg: 'bg-sky-500/20',
+      iconColor: 'text-sky-400',
+      borderColor: 'border-sky-500/30',
+      hoverBorder: 'hover:border-sky-400/60',
+      view: 'ownerDailyReport',
+    },
+    {
+      id: 'expensesReport',
+      label: 'Expenses',
+      description: 'Store expense tracking',
+      icon: Receipt,
+      color: 'from-rose-600 to-rose-700',
+      iconBg: 'bg-rose-500/20',
+      iconColor: 'text-rose-400',
+      borderColor: 'border-rose-500/30',
+      hoverBorder: 'hover:border-rose-400/60',
+      view: 'expensesReport',
     },
     {
       id: 'appointments',

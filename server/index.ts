@@ -4953,6 +4953,94 @@ app.get('/api/reports/payment-breakdown', async (req, res) => {
   }
 });
 
+// Owner daily report (calls stored procedure)
+app.get('/api/reports/owner-daily-report', async (req, res) => {
+  try {
+    const { businessId, date, storeId } = req.query;
+    if (!businessId) {
+      return sendBadRequest(res, 'businessId is required');
+    }
+
+    const btz = await timezoneService.getBusinessTimezone(businessId as string);
+    const today = await timezoneService.getBusinessDateForTimezone(btz);
+    const d = date ? (date as string) : today;
+
+    const result = await pool.query(
+      `SELECT * FROM get_owner_daily_report($1, $2::date, $3, $4)`,
+      [businessId, d, storeId || null, btz]
+    );
+
+    const row = result.rows[0];
+    if (!row) {
+      return sendSuccess(res, {
+        totalRevenue: 0, totalSessions: 0, totalTips: 0, avgTicket: 0,
+        cashAmount: 0, upiAmount: 0, onlineAmount: 0, cardAmount: 0,
+        walkInCount: 0, bookingCount: 0, phoneBookingCount: 0,
+        staffBreakdown: [], storeBreakdown: [],
+      });
+    }
+
+    sendSuccess(res, {
+      totalRevenue: parseFloat(row.total_revenue) || 0,
+      totalSessions: row.total_sessions || 0,
+      totalTips: parseFloat(row.total_tips) || 0,
+      avgTicket: parseFloat(row.avg_ticket) || 0,
+      cashAmount: parseFloat(row.cash_amount) || 0,
+      upiAmount: parseFloat(row.upi_amount) || 0,
+      onlineAmount: parseFloat(row.online_amount) || 0,
+      cardAmount: parseFloat(row.card_amount) || 0,
+      walkInCount: row.walk_in_count || 0,
+      bookingCount: row.booking_count || 0,
+      phoneBookingCount: row.phone_booking_count || 0,
+      staffBreakdown: row.staff_breakdown || [],
+      storeBreakdown: row.store_breakdown || [],
+    });
+  } catch (error) {
+    console.error('Error fetching owner daily report:', error);
+    sendInternalError(res, 'Failed to fetch owner daily report');
+  }
+});
+
+// Expenses Report
+app.get('/api/reports/expenses', async (req, res) => {
+  try {
+    const { businessId, startDate, endDate, storeId } = req.query;
+    if (!businessId) {
+      return sendBadRequest(res, 'businessId is required');
+    }
+
+    const now = new Date();
+    const defaultStart = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
+    const defaultEnd = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+
+    const result = await pool.query(
+      `SELECT * FROM get_expenses_report($1, $2::date, $3::date, $4)`,
+      [businessId, startDate || defaultStart, endDate || defaultEnd, storeId || null]
+    );
+
+    const row = result.rows[0];
+    if (!row) {
+      return sendSuccess(res, {
+        totalExpenses: 0, totalCount: 0,
+        categoryBreakdown: [], storeBreakdown: [],
+        dailyTrend: [], recentEntries: [],
+      });
+    }
+
+    sendSuccess(res, {
+      totalExpenses: parseFloat(row.total_expenses) || 0,
+      totalCount: row.total_count || 0,
+      categoryBreakdown: row.category_breakdown || [],
+      storeBreakdown: row.store_breakdown || [],
+      dailyTrend: row.daily_trend || [],
+      recentEntries: row.recent_entries || [],
+    });
+  } catch (error) {
+    console.error('Error fetching expenses report:', error);
+    sendInternalError(res, 'Failed to fetch expenses report');
+  }
+});
+
 // Customer lookup by phone (for returning customer detection)
 app.get('/api/customers/lookup', async (req, res) => {
   try {
