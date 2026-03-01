@@ -1245,8 +1245,10 @@ const App: React.FC = () => {
       const canOpen = barber.currentUser?.canOpenStore ||
         barber.currentUser?.role === 'Owner' ||
         barber.currentUser?.role === 'Manager' ||
+        barber.currentUser?.role === 'ShopIncharge' ||
         barber.currentUser?.roles?.includes('Owner') ||
-        barber.currentUser?.roles?.includes('Manager');
+        barber.currentUser?.roles?.includes('Manager') ||
+        barber.currentUser?.roles?.includes('ShopIncharge');
 
       if (canOpen) {
         // Show first arrival modal for employees who can open stores

@@ -8981,25 +8981,27 @@ app.post('/api/store-operations/open', async (req, res) => {
         AND closed_at IS NULL
     `, [now, storeId, today]);
 
-    const existing = await pool.query(
-      'SELECT * FROM store_daily_operations WHERE store_id = $1 AND operation_date = $2',
-      [storeId, today]
-    );
+    // Try atomic UPDATE first (for pre-created records without opened_at)
+    const updateResult = await pool.query(`
+      UPDATE store_daily_operations
+      SET opened_at = $1, opening_notes = $2, opening_cash = $3, status = 'opened', updated_at = $1, opening_responsibility_accepted = true, opened_by = $6
+      WHERE store_id = $4 AND operation_date = $5 AND opened_at IS NULL
+      RETURNING *
+    `, [now, openingNotes, openingCash || 0, storeId, today, openedByStaffId]);
 
-    if (existing.rows.length > 0) {
-      const record = existing.rows[0];
-      if (record.opened_at) {
-        return res.status(400).json({ 
-          error: 'Store already opened today', 
+    if (updateResult.rows.length === 0) {
+      // Check if already opened (vs no record exists)
+      const existing = await pool.query(
+        'SELECT opened_at FROM store_daily_operations WHERE store_id = $1 AND operation_date = $2',
+        [storeId, today]
+      );
+      if (existing.rows.length > 0 && existing.rows[0].opened_at) {
+        return res.status(400).json({
+          error: 'Store already opened today',
           message: 'This store has already been opened today. Each store can only be opened once per day.'
         });
       }
-      await pool.query(`
-        UPDATE store_daily_operations
-        SET opened_at = $1, opening_notes = $2, opening_cash = $3, status = 'opened', updated_at = $1, opening_responsibility_accepted = true, opened_by = $6
-        WHERE store_id = $4 AND operation_date = $5
-      `, [now, openingNotes, openingCash || 0, storeId, today, openedByStaffId]);
-    } else {
+      // No record exists — insert new one
       await pool.query(`
         INSERT INTO store_daily_operations (store_id, business_id, operation_date, opened_at, opening_notes, opening_cash, status, opening_responsibility_accepted, opened_by)
         VALUES ($1, $2, $3, $4, $5, $6, 'opened', true, $7)

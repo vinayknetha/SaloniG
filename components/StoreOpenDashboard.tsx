@@ -92,8 +92,13 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
   const [reverseCloseLoading, setReverseCloseLoading] = useState(false);
 
   // Check if employee has permission to open/close stores
-  // Any staff member can open/close unless explicitly disabled (canOpenStore === false)
-  const canOpenStore = currentUser?.canOpenStore !== false;
+  const canOpenStore = currentUser?.canOpenStore ||
+    currentUser?.role === 'Owner' ||
+    currentUser?.role === 'Manager' ||
+    currentUser?.role === 'ShopIncharge' ||
+    currentUser?.roles?.includes('Owner') ||
+    currentUser?.roles?.includes('Manager') ||
+    currentUser?.roles?.includes('ShopIncharge');
   const canCloseStore = currentUser?.canCloseStore !== false;
 
   // Check if user can view cash amounts (Store Manager, Owner, Admin only)

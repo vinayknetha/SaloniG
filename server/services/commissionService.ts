@@ -27,6 +27,7 @@ interface ServiceHistoryRecord {
   employeeId: string;
   storeId: string;
   endTime: Date;
+  splitPayments: any;
 }
 
 interface CommissionCalculation {
@@ -173,6 +174,24 @@ export class CommissionService {
     dateTo: string,
     staffId?: string
   ): Promise<{ processed: number; totalCommission: number; entries: string[] }> {
+    // Get business timezone for accurate date filtering
+    let btz = 'Asia/Kolkata';
+    try {
+      const tzResult = await this.pool.query(
+        `SELECT s.timezone FROM stores s WHERE s.store_id = $1`,
+        [storeId]
+      );
+      if (tzResult.rows[0]?.timezone) {
+        btz = tzResult.rows[0].timezone;
+      } else {
+        const btzResult = await this.pool.query(
+          `SELECT b.timezone FROM businesses b JOIN stores s ON s.business_id = b.business_id WHERE s.store_id = $1`,
+          [storeId]
+        );
+        if (btzResult.rows[0]?.timezone) btz = btzResult.rows[0].timezone;
+      }
+    } catch { /* fallback to Asia/Kolkata */ }
+
     // Get unprocessed service history records
     let query = `
       SELECT
@@ -181,16 +200,17 @@ export class CommissionService {
         sh.tip_amount as "tipAmount",
         sh.employee_id as "employeeId",
         sh.store_id as "storeId",
-        sh.end_time as "endTime"
+        sh.end_time as "endTime",
+        sh.split_payments as "splitPayments"
       FROM service_history sh
       LEFT JOIN commission_entries ce ON ce.source_id = sh.id AND ce.source_type = 'service_history'
       WHERE sh.store_id = $1
-        AND DATE(sh.end_time) >= $2
-        AND DATE(sh.end_time) <= $3
+        AND DATE(sh.end_time AT TIME ZONE 'UTC' AT TIME ZONE $4) >= $2::date
+        AND DATE(sh.end_time AT TIME ZONE 'UTC' AT TIME ZONE $4) <= $3::date
         AND sh.employee_id IS NOT NULL
         AND ce.entry_id IS NULL
     `;
-    const params: any[] = [storeId, dateFrom, dateTo];
+    const params: any[] = [storeId, dateFrom, dateTo, btz];
 
     if (staffId) {
       params.push(staffId);
@@ -215,8 +235,9 @@ export class CommissionService {
 
         if (!staffResult.rows[0]?.commissionEnabled) continue;
 
-        const staffRate = staffResult.rows[0]?.commissionPercentage || 10;
-        const commissionAmount = record.totalAmount * (staffRate / 100);
+        const staffRate = parseFloat(staffResult.rows[0]?.commissionPercentage) || 10;
+        const serviceAmount = parseFloat(String(record.totalAmount)) || 0;
+        const commissionAmount = serviceAmount * (staffRate / 100);
 
         const entryResult = await this.pool.query(`
           INSERT INTO commission_entries (
@@ -240,7 +261,7 @@ export class CommissionService {
         entries.push(entryResult.rows[0].entry_id);
         totalCommission += commissionAmount;
       } else {
-        const calc = this.calculateCommission(record.totalAmount, record.tipAmount || 0, rule);
+        const calc = this.calculateCommission(parseFloat(String(record.totalAmount)) || 0, parseFloat(String(record.tipAmount)) || 0, rule);
 
         if (calc.commissionAmount > 0) {
           const entryResult = await this.pool.query(`

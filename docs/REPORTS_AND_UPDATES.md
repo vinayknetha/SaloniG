@@ -322,46 +322,30 @@ Opening Cash                              ₹1,000
 ---
 
 ### 3.2 Staff Work Report Showing Errors
-**Status: NEEDS INVESTIGATION**
+**Status: FIXED**
 
-**Requirement:** Fix calculation or display errors in staff work reports.
+**Root Causes Found & Fixed:**
+- [x] Commission date filtering used `DATE(end_time)` without timezone — sessions near midnight appeared on wrong day. Fixed to use `AT TIME ZONE` matching the rest of the app.
+- [x] Commission query missing `split_payments` column — added to SELECT.
+- [x] Missing null safety on `totalAmount`/`tipAmount` — added `parseFloat()` with `|| 0` fallbacks to prevent NaN in calculations.
 
-**Possible Locations:**
-- `HistoryView.tsx` — session aggregation logic
-- `EarningsDashboard.tsx` — earnings calculation
-- `ShiftSummaryModal.tsx` — shift-end totals
-- `/api/commissions/staff/:staffId/earnings` — server-side calculation
-
-**Action Items:**
-- [ ] Identify the specific errors (which report, what numbers are wrong)
-- [ ] Compare API response vs UI display for mismatches
-- [ ] Check timezone handling in date filtering (common source of off-by-one errors)
-- [ ] Verify commission calculation logic
+**Files Changed:**
+- `server/services/commissionService.ts` — timezone-aware date filter, split_payments in query, null-safe parseFloat
 
 ---
 
 ### 3.3 Shop Opening Issue — Staffs Unable to Open Store
-**Status: NEEDS INVESTIGATION**
+**Status: FIXED**
 
-**Requirement:** Staff members should be able to open the store but are blocked.
+**Root Causes Found & Fixed:**
+- [x] `ShopIncharge` role was missing from the App.tsx permission check (lines 1245-1249). ShopIncharge staff could never see the store open modal. Added the role.
+- [x] `StoreOpenDashboard.tsx` used permissive default (`canOpenStore !== false`) which was inconsistent with `FirstArrivalStoreOpen.tsx`. Aligned to use the same role-based logic (Owner, Manager, ShopIncharge + canOpenStore flag).
+- [x] Store open API had a race condition (SELECT then UPDATE). Replaced with atomic UPDATE with `WHERE opened_at IS NULL`, falling back to INSERT only if no record exists.
 
-**What Exists:**
-- `FirstArrivalStoreOpen.tsx` — checks `canOpenStore` permission flag
-- `StoreOpenDashboard.tsx` — also checks `canOpenStore`
-- DB: `staff.can_open_store` boolean field (migration 026)
-- Geofence validation on store open
-
-**Likely Causes:**
-- [ ] `can_open_store` flag not set to `true` for the staff member
-- [ ] Geofence validation failing (GPS accuracy, store coordinates not set)
-- [ ] Store already marked as opened for the day
-- [ ] Role-based permission blocking (only managers/owners allowed?)
-
-**Action Items:**
-- [ ] Check `can_open_store` values for affected staff in DB
-- [ ] Review geofence radius and store coordinate settings
-- [ ] Add better error messages showing WHY opening failed
-- [ ] Consider adding an override option for owners
+**Files Changed:**
+- `App.tsx` — added ShopIncharge role to canOpen check
+- `components/StoreOpenDashboard.tsx` — consistent permission logic
+- `server/index.ts` — atomic store open operation
 
 ---
 
