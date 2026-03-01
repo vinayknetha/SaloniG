@@ -15,6 +15,7 @@ import {
   HandCoins,
   Banknote,
   Package,
+  BarChart3,
 } from 'lucide-react';
 import { ActiveSession, Employee, Store, BarberStatus } from '../types';
 import { isSameDay } from '../utils/date';
@@ -50,6 +51,19 @@ export const BarberPanel: React.FC<BarberPanelProps> = ({
   const canOpenStore = currentUser?.canOpenStore === true;
 
   const quickActions = [
+    {
+      id: 'myDay',
+      label: 'My Day',
+      description: 'Daily summary',
+      stat: todayStats.sessions > 0 ? `₹${todayStats.revenue.toLocaleString('en-IN')}` : undefined,
+      icon: BarChart3,
+      color: 'from-cyan-600 to-cyan-700',
+      iconBg: 'bg-cyan-500/20',
+      iconColor: 'text-cyan-400',
+      borderColor: 'border-cyan-500/30',
+      hoverBorder: 'hover:border-cyan-400/60',
+      view: 'staffDailySummary',
+    },
     {
       id: 'work',
       label: t('navigation.work'),

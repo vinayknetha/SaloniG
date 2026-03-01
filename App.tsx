@@ -49,12 +49,13 @@ import { UserProfile } from './components/profile/UserProfile';
 import { ImpersonationBanner } from './components/ImpersonationBanner';
 import { CustomerKiosk } from './components/CustomerKiosk';
 import { HelpCenter } from './components/HelpCenter';
+import { StaffDailySummary } from './components/StaffDailySummary';
 import { ShiftSummaryModal } from './components/ShiftSummaryModal';
 import { getDeviceFingerprint } from './src/utils/deviceFingerprint';
 import { hasSkippedPasscodeSetup, saveRecognizedUser, getRecognizedUser, clearRecognizedUser } from './src/utils/passcodePersistence';
 import type { ImpersonationState } from './src/utils/authPersistence';
 
-type ViewMode = 'dashboard' | 'history' | 'activity' | 'work' | 'stores' | 'staff' | 'cash' | 'cashAdvances' | 'storeExpenses' | 'appointments' | 'storeOpen' | 'superadmin' | 'settings' | 'liveTracking' | 'services' | 'servicesCatalog' | 'productsCatalog' | 'products' | 'profile' | 'help';
+type ViewMode = 'dashboard' | 'history' | 'activity' | 'work' | 'stores' | 'staff' | 'cash' | 'cashAdvances' | 'storeExpenses' | 'appointments' | 'storeOpen' | 'superadmin' | 'settings' | 'liveTracking' | 'services' | 'servicesCatalog' | 'productsCatalog' | 'products' | 'profile' | 'help' | 'staffDailySummary';
 type AppMode = 'landing' | 'staff' | 'client' | 'kiosk' | 'register';
 type AuthView = 'login' | 'forgot-password' | 'reset-password' | 'accept-invite' | 'signup';
 
@@ -2753,6 +2754,13 @@ const App: React.FC = () => {
              />
         ) : viewMode === 'help' ? (
              <HelpCenter />
+        ) : viewMode === 'staffDailySummary' ? (
+             <StaffDailySummary
+                employeeId={barber.currentUser?.staffId || barber.currentUser?.id}
+                businessId={barber.currentUser?.businessId}
+                employeeName={barber.currentUser?.name}
+                onBack={() => setViewMode('dashboard')}
+             />
         ) : viewMode === 'activity' ? (
              <HistoryView history={barber.history} employeeId={isOwner || isManagementRole ? undefined : (barber.currentUser?.staffId || barber.currentUser?.id)} storeId={!isOwner && isManagementRole ? barber.currentUser?.storeId : undefined} businessId={barber.currentUser?.businessId} />
         ) : viewMode === 'cash' ? (
@@ -3169,6 +3177,7 @@ const App: React.FC = () => {
                             <h2 className="text-sm font-bold uppercase tracking-widest text-slate-500 mb-3 sm:mb-4 px-1">Quick Actions</h2>
                             <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3">
                               {[
+                                { id: 'staffDailySummary', label: 'My Day', desc: 'Daily summary', icon: BarChart3, iconColor: 'text-cyan-400', iconBg: 'bg-cyan-500/20', borderColor: 'border-cyan-500/30', hoverBorder: 'hover:border-cyan-400/50' },
                                 { id: 'work', label: t('navigation.work'), desc: 'Shift & clients', icon: Briefcase, iconColor: 'text-indigo-400', iconBg: 'bg-indigo-500/20', borderColor: 'border-indigo-500/30', hoverBorder: 'hover:border-indigo-400/50' },
                                 { id: 'activity', label: t('navigation.activity'), desc: 'Session history', icon: Activity, iconColor: 'text-amber-400', iconBg: 'bg-amber-500/20', borderColor: 'border-amber-500/30', hoverBorder: 'hover:border-amber-400/50' },
                                 { id: 'cash', label: t('navigation.cash'), desc: 'Cash & expenses', icon: Wallet, iconColor: 'text-teal-400', iconBg: 'bg-teal-500/20', borderColor: 'border-teal-500/30', hoverBorder: 'hover:border-teal-400/50' },
@@ -3294,6 +3303,7 @@ const App: React.FC = () => {
                       <h2 className="text-sm font-bold uppercase tracking-widest text-slate-500 mb-3 sm:mb-4 px-1">Quick Actions</h2>
                       <div className="grid grid-cols-2 gap-2 sm:gap-3">
                         {[
+                          { id: 'staffDailySummary', label: 'My Day', desc: 'Daily summary', icon: BarChart3, iconColor: 'text-cyan-400', iconBg: 'bg-cyan-500/20', borderColor: 'border-cyan-500/30', hoverBorder: 'hover:border-cyan-400/50' },
                           { id: 'work', label: t('navigation.work'), desc: 'Shift & clients', icon: Briefcase, iconColor: 'text-indigo-400', iconBg: 'bg-indigo-500/20', borderColor: 'border-indigo-500/30', hoverBorder: 'hover:border-indigo-400/50' },
                           { id: 'activity', label: t('navigation.activity'), desc: 'Session history', icon: Activity, iconColor: 'text-amber-400', iconBg: 'bg-amber-500/20', borderColor: 'border-amber-500/30', hoverBorder: 'hover:border-amber-400/50' },
                           { id: 'cashAdvances', label: 'Cash Advance', desc: 'Request advance', icon: HandCoins, iconColor: 'text-emerald-400', iconBg: 'bg-emerald-500/20', borderColor: 'border-emerald-500/30', hoverBorder: 'hover:border-emerald-400/50' },

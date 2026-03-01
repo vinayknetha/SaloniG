@@ -4857,6 +4857,53 @@ app.get('/api/dashboard/today-summary', async (req, res) => {
   }
 });
 
+// Staff daily summary (calls stored procedure)
+app.get('/api/reports/staff-daily-summary', async (req, res) => {
+  try {
+    const { employeeId, businessId, date } = req.query;
+    if (!employeeId || !businessId) {
+      return sendBadRequest(res, 'employeeId and businessId are required');
+    }
+
+    const btz = await timezoneService.getBusinessTimezone(businessId as string);
+    const summaryDate = date ? (date as string) : await timezoneService.getBusinessDateForTimezone(btz);
+
+    const result = await pool.query(
+      `SELECT * FROM get_staff_daily_summary($1, $2, $3::date, $4)`,
+      [employeeId, businessId, summaryDate, btz]
+    );
+
+    const row = result.rows[0];
+    if (!row) {
+      return sendSuccess(res, {
+        totalCustomers: 0, totalRevenue: 0, totalTips: 0, avgTicket: 0,
+        cashAmount: 0, upiAmount: 0, onlineAmount: 0, cardAmount: 0,
+        walkInCount: 0, bookingCount: 0, phoneBookingCount: 0,
+        servicesBreakdown: [], sessionsList: [],
+      });
+    }
+
+    sendSuccess(res, {
+      totalCustomers: row.total_customers || 0,
+      totalRevenue: parseFloat(row.total_revenue) || 0,
+      totalTips: parseFloat(row.total_tips) || 0,
+      avgTicket: parseFloat(row.avg_ticket) || 0,
+      cashAmount: parseFloat(row.cash_amount) || 0,
+      upiAmount: parseFloat(row.upi_amount) || 0,
+      onlineAmount: parseFloat(row.online_amount) || 0,
+      cardAmount: parseFloat(row.card_amount) || 0,
+      walkInCount: row.walk_in_count || 0,
+      bookingCount: row.booking_count || 0,
+      phoneBookingCount: row.phone_booking_count || 0,
+      servicesBreakdown: row.services_breakdown || [],
+      sessionsList: row.sessions_list || [],
+    });
+  } catch (error) {
+    console.error('Error fetching staff daily summary:', error);
+    sendInternalError(res, 'Failed to fetch staff daily summary');
+  }
+});
+
 // Customer lookup by phone (for returning customer detection)
 app.get('/api/customers/lookup', async (req, res) => {
   try {
