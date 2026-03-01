@@ -4904,6 +4904,55 @@ app.get('/api/reports/staff-daily-summary', async (req, res) => {
   }
 });
 
+// Payment breakdown report (calls stored procedure)
+app.get('/api/reports/payment-breakdown', async (req, res) => {
+  try {
+    const { businessId, startDate, endDate, storeId } = req.query;
+    if (!businessId) {
+      return sendBadRequest(res, 'businessId is required');
+    }
+
+    const btz = await timezoneService.getBusinessTimezone(businessId as string);
+    const today = await timezoneService.getBusinessDateForTimezone(btz);
+    const sd = startDate ? (startDate as string) : today;
+    const ed = endDate ? (endDate as string) : today;
+
+    const result = await pool.query(
+      `SELECT * FROM get_payment_report($1, $2::date, $3::date, $4, $5)`,
+      [businessId, sd, ed, storeId || null, btz]
+    );
+
+    const row = result.rows[0];
+    if (!row) {
+      return sendSuccess(res, {
+        totalRevenue: 0, totalSessions: 0, totalTips: 0,
+        svcCash: 0, svcUpi: 0, svcOnline: 0, svcCard: 0,
+        prodCash: 0, prodUpi: 0, prodOnline: 0, prodCard: 0,
+        storeBreakdown: [], dailyTrend: [],
+      });
+    }
+
+    sendSuccess(res, {
+      totalRevenue: parseFloat(row.total_revenue) || 0,
+      totalSessions: row.total_sessions || 0,
+      totalTips: parseFloat(row.total_tips) || 0,
+      svcCash: parseFloat(row.svc_cash) || 0,
+      svcUpi: parseFloat(row.svc_upi) || 0,
+      svcOnline: parseFloat(row.svc_online) || 0,
+      svcCard: parseFloat(row.svc_card) || 0,
+      prodCash: parseFloat(row.prod_cash) || 0,
+      prodUpi: parseFloat(row.prod_upi) || 0,
+      prodOnline: parseFloat(row.prod_online) || 0,
+      prodCard: parseFloat(row.prod_card) || 0,
+      storeBreakdown: row.store_breakdown || [],
+      dailyTrend: row.daily_trend || [],
+    });
+  } catch (error) {
+    console.error('Error fetching payment breakdown:', error);
+    sendInternalError(res, 'Failed to fetch payment breakdown');
+  }
+});
+
 // Customer lookup by phone (for returning customer detection)
 app.get('/api/customers/lookup', async (req, res) => {
   try {

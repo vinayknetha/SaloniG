@@ -50,12 +50,13 @@ import { ImpersonationBanner } from './components/ImpersonationBanner';
 import { CustomerKiosk } from './components/CustomerKiosk';
 import { HelpCenter } from './components/HelpCenter';
 import { StaffDailySummary } from './components/StaffDailySummary';
+import { PaymentReport } from './components/PaymentReport';
 import { ShiftSummaryModal } from './components/ShiftSummaryModal';
 import { getDeviceFingerprint } from './src/utils/deviceFingerprint';
 import { hasSkippedPasscodeSetup, saveRecognizedUser, getRecognizedUser, clearRecognizedUser } from './src/utils/passcodePersistence';
 import type { ImpersonationState } from './src/utils/authPersistence';
 
-type ViewMode = 'dashboard' | 'history' | 'activity' | 'work' | 'stores' | 'staff' | 'cash' | 'cashAdvances' | 'storeExpenses' | 'appointments' | 'storeOpen' | 'superadmin' | 'settings' | 'liveTracking' | 'services' | 'servicesCatalog' | 'productsCatalog' | 'products' | 'profile' | 'help' | 'staffDailySummary';
+type ViewMode = 'dashboard' | 'history' | 'activity' | 'work' | 'stores' | 'staff' | 'cash' | 'cashAdvances' | 'storeExpenses' | 'appointments' | 'storeOpen' | 'superadmin' | 'settings' | 'liveTracking' | 'services' | 'servicesCatalog' | 'productsCatalog' | 'products' | 'profile' | 'help' | 'staffDailySummary' | 'paymentReport';
 type AppMode = 'landing' | 'staff' | 'client' | 'kiosk' | 'register';
 type AuthView = 'login' | 'forgot-password' | 'reset-password' | 'accept-invite' | 'signup';
 
@@ -2759,6 +2760,12 @@ const App: React.FC = () => {
                 employeeId={barber.currentUser?.staffId || barber.currentUser?.id}
                 businessId={barber.currentUser?.businessId}
                 employeeName={barber.currentUser?.name}
+                onBack={() => setViewMode('dashboard')}
+             />
+        ) : viewMode === 'paymentReport' && isOwner ? (
+             <PaymentReport
+                businessId={barber.currentUser?.businessId}
+                stores={barber.stores}
                 onBack={() => setViewMode('dashboard')}
              />
         ) : viewMode === 'activity' ? (

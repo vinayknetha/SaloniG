@@ -16,6 +16,7 @@ import {
   Building2,
   ChevronRight,
   Package,
+  BarChart3,
 } from 'lucide-react';
 import { Employee, Store } from '../types';
 
@@ -166,6 +167,21 @@ export const OwnerPanel: React.FC<OwnerPanelProps> = ({
       borderColor: 'border-teal-500/30',
       hoverBorder: 'hover:border-teal-400/60',
       view: 'cash',
+    },
+    {
+      id: 'paymentReport',
+      label: 'Sales Report',
+      description: 'Cash & UPI breakdown',
+      stat: todayStats.revenue > 0
+        ? `Cash ₹${todayStats.cash.toLocaleString('en-IN')}`
+        : undefined,
+      icon: BarChart3,
+      color: 'from-lime-600 to-lime-700',
+      iconBg: 'bg-lime-500/20',
+      iconColor: 'text-lime-400',
+      borderColor: 'border-lime-500/30',
+      hoverBorder: 'hover:border-lime-400/60',
+      view: 'paymentReport',
     },
     {
       id: 'appointments',
