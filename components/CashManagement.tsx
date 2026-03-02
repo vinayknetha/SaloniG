@@ -275,14 +275,16 @@ export const CashManagement: React.FC<CashManagementProps> = ({
     let filtered = requests;
     if (showAggregate) return filtered; // Owner sees all
 
-    filtered = filtered.filter(r => r.storeId === effectiveStoreId);
+    // Include advances from the selected store OR from staff whose current store matches
+    const storeStaffIds = new Set(staff.filter(s => s.storeId === effectiveStoreId).map(s => s.staffId || s.id));
+    filtered = filtered.filter(r => r.storeId === effectiveStoreId || storeStaffIds.has(r.requesterId));
 
     // Barber sees only their own
     if (!isOwner && !isManager) {
       filtered = filtered.filter(r => r.requesterId === currentUser.id);
     }
     return filtered.sort((a,b) => b.requestDate - a.requestDate);
-  }, [requests, showAggregate, effectiveStoreId, isOwner, isManager, currentUser.id]);
+  }, [requests, showAggregate, effectiveStoreId, isOwner, isManager, currentUser.id, staff]);
 
   // 3. Cash Operations (Expenses/In)
   const viewOps = useMemo(() => {
