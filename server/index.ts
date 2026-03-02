@@ -9775,9 +9775,9 @@ app.post('/api/store-operations/reverse-close', async (req, res) => {
         UPDATE employee_clock_records
         SET clock_out_time = NULL,
             clock_out_method = NULL,
-            clock_out_latitude = NULL,
-            clock_out_longitude = NULL,
-            clock_out_accuracy = NULL,
+            clock_out_gps_lat = NULL,
+            clock_out_gps_lng = NULL,
+            clock_out_gps_accuracy = NULL,
             actual_hours = NULL,
             break_start_time = NULL,
             status = 'clocked_in',
