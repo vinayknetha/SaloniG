@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Users, Search, Loader2, Eye, UserCog, Building2, MapPin, Mail, Phone, AlertCircle } from 'lucide-react';
+import { Users, Search, Loader2, Eye, UserCog, Building2, MapPin, Mail, Phone, AlertCircle, ChevronLeft, ChevronRight } from 'lucide-react';
 
 interface User {
   userId: string;
@@ -35,11 +35,20 @@ export const UserBrowser: React.FC<UserBrowserProps> = ({ tenants, onImpersonate
   const [searchTerm, setSearchTerm] = useState('');
   const [businessFilter, setBusinessFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+  const [totalPages, setTotalPages] = useState(1);
+  const [total, setTotal] = useState(0);
+  const showAll = pageSize === 0;
   const [confirmModal, setConfirmModal] = useState<{ userId: string; userName: string; mode: 'view_only' | 'full_access' } | null>(null);
 
   useEffect(() => {
+    setPage(1);
+  }, [searchTerm, businessFilter, statusFilter, pageSize]);
+
+  useEffect(() => {
     fetchUsers();
-  }, [searchTerm, businessFilter, statusFilter]);
+  }, [page, pageSize, searchTerm, businessFilter, statusFilter]);
 
   const fetchUsers = async () => {
     setIsLoading(true);
@@ -48,11 +57,22 @@ export const UserBrowser: React.FC<UserBrowserProps> = ({ tenants, onImpersonate
       if (searchTerm) params.append('search', searchTerm);
       if (businessFilter) params.append('businessId', businessFilter);
       if (statusFilter) params.append('status', statusFilter);
+      if (showAll) {
+        params.append('limit', '1000');
+        params.append('offset', '0');
+      } else {
+        params.append('limit', String(pageSize));
+        params.append('offset', String((page - 1) * pageSize));
+      }
 
       const response = await fetch(`/api/superadmin/users?${params}`);
       if (response.ok) {
         const result = await response.json();
         setUsers(result.data || []);
+        if (result.pagination) {
+          setTotal(result.pagination.total || 0);
+          setTotalPages(showAll ? 1 : result.pagination.totalPages || 1);
+        }
       }
     } catch (error) {
       console.error('Failed to fetch users:', error);
@@ -258,6 +278,66 @@ export const UserBrowser: React.FC<UserBrowserProps> = ({ tenants, onImpersonate
           </div>
         )}
       </div>
+
+      {/* Pagination */}
+      {total > 0 && (
+        <div className="flex items-center justify-between flex-wrap gap-4">
+          <div className="flex items-center gap-3">
+            <p className="text-sm text-slate-400">
+              {showAll
+                ? `Showing all ${total} users`
+                : `Showing ${(page - 1) * pageSize + 1}–${Math.min(page * pageSize, total)} of ${total} users`
+              }
+            </p>
+            <div className="flex items-center gap-1 bg-slate-800 rounded-lg p-0.5 border border-slate-700">
+              {[10, 20, 0].map(size => (
+                <button
+                  key={size}
+                  onClick={() => setPageSize(size)}
+                  className={`px-3 py-1 rounded-md text-xs font-bold transition-colors ${
+                    pageSize === size
+                      ? 'bg-indigo-600 text-white'
+                      : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  {size === 0 ? 'All' : size}
+                </button>
+              ))}
+            </div>
+          </div>
+          {!showAll && totalPages > 1 && (
+            <div className="flex items-center gap-1.5">
+              <button
+                onClick={() => setPage(p => Math.max(1, p - 1))}
+                disabled={page <= 1}
+                className="p-2 bg-slate-800 hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed text-white rounded-lg transition-colors"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+              {Array.from({ length: totalPages }, (_, i) => i + 1).map(p => (
+                <button
+                  key={p}
+                  onClick={() => setPage(p)}
+                  className={`min-w-[32px] h-8 rounded-lg text-sm font-bold transition-colors ${
+                    p === page
+                      ? 'bg-indigo-600 text-white'
+                      : 'bg-slate-800 hover:bg-slate-700 text-slate-300'
+                  }`}
+                >
+                  {p}
+                </button>
+              ))}
+              <button
+                onClick={() => setPage(p => Math.min(totalPages, p + 1))}
+                disabled={page >= totalPages}
+                className="p-2 bg-slate-800 hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed text-white rounded-lg transition-colors"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Confirmation Modal */}
       {confirmModal && (

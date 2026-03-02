@@ -47,7 +47,7 @@ BEGIN
       COALESCE(SUM(ss.total_amount), 0)::NUMERIC AS t_revenue,
       COALESCE(SUM(ss.tip_amount), 0)::NUMERIC AS t_tips,
       COALESCE(AVG(ss.total_amount), 0)::NUMERIC AS t_avg_ticket,
-      COUNT(DISTINCT ss.client_phone)::INT AS t_unique_clients,
+      COUNT(*)::INT AS t_unique_clients,
       COUNT(DISTINCT DATE(ss.end_time AT TIME ZONE 'UTC' AT TIME ZONE p_timezone))::INT AS t_active_days
     FROM sessions ss
   ),
