@@ -9691,11 +9691,13 @@ app.post('/api/store-operations/reverse-close', async (req, res) => {
       return res.status(400).json({ error: 'Invalid user ID' });
     }
 
+    // reversedBy may be a staff_id (from currentUser.id) or user_id — check both
     const ownerCheck = await pool.query(`
       SELECT u.user_id, u.user_type, s.business_id
       FROM users u
       JOIN stores s ON s.business_id = u.business_id
-      WHERE u.user_id = $1 AND s.store_id = $2 AND u.user_type = 'owner' AND u.status = 'active'
+      WHERE s.store_id = $2 AND u.user_type = 'owner' AND u.status = 'active'
+        AND (u.user_id = $1 OR u.user_id IN (SELECT user_id FROM staff WHERE staff_id = $1))
     `, [reversedBy, storeId]);
 
     if (ownerCheck.rows.length === 0) {
