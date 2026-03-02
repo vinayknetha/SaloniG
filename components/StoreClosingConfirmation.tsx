@@ -44,6 +44,7 @@ interface DailySummary {
   totalCashOut: number;
   totalSalesCash: number;
   totalSalesUpi: number;
+  totalSalesOnline: number;
   totalSalesCard: number;
   totalAdvancesPaid: number;
   expectedBalance: number;
@@ -100,7 +101,9 @@ export const StoreClosingConfirmation: React.FC<StoreClosingConfirmationProps> =
         // Calculate sales from service history
         let totalSalesCash = 0;
         let totalSalesUpi = 0;
+        let totalSalesOnline = 0;
         let totalSalesCard = 0;
+        // CREDIT intentionally excluded from closing totals — no money was actually received
 
         if (salesResponse.ok) {
           const salesData = await salesResponse.json();
@@ -113,12 +116,15 @@ export const StoreClosingConfirmation: React.FC<StoreClosingConfirmationProps> =
               if (session.splitPayments) {
                 totalSalesCash += session.splitPayments.CASH || 0;
                 totalSalesUpi += session.splitPayments.UPI || 0;
-                totalSalesCard += session.splitPayments.ONLINE || 0;
+                totalSalesOnline += session.splitPayments.ONLINE || 0;
+                totalSalesCard += session.splitPayments.CARD || 0;
               } else if (session.paymentMethod === 'CASH') {
                 totalSalesCash += (session.totalAmount || 0) + (session.tipAmount || 0);
               } else if (session.paymentMethod === 'UPI') {
                 totalSalesUpi += (session.totalAmount || 0) + (session.tipAmount || 0);
               } else if (session.paymentMethod === 'ONLINE') {
+                totalSalesOnline += (session.totalAmount || 0) + (session.tipAmount || 0);
+              } else if (session.paymentMethod === 'CARD') {
                 totalSalesCard += (session.totalAmount || 0) + (session.tipAmount || 0);
               }
             }
@@ -135,6 +141,7 @@ export const StoreClosingConfirmation: React.FC<StoreClosingConfirmationProps> =
           totalCashOut,
           totalSalesCash,
           totalSalesUpi,
+          totalSalesOnline,
           totalSalesCard,
           totalAdvancesPaid: 0, // Would need separate API call
           expectedBalance

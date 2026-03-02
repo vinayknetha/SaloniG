@@ -180,7 +180,9 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ history: localHistory,
         const sp = session.splitPayments;
         if (query === 'cash' && (sp ? (sp[PaymentMethod.CASH] || 0) > 0 : session.paymentMethod === PaymentMethod.CASH)) return true;
         if (query === 'upi' && (sp ? (sp[PaymentMethod.UPI] || 0) > 0 : session.paymentMethod === PaymentMethod.UPI)) return true;
-        if (query === 'card' && (sp ? (sp[PaymentMethod.ONLINE] || 0) > 0 : session.paymentMethod === PaymentMethod.ONLINE)) return true;
+        if (query === 'online' && (sp ? (sp[PaymentMethod.ONLINE] || 0) > 0 : session.paymentMethod === PaymentMethod.ONLINE)) return true;
+        if (query === 'card' && (sp ? (sp[PaymentMethod.CARD] || 0) > 0 : session.paymentMethod === PaymentMethod.CARD)) return true;
+        if (query === 'credit' && (sp ? (sp[PaymentMethod.CREDIT] || 0) > 0 : false)) return true;
         return false;
       });
     }
@@ -201,7 +203,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ history: localHistory,
   const totalEarnings = filteredHistory.reduce((sum, session) => {
     const sp = session.splitPayments;
     if (sp) {
-      const paymentsTotal = (sp[PaymentMethod.CASH] || 0) + (sp[PaymentMethod.UPI] || 0) + (sp[PaymentMethod.ONLINE] || 0);
+      const paymentsTotal = (sp[PaymentMethod.CASH] || 0) + (sp[PaymentMethod.UPI] || 0) + (sp[PaymentMethod.ONLINE] || 0) + (sp[PaymentMethod.CARD] || 0) + (sp[PaymentMethod.CREDIT] || 0);
       return sum + paymentsTotal - ((session.tipAmount as number) || 0);
     }
     return sum + (session.totalAmount || 0);
@@ -213,21 +215,24 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ history: localHistory,
 
   // Payment method breakdown
   const paymentBreakdown = useMemo(() => {
-    let cash = 0, upi = 0, online = 0;
+    let cash = 0, upi = 0, online = 0, card = 0, credit = 0;
     filteredHistory.forEach(session => {
       const sp = session.splitPayments;
       if (sp) {
         cash += sp[PaymentMethod.CASH] || 0;
         upi += sp[PaymentMethod.UPI] || 0;
         online += sp[PaymentMethod.ONLINE] || 0;
+        card += sp[PaymentMethod.CARD] || 0;
+        credit += sp[PaymentMethod.CREDIT] || 0;
       } else {
         const amt = (session.totalAmount || 0) + ((session.tipAmount as number) || 0);
         if (session.paymentMethod === PaymentMethod.CASH) cash += amt;
         else if (session.paymentMethod === PaymentMethod.UPI) upi += amt;
         else if (session.paymentMethod === PaymentMethod.ONLINE) online += amt;
+        else if (session.paymentMethod === PaymentMethod.CARD) card += amt;
       }
     });
-    return { cash, upi, online };
+    return { cash, upi, online, card, credit };
   }, [filteredHistory]);
 
   // Sort handler
@@ -359,7 +364,9 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ history: localHistory,
               <div className="flex gap-1 justify-end mt-1">
                 {session.splitPayments?.[PaymentMethod.CASH] ? <Banknote className="w-3 h-3 text-indigo-400" /> : null}
                 {session.splitPayments?.[PaymentMethod.UPI] ? <IndianRupee className="w-3 h-3 text-orange-400" /> : null}
-                {session.splitPayments?.[PaymentMethod.ONLINE] ? <CreditCard className="w-3 h-3 text-green-400" /> : null}
+                {session.splitPayments?.[PaymentMethod.ONLINE] ? <Smartphone className="w-3 h-3 text-green-400" /> : null}
+                {session.splitPayments?.[PaymentMethod.CARD] ? <CreditCard className="w-3 h-3 text-purple-400" /> : null}
+                {session.splitPayments?.[PaymentMethod.CREDIT] ? <Banknote className="w-3 h-3 text-amber-400" /> : null}
               </div>
             </div>
           </div>
@@ -706,7 +713,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ history: localHistory,
           </div>
         </div>
         {/* Payment Breakdown */}
-        {(paymentBreakdown.cash > 0 || paymentBreakdown.upi > 0 || paymentBreakdown.online > 0) && (
+        {(paymentBreakdown.cash > 0 || paymentBreakdown.upi > 0 || paymentBreakdown.online > 0 || paymentBreakdown.card > 0 || paymentBreakdown.credit > 0) && (
           <div className="flex flex-wrap gap-3 mt-3 pt-3 border-t border-indigo-500/20">
             {paymentBreakdown.cash > 0 && (
               <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-emerald-400">
@@ -720,7 +727,17 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ history: localHistory,
             )}
             {paymentBreakdown.online > 0 && (
               <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-blue-400">
-                <CreditCard className="w-3 h-3" /> Card {formatCurrency(paymentBreakdown.online)}
+                <Smartphone className="w-3 h-3" /> Online {formatCurrency(paymentBreakdown.online)}
+              </span>
+            )}
+            {paymentBreakdown.card > 0 && (
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-purple-400">
+                <CreditCard className="w-3 h-3" /> Card {formatCurrency(paymentBreakdown.card)}
+              </span>
+            )}
+            {paymentBreakdown.credit > 0 && (
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-amber-400">
+                <Banknote className="w-3 h-3" /> Credit {formatCurrency(paymentBreakdown.credit)}
               </span>
             )}
           </div>

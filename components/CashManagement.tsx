@@ -320,7 +320,9 @@ export const CashManagement: React.FC<CashManagementProps> = ({
       if (session.splitPayments) {
         sessionAmount = (session.splitPayments[PaymentMethod.CASH] || 0)
           + (session.splitPayments[PaymentMethod.ONLINE] || 0)
-          + (session.splitPayments[PaymentMethod.UPI] || 0);
+          + (session.splitPayments[PaymentMethod.UPI] || 0)
+          + (session.splitPayments[PaymentMethod.CARD] || 0)
+          + (session.splitPayments[PaymentMethod.CREDIT] || 0);
       } else {
         sessionAmount = (session.totalAmount || 0) + (session.tipAmount || 0);
       }
@@ -382,6 +384,8 @@ export const CashManagement: React.FC<CashManagementProps> = ({
           if (filterPayment === 'CASH') return sp ? (sp[PaymentMethod.CASH] || 0) > 0 : session.paymentMethod === PaymentMethod.CASH;
           if (filterPayment === 'UPI') return sp ? (sp[PaymentMethod.UPI] || 0) > 0 : session.paymentMethod === PaymentMethod.UPI;
           if (filterPayment === 'ONLINE') return sp ? (sp[PaymentMethod.ONLINE] || 0) > 0 : session.paymentMethod === PaymentMethod.ONLINE;
+          if (filterPayment === 'CARD') return sp ? (sp[PaymentMethod.CARD] || 0) > 0 : session.paymentMethod === PaymentMethod.CARD;
+          if (filterPayment === 'CREDIT') return sp ? (sp[PaymentMethod.CREDIT] || 0) > 0 : false;
         }
         if (txn.type === 'advance') return filterPayment === 'ADVANCE';
         if (txn.type === 'expense') return filterPayment === 'EXPENSE';
@@ -416,7 +420,9 @@ export const CashManagement: React.FC<CashManagementProps> = ({
         const sp = session.splitPayments;
         if (q === 'cash' && (sp ? (sp[PaymentMethod.CASH] || 0) > 0 : session.paymentMethod === PaymentMethod.CASH)) return true;
         if (q === 'upi' && (sp ? (sp[PaymentMethod.UPI] || 0) > 0 : session.paymentMethod === PaymentMethod.UPI)) return true;
-        if (q === 'card' && (sp ? (sp[PaymentMethod.ONLINE] || 0) > 0 : session.paymentMethod === PaymentMethod.ONLINE)) return true;
+        if (q === 'online' && (sp ? (sp[PaymentMethod.ONLINE] || 0) > 0 : session.paymentMethod === PaymentMethod.ONLINE)) return true;
+        if (q === 'card' && (sp ? (sp[PaymentMethod.CARD] || 0) > 0 : session.paymentMethod === PaymentMethod.CARD)) return true;
+        if (q === 'credit' && (sp ? (sp[PaymentMethod.CREDIT] || 0) > 0 : false)) return true;
       }
       return false;
     });
@@ -526,6 +532,8 @@ export const CashManagement: React.FC<CashManagementProps> = ({
     let cashCollected = 0;
     let onlineCollected = 0;
     let upiCollected = 0;
+    let cardCollected = 0;
+    let creditCollected = 0;
     let tips = 0;
 
     sessions.forEach(s => {
@@ -535,16 +543,21 @@ export const CashManagement: React.FC<CashManagementProps> = ({
         const cashAmt = s.splitPayments[PaymentMethod.CASH] || 0;
         const onlineAmt = s.splitPayments[PaymentMethod.ONLINE] || 0;
         const upiAmt = s.splitPayments[PaymentMethod.UPI] || 0;
+        const cardAmt = s.splitPayments[PaymentMethod.CARD] || 0;
+        const creditAmt = s.splitPayments[PaymentMethod.CREDIT] || 0;
         cashCollected += cashAmt;
         onlineCollected += onlineAmt;
         upiCollected += upiAmt;
+        cardCollected += cardAmt;
+        creditCollected += creditAmt;
         // Total revenue = actual payments (includes GST) minus tips
-        totalSales += (cashAmt + onlineAmt + upiAmt) - (s.tipAmount || 0);
+        totalSales += (cashAmt + onlineAmt + upiAmt + cardAmt + creditAmt) - (s.tipAmount || 0);
       } else {
         totalSales += (s.totalAmount || 0);
         if (s.paymentMethod === PaymentMethod.CASH) cashCollected += (s.totalAmount + (s.tipAmount || 0));
         else if (s.paymentMethod === PaymentMethod.ONLINE) onlineCollected += (s.totalAmount + (s.tipAmount || 0));
         else if (s.paymentMethod === PaymentMethod.UPI) upiCollected += (s.totalAmount + (s.tipAmount || 0));
+        else if (s.paymentMethod === PaymentMethod.CARD) cardCollected += (s.totalAmount + (s.tipAmount || 0));
       }
     });
 
@@ -874,7 +887,9 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                     <option value="all">All Payments</option>
                     <option value="CASH">Cash</option>
                     <option value="UPI">UPI</option>
-                    <option value="ONLINE">Card</option>
+                    <option value="ONLINE">Online</option>
+                    <option value="CARD">Card</option>
+                    <option value="CREDIT">Credit</option>
                     <option value="ADVANCE">Advance</option>
                     <option value="EXPENSE">Expense</option>
                   </select>
@@ -956,10 +971,14 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                                 const hasCash = sp ? (sp[PaymentMethod.CASH] || 0) > 0 : session.paymentMethod === PaymentMethod.CASH;
                                 const hasUpi = sp ? (sp[PaymentMethod.UPI] || 0) > 0 : session.paymentMethod === PaymentMethod.UPI;
                                 const hasOnline = sp ? (sp[PaymentMethod.ONLINE] || 0) > 0 : session.paymentMethod === PaymentMethod.ONLINE;
+                                const hasCard = sp ? (sp[PaymentMethod.CARD] || 0) > 0 : session.paymentMethod === PaymentMethod.CARD;
+                                const hasCredit = sp ? (sp[PaymentMethod.CREDIT] || 0) > 0 : false;
                                 const methods: React.ReactElement[] = [];
                                 if (hasCash) methods.push(<span key="cash" className="inline-flex items-center gap-1 text-[10px] font-bold bg-emerald-500/10 text-emerald-400 px-2 py-1 rounded border border-emerald-500/20"><Banknote className="w-3 h-3" />Cash</span>);
                                 if (hasUpi) methods.push(<span key="upi" className="inline-flex items-center gap-1 text-[10px] font-bold bg-orange-500/10 text-orange-400 px-2 py-1 rounded border border-orange-500/20"><Smartphone className="w-3 h-3" />UPI</span>);
-                                if (hasOnline) methods.push(<span key="online" className="inline-flex items-center gap-1 text-[10px] font-bold bg-blue-500/10 text-blue-400 px-2 py-1 rounded border border-blue-500/20"><CreditCard className="w-3 h-3" />Card</span>);
+                                if (hasOnline) methods.push(<span key="online" className="inline-flex items-center gap-1 text-[10px] font-bold bg-blue-500/10 text-blue-400 px-2 py-1 rounded border border-blue-500/20"><Smartphone className="w-3 h-3" />Online</span>);
+                                if (hasCard) methods.push(<span key="card" className="inline-flex items-center gap-1 text-[10px] font-bold bg-purple-500/10 text-purple-400 px-2 py-1 rounded border border-purple-500/20"><CreditCard className="w-3 h-3" />Card</span>);
+                                if (hasCredit) methods.push(<span key="credit" className="inline-flex items-center gap-1 text-[10px] font-bold bg-amber-500/10 text-amber-400 px-2 py-1 rounded border border-amber-500/20"><Banknote className="w-3 h-3" />Credit</span>);
                                 if (methods.length === 0) methods.push(<span key="cash" className="inline-flex items-center gap-1 text-[10px] font-bold bg-emerald-500/10 text-emerald-400 px-2 py-1 rounded border border-emerald-500/20"><Banknote className="w-3 h-3" />Cash</span>);
                                 return <div className="flex flex-wrap gap-1">{methods}</div>;
                               })()}
@@ -1042,10 +1061,14 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                                       const hasCash = sp ? (sp[PaymentMethod.CASH] || 0) > 0 : session.paymentMethod === PaymentMethod.CASH;
                                       const hasUpi = sp ? (sp[PaymentMethod.UPI] || 0) > 0 : session.paymentMethod === PaymentMethod.UPI;
                                       const hasOnline = sp ? (sp[PaymentMethod.ONLINE] || 0) > 0 : session.paymentMethod === PaymentMethod.ONLINE;
+                                      const hasCard = sp ? (sp[PaymentMethod.CARD] || 0) > 0 : session.paymentMethod === PaymentMethod.CARD;
+                                      const hasCredit = sp ? (sp[PaymentMethod.CREDIT] || 0) > 0 : false;
                                       const methods: React.ReactElement[] = [];
                                       if (hasCash) methods.push(<span key="cash" className="inline-flex items-center gap-1 text-[10px] font-bold bg-emerald-500/10 text-emerald-400 px-2 py-1 rounded border border-emerald-500/20"><Banknote className="w-3 h-3" />Cash</span>);
                                       if (hasUpi) methods.push(<span key="upi" className="inline-flex items-center gap-1 text-[10px] font-bold bg-orange-500/10 text-orange-400 px-2 py-1 rounded border border-orange-500/20"><Smartphone className="w-3 h-3" />UPI</span>);
-                                      if (hasOnline) methods.push(<span key="online" className="inline-flex items-center gap-1 text-[10px] font-bold bg-blue-500/10 text-blue-400 px-2 py-1 rounded border border-blue-500/20"><CreditCard className="w-3 h-3" />Card</span>);
+                                      if (hasOnline) methods.push(<span key="online" className="inline-flex items-center gap-1 text-[10px] font-bold bg-blue-500/10 text-blue-400 px-2 py-1 rounded border border-blue-500/20"><Smartphone className="w-3 h-3" />Online</span>);
+                                      if (hasCard) methods.push(<span key="card" className="inline-flex items-center gap-1 text-[10px] font-bold bg-purple-500/10 text-purple-400 px-2 py-1 rounded border border-purple-500/20"><CreditCard className="w-3 h-3" />Card</span>);
+                                      if (hasCredit) methods.push(<span key="credit" className="inline-flex items-center gap-1 text-[10px] font-bold bg-amber-500/10 text-amber-400 px-2 py-1 rounded border border-amber-500/20"><Banknote className="w-3 h-3" />Credit</span>);
                                       if (methods.length === 0) methods.push(<span key="cash" className="inline-flex items-center gap-1 text-[10px] font-bold bg-emerald-500/10 text-emerald-400 px-2 py-1 rounded border border-emerald-500/20"><Banknote className="w-3 h-3" />Cash</span>);
                                       return <div className="flex flex-wrap gap-1">{methods}</div>;
                                     })()}

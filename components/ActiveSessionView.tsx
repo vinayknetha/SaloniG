@@ -125,6 +125,8 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
     [PaymentMethod.CASH]: session.splitPayments?.[PaymentMethod.CASH] || 0,
     [PaymentMethod.UPI]: session.splitPayments?.[PaymentMethod.UPI] || 0,
     [PaymentMethod.ONLINE]: session.splitPayments?.[PaymentMethod.ONLINE] || 0,
+    [PaymentMethod.CARD]: session.splitPayments?.[PaymentMethod.CARD] || 0,
+    [PaymentMethod.CREDIT]: session.splitPayments?.[PaymentMethod.CREDIT] || 0,
     [PaymentMethod.NO_SHOW]: 0,
   });
 
@@ -1272,7 +1274,9 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
             {[
               { id: PaymentMethod.CASH, icon: Banknote, label: t('common:payment.cash'), color: 'indigo' },
               { id: PaymentMethod.UPI, icon: IndianRupee, label: t('common:payment.upi'), color: 'orange' },
-              { id: PaymentMethod.ONLINE, icon: CreditCard, label: t('common:payment.online'), color: 'green' },
+              { id: PaymentMethod.ONLINE, icon: Smartphone, label: t('common:payment.online'), color: 'green' },
+              { id: PaymentMethod.CARD, icon: CreditCard, label: t('common:payment.card'), color: 'purple' },
+              { id: PaymentMethod.CREDIT, icon: Coins, label: t('common:payment.credit'), color: 'amber' },
             ].map(method => {
               const currentValue = payments[method.id] || 0;
               const showError = isOverpaid && currentValue > 0;

@@ -16,6 +16,7 @@ import {
   Smartphone,
   Globe,
   CreditCard,
+  Coins,
   UserCheck,
   Phone,
   Footprints,
@@ -40,6 +41,7 @@ interface StaffEntry {
   upi: number;
   online: number;
   card: number;
+  credit: number;
   walkIns: number;
   bookings: number;
   phoneBookings: number;
@@ -56,6 +58,7 @@ interface StoreEntry {
   upi: number;
   online: number;
   card: number;
+  credit: number;
 }
 
 interface ReportData {
@@ -67,6 +70,7 @@ interface ReportData {
   upiAmount: number;
   onlineAmount: number;
   cardAmount: number;
+  creditAmount: number;
   walkInCount: number;
   bookingCount: number;
   phoneBookingCount: number;
@@ -137,7 +141,7 @@ export const OwnerDailyReport: React.FC<OwnerDailyReportProps> = ({
     : 'All Stores';
 
   const totalPayments =
-    (data?.cashAmount || 0) + (data?.upiAmount || 0) + (data?.onlineAmount || 0) + (data?.cardAmount || 0);
+    (data?.cashAmount || 0) + (data?.upiAmount || 0) + (data?.onlineAmount || 0) + (data?.cardAmount || 0) + (data?.creditAmount || 0);
   const pct = (v: number) => (totalPayments > 0 ? Math.round((v / totalPayments) * 100) : 0);
 
   const topStaffId = data?.staffBreakdown?.[0]?.employeeId;
@@ -271,6 +275,7 @@ export const OwnerDailyReport: React.FC<OwnerDailyReportProps> = ({
                   {data.upiAmount > 0 && <div className="bg-blue-500" style={{ width: `${pct(data.upiAmount)}%` }} />}
                   {data.onlineAmount > 0 && <div className="bg-purple-500" style={{ width: `${pct(data.onlineAmount)}%` }} />}
                   {data.cardAmount > 0 && <div className="bg-orange-500" style={{ width: `${pct(data.cardAmount)}%` }} />}
+                  {data.creditAmount > 0 && <div className="bg-amber-500" style={{ width: `${pct(data.creditAmount)}%` }} />}
                 </div>
               )}
               <div className="grid grid-cols-2 gap-2">
@@ -279,6 +284,7 @@ export const OwnerDailyReport: React.FC<OwnerDailyReportProps> = ({
                   { label: 'UPI', amount: data.upiAmount, icon: Smartphone, color: 'text-blue-400', bg: 'bg-blue-500/10', border: 'border-blue-500/20' },
                   { label: 'Online', amount: data.onlineAmount, icon: Globe, color: 'text-purple-400', bg: 'bg-purple-500/10', border: 'border-purple-500/20' },
                   { label: 'Card', amount: data.cardAmount, icon: CreditCard, color: 'text-orange-400', bg: 'bg-orange-500/10', border: 'border-orange-500/20' },
+                  { label: 'Credit', amount: data.creditAmount || 0, icon: Coins, color: 'text-amber-400', bg: 'bg-amber-500/10', border: 'border-amber-500/20' },
                 ].map((pm) => {
                   const Icon = pm.icon;
                   return (

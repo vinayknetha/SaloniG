@@ -4940,8 +4940,8 @@ app.get('/api/reports/payment-breakdown', async (req, res) => {
     if (!row) {
       return sendSuccess(res, {
         totalRevenue: 0, totalSessions: 0, totalTips: 0,
-        svcCash: 0, svcUpi: 0, svcOnline: 0, svcCard: 0,
-        prodCash: 0, prodUpi: 0, prodOnline: 0, prodCard: 0,
+        svcCash: 0, svcUpi: 0, svcOnline: 0, svcCard: 0, svcCredit: 0,
+        prodCash: 0, prodUpi: 0, prodOnline: 0, prodCard: 0, prodCredit: 0,
         storeBreakdown: [], dailyTrend: [],
       });
     }
@@ -4954,10 +4954,12 @@ app.get('/api/reports/payment-breakdown', async (req, res) => {
       svcUpi: parseFloat(row.svc_upi) || 0,
       svcOnline: parseFloat(row.svc_online) || 0,
       svcCard: parseFloat(row.svc_card) || 0,
+      svcCredit: parseFloat(row.svc_credit) || 0,
       prodCash: parseFloat(row.prod_cash) || 0,
       prodUpi: parseFloat(row.prod_upi) || 0,
       prodOnline: parseFloat(row.prod_online) || 0,
       prodCard: parseFloat(row.prod_card) || 0,
+      prodCredit: parseFloat(row.prod_credit) || 0,
       storeBreakdown: row.store_breakdown || [],
       dailyTrend: row.daily_trend || [],
     });
@@ -4988,7 +4990,7 @@ app.get('/api/reports/owner-daily-report', async (req, res) => {
     if (!row) {
       return sendSuccess(res, {
         totalRevenue: 0, totalSessions: 0, totalTips: 0, avgTicket: 0,
-        cashAmount: 0, upiAmount: 0, onlineAmount: 0, cardAmount: 0,
+        cashAmount: 0, upiAmount: 0, onlineAmount: 0, cardAmount: 0, creditAmount: 0,
         walkInCount: 0, bookingCount: 0, phoneBookingCount: 0,
         staffBreakdown: [], storeBreakdown: [],
       });
@@ -5003,6 +5005,7 @@ app.get('/api/reports/owner-daily-report', async (req, res) => {
       upiAmount: parseFloat(row.upi_amount) || 0,
       onlineAmount: parseFloat(row.online_amount) || 0,
       cardAmount: parseFloat(row.card_amount) || 0,
+      creditAmount: parseFloat(row.credit_amount) || 0,
       walkInCount: row.walk_in_count || 0,
       bookingCount: row.booking_count || 0,
       phoneBookingCount: row.phone_booking_count || 0,

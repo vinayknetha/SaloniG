@@ -114,6 +114,7 @@
     "upi": "UPI",
     "online": "Online",
     "card": "Card",
+    "credit": "Credit",
     "paymentMethod": "Payment Method",
     "paymentBreakdown": "Payment Breakdown",
     "billAmount": "Bill Amount",

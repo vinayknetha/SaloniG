@@ -6,6 +6,7 @@ import {
   Smartphone,
   Globe,
   CreditCard,
+  Coins,
   Loader2,
   CalendarDays,
   TrendingUp,
@@ -29,12 +30,14 @@ interface ReportData {
   svcUpi: number;
   svcOnline: number;
   svcCard: number;
+  svcCredit: number;
   prodCash: number;
   prodUpi: number;
   prodOnline: number;
   prodCard: number;
-  storeBreakdown: { storeId: string; storeName: string; cash: number; upi: number; online: number; card: number; total: number }[];
-  dailyTrend: { date: string; cash: number; upi: number; online: number; card: number; total: number }[];
+  prodCredit: number;
+  storeBreakdown: { storeId: string; storeName: string; cash: number; upi: number; online: number; card: number; credit: number; total: number }[];
+  dailyTrend: { date: string; cash: number; upi: number; online: number; card: number; credit: number; total: number }[];
 }
 
 const formatINR = (n: number) => `₹${n.toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
@@ -80,8 +83,8 @@ function getPresetDates(preset: Preset): { start: Date; end: Date } {
 
 const emptyData: ReportData = {
   totalRevenue: 0, totalSessions: 0, totalTips: 0,
-  svcCash: 0, svcUpi: 0, svcOnline: 0, svcCard: 0,
-  prodCash: 0, prodUpi: 0, prodOnline: 0, prodCard: 0,
+  svcCash: 0, svcUpi: 0, svcOnline: 0, svcCard: 0, svcCredit: 0,
+  prodCash: 0, prodUpi: 0, prodOnline: 0, prodCard: 0, prodCredit: 0,
   storeBreakdown: [], dailyTrend: [],
 };
 
@@ -127,7 +130,8 @@ export const PaymentReport: React.FC<PaymentReportProps> = ({ businessId, stores
   const totalUpi = data.svcUpi + data.prodUpi;
   const totalOnline = data.svcOnline + data.prodOnline;
   const totalCard = data.svcCard + data.prodCard;
-  const grandTotal = totalCash + totalUpi + totalOnline + totalCard;
+  const totalCredit = (data.svcCredit || 0) + (data.prodCredit || 0);
+  const grandTotal = totalCash + totalUpi + totalOnline + totalCard + totalCredit;
   const avgTicket = data.totalSessions > 0 ? data.totalRevenue / data.totalSessions : 0;
 
   const pct = (v: number) => grandTotal > 0 ? Math.round((v / grandTotal) * 100) : 0;
@@ -137,6 +141,7 @@ export const PaymentReport: React.FC<PaymentReportProps> = ({ businessId, stores
     { label: 'UPI', amount: totalUpi, icon: Smartphone, pct: pct(totalUpi), color: 'blue', svc: data.svcUpi, prod: data.prodUpi },
     { label: 'Online', amount: totalOnline, icon: Globe, pct: pct(totalOnline), color: 'purple', svc: data.svcOnline, prod: data.prodOnline },
     { label: 'Card', amount: totalCard, icon: CreditCard, pct: pct(totalCard), color: 'orange', svc: data.svcCard, prod: data.prodCard },
+    { label: 'Credit', amount: totalCredit, icon: Coins, pct: pct(totalCredit), color: 'amber', svc: data.svcCredit || 0, prod: data.prodCredit || 0 },
   ];
 
   const colorMap: Record<string, { bg: string; text: string; bar: string; border: string; iconBg: string }> = {
@@ -144,6 +149,7 @@ export const PaymentReport: React.FC<PaymentReportProps> = ({ businessId, stores
     blue: { bg: 'bg-blue-500/10', text: 'text-blue-400', bar: 'bg-blue-500', border: 'border-blue-500/30', iconBg: 'bg-blue-500/20' },
     purple: { bg: 'bg-purple-500/10', text: 'text-purple-400', bar: 'bg-purple-500', border: 'border-purple-500/30', iconBg: 'bg-purple-500/20' },
     orange: { bg: 'bg-orange-500/10', text: 'text-orange-400', bar: 'bg-orange-500', border: 'border-orange-500/30', iconBg: 'bg-orange-500/20' },
+    amber: { bg: 'bg-amber-500/10', text: 'text-amber-400', bar: 'bg-amber-500', border: 'border-amber-500/30', iconBg: 'bg-amber-500/20' },
   };
 
   const selectedStoreName = storeId
@@ -361,6 +367,7 @@ export const PaymentReport: React.FC<PaymentReportProps> = ({ businessId, stores
                       <th className="text-right px-3 py-2 font-semibold">UPI</th>
                       <th className="text-right px-3 py-2 font-semibold">Online</th>
                       <th className="text-right px-3 py-2 font-semibold">Card</th>
+                      <th className="text-right px-3 py-2 font-semibold">Credit</th>
                       <th className="text-right px-4 py-2 font-semibold">Total</th>
                     </tr>
                   </thead>
@@ -372,6 +379,7 @@ export const PaymentReport: React.FC<PaymentReportProps> = ({ businessId, stores
                         <td className="text-right px-3 py-2 text-blue-400">{formatINR(day.upi)}</td>
                         <td className="text-right px-3 py-2 text-purple-400">{formatINR(day.online)}</td>
                         <td className="text-right px-3 py-2 text-orange-400">{formatINR(day.card)}</td>
+                        <td className="text-right px-3 py-2 text-amber-400">{formatINR(day.credit || 0)}</td>
                         <td className="text-right px-4 py-2 text-white font-bold">{formatINR(day.total)}</td>
                       </tr>
                     ))}
@@ -382,6 +390,7 @@ export const PaymentReport: React.FC<PaymentReportProps> = ({ businessId, stores
                       <td className="text-right px-3 py-2 text-blue-400">{formatINR(totalUpi)}</td>
                       <td className="text-right px-3 py-2 text-purple-400">{formatINR(totalOnline)}</td>
                       <td className="text-right px-3 py-2 text-orange-400">{formatINR(totalCard)}</td>
+                      <td className="text-right px-3 py-2 text-amber-400">{formatINR(totalCredit)}</td>
                       <td className="text-right px-4 py-2 text-white">{formatINR(grandTotal)}</td>
                     </tr>
                   </tbody>
@@ -405,6 +414,7 @@ export const PaymentReport: React.FC<PaymentReportProps> = ({ businessId, stores
                       <th className="text-right px-3 py-2 font-semibold">UPI</th>
                       <th className="text-right px-3 py-2 font-semibold">Online</th>
                       <th className="text-right px-3 py-2 font-semibold">Card</th>
+                      <th className="text-right px-3 py-2 font-semibold">Credit</th>
                       <th className="text-right px-4 py-2 font-semibold">Total</th>
                     </tr>
                   </thead>
@@ -416,6 +426,7 @@ export const PaymentReport: React.FC<PaymentReportProps> = ({ businessId, stores
                         <td className="text-right px-3 py-2 text-blue-400">{formatINR(store.upi)}</td>
                         <td className="text-right px-3 py-2 text-purple-400">{formatINR(store.online)}</td>
                         <td className="text-right px-3 py-2 text-orange-400">{formatINR(store.card)}</td>
+                        <td className="text-right px-3 py-2 text-amber-400">{formatINR(store.credit || 0)}</td>
                         <td className="text-right px-4 py-2 text-white font-bold">{formatINR(store.total)}</td>
                       </tr>
                     ))}
@@ -426,6 +437,7 @@ export const PaymentReport: React.FC<PaymentReportProps> = ({ businessId, stores
                       <td className="text-right px-3 py-2 text-blue-400">{formatINR(totalUpi)}</td>
                       <td className="text-right px-3 py-2 text-purple-400">{formatINR(totalOnline)}</td>
                       <td className="text-right px-3 py-2 text-orange-400">{formatINR(totalCard)}</td>
+                      <td className="text-right px-3 py-2 text-amber-400">{formatINR(totalCredit)}</td>
                       <td className="text-right px-4 py-2 text-white">{formatINR(grandTotal)}</td>
                     </tr>
                   </tbody>

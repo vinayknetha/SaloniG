@@ -31,6 +31,8 @@ export enum PaymentMethod {
   CASH = 'CASH',
   ONLINE = 'ONLINE',
   UPI = 'UPI',
+  CARD = 'CARD',
+  CREDIT = 'CREDIT',
   NO_SHOW = 'NO_SHOW'
 }
 
