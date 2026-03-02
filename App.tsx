@@ -54,12 +54,14 @@ import { PaymentReport } from './components/PaymentReport';
 import { OwnerDailyReport } from './components/OwnerDailyReport';
 import { ExpensesReport } from './components/ExpensesReport';
 import { StaffAdvanceReport } from './components/StaffAdvanceReport';
+import { StaffPerformanceReport } from './components/StaffPerformanceReport';
+import { ClientDirectory } from './components/ClientDirectory';
 import { ShiftSummaryModal } from './components/ShiftSummaryModal';
 import { getDeviceFingerprint } from './src/utils/deviceFingerprint';
 import { hasSkippedPasscodeSetup, saveRecognizedUser, getRecognizedUser, clearRecognizedUser } from './src/utils/passcodePersistence';
 import type { ImpersonationState } from './src/utils/authPersistence';
 
-type ViewMode = 'dashboard' | 'history' | 'activity' | 'work' | 'stores' | 'staff' | 'cash' | 'cashAdvances' | 'storeExpenses' | 'appointments' | 'storeOpen' | 'superadmin' | 'settings' | 'liveTracking' | 'services' | 'servicesCatalog' | 'productsCatalog' | 'products' | 'profile' | 'help' | 'staffDailySummary' | 'paymentReport' | 'ownerDailyReport' | 'expensesReport' | 'staffAdvanceReport';
+type ViewMode = 'dashboard' | 'history' | 'activity' | 'work' | 'stores' | 'staff' | 'cash' | 'cashAdvances' | 'storeExpenses' | 'appointments' | 'storeOpen' | 'superadmin' | 'settings' | 'liveTracking' | 'services' | 'servicesCatalog' | 'productsCatalog' | 'products' | 'profile' | 'help' | 'staffDailySummary' | 'paymentReport' | 'ownerDailyReport' | 'expensesReport' | 'staffAdvanceReport' | 'staffPerformanceReport' | 'clientDirectory';
 type AppMode = 'landing' | 'staff' | 'client' | 'kiosk' | 'register';
 type AuthView = 'login' | 'forgot-password' | 'reset-password' | 'accept-invite' | 'signup';
 
@@ -2787,6 +2789,20 @@ const App: React.FC = () => {
              <StaffAdvanceReport
                 businessId={barber.currentUser?.businessId}
                 stores={barber.stores}
+                onBack={() => setViewMode('dashboard')}
+             />
+        ) : viewMode === 'staffPerformanceReport' && isOwner ? (
+             <StaffPerformanceReport
+                businessId={barber.currentUser?.businessId}
+                stores={barber.stores}
+                staff={barber.staff}
+                onBack={() => setViewMode('dashboard')}
+             />
+        ) : viewMode === 'clientDirectory' && isOwner ? (
+             <ClientDirectory
+                businessId={barber.currentUser?.businessId}
+                stores={barber.stores}
+                staff={barber.staff}
                 onBack={() => setViewMode('dashboard')}
              />
         ) : viewMode === 'activity' ? (

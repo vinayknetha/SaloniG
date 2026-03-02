@@ -5093,6 +5093,63 @@ app.get('/api/reports/staff-advances', async (req, res) => {
   }
 });
 
+// Staff Performance Report
+app.get('/api/reports/staff-performance', async (req, res) => {
+  try {
+    const { staffId, businessId, startDate, endDate, storeId } = req.query;
+    if (!staffId || !businessId) {
+      return sendBadRequest(res, 'staffId and businessId are required');
+    }
+
+    const now = new Date();
+    const defaultStart = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
+    const defaultEnd = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+
+    let btz = 'Asia/Kolkata';
+    try { btz = await timezoneService.getBusinessTimezone(businessId as string); } catch {}
+
+    const result = await pool.query(
+      `SELECT * FROM get_staff_performance_report($1, $2, $3::date, $4::date, $5, $6)`,
+      [staffId, businessId, startDate || defaultStart, endDate || defaultEnd, storeId || null, btz]
+    );
+
+    const row = result.rows[0];
+    if (!row) {
+      return sendSuccess(res, {
+        totalSessions: 0, totalRevenue: 0, totalTips: 0, avgTicket: 0,
+        uniqueClients: 0, activeDays: 0,
+        cashAmount: 0, upiAmount: 0, onlineAmount: 0, cardAmount: 0,
+        walkInCount: 0, bookingCount: 0,
+        servicesBreakdown: [], dailyData: [],
+        attendanceSummary: { daysPresent: 0, totalHours: 0, avgHoursPerDay: 0, lateCount: 0, onTimeCount: 0, earlyDepartureCount: 0 },
+        recentSessions: [],
+      });
+    }
+
+    sendSuccess(res, {
+      totalSessions: row.total_sessions || 0,
+      totalRevenue: parseFloat(row.total_revenue) || 0,
+      totalTips: parseFloat(row.total_tips) || 0,
+      avgTicket: parseFloat(row.avg_ticket) || 0,
+      uniqueClients: row.unique_clients || 0,
+      activeDays: row.active_days || 0,
+      cashAmount: parseFloat(row.cash_amount) || 0,
+      upiAmount: parseFloat(row.upi_amount) || 0,
+      onlineAmount: parseFloat(row.online_amount) || 0,
+      cardAmount: parseFloat(row.card_amount) || 0,
+      walkInCount: row.walk_in_count || 0,
+      bookingCount: row.booking_count || 0,
+      servicesBreakdown: row.services_breakdown || [],
+      dailyData: row.daily_data || [],
+      attendanceSummary: row.attendance_summary || { daysPresent: 0, totalHours: 0, avgHoursPerDay: 0, lateCount: 0, onTimeCount: 0, earlyDepartureCount: 0 },
+      recentSessions: row.recent_sessions || [],
+    });
+  } catch (error) {
+    console.error('Error fetching staff performance report:', error);
+    sendInternalError(res, 'Failed to fetch staff performance report');
+  }
+});
+
 // Customer lookup by phone (for returning customer detection)
 app.get('/api/customers/lookup', async (req, res) => {
   try {
@@ -5201,6 +5258,28 @@ app.get('/api/customers/lookup', async (req, res) => {
 });
 
 // ============= CLIENT PROFILE API ENDPOINTS =============
+
+// Client summary stats (must be before :phone route)
+app.get('/api/clients/summary-stats', async (req, res) => {
+  try {
+    const { businessId } = req.query;
+    if (!businessId) {
+      return res.status(400).json({ error: 'businessId is required' });
+    }
+    const result = await pool.query(`
+      SELECT
+        COUNT(*)::int as total_clients,
+        COUNT(*) FILTER (WHERE last_visit_date >= CURRENT_DATE - INTERVAL '30 days')::int as active_clients,
+        COUNT(*) FILTER (WHERE created_at >= date_trunc('month', CURRENT_DATE))::int as new_this_month,
+        COUNT(*) FILTER (WHERE is_vip = true)::int as vip_count
+      FROM client_profiles WHERE business_id = $1
+    `, [businessId]);
+    res.json({ data: result.rows[0] });
+  } catch (error) {
+    console.error('Error fetching client summary stats:', error);
+    res.status(500).json({ error: 'Failed to fetch summary stats' });
+  }
+});
 
 // Get client profile by phone
 app.get('/api/clients/:phone', async (req, res) => {
@@ -5898,12 +5977,15 @@ app.post('/api/client-tags', async (req, res) => {
 // Search clients
 app.get('/api/clients', async (req, res) => {
   try {
-    const { search, status, isVip, businessId, limit = 20, offset = 0 } = req.query;
+    const { search, status, isVip, businessId, limit = 20, offset = 0,
+            gender, minVisits, maxVisits, lapsedDays, tagId, primaryStoreId,
+            sortBy, sortOrder } = req.query;
 
     let query = `
       SELECT
         cp.*,
-        s.full_name as "preferredStaffName"
+        s.full_name as "preferredStaffName",
+        COUNT(*) OVER() as total_count
       FROM client_profiles cp
       LEFT JOIN staff s ON cp.preferred_staff_id = s.staff_id
       WHERE 1=1
@@ -5931,13 +6013,71 @@ app.get('/api/clients', async (req, res) => {
       query += ` AND cp.is_vip = true`;
     }
 
-    query += ` ORDER BY cp.last_visit_date DESC NULLS LAST`;
+    if (gender) {
+      query += ` AND cp.gender ILIKE $${paramIndex++}`;
+      params.push(gender);
+    }
+
+    if (minVisits) {
+      query += ` AND cp.total_visits >= $${paramIndex++}`;
+      params.push(Number(minVisits));
+    }
+
+    if (maxVisits) {
+      query += ` AND cp.total_visits <= $${paramIndex++}`;
+      params.push(Number(maxVisits));
+    }
+
+    if (lapsedDays) {
+      query += ` AND cp.days_since_last_visit >= $${paramIndex++}`;
+      params.push(Number(lapsedDays));
+    }
+
+    if (tagId) {
+      query += ` AND cp.client_phone IN (SELECT client_phone FROM client_tag_assignments WHERE tag_id = $${paramIndex++})`;
+      params.push(tagId);
+    }
+
+    if (primaryStoreId) {
+      query += ` AND cp.primary_store_id = $${paramIndex++}`;
+      params.push(primaryStoreId);
+    }
+
+    // Sort
+    const sortColumnMap: Record<string, string> = {
+      lastVisit: 'cp.last_visit_date DESC NULLS LAST',
+      totalSpent: 'cp.total_spent DESC',
+      totalVisits: 'cp.total_visits DESC',
+      name: 'cp.client_name ASC NULLS LAST',
+      loyaltyPoints: 'cp.loyalty_points DESC',
+      daysSinceLastVisit: 'cp.days_since_last_visit DESC NULLS LAST',
+    };
+    const order = sortOrder === 'asc' ? 'ASC' : sortOrder === 'desc' ? 'DESC' : null;
+    let orderClause = sortColumnMap[(sortBy as string)] || sortColumnMap.lastVisit;
+    // Override direction if explicitly specified
+    if (order && sortBy) {
+      const colMap: Record<string, string> = {
+        lastVisit: 'cp.last_visit_date',
+        totalSpent: 'cp.total_spent',
+        totalVisits: 'cp.total_visits',
+        name: 'cp.client_name',
+        loyaltyPoints: 'cp.loyalty_points',
+        daysSinceLastVisit: 'cp.days_since_last_visit',
+      };
+      const col = colMap[(sortBy as string)] || 'cp.last_visit_date';
+      orderClause = `${col} ${order} NULLS LAST`;
+    }
+
+    query += ` ORDER BY ${orderClause}`;
     query += ` LIMIT $${paramIndex++} OFFSET $${paramIndex++}`;
     params.push(limit, offset);
 
     const result = await pool.query(query, params);
+    const totalCount = result.rows.length > 0 ? parseInt(result.rows[0].total_count) : 0;
+    // Remove total_count from each row
+    const data = result.rows.map(({ total_count, ...rest }: any) => rest);
 
-    res.json({ data: result.rows });
+    res.json({ data, totalCount });
   } catch (error) {
     console.error('Error searching clients:', error);
     res.status(500).json({ error: 'Failed to search clients' });
