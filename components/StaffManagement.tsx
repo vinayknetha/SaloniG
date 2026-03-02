@@ -114,6 +114,10 @@ interface StaffFormData {
   commissionEnabled: boolean;
   commissionPercentage: string;
   commissionType: CommissionType;
+  commissionTarget: string;
+  commissionRateAboveTarget: string;
+  commissionRateBelowTarget: string;
+  revenueSharePercentage: string;
   tipEligible: boolean;
   tipPoolParticipant: boolean;
   bankName: string;
@@ -160,6 +164,10 @@ const initialFormData: StaffFormData = {
   commissionEnabled: true,
   commissionPercentage: '',
   commissionType: 'percentage_of_service',
+  commissionTarget: '',
+  commissionRateAboveTarget: '',
+  commissionRateBelowTarget: '',
+  revenueSharePercentage: '',
   tipEligible: true,
   tipPoolParticipant: false,
   bankName: '',
@@ -516,6 +524,10 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({ staff, stores,
       commissionEnabled: employee.commissionEnabled ?? true,
       commissionPercentage: employee.commissionPercentage?.toString() || '',
       commissionType: employee.commissionType || 'percentage_of_service',
+      commissionTarget: employee.commissionTarget?.toString() || '',
+      commissionRateAboveTarget: employee.commissionRateAboveTarget?.toString() || '',
+      commissionRateBelowTarget: employee.commissionRateBelowTarget?.toString() || '',
+      revenueSharePercentage: employee.revenueSharePercentage?.toString() || '',
       tipEligible: employee.tipEligible ?? true,
       tipPoolParticipant: employee.tipPoolParticipant ?? false,
       bankName: employee.bankName || '',
@@ -701,6 +713,10 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({ staff, stores,
         commissionEnabled: formData.commissionEnabled,
         commissionPercentage: formData.commissionPercentage ? parseFloat(formData.commissionPercentage) : undefined,
         commissionType: formData.commissionType,
+        commissionTarget: formData.commissionTarget ? parseFloat(formData.commissionTarget) : undefined,
+        commissionRateAboveTarget: formData.commissionRateAboveTarget ? parseFloat(formData.commissionRateAboveTarget) : undefined,
+        commissionRateBelowTarget: formData.commissionRateBelowTarget ? parseFloat(formData.commissionRateBelowTarget) : undefined,
+        revenueSharePercentage: formData.revenueSharePercentage ? parseFloat(formData.revenueSharePercentage) : undefined,
         tipEligible: formData.tipEligible,
         tipPoolParticipant: formData.tipPoolParticipant,
         bankName: formData.bankName || undefined,
@@ -771,6 +787,10 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({ staff, stores,
         commissionEnabled: formData.commissionEnabled,
         commissionPercentage: formData.commissionPercentage ? parseFloat(formData.commissionPercentage) : undefined,
         commissionType: formData.commissionType,
+        commissionTarget: formData.commissionTarget ? parseFloat(formData.commissionTarget) : undefined,
+        commissionRateAboveTarget: formData.commissionRateAboveTarget ? parseFloat(formData.commissionRateAboveTarget) : undefined,
+        commissionRateBelowTarget: formData.commissionRateBelowTarget ? parseFloat(formData.commissionRateBelowTarget) : undefined,
+        revenueSharePercentage: formData.revenueSharePercentage ? parseFloat(formData.revenueSharePercentage) : undefined,
         tipEligible: formData.tipEligible,
         tipPoolParticipant: formData.tipPoolParticipant,
         bankName: formData.bankName || undefined,
@@ -1526,44 +1546,140 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({ staff, stores,
                 </div>
               )}
             </div>
-            <div className="bg-slate-800/50 border border-slate-700 rounded-xl p-4 space-y-4">
-              <div className="flex items-center justify-between">
-                <label className="text-sm font-bold text-white">Commission Enabled</label>
-                <button
-                  type="button"
-                  onClick={() => setFormData({...formData, commissionEnabled: !formData.commissionEnabled})}
-                  className={`w-12 h-6 rounded-full transition-all ${formData.commissionEnabled ? 'bg-indigo-600' : 'bg-slate-700'}`}
-                >
-                  <div className={`w-5 h-5 bg-white rounded-full transition-transform ${formData.commissionEnabled ? 'translate-x-6' : 'translate-x-0.5'}`} />
-                </button>
-              </div>
-              {formData.commissionEnabled && (
+            {formData.payType === 'commission_only' ? (
+              <div className="bg-slate-800/50 border border-slate-700 rounded-xl p-4 space-y-4">
+                <h3 className="text-sm font-bold text-white">Revenue Sharing</h3>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div>
-                    <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Commission Type</label>
-                    <select
-                      value={formData.commissionType}
-                      onChange={e => setFormData({...formData, commissionType: e.target.value as CommissionType})}
-                      className="w-full bg-slate-900 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none"
-                    >
-                      {COMMISSION_TYPES.map(c => <option key={c.value} value={c.value}>{c.label}</option>)}
-                    </select>
-                  </div>
-                  <div>
-                    <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Commission %</label>
+                    <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Staff Share (%)</label>
                     <input
                       type="number"
                       min="0"
                       max="100"
-                      value={formData.commissionPercentage}
-                      onChange={e => setFormData({...formData, commissionPercentage: e.target.value})}
+                      value={formData.revenueSharePercentage}
+                      onChange={e => setFormData({...formData, revenueSharePercentage: e.target.value})}
                       className="w-full bg-slate-900 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none"
-                      placeholder="10"
+                      placeholder="40"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Owner Share (%)</label>
+                    <input
+                      type="number"
+                      disabled
+                      value={formData.revenueSharePercentage ? (100 - parseFloat(formData.revenueSharePercentage)).toString() : ''}
+                      className="w-full bg-slate-900/50 border border-slate-700 rounded-xl py-3 px-4 text-slate-400 outline-none cursor-not-allowed"
+                      placeholder="60"
                     />
                   </div>
                 </div>
-              )}
-            </div>
+                {formData.revenueSharePercentage && (
+                  <p className="text-xs text-emerald-400">
+                    Staff {formData.revenueSharePercentage}% / Owner {100 - parseFloat(formData.revenueSharePercentage)}%
+                  </p>
+                )}
+              </div>
+            ) : (
+              <>
+                <div className="bg-slate-800/50 border border-slate-700 rounded-xl p-4 space-y-4">
+                  <div className="flex items-center justify-between">
+                    <label className="text-sm font-bold text-white">Commission Enabled</label>
+                    <button
+                      type="button"
+                      onClick={() => setFormData({...formData, commissionEnabled: !formData.commissionEnabled})}
+                      className={`w-12 h-6 rounded-full transition-all ${formData.commissionEnabled ? 'bg-indigo-600' : 'bg-slate-700'}`}
+                    >
+                      <div className={`w-5 h-5 bg-white rounded-full transition-transform ${formData.commissionEnabled ? 'translate-x-6' : 'translate-x-0.5'}`} />
+                    </button>
+                  </div>
+                  {formData.commissionEnabled && (
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <div>
+                        <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Commission Type</label>
+                        <select
+                          value={formData.commissionType}
+                          onChange={e => setFormData({...formData, commissionType: e.target.value as CommissionType})}
+                          className="w-full bg-slate-900 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none"
+                        >
+                          {COMMISSION_TYPES.map(c => <option key={c.value} value={c.value}>{c.label}</option>)}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Default Commission %</label>
+                        <input
+                          type="number"
+                          min="0"
+                          max="100"
+                          value={formData.commissionPercentage}
+                          onChange={e => setFormData({...formData, commissionPercentage: e.target.value})}
+                          className="w-full bg-slate-900 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none"
+                          placeholder="10"
+                        />
+                        <p className="text-xs text-slate-500 mt-1">Used when no target is set</p>
+                      </div>
+                    </div>
+                  )}
+                </div>
+                {formData.commissionEnabled && (
+                  <div className="bg-slate-800/50 border border-slate-700 rounded-xl p-4 space-y-4">
+                    <h3 className="text-sm font-bold text-white">Target-Based Commission</h3>
+                    <div>
+                      <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Monthly Target (₹)</label>
+                      <input
+                        type="number"
+                        min="0"
+                        value={formData.commissionTarget}
+                        onChange={e => setFormData({...formData, commissionTarget: e.target.value})}
+                        className="w-full bg-slate-900 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none"
+                        placeholder="60000"
+                      />
+                      {formData.baseSalary && parseFloat(formData.baseSalary) > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setFormData({...formData, commissionTarget: (parseFloat(formData.baseSalary) * 4).toString()})}
+                          className="text-xs text-indigo-400 hover:text-indigo-300 mt-1"
+                        >
+                          Suggest: Salary × 4 = ₹{(parseFloat(formData.baseSalary) * 4).toLocaleString('en-IN')}
+                        </button>
+                      )}
+                    </div>
+                    {formData.commissionTarget && (
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div>
+                          <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Rate Above Target (%)</label>
+                          <input
+                            type="number"
+                            min="0"
+                            max="100"
+                            value={formData.commissionRateAboveTarget}
+                            onChange={e => setFormData({...formData, commissionRateAboveTarget: e.target.value})}
+                            className="w-full bg-slate-900 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none"
+                            placeholder="10"
+                          />
+                        </div>
+                        <div>
+                          <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Rate Below Target (%)</label>
+                          <input
+                            type="number"
+                            min="0"
+                            max="100"
+                            value={formData.commissionRateBelowTarget}
+                            onChange={e => setFormData({...formData, commissionRateBelowTarget: e.target.value})}
+                            className="w-full bg-slate-900 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none"
+                            placeholder="5"
+                          />
+                        </div>
+                      </div>
+                    )}
+                    {formData.commissionTarget && formData.commissionRateAboveTarget && formData.commissionRateBelowTarget && (
+                      <p className="text-xs text-emerald-400">
+                        Target ₹{parseFloat(formData.commissionTarget).toLocaleString('en-IN')} | Hit: {formData.commissionRateAboveTarget}% / Miss: {formData.commissionRateBelowTarget}%
+                      </p>
+                    )}
+                  </div>
+                )}
+              </>
+            )}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="flex items-center justify-between bg-slate-800/50 border border-slate-700 rounded-xl p-4">
                 <label className="text-sm font-bold text-white">Tip Eligible</label>
@@ -1915,7 +2031,17 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({ staff, stores,
               <span className="font-mono">₹{employee.baseSalary.toLocaleString('en-IN')}/mo</span>
             </div>
           ) : null}
-          {employee.commissionPercentage ? (
+          {employee.payType === 'commission_only' && employee.revenueSharePercentage ? (
+            <div className="flex items-center gap-2 text-emerald-400">
+              <Award className="w-4 h-4" />
+              <span>Revenue: {employee.revenueSharePercentage}% staff / {100 - employee.revenueSharePercentage}% owner</span>
+            </div>
+          ) : employee.commissionTarget ? (
+            <div className="flex items-center gap-2 text-green-400">
+              <Award className="w-4 h-4" />
+              <span>Target: ₹{Number(employee.commissionTarget).toLocaleString('en-IN')} | {employee.commissionRateAboveTarget}% / {employee.commissionRateBelowTarget}%</span>
+            </div>
+          ) : employee.commissionPercentage ? (
             <div className="flex items-center gap-2 text-green-400">
               <Award className="w-4 h-4" />
               <span>{employee.commissionPercentage}% commission</span>

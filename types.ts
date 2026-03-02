@@ -173,7 +173,11 @@ export interface Employee {
   commissionEnabled?: boolean;
   commissionPercentage?: number;
   commissionType?: CommissionType;
-  
+  commissionTarget?: number;
+  commissionRateAboveTarget?: number;
+  commissionRateBelowTarget?: number;
+  revenueSharePercentage?: number;
+
   tipEligible?: boolean;
   tipPoolParticipant?: boolean;
   
