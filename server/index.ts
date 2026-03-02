@@ -4766,8 +4766,8 @@ app.get('/api/dashboard/today-summary', async (req, res) => {
         SELECT COUNT(DISTINCT ecr.staff_id)::int as count
         FROM employee_clock_records ecr
         JOIN staff s ON s.staff_id = ecr.staff_id
-        WHERE s.business_id = $1 AND ecr.status = 'clocked_in' AND ecr.clock_date = $2::date
-      `, [businessId, today]),
+        WHERE s.business_id = $1 AND ecr.status = 'clocked_in' AND ecr.clock_out_time IS NULL
+      `, [businessId]),
       pool.query(`
         SELECT COUNT(*)::int as count FROM stores
         WHERE business_id = $1 AND is_active = true
@@ -9057,6 +9057,187 @@ app.get('/api/galla/daily', async (req, res) => {
   } catch (error) {
     console.error('Error fetching galla daily records:', error);
     res.status(500).json({ error: 'Failed to fetch galla records' });
+  }
+});
+
+// Unified Galla Dashboard — single-screen cash register view for a store+date
+app.get('/api/galla/dashboard', async (req, res) => {
+  try {
+    const { storeId, date, businessId } = req.query;
+    if (!storeId) {
+      return res.status(400).json({ error: 'storeId is required' });
+    }
+
+    // Resolve business date
+    let today: string;
+    let btz: string;
+    if (date && /^\d{4}-\d{2}-\d{2}$/.test(date as string)) {
+      today = date as string;
+    } else {
+      const bizDate = await timezoneService.getBusinessDateAndNow(storeId as string);
+      today = bizDate.today;
+    }
+    // Get timezone
+    const storeRow = await pool.query('SELECT business_id, store_name FROM stores WHERE store_id = $1', [storeId]);
+    const storeBizId = storeRow.rows[0]?.business_id;
+    const storeName = storeRow.rows[0]?.store_name || '';
+    btz = storeBizId
+      ? await timezoneService.getBusinessTimezone(storeBizId)
+      : 'Asia/Kolkata';
+
+    // 6 parallel queries
+    const [opsResult, serviceCashResult, productCashResult, cashInResult, cashOutResult, advancesResult] = await Promise.all([
+      // 1. Store daily operations
+      pool.query(`
+        SELECT sdo.opening_cash, sdo.status, sdo.opened_at, sdo.closed_at,
+               sdo.actual_closing_balance, sdo.cash_variance,
+               COALESCE(
+                 NULLIF(opened_staff.full_name, ''),
+                 NULLIF(opened_user.display_name, ''),
+                 NULLIF(TRIM(CONCAT(COALESCE(opened_user.first_name, ''), ' ', COALESCE(opened_user.last_name, ''))), '')
+               ) as opened_by_name,
+               COALESCE(
+                 NULLIF(closed_staff.full_name, ''),
+                 NULLIF(closed_user.display_name, ''),
+                 NULLIF(TRIM(CONCAT(COALESCE(closed_user.first_name, ''), ' ', COALESCE(closed_user.last_name, ''))), '')
+               ) as closed_by_name
+        FROM store_daily_operations sdo
+        LEFT JOIN staff opened_staff ON opened_staff.staff_id = sdo.opened_by
+        LEFT JOIN users opened_user ON opened_user.user_id = COALESCE(opened_staff.user_id, sdo.opened_by)
+        LEFT JOIN staff closed_staff ON closed_staff.staff_id = sdo.closed_by
+        LEFT JOIN users closed_user ON closed_user.user_id = COALESCE(closed_staff.user_id, sdo.closed_by)
+        WHERE sdo.store_id = $1 AND sdo.operation_date = $2
+      `, [storeId, today]),
+
+      // 2. Service cash (timezone-aware)
+      pool.query(`
+        SELECT COALESCE(SUM(
+          CASE
+            WHEN split_payments IS NOT NULL THEN COALESCE((split_payments->>'CASH')::numeric, 0)
+            WHEN payment_method = 'CASH' THEN total_amount + COALESCE(tip_amount, 0)
+            ELSE 0
+          END
+        ), 0) as total_cash
+        FROM service_history
+        WHERE store_id = $1 AND DATE(end_time AT TIME ZONE 'UTC' AT TIME ZONE $3) = $2::date AND is_deleted = false
+      `, [storeId, today, btz]),
+
+      // 3. Product sales cash
+      pool.query(`
+        SELECT COALESCE(SUM(
+          CASE
+            WHEN split_payments IS NOT NULL THEN COALESCE((split_payments->>'CASH')::numeric, 0)
+            WHEN payment_method = 'CASH' THEN total_amount
+            ELSE 0
+          END
+        ), 0) as total_cash
+        FROM product_sales
+        WHERE store_id = $1 AND DATE(sale_date AT TIME ZONE 'UTC' AT TIME ZONE $3) = $2::date
+          AND status != 'voided'
+      `, [storeId, today, btz]),
+
+      // 4. Cash-in items
+      pool.query(`
+        SELECT category, amount, description
+        FROM cash_ops
+        WHERE store_id = $1 AND type = 'IN' AND date = $2
+        ORDER BY created_at
+      `, [storeId, today]),
+
+      // 5. Cash-out items (expenses + deposits)
+      pool.query(`
+        SELECT category, amount, description
+        FROM cash_ops
+        WHERE store_id = $1 AND type = 'OUT' AND date = $2
+        ORDER BY created_at
+      `, [storeId, today]),
+
+      // 6. Approved cash advances (timezone-aware)
+      pool.query(`
+        SELECT requester_name, amount, reason
+        FROM cash_requests
+        WHERE store_id = $1 AND status = 'APPROVED'
+          AND DATE(to_timestamp(processed_at / 1000) AT TIME ZONE 'UTC' AT TIME ZONE $3) = $2::date
+        ORDER BY processed_at
+      `, [storeId, today, btz]),
+    ]);
+
+    // Parse operations
+    const ops = opsResult.rows[0];
+    const status = ops ? (ops.closed_at ? 'closed' : 'opened') : 'not_opened';
+    const openingCash = parseFloat(ops?.opening_cash || 0);
+
+    // Parse totals
+    const serviceCash = parseFloat(serviceCashResult.rows[0]?.total_cash || 0);
+    const productCash = parseFloat(productCashResult.rows[0]?.total_cash || 0);
+
+    // Cash-in items
+    const cashInItems = cashInResult.rows.map(r => ({
+      category: r.category || 'Other',
+      amount: parseFloat(r.amount),
+      description: r.description || '',
+    }));
+    const cashIn = cashInItems.reduce((s, i) => s + i.amount, 0);
+
+    // Cash-out: split into deposits vs expenses
+    const depositItems: { category: string; amount: number; description: string }[] = [];
+    const expenseItems: { category: string; amount: number; description: string }[] = [];
+    for (const r of cashOutResult.rows) {
+      const cat = (r.category || '').toLowerCase();
+      const item = {
+        category: r.category || 'Other',
+        amount: parseFloat(r.amount),
+        description: r.description || '',
+      };
+      if (cat.includes('deposit') || cat.includes('bank')) {
+        depositItems.push(item);
+      } else {
+        expenseItems.push(item);
+      }
+    }
+    const deposits = depositItems.reduce((s, i) => s + i.amount, 0);
+    const expenses = expenseItems.reduce((s, i) => s + i.amount, 0);
+
+    // Advances
+    const advanceItems = advancesResult.rows.map(r => ({
+      staffName: r.requester_name || 'Unknown',
+      amount: parseFloat(r.amount),
+      reason: r.reason || '',
+    }));
+    const advances = advanceItems.reduce((s, i) => s + i.amount, 0);
+
+    // Expected closing
+    const expectedClosing = openingCash + serviceCash + productCash + cashIn - expenses - advances - deposits;
+    const actualClosing = ops?.actual_closing_balance != null ? parseFloat(ops.actual_closing_balance) : null;
+    const variance = ops?.cash_variance != null ? parseFloat(ops.cash_variance) : (actualClosing != null ? actualClosing - expectedClosing : null);
+
+    res.json({
+      date: today,
+      storeId,
+      storeName,
+      status,
+      openedAt: ops?.opened_at || null,
+      openedBy: ops?.opened_by_name || null,
+      closedAt: ops?.closed_at || null,
+      closedBy: ops?.closed_by_name || null,
+      openingCash,
+      serviceCash,
+      productCash,
+      cashIn,
+      cashInItems,
+      expenses,
+      expenseItems,
+      advances,
+      advanceItems,
+      deposits,
+      depositItems,
+      expectedClosing,
+      actualClosing,
+      variance,
+    });
+  } catch (error) {
+    console.error('Error fetching galla dashboard:', error);
+    res.status(500).json({ error: 'Failed to fetch galla dashboard data' });
   }
 });
 

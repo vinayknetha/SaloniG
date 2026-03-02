@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { ActiveSession, Employee, Store, PaymentMethod, CashRequest, CashOp } from '../types';
 import { formatCurrency } from '../constants';
 import { isSameDay } from '../utils/date';
-import { Banknote, Calendar, ChevronLeft, ChevronRight, TrendingUp, Wallet, Building2, User, ArrowRight, HandCoins, ArrowDownCircle, ArrowUpCircle, Plus, Check, X, AlertCircle, Lock, Eye, Clock, Loader2, CreditCard, Smartphone, Search, ChevronDown, ChevronUp } from 'lucide-react';
+import { Banknote, Calendar, ChevronLeft, ChevronRight, TrendingUp, TrendingDown, Wallet, Building2, User, ArrowRight, HandCoins, ArrowDownCircle, ArrowUpCircle, Plus, Check, X, AlertCircle, Lock, Eye, Clock, Loader2, CreditCard, Smartphone, Search, ChevronDown, ChevronUp, BookOpen, Minus } from 'lucide-react';
 import { useToast } from '../src/contexts';
 import { useRoleBasedFiltering } from '../src/hooks/useRoleBasedFiltering';
 import { useTimezone } from '../src/hooks';
@@ -18,7 +18,40 @@ interface CashManagementProps {
   onRequestAdvance: (req: CashRequest) => void;
   onProcessRequest: (reqId: string, status: 'APPROVED' | 'REJECTED') => void;
   onAddOp: (op: CashOp) => void;
-  initialTab?: 'overview' | 'advances' | 'expenses';
+  initialTab?: 'overview' | 'advances' | 'expenses' | 'galla';
+}
+
+interface GallaDashboardData {
+  date: string;
+  storeId: string;
+  storeName: string;
+  status: 'opened' | 'closed' | 'not_opened';
+  openedAt: string | null;
+  openedBy: string | null;
+  closedAt: string | null;
+  closedBy: string | null;
+  openingCash: number;
+  serviceCash: number;
+  productCash: number;
+  cashIn: number;
+  cashInItems: { category: string; amount: number; description: string }[];
+  expenses: number;
+  expenseItems: { category: string; amount: number; description: string }[];
+  advances: number;
+  advanceItems: { staffName: string; amount: number; reason: string }[];
+  deposits: number;
+  depositItems: { category: string; amount: number; description: string }[];
+  expectedClosing: number;
+  actualClosing: number | null;
+  variance: number | null;
+}
+
+interface GallaHistoryRow {
+  operationDate: string;
+  openingCash: number | null;
+  closingCash: number | null;
+  cashVariance: number | null;
+  status: string;
 }
 
 export const CashManagement: React.FC<CashManagementProps> = ({
@@ -28,7 +61,7 @@ export const CashManagement: React.FC<CashManagementProps> = ({
   const { t } = useTranslation(['cash', 'common']);
   const toast = useToast();
   const { tz } = useTimezone();
-  const [activeTab, setActiveTab] = useState<'overview' | 'advances' | 'expenses'>(initialTab || 'overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'advances' | 'expenses' | 'galla'>(initialTab || 'overview');
   const [selectedDate, setSelectedDate] = useState(new Date());
   const [selectedStoreId, setSelectedStoreId] = useState<string | null>(null);
   const [history, setHistory] = useState<ActiveSession[]>([]);
@@ -46,6 +79,13 @@ export const CashManagement: React.FC<CashManagementProps> = ({
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
   const [viewMode, setViewMode] = useState<'flat' | 'hourly'>('flat');
   const [collapsedHours, setCollapsedHours] = useState<Set<string>>(new Set());
+
+  // Galla tab state
+  const [gallaData, setGallaData] = useState<GallaDashboardData | null>(null);
+  const [gallaLoading, setGallaLoading] = useState(false);
+  const [gallaHistory, setGallaHistory] = useState<GallaHistoryRow[]>([]);
+  const [gallaHistoryLoading, setGallaHistoryLoading] = useState(false);
+  const [expandedGallaRow, setExpandedGallaRow] = useState<string | null>(null);
 
   // Forms
   // Handle receipt view - fetch from DB API (read-only, never creates)
@@ -168,6 +208,37 @@ export const CashManagement: React.FC<CashManagementProps> = ({
     };
     fetchAll();
   }, [showAggregate, stores, selectedDate]);
+
+  // Galla tab data fetching
+  useEffect(() => {
+    if (activeTab !== 'galla' || !selectedStoreId) return;
+    const dateStr = `${selectedDate.getFullYear()}-${String(selectedDate.getMonth() + 1).padStart(2, '0')}-${String(selectedDate.getDate()).padStart(2, '0')}`;
+    setGallaLoading(true);
+    const params = new URLSearchParams({ storeId: selectedStoreId, date: dateStr });
+    if (currentUser.businessId) params.set('businessId', currentUser.businessId);
+    fetch(`/api/galla/dashboard?${params}`)
+      .then(res => res.ok ? res.json() : null)
+      .then(json => setGallaData(json))
+      .catch(() => setGallaData(null))
+      .finally(() => setGallaLoading(false));
+  }, [activeTab, selectedStoreId, selectedDate, currentUser.businessId]);
+
+  useEffect(() => {
+    if (activeTab !== 'galla' || !selectedStoreId) return;
+    setGallaHistoryLoading(true);
+    const today = new Date();
+    const end = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+    const start7 = new Date(today);
+    start7.setDate(start7.getDate() - 6);
+    const start = `${start7.getFullYear()}-${String(start7.getMonth() + 1).padStart(2, '0')}-${String(start7.getDate()).padStart(2, '0')}`;
+    const params = new URLSearchParams({ storeId: selectedStoreId, startDate: start, endDate: end });
+    if (currentUser.businessId) params.set('businessId', currentUser.businessId);
+    fetch(`/api/store-operations/history?${params}`)
+      .then(res => res.ok ? res.json() : { data: [] })
+      .then(json => setGallaHistory(json.data || []))
+      .catch(() => setGallaHistory([]))
+      .finally(() => setGallaHistoryLoading(false));
+  }, [activeTab, selectedStoreId, currentUser.businessId]);
 
   // Check if there are other approvers (managers/owners/shop_incharge) in the system besides current user
   const otherApprovers = useMemo(() => {
@@ -634,7 +705,8 @@ export const CashManagement: React.FC<CashManagementProps> = ({
          {[
            { id: 'overview', label: t('tabs.dailyOverview'), icon: TrendingUp },
            { id: 'advances', label: t('tabs.cashAdvances'), icon: HandCoins },
-           { id: 'expenses', label: t('tabs.storeExpenses'), icon: Banknote }
+           { id: 'expenses', label: t('tabs.storeExpenses'), icon: Banknote },
+           { id: 'galla', label: 'Galla', icon: BookOpen }
          ].map(tab => (
            <button
              key={tab.id}
@@ -1169,6 +1241,172 @@ export const CashManagement: React.FC<CashManagementProps> = ({
          </div>
       )}
 
+      {/* 4. GALLA TAB */}
+      {activeTab === 'galla' && (
+        <div className="space-y-4">
+          {!selectedStoreId ? (
+            <div className="text-center py-20 text-slate-500">Select a store to view cash register</div>
+          ) : gallaLoading ? (
+            <div className="flex items-center justify-center py-20">
+              <Loader2 className="w-6 h-6 animate-spin text-emerald-400" />
+            </div>
+          ) : !gallaData ? (
+            <div className="text-center py-20 text-slate-500">Unable to load data</div>
+          ) : (
+            <>
+              {/* Status Banner */}
+              {gallaData.status === 'opened' ? (
+                <div className="flex items-center gap-3 px-4 py-3 bg-emerald-950/30 border border-emerald-800/40 rounded-xl">
+                  <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                  <div className="flex-1">
+                    <span className="text-sm font-medium text-emerald-300">Open</span>
+                    {gallaData.openedBy && (
+                      <span className="text-xs text-emerald-400/70 ml-2">
+                        by {gallaData.openedBy} at {gallaData.openedAt ? new Date(gallaData.openedAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) : ''}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              ) : gallaData.status === 'closed' ? (
+                <div className="flex items-center gap-3 px-4 py-3 bg-red-950/20 border border-red-800/30 rounded-xl">
+                  <span className="w-2 h-2 rounded-full bg-red-400" />
+                  <div className="flex-1">
+                    <span className="text-sm font-medium text-red-300">Closed</span>
+                    {gallaData.closedBy && (
+                      <span className="text-xs text-red-400/60 ml-2">
+                        by {gallaData.closedBy} at {gallaData.closedAt ? new Date(gallaData.closedAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) : ''}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              ) : (
+                <div className="flex items-center gap-3 px-4 py-3 bg-slate-800/50 border border-slate-700/50 rounded-xl">
+                  <AlertCircle className="w-4 h-4 text-slate-500" />
+                  <span className="text-sm text-slate-400">Store was not opened on this date</span>
+                </div>
+              )}
+
+              {/* Cash Flow Waterfall */}
+              <div className="bg-slate-900 rounded-xl border border-slate-800 overflow-hidden">
+                {/* Opening Cash */}
+                <GallaWaterfallRow label="Opening Cash" amount={gallaData.openingCash} />
+
+                {/* INFLOWS header */}
+                <div className="px-4 py-2 bg-emerald-950/30 border-y border-slate-800/50">
+                  <span className="text-[11px] font-semibold tracking-wider text-emerald-500 uppercase">Inflows</span>
+                </div>
+
+                <GallaExpandableRow label="Service Revenue (Cash)" amount={gallaData.serviceCash} prefix="+" expanded={expandedGallaRow === 'service'} onToggle={() => setExpandedGallaRow(prev => prev === 'service' ? null : 'service')} hasItems={false} color="text-emerald-400" />
+                <GallaExpandableRow label="Product Sales (Cash)" amount={gallaData.productCash} prefix="+" expanded={expandedGallaRow === 'product'} onToggle={() => setExpandedGallaRow(prev => prev === 'product' ? null : 'product')} hasItems={false} color="text-emerald-400" />
+                <GallaExpandableRow label="Other Cash In" amount={gallaData.cashIn} prefix="+" expanded={expandedGallaRow === 'cashIn'} onToggle={() => setExpandedGallaRow(prev => prev === 'cashIn' ? null : 'cashIn')} hasItems={gallaData.cashInItems.length > 0} color="text-emerald-400">
+                  {gallaData.cashInItems.map((item, i) => (
+                    <GallaSubItem key={i} label={item.category} amount={item.amount} note={item.description} />
+                  ))}
+                </GallaExpandableRow>
+
+                {/* OUTFLOWS header */}
+                <div className="px-4 py-2 bg-red-950/20 border-y border-slate-800/50">
+                  <span className="text-[11px] font-semibold tracking-wider text-red-400 uppercase">Outflows</span>
+                </div>
+
+                <GallaExpandableRow label="Store Expenses" amount={gallaData.expenses} prefix="-" expanded={expandedGallaRow === 'expenses'} onToggle={() => setExpandedGallaRow(prev => prev === 'expenses' ? null : 'expenses')} hasItems={gallaData.expenseItems.length > 0} color="text-red-400">
+                  {gallaData.expenseItems.map((item, i) => (
+                    <GallaSubItem key={i} label={item.category} amount={item.amount} note={item.description} />
+                  ))}
+                </GallaExpandableRow>
+                <GallaExpandableRow label="Staff Advances" amount={gallaData.advances} prefix="-" expanded={expandedGallaRow === 'advances'} onToggle={() => setExpandedGallaRow(prev => prev === 'advances' ? null : 'advances')} hasItems={gallaData.advanceItems.length > 0} color="text-red-400">
+                  {gallaData.advanceItems.map((item, i) => (
+                    <GallaSubItem key={i} label={item.staffName} amount={item.amount} note={item.reason} />
+                  ))}
+                </GallaExpandableRow>
+                <GallaExpandableRow label="Deposits to Bank" amount={gallaData.deposits} prefix="-" expanded={expandedGallaRow === 'deposits'} onToggle={() => setExpandedGallaRow(prev => prev === 'deposits' ? null : 'deposits')} hasItems={gallaData.depositItems.length > 0} color="text-red-400">
+                  {gallaData.depositItems.map((item, i) => (
+                    <GallaSubItem key={i} label={item.category} amount={item.amount} note={item.description} />
+                  ))}
+                </GallaExpandableRow>
+
+                {/* BALANCE header */}
+                <div className="px-4 py-2 bg-slate-800/50 border-y border-slate-800/50">
+                  <span className="text-[11px] font-semibold tracking-wider text-slate-400 uppercase">Balance</span>
+                </div>
+
+                <GallaWaterfallRow label="Expected Closing" amount={gallaData.expectedClosing} bold />
+                {gallaData.status === 'closed' && gallaData.actualClosing != null && (
+                  <>
+                    <GallaWaterfallRow label="Actual Closing" amount={gallaData.actualClosing} bold />
+                    <GallaVarianceRow variance={gallaData.variance} />
+                  </>
+                )}
+              </div>
+
+              {/* 7-Day History */}
+              <div className="mt-6">
+                <h3 className="text-sm font-semibold text-slate-300 mb-3">Recent History (7 days)</h3>
+                {gallaHistoryLoading ? (
+                  <div className="flex justify-center py-6">
+                    <Loader2 className="w-5 h-5 animate-spin text-slate-500" />
+                  </div>
+                ) : gallaHistory.length === 0 ? (
+                  <div className="text-sm text-slate-500 text-center py-6">No history available</div>
+                ) : (
+                  <div className="bg-slate-900 rounded-xl border border-slate-800 overflow-hidden">
+                    <div className="grid grid-cols-[1fr_auto_auto_auto_auto] gap-x-3 px-4 py-2 border-b border-slate-800 text-[11px] text-slate-500 font-medium uppercase tracking-wider">
+                      <span>Date</span>
+                      <span className="text-right">Open</span>
+                      <span className="text-right">Close</span>
+                      <span className="text-right">Var.</span>
+                      <span className="text-right">Status</span>
+                    </div>
+                    {gallaHistory.map(row => {
+                      const v = row.cashVariance != null ? parseFloat(String(row.cashVariance)) : null;
+                      const vColor = v === null ? 'text-slate-500' : v === 0 ? 'text-emerald-400' : Math.abs(v) <= 100 ? 'text-amber-400' : 'text-red-400';
+                      const isClosed = row.status === 'closed';
+                      const dateStr = `${selectedDate.getFullYear()}-${String(selectedDate.getMonth() + 1).padStart(2, '0')}-${String(selectedDate.getDate()).padStart(2, '0')}`;
+                      return (
+                        <button
+                          key={row.operationDate}
+                          onClick={() => {
+                            const parts = row.operationDate.split('-');
+                            setSelectedDate(new Date(parseInt(parts[0]), parseInt(parts[1]) - 1, parseInt(parts[2])));
+                          }}
+                          className={`w-full grid grid-cols-[1fr_auto_auto_auto_auto] gap-x-3 px-4 py-2.5 text-sm hover:bg-slate-800/50 transition-colors border-b border-slate-800/50 last:border-b-0 ${
+                            row.operationDate === dateStr ? 'bg-emerald-950/20' : ''
+                          }`}
+                        >
+                          <span className="text-left text-slate-300">
+                            {new Date(row.operationDate + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}
+                          </span>
+                          <span className="text-right tabular-nums text-slate-400">
+                            {row.openingCash != null ? formatCurrency(parseFloat(String(row.openingCash))) : '—'}
+                          </span>
+                          <span className="text-right tabular-nums text-slate-400">
+                            {row.closingCash != null ? formatCurrency(parseFloat(String(row.closingCash))) : '—'}
+                          </span>
+                          <span className={`text-right tabular-nums ${vColor}`}>
+                            {v != null ? formatCurrency(v) : '—'}
+                          </span>
+                          <span className="text-right">
+                            <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-medium ${
+                              isClosed
+                                ? 'bg-emerald-500/10 text-emerald-400'
+                                : row.status === 'opened'
+                                  ? 'bg-blue-500/10 text-blue-400'
+                                  : 'bg-slate-700 text-slate-400'
+                            }`}>
+                              {isClosed ? 'Closed' : row.status === 'opened' ? 'Open' : 'N/A'}
+                            </span>
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </>
+          )}
+        </div>
+      )}
+
       {/* --- MODALS --- */}
 
       {/* Request Advance Modal */}
@@ -1279,6 +1517,74 @@ export const CashManagement: React.FC<CashManagementProps> = ({
         </div>
       )}
 
+    </div>
+  );
+};
+
+/* --- Galla Sub-components --- */
+
+const GallaWaterfallRow: React.FC<{ label: string; amount: number; bold?: boolean }> = ({ label, amount, bold }) => (
+  <div className={`flex items-center justify-between px-4 py-3 border-b border-slate-800/30 ${bold ? 'bg-slate-800/20' : ''}`}>
+    <span className={`text-sm ${bold ? 'font-semibold text-white' : 'text-slate-300'}`}>{label}</span>
+    <span className={`tabular-nums ${bold ? 'font-semibold text-white' : 'text-slate-200'}`}>{formatCurrency(amount)}</span>
+  </div>
+);
+
+const GallaExpandableRow: React.FC<{
+  label: string;
+  amount: number;
+  prefix: '+' | '-';
+  expanded: boolean;
+  onToggle: () => void;
+  hasItems: boolean;
+  color: string;
+  children?: React.ReactNode;
+}> = ({ label, amount, prefix, expanded, onToggle, hasItems, color, children }) => (
+  <div>
+    <button
+      onClick={hasItems ? onToggle : undefined}
+      className={`w-full flex items-center justify-between px-4 py-3 border-b border-slate-800/30 ${hasItems ? 'hover:bg-slate-800/30 cursor-pointer' : 'cursor-default'} transition-colors`}
+    >
+      <div className="flex items-center gap-2">
+        <span className={`text-xs font-medium ${color}`}>({prefix})</span>
+        <span className="text-sm text-slate-300">{label}</span>
+        {hasItems && (
+          expanded ? <ChevronUp className="w-3.5 h-3.5 text-slate-500" /> : <ChevronDown className="w-3.5 h-3.5 text-slate-500" />
+        )}
+      </div>
+      <span className={`tabular-nums text-sm ${color}`}>
+        {formatCurrency(amount)}
+      </span>
+    </button>
+    {expanded && hasItems && (
+      <div className="bg-slate-800/20 border-b border-slate-800/30">
+        {children}
+      </div>
+    )}
+  </div>
+);
+
+const GallaSubItem: React.FC<{ label: string; amount: number; note?: string }> = ({ label, amount, note }) => (
+  <div className="flex items-start justify-between px-6 py-2 border-b border-slate-800/20 last:border-b-0">
+    <div className="flex-1 min-w-0">
+      <span className="text-xs text-slate-400">{label}</span>
+      {note && <p className="text-[11px] text-slate-500 truncate">{note}</p>}
+    </div>
+    <span className="text-xs tabular-nums text-slate-400 ml-3">{formatCurrency(amount)}</span>
+  </div>
+);
+
+const GallaVarianceRow: React.FC<{ variance: number | null }> = ({ variance }) => {
+  if (variance == null) return null;
+  const color = variance === 0 ? 'text-emerald-400' : variance > 0 ? 'text-amber-400' : 'text-red-400';
+  const Icon = variance === 0 ? Minus : variance > 0 ? TrendingUp : TrendingDown;
+  return (
+    <div className="flex items-center justify-between px-4 py-3 bg-slate-800/20">
+      <div className="flex items-center gap-2">
+        <Icon className={`w-4 h-4 ${color}`} />
+        <span className="text-sm font-semibold text-white">Variance</span>
+      </div>
+      <span className={`tabular-nums font-semibold ${color}`}>{formatCurrency(variance)}</span>
     </div>
   );
 };
