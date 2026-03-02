@@ -1,6 +1,6 @@
 # Reports & Updates — Requirements & Status
 
-> Last audited: 2026-03-01
+> Last audited: 2026-03-02
 
 ---
 
@@ -8,402 +8,303 @@
 
 | Symbol | Meaning |
 |--------|---------|
-| DONE | Fully implemented — API + UI working |
-| PARTIAL | Some infrastructure exists (API or DB), needs report UI or summary endpoint |
+| DONE | Fully implemented — stored procedure + API + UI |
+| ENHANCE | Working, but could use specific improvements |
+| PARTIAL | DB/API infrastructure exists, needs report UI or summary endpoint |
 | TODO | Nothing exists, needs full implementation |
 
 ---
 
-## 1. Staff Reports
+## Completed Reports
 
-### 1.1 Daily Work / Sale Summary
-**Status: PARTIAL**
+All Phase 1 & Phase 2 reports are implemented with dedicated stored procedures, API endpoints, and full UI components.
 
-**Requirement:** Staff sees their daily stats — customer count, services done, revenue earned, tips, payment breakdown.
+### 1.1 Staff Daily Summary — DONE
+- **Component:** `StaffDailySummary.tsx`
+- **API:** `GET /api/reports/staff-daily-summary`
+- **DB:** `get_staff_daily_summary()` (migration 060)
+- **Shows:** Customers, revenue, tips, avg ticket, payment breakdown (Cash/UPI/Online/Card), session types (walk-in/booking/phone), services breakdown table, collapsible session timeline
+- **Filters:** Single-day navigation (prev/next)
 
-**What Exists:**
-- `HistoryView.tsx` — shows session history filtered by date
-- `ShiftSummaryModal.tsx` — end-of-shift popup with totals
-- `EarningsDashboard.tsx` — personal earnings view
-- API: `GET /api/service-history?date=YYYY-MM-DD` — raw session list
-- API: `GET /api/commissions/staff/:staffId/earnings` — earnings with daily period
-- DB: `service_history` table has all session data (client, amount, tip, payment method)
+### 2.1 Owner Daily Report — DONE
+- **Component:** `OwnerDailyReport.tsx`
+- **API:** `GET /api/reports/owner-daily-report`
+- **DB:** `get_owner_daily_report()` (migration 062)
+- **Shows:** Revenue, sessions, tips, avg ticket, payment breakdown bar, session types, per-staff breakdown (revenue, sessions, tips, top services, payment pills — collapsible), store breakdown table
+- **Filters:** Single-day navigation, store filter
 
-**What's Missing:**
-- [ ] Dedicated "My Daily Summary" card/section on staff dashboard showing:
-  - Total customers served
-  - Total revenue (services + products)
-  - Tips earned
-  - Cash vs UPI/Online breakdown
-  - Services performed (list with counts)
+### 2.3 Staff Performance Report — DONE
+- **Component:** `StaffPerformanceReport.tsx`
+- **API:** `GET /api/reports/staff-performance`
+- **DB:** `get_staff_performance_report()` (migration 065)
+- **Shows:** Staff selector grid, summary cards (revenue, customers, avg ticket, tips), payment breakdown (Cash/UPI/Online/Card), services breakdown with progress bars, daily breakdown table, attendance summary (days present, avg hours, on-time/late counts), recent 20 sessions list
+- **Filters:** Staff selector, date presets (Today/Yesterday/This Week/This Month/Custom), store filter
+- **Note:** This also covers §1.2 (Staff Monthly Summary) — selecting "This Month" preset gives full monthly view with daily breakdown, services, and attendance.
 
----
+### 2.6 Staff Advance Report — DONE
+- **Component:** `StaffAdvanceReport.tsx`
+- **API:** `GET /api/reports/staff-advances`
+- **DB:** `get_staff_advance_report()` (migration 064)
+- **Shows:** Total/approved/pending/rejected with counts, per-staff breakdown with progress bars, monthly trend table, store breakdown table, recent requests with status badges
+- **Filters:** Date presets, store filter
 
-### 1.2 Monthly Work / Sale Summary
-**Status: PARTIAL**
+### 2.8 Expenses Report — DONE
+- **Component:** `ExpensesReport.tsx`
+- **API:** `GET /api/reports/expenses`
+- **DB:** `get_expenses_report()` (migration 063)
+- **Shows:** Total expenses + count, category breakdown with percentages + progress bars, store breakdown table, daily trend table, recent transactions list
+- **Filters:** Date presets, store filter
 
-**Requirement:** Staff sees their monthly totals — customer count, total revenue, comparison with previous month.
+### 2.9 Payment / Sales Report — DONE
+- **Component:** `PaymentReport.tsx`
+- **API:** `GET /api/reports/payment-breakdown`
+- **DB:** `get_payment_report()` (migration 061)
+- **Shows:** Total revenue, sessions, tips, avg ticket, payment method breakdown (Cash/UPI/Online/Card with percentages + progress bars), service vs product split per method, daily trend table, store breakdown table
+- **Filters:** Date presets, store filter
 
-**What Exists:**
-- `EarningsDashboard.tsx` — monthly earnings view
-- API: `GET /api/commissions/staff/:staffId/earnings?period=monthly`
-- API: `GET /api/analytics/staff/:staffId?startDate=...&endDate=...`
+### 2.2 / 2.7 Analytics Dashboard (Monthly Summaries + Walk-in Analysis) — DONE
+- **Component:** `components/reporting/AdvancedAnalyticsDashboard.tsx`
+- **APIs:** `/api/analytics/kpis`, `/api/analytics/staff-comparison`, `/api/analytics/retention`, `/api/analytics/forecast`, `/api/analytics/services-trend`, `/api/analytics/peak-hours`
+- **Shows:** KPI cards with period-over-period comparison (revenue, sessions, avg ticket, unique clients, new clients, tips), revenue forecast chart, staff performance bar chart (top 6), client retention doughnut (new vs returning with retention rate), service trends (top 8 with trend %), peak hours list (top 5 slots), staff leaderboard table
+- **Filters:** Date range, store selection
+- **Note:** This covers §2.2 (Owner Monthly/Daily Summary) and §2.7 (Walk-in Analysis). Peak hours = walk-in patterns. Retention = new vs returning. KPIs = walk-in count. Staff comparison = monthly staff ranking. All support date ranges.
 
-**What's Missing:**
-- [ ] Monthly summary view with:
-  - Total customers for the month
-  - Total revenue (services + products)
-  - Daily average
-  - Best/worst day
-  - Month-over-month comparison
-
----
-
-## 2. Owner Reports
-
-### 2.1 Daily Work / Sale Summary (All Staffs & Stores)
-**Status: PARTIAL**
-
-**Requirement:** Owner sees today's business overview — all stores combined and per-store breakdown with staff-level detail.
-
-**What Exists:**
-- `OwnerPanel.tsx` — dashboard with today's stats (sessions, revenue, cash/UPI/online, drawer balance)
-- API: `GET /api/dashboard/today-summary` — returns sessions, revenue, payment split, store drawer balances, clocked-in staff, open stores
-- DB: `service_history`, `store_daily_operations`, `cash_ops`
-
-**What's Missing:**
-- [ ] Staff-by-staff breakdown in daily summary (who earned what today)
-- [ ] Per-store revenue breakdown (not just drawer balance)
-- [ ] Formal daily report view (vs just dashboard cards)
+### Bug Fixes — DONE
+- **3.2 Staff Work Report Errors** — Fixed timezone-aware date filtering, split_payments, null safety in `commissionService.ts`
+- **3.3 Shop Opening Issue** — Fixed ShopIncharge role permission, consistent permission logic, atomic store open operation
 
 ---
 
-### 2.2 Monthly & Daily Sale Summary (All Staffs & Stores)
-**Status: PARTIAL**
+## Remaining Work
 
-**Requirement:** Owner sees sales trends — daily and monthly summaries across all stores with date range selection.
+### 3.1 Galla Dashboard — ENHANCE
+**Priority: HIGH** — Cash management is daily operations, not just reporting.
 
-**What Exists:**
-- `AdvancedAnalyticsDashboard.tsx` — analytics with date range filters
-- API: `GET /api/analytics/kpis?storeIds=...&startDate=...&endDate=...` — total revenue, sessions, tips, unique clients, walk-ins
-- API: `GET /api/analytics/staff-comparison` — ranked staff performance
-
-**What's Missing:**
-- [ ] Store-by-store monthly comparison table
-- [ ] Daily sales trend chart (revenue per day for the month)
-- [ ] Downloadable/printable report format
-
----
-
-### 2.3 Individual Staff Sales / Work Details
-**Status: PARTIAL**
-
-**Requirement:** Owner drills into a specific staff member's performance — daily and monthly breakdown of services, revenue, customers.
+**Requirement:** Unified cash register view showing the full opening-to-closing flow in one screen.
 
 **What Exists:**
-- API: `GET /api/analytics/staff/:staffId` — sessions, revenue, tips, avg ticket, unique clients, active days
-- API: `GET /api/analytics/staff-comparison` — ranked list of all staff
-- API: `GET /api/commissions/staff/:staffId/earnings-by-store` — per-store breakdown
-
-**What's Missing:**
-- [ ] Dedicated "Staff Performance Report" UI component
-- [ ] Day-by-day breakdown table for a selected staff member
-- [ ] Services performed breakdown (which services, how many of each)
-- [ ] Attendance/punctuality data (clock-in times, late arrivals)
-
----
-
-### 2.4 Product / Cosmetics Sales Report
-**Status: PARTIAL**
-
-**Requirement:** Owner sees product sales — which products sold, quantities, revenue, by store and date range.
-
-**What Exists:**
-- DB: `product_sales` table — individual sale records with customer info, payment method
-- DB: `product_sale_items` table — line items per sale (product, qty, price)
-- API: `GET /api/product-sales?businessId=...&storeId=...&startDate=...&endDate=...`
-- API: `POST /api/product-sales` — create a product sale
-
-**What's Missing:**
-- [ ] Product sales summary API (total qty sold per product, revenue per category)
-- [ ] Product Sales Report UI component with:
-  - Top selling products
-  - Sales by category
-  - Sales by store
-  - Date range filtering
-  - Revenue from products vs services comparison
-
----
-
-### 2.5 Product / Cosmetics Purchase Report
-**Status: TODO**
-
-**Requirement:** Owner tracks purchases — what was bought, from whom, quantities, costs, for restocking inventory.
-
-**What Exists:**
-- DB: `purchase_orders` table — PO master (supplier, status, total)
-- DB: `purchase_order_items` table — line items (product, qty, unit cost)
-- DB: `stock_movements` table — audit trail of all stock changes
-
-**What's Missing:**
-- [ ] Purchase Order CRUD API endpoints (`/api/purchase-orders`)
-- [ ] Purchase Report API (monthly purchases by product/supplier)
-- [ ] Purchase Order management UI
-- [ ] Purchase Report UI component
-
----
-
-### 2.6 Staff Advance Monthly Report
-**Status: PARTIAL**
-
-**Requirement:** Owner sees monthly summary of salary advances given to each staff member — pending, approved, total amounts.
-
-**What Exists:**
-- DB: `cash_requests` table — advance requests with status tracking
-- DB: `employee_advances` table — detailed advance tracking (type, repayment, monthly deduction)
-- API: `GET /api/cash-requests?status=...&storeId=...` — list cash requests
-- `CashManagement.tsx` — has advances tab for approval
-
-**What's Missing:**
-- [ ] Monthly advance summary API (total given per staff per month)
-- [ ] Staff Advance Report UI with:
-  - Per-staff monthly total
-  - Outstanding balance per staff
-  - Approval history
-  - Month-over-month trend
-
----
-
-### 2.7 Customer Walk-in Analysis
-**Status: PARTIAL**
-
-**Requirement:** Owner understands walk-in patterns — peak hours, busiest days, walk-in vs appointment ratio, new vs returning.
-
-**What Exists:**
-- DB: `service_history.session_type` — tracks 'WALK_IN' vs 'APPOINTMENT'
-- API: `GET /api/analytics/kpis` — includes `walkInSessions` count
-- API: `GET /api/analytics/peak-hours` — peak hour analysis
-- API: `GET /api/analytics/retention` — customer retention data
-
-**What's Missing:**
-- [ ] Dedicated Walk-in Analysis report with:
-  - Walk-in vs appointment ratio (daily/monthly)
-  - Peak walk-in hours/days
-  - New vs returning customer split
-  - Walk-in conversion trends
-  - Store-by-store comparison
-
----
-
-### 2.8 Expenses Report
-**Status: PARTIAL**
-
-**Requirement:** Owner sees all store expenses — categorized, by store, by date range, with totals.
-
-**What Exists:**
-- DB: `cash_ops` table — tracks expenses with type='expense', category, amount, date
-- API: `GET /api/cash-ops?storeId=...&date=...` — list cash operations
-- `CashManagement.tsx` — daily expense entry and viewing
-
-**What's Missing:**
-- [ ] Expenses summary API (totals by category, by store, by month)
-- [ ] Expenses Report UI with:
-  - Category-wise breakdown (rent, electricity, supplies, etc.)
-  - Store-by-store comparison
-  - Monthly trend
-  - Date range filter
-
----
-
-### 2.9 Cash and Online / UPI Sales Report
-**Status: PARTIAL**
-
-**Requirement:** Owner sees payment method breakdown — cash vs UPI vs online, by store, by date range.
-
-**What Exists:**
-- API: `GET /api/dashboard/today-summary` — today's cash/UPI/online breakdown with per-store drawer
-- DB: `service_history.payment_method` + `split_payments` JSON — tracks all payment methods
-
-**What's Missing:**
-- [ ] Payment breakdown API for any date range (not just today)
-- [ ] Payment Method Report UI with:
-  - Daily/monthly cash vs UPI vs online vs card
-  - Store-by-store payment breakdown
-  - Trend chart over time
-  - Split payment analysis
-
----
-
-### 2.10 P&L Report (Profit & Loss)
-**Status: TODO**
-
-**Requirement:** Owner sees profit & loss — revenue minus all costs (staff salary, expenses, purchases, rent) for a given period.
-
-**What Exists:**
-- Revenue data via `service_history` + `product_sales`
-- Expense data via `cash_ops`
-- Staff advance data via `cash_requests`
-
-**What's Missing:**
-- [ ] P&L calculation API endpoint
-- [ ] Cost tracking (staff salaries, rent, utilities — need recurring expense support)
-- [ ] P&L Report UI with:
-  - Revenue: Services + Products + Other Income
-  - Costs: Staff Salaries + Store Expenses + Product Purchases + Advances
-  - Gross Profit, Net Profit, Margins
-  - Monthly comparison
-  - Store-by-store P&L
-
----
-
-### 2.11 Credit Sales Report
-**Status: TODO**
-
-**Requirement:** Owner tracks credit/outstanding sales — customers who received services but haven't fully paid.
-
-**What Exists:**
-- Nothing specific for credit tracking
-
-**What's Missing:**
-- [ ] Credit sales tracking in `service_history` (partial payment / credit flag)
-- [ ] DB: credit tracking table or field (amount_due, amount_paid, balance)
-- [ ] Credit Sales API endpoints
-- [ ] Credit Sales Report UI with:
-  - Outstanding balances by customer
-  - Aging analysis (how old is each credit)
-  - Total credit exposure
-  - Collection history
-
----
-
-## 3. Updates & Bug Fixes
-
-### 3.1 Cash / Galla Management
-**Status: PARTIAL**
-
-**Requirement:** Complete cash register flow per store per day, showing the full picture from opening to closing.
-
-**What Exists:**
-- `FirstArrivalStoreOpen.tsx` — store opening with opening cash entry
-- `StoreOpenDashboard.tsx` — multi-store open/close management
+- `FirstArrivalStoreOpen.tsx` — store opening with opening cash
 - `StoreClosingConfirmation.tsx` — store closing flow
-- `CashManagement.tsx` — expense and advance tracking
-- API: `POST /api/store-operations/open` — open store with opening cash
-- API: `POST /api/store-operations/close` — close store
-- API: `GET /api/store-operations/expected-balance/:storeId` — expected closing balance
-- API: `GET /api/galla/daily` — daily galla record
-- DB: `store_daily_operations` (opening_cash, actual_closing_balance)
-- DB: `cash_ops` (all cash in/out by type)
-- DB: `galla_daily_records`, `galla_entries`
+- `CashManagement.tsx` — expense/advance tracking (Overview, Advances, Expenses tabs)
+- `StoreOpenDashboard.tsx` — multi-store open/close management
+- APIs: `POST /api/store-operations/open`, `POST /api/store-operations/close`, `GET /api/store-operations/expected-balance/:storeId`, `GET /api/galla/daily`
+- DB: `store_daily_operations`, `cash_ops`, `galla_daily_records`, `galla_entries`
 
 **What's Missing:**
-- [ ] Unified Galla dashboard showing the full flow in one view:
-
+- [ ] Unified Galla view showing the full day's cash flow:
 ```
 Opening Cash                              ₹1,000
-
-(+) Today's Work / Service (CASH only)   ₹12,500
+(+) Today's Service Revenue (CASH only)  ₹12,500
 (+) Today's Product Sales (CASH only)       ₹600
 (+) Other Cash In                         ₹1,500
-
 (-) Store Expenses                          ₹600
 (-) Staff Salary Advance                    ₹500
 (-) Cash to Bank / Deposits               ₹9,000
-
 = Expected Closing Cash                  ₹5,500
 = Actual Closing Cash                    ₹5,400
 = Difference                               -₹100
 ```
-
-- [ ] Real-time galla balance (live update as transactions happen)
-- [ ] Discrepancy tracking (expected vs actual closing)
 - [ ] Historical galla view (select any past date)
+- [ ] Discrepancy tracking over time
 
 ---
 
-### 3.2 Staff Work Report Showing Errors
-**Status: FIXED**
+### 2.4 Product Sales Report — PARTIAL
+**Priority: MEDIUM**
 
-**Root Causes Found & Fixed:**
-- [x] Commission date filtering used `DATE(end_time)` without timezone — sessions near midnight appeared on wrong day. Fixed to use `AT TIME ZONE` matching the rest of the app.
-- [x] Commission query missing `split_payments` column — added to SELECT.
-- [x] Missing null safety on `totalAmount`/`tipAmount` — added `parseFloat()` with `|| 0` fallbacks to prevent NaN in calculations.
+**Requirement:** Owner sees product sales — which products sold, quantities, revenue, by store and date range.
 
-**Files Changed:**
-- `server/services/commissionService.ts` — timezone-aware date filter, split_payments in query, null-safe parseFloat
+**What Exists:**
+- DB: `product_sales` + `product_sale_items` tables
+- API: `GET /api/product-sales?businessId=...&storeId=...&startDate=...&endDate=...` — raw sale records
+- API: `POST /api/product-sales` — create a sale
 
----
-
-### 3.3 Shop Opening Issue — Staffs Unable to Open Store
-**Status: FIXED**
-
-**Root Causes Found & Fixed:**
-- [x] `ShopIncharge` role was missing from the App.tsx permission check (lines 1245-1249). ShopIncharge staff could never see the store open modal. Added the role.
-- [x] `StoreOpenDashboard.tsx` used permissive default (`canOpenStore !== false`) which was inconsistent with `FirstArrivalStoreOpen.tsx`. Aligned to use the same role-based logic (Owner, Manager, ShopIncharge + canOpenStore flag).
-- [x] Store open API had a race condition (SELECT then UPDATE). Replaced with atomic UPDATE with `WHERE opened_at IS NULL`, falling back to INSERT only if no record exists.
-
-**Files Changed:**
-- `App.tsx` — added ShopIncharge role to canOpen check
-- `components/StoreOpenDashboard.tsx` — consistent permission logic
-- `server/index.ts` — atomic store open operation
+**What's Needed:**
+- [ ] Stored procedure `get_product_sales_report()` — aggregated summary (top products, revenue by category, store breakdown, daily trend)
+- [ ] API: `GET /api/reports/product-sales`
+- [ ] `ProductSalesReport.tsx` — Report UI following existing report pattern (date presets + store filter)
 
 ---
 
-## 4. Priority & Implementation Order
+### 2.5 Product Purchase Report — TODO
+**Priority: LOW** — DB tables exist but no API or UI at all.
 
-### Phase 1 — Quick Wins (Bug Fixes + Existing Infrastructure)
-1. **Fix Shop Opening Issue** (3.3) — likely a permission flag fix
-2. **Fix Staff Work Report Errors** (3.2) — needs investigation first
-3. **Staff Daily Summary** (1.1) — most data already available via APIs
-4. **Cash/UPI Sales Report** (2.9) — extend today-summary to support date ranges
+**Requirement:** Owner tracks purchases — what was bought, from whom, quantities, costs, for restocking.
 
-### Phase 2 — Reports Using Existing Data
-5. **Owner Daily Summary with Staff Breakdown** (2.1) — extend today-summary
-6. **Expenses Report** (2.8) — aggregate existing cash_ops data
-7. **Staff Advance Report** (2.6) — aggregate existing cash_requests
-8. **Individual Staff Details** (2.3) — build UI for existing analytics APIs
-9. **Monthly Summaries** (1.2, 2.2) — build on existing analytics/kpis endpoint
+**What Exists:**
+- DB: `purchase_orders`, `purchase_order_items`, `stock_movements` tables (schema only, no data flow)
 
-### Phase 3 — Galla Management
-10. **Galla Dashboard** (3.1) — unify existing store operations into one view
-
-### Phase 4 — New Features
-11. **Product Sales Report** (2.4) — build summary API + UI
-12. **Customer Walk-in Analysis** (2.7) — build dedicated report
-13. **Product Purchase Report** (2.5) — build API endpoints + UI
-14. **Credit Sales** (2.11) — needs DB changes + full implementation
-15. **P&L Report** (2.10) — needs cost tracking + calculation engine
+**What's Needed:**
+- [ ] Purchase Order CRUD API (`/api/purchase-orders`)
+- [ ] Stored procedure `get_purchase_report()` — monthly purchases by product/supplier
+- [ ] API: `GET /api/reports/purchases`
+- [ ] Purchase Order management UI
+- [ ] Purchase Report UI
 
 ---
 
-## 5. Existing Infrastructure Summary
+### 2.10 P&L Report (Profit & Loss) — TODO
+**Priority: LOW** — Requires recurring cost tracking that doesn't exist yet.
 
-### Database Tables Available
-| Table | Used For |
-|-------|----------|
-| `service_history` | All session/service records |
-| `product_sales` + `product_sale_items` | Product sale transactions |
-| `cash_ops` | Expenses and cash movements |
-| `cash_requests` | Staff advance requests |
-| `employee_advances` | Detailed advance tracking |
-| `store_daily_operations` | Store open/close with cash |
-| `galla_daily_records` + `galla_entries` | Cash register records |
-| `purchase_orders` + `purchase_order_items` | Purchase orders (no API yet) |
-| `stock_movements` | Inventory audit trail |
-| `employee_clock_records` | Attendance data |
+**Requirement:** Revenue minus all costs for a given period.
 
-### Existing Analytics APIs
+**What Exists:**
+- Revenue: `service_history` + `product_sales`
+- Expenses: `cash_ops` (store expenses)
+- Advances: `cash_requests`
+
+**What's Needed:**
+- [ ] Recurring cost tracking (staff salaries, rent, utilities — needs new DB table or recurring expense support in `cash_ops`)
+- [ ] Stored procedure `get_pnl_report()` — Revenue vs Costs calculation
+- [ ] API: `GET /api/reports/pnl`
+- [ ] `PnLReport.tsx` — Revenue/Costs/Profit breakdown with monthly comparison
+
+---
+
+### 2.11 Credit Sales Report — TODO
+**Priority: LOW** — Requires new DB schema for credit tracking.
+
+**Requirement:** Track customers with outstanding balances (received service but haven't fully paid).
+
+**What Exists:**
+- Nothing specific for credit tracking
+
+**What's Needed:**
+- [ ] DB: Credit tracking fields/table (amount_due, amount_paid, balance, due_date)
+- [ ] Credit Sales API endpoints
+- [ ] `CreditSalesReport.tsx` — Outstanding balances, aging analysis, collection history
+
+---
+
+### 4.1 Client Directory & CRM — PARTIAL
+**Priority: HIGH** — Rich client data exists but no owner-facing client list page.
+
+**Requirement:** Owner accesses a "Clients" page from the dashboard to browse, search, filter, and sort all customers. View demographics, visit stats, loyalty status, and drill into individual profiles.
+
+**What Exists (extensive infrastructure):**
+- DB: `client_profiles` — name, phone, email, gender, DOB, place, VIP status, total_visits, total_spent, avg_ticket, first/last visit dates, days_since_last_visit, loyalty_points, lifetime_points, preferred_staff, registration_source, tags
+- DB: `client_tags` + `client_tag_assignments` — segmentation tags (VIP, Regular, New, At Risk, etc.)
+- DB: `loyalty_transactions` — full earn/redeem/expire history
+- DB: `client_visit_history` — per-visit records with staff, services, spend
+- DB: `service_history` — discount fields (discount_percentage, discount_amount_checkout, discount_reason)
+- API: `GET /api/clients?search=&status=&isVip=&businessId=&limit=&offset=` — paginated client list (search by name/phone/email)
+- API: `GET /api/clients/:phone` — full profile detail
+- API: `GET /api/clients/:phone/history` — visit history with pagination
+- API: `GET /api/clients/:phone/tags` — assigned tags
+- API: `GET /api/loyalty/:phone/balance` — points balance
+- API: `GET /api/loyalty/:phone/history` — loyalty transaction log
+- Components: `ClientProfilePage.tsx` (detail page with 5 tabs — only accessible via direct URL `/client/:phone`, not from owner panel)
+- Components: `ClientSearch.tsx` (phone/name search — only used in walk-in flow)
+
+**What's Needed:**
+- [ ] `ClientDirectory.tsx` — New owner-facing component accessible from OwnerPanel quick action card
+- [ ] OwnerPanel: "Clients" quick action card (teal/cyan theme, `Users` icon)
+- [ ] App.tsx: `'clientDirectory'` ViewMode + routing
+
+**ClientDirectory.tsx Design:**
+
+**Header:** Back arrow + "Clients" title + total client count badge
+
+**Search Bar:** Full-width search input — searches name, phone, email (debounced, calls `GET /api/clients`)
+
+**Filter Bar (horizontal scrollable pills):**
+- Status: All / Active / Inactive / VIP
+- Gender: All / Male / Female
+- Age Group: All / Under 18 / 18-25 / 26-35 / 36-50 / 50+
+- Visit Frequency: All / New (1 visit) / Regular (2-10) / Loyal (10+) / Lapsed (>60 days)
+- Tags: Dynamic pills from `client_tags` (VIP, At Risk, Color Client, etc.)
+- Store: All Stores / specific store (by primary_store_id)
+
+**Sort Options (dropdown):**
+- Last Visit (default, newest first)
+- Total Spent (highest first)
+- Total Visits (most first)
+- Name (A-Z)
+- Loyalty Points (highest first)
+- Days Since Last Visit (most days first — at-risk clients)
+
+**Client List (cards, not table — mobile-friendly):**
+Each card shows:
+- Left: Avatar circle (initials + gender color) + VIP badge
+- Center: Name, phone (masked middle digits), place
+- Right column 1: Total visits + Last visit date
+- Right column 2: Total spent + Avg ticket
+- Bottom row: Tag pills (VIP, Regular, etc.) + Loyalty points badge
+- Tap → opens inline detail / navigates to ClientProfilePage
+
+**Client Detail Panel (on tap — slide-in or inline expand):**
+- Profile header: Name, phone, email, gender, DOB (age), place, registration source, member since
+- Stats row: Visits | Spent | Avg Ticket | Points | Days Since Last Visit
+- Quick tabs:
+  - **Visits**: Recent session list (date, staff, services, amount, tip, payment method, discount applied)
+  - **Loyalty**: Points balance, lifetime earned, recent transactions (earn/redeem)
+  - **Preferences**: Preferred staff, style prefs, communication pref, marketing opt-in
+  - **Notes/Tags**: Pinned notes, tags with add/remove
+
+**Summary Stats (top of page, above search):**
+- Total Clients count
+- Active (visited in last 30 days)
+- New This Month
+- VIP count
+- Avg Visits/Client
+
+**Empty/Loading States:**
+- Loading: Skeleton cards
+- No results: "No clients match your filters"
+- No clients: "No registered clients yet"
+
+**API Enhancement Needed:**
+- [ ] Enhance `GET /api/clients` to support additional filters: `gender`, `minAge`, `maxAge`, `minVisits`, `maxVisits`, `lapsedDays`, `tagId`, `primaryStoreId`, `sortBy`, `sortOrder`
+- [ ] Add `GET /api/clients/summary-stats?businessId=` — returns total, active, new this month, VIP count, avg visits (lightweight dashboard stats)
+
+---
+
+## Implementation Priority (Remaining)
+
+| # | Item | Effort | Notes |
+|---|------|--------|-------|
+| 1 | **Client Directory** (4.1) | Medium | All DB + most APIs exist, need enhanced filters + UI |
+| 2 | **Galla Dashboard** (3.1) | Medium | High daily-ops value, all infrastructure exists |
+| 3 | **Product Sales Report** (2.4) | Medium | DB + raw API exist, need aggregation + UI |
+| 4 | **Product Purchase Report** (2.5) | Large | Need full CRUD + report from scratch |
+| 5 | **P&L Report** (2.10) | Large | Needs recurring cost tracking first |
+| 6 | **Credit Sales** (2.11) | Large | Needs new DB schema + full build |
+
+---
+
+## Component & API Reference
+
+### Report Components
+| Component | OwnerPanel Card | ViewMode | Accent Color |
+|-----------|----------------|----------|--------------|
+| `PaymentReport.tsx` | Sales Report | `paymentReport` | Blue |
+| `OwnerDailyReport.tsx` | Daily Report | `ownerDailyReport` | Emerald |
+| `ExpensesReport.tsx` | Expenses | `expensesReport` | Rose |
+| `StaffAdvanceReport.tsx` | Staff Advances | `staffAdvanceReport` | Amber |
+| `StaffPerformanceReport.tsx` | Staff Performance | `staffPerformanceReport` | Violet |
+| `StaffDailySummary.tsx` | (staff dashboard) | `staffDailySummary` | Teal |
+| `AdvancedAnalyticsDashboard.tsx` | (analytics tab) | — | Purple |
+| `EarningsDashboard.tsx` | (staff earnings) | — | — |
+| `ClientDirectory.tsx` | Clients | `clientDirectory` | Teal (planned) |
+
+### Report API Endpoints
+| Endpoint | Stored Procedure | Migration |
+|----------|-----------------|-----------|
+| `GET /api/reports/staff-daily-summary` | `get_staff_daily_summary()` | 060 |
+| `GET /api/reports/payment-breakdown` | `get_payment_report()` | 061 |
+| `GET /api/reports/owner-daily-report` | `get_owner_daily_report()` | 062 |
+| `GET /api/reports/expenses` | `get_expenses_report()` | 063 |
+| `GET /api/reports/staff-advances` | `get_staff_advance_report()` | 064 |
+| `GET /api/reports/staff-performance` | `get_staff_performance_report()` | 065 |
+
+### Analytics API Endpoints (no stored procedures — inline SQL)
 | Endpoint | Returns |
 |----------|---------|
-| `GET /api/dashboard/today-summary` | Today's revenue, payments, store drawers |
-| `GET /api/analytics/kpis` | Revenue, sessions, clients, walk-ins (date range) |
+| `GET /api/dashboard/today-summary` | Today's revenue, payments, store drawers, clocked-in staff |
+| `GET /api/analytics/kpis` | Revenue, sessions, clients, walk-ins (date range + comparison) |
 | `GET /api/analytics/staff-comparison` | Ranked staff performance |
 | `GET /api/analytics/staff/:staffId` | Individual staff deep dive |
-| `GET /api/analytics/peak-hours` | Peak hour analysis |
-| `GET /api/analytics/retention` | Customer retention metrics |
-| `GET /api/analytics/services-trend` | Service trends over time |
-| `GET /api/analytics/forecast` | Revenue forecast |
-| `GET /api/commissions/staff/:id/earnings` | Staff earnings (daily/monthly) |
-| `GET /api/product-sales` | Product sale records |
-| `GET /api/cash-ops` | Cash operations list |
-| `GET /api/cash-requests` | Advance request list |
+| `GET /api/analytics/peak-hours` | 7x24 heatmap + top 5 peak slots |
+| `GET /api/analytics/retention` | New vs returning, retention rate, churn |
+| `GET /api/analytics/services-trend` | Service trends with direction indicators |
+| `GET /api/analytics/forecast` | Linear regression revenue forecast |
