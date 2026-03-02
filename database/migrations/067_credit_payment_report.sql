@@ -1,5 +1,9 @@
 -- Migration: 067_credit_payment_report.sql
 -- Add CREDIT payment method extraction to payment report and owner daily report functions
+-- Must DROP first because return type is changing (new columns added)
+
+DROP FUNCTION IF EXISTS get_payment_report(UUID, DATE, DATE, UUID, TEXT);
+DROP FUNCTION IF EXISTS get_owner_daily_report(UUID, DATE, UUID, TEXT);
 
 CREATE OR REPLACE FUNCTION get_payment_report(
   p_business_id UUID,
