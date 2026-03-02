@@ -2181,7 +2181,7 @@ const App: React.FC = () => {
        await fetch(`/api/staff/${employeeId}/store-assignment`, {
          method: 'PUT',
          headers: { 'Content-Type': 'application/json' },
-         body: JSON.stringify({ storeId: storeId || null })
+         body: JSON.stringify({ storeId: storeId || null, businessId: barber.currentUser?.businessId })
        });
      } catch (error) {
        console.error('Failed to update staff store assignment:', error);
@@ -2983,6 +2983,16 @@ const App: React.FC = () => {
                   onClockIn={handleClockIn}
                   onClockOut={handleClockOut}
                   onToggleBreak={handleToggleBreak}
+                  onStoreSwitched={(newStoreId, newStoreName) => {
+                    setBarber(prev => ({
+                      ...prev,
+                      currentUser: prev.currentUser ? {
+                        ...prev.currentUser,
+                        storeId: newStoreId,
+                        storeName: newStoreName
+                      } : prev.currentUser
+                    }));
+                  }}
                 />
 
                 {/* Active Session View */}

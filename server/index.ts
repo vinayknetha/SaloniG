@@ -4525,10 +4525,24 @@ app.get('/api/service-history', async (req, res) => {
 
 app.post('/api/service-history', async (req, res) => {
   try {
-    const { clientId, clientName, clientPhone, clientEmail, services, startTime, endTime, totalAmount, tipAmount, paymentMethod, sessionType, storeId, employeeId, employeeName, splitPayments, businessId, appointmentId, gstSkipped, discountPercentage, discountAmount, discountReason, discountAppliedBy } = req.body;
+    const { clientId, clientName, clientPhone, clientEmail, services, startTime, endTime, totalAmount, tipAmount, paymentMethod, sessionType, storeId: requestedStoreId, employeeId, employeeName, splitPayments, businessId, appointmentId, gstSkipped, discountPercentage, discountAmount, discountReason, discountAppliedBy } = req.body;
 
     if (!businessId) {
       return res.status(400).json({ error: 'businessId is required' });
+    }
+
+    // Override storeId with the employee's current working store from clock record
+    let storeId = requestedStoreId;
+    if (employeeId) {
+      const clockCheck = await pool.query(
+        `SELECT current_working_store_id FROM employee_clock_records
+         WHERE staff_id = $1 AND status = 'clocked_in' AND clock_out_time IS NULL
+         LIMIT 1`,
+        [employeeId]
+      );
+      if (clockCheck.rows.length > 0 && clockCheck.rows[0].current_working_store_id) {
+        storeId = clockCheck.rows[0].current_working_store_id;
+      }
     }
 
     // Validate storeId belongs to businessId
@@ -7371,7 +7385,23 @@ app.put('/api/staff/:id/store-assignment', async (req, res) => {
         [id, storeId]
       );
     }
-    
+
+    // Update active clock record to new store (if staff is currently clocked in)
+    await pool.query(
+      `UPDATE employee_clock_records
+       SET current_working_store_id = $1, updated_at = NOW()
+       WHERE staff_id = $2 AND status = 'clocked_in' AND clock_out_time IS NULL`,
+      [storeId || null, id]
+    );
+
+    // Update active tracking session to new store
+    await pool.query(
+      `UPDATE employee_tracking_sessions
+       SET store_id = $1
+       WHERE staff_id = $2 AND status = 'active'`,
+      [storeId || null, id]
+    );
+
     res.json({ success: true, data: { staffId: id, storeId: storeId || null }, message: 'Store assignment updated successfully' });
   } catch (error) {
     console.error('Error updating staff store assignment:', error);
