@@ -5041,6 +5041,58 @@ app.get('/api/reports/expenses', async (req, res) => {
   }
 });
 
+// Staff Advance Report
+app.get('/api/reports/staff-advances', async (req, res) => {
+  try {
+    const { businessId, startDate, endDate, storeId } = req.query;
+    if (!businessId) {
+      return sendBadRequest(res, 'businessId is required');
+    }
+
+    const now = new Date();
+    const defaultStart = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
+    const defaultEnd = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+
+    let btz = 'Asia/Kolkata';
+    try { btz = await timezoneService.getBusinessTimezone(businessId as string); } catch {}
+
+    const result = await pool.query(
+      `SELECT * FROM get_staff_advance_report($1, $2::date, $3::date, $4, $5)`,
+      [businessId, startDate || defaultStart, endDate || defaultEnd, storeId || null, btz]
+    );
+
+    const row = result.rows[0];
+    if (!row) {
+      return sendSuccess(res, {
+        totalAdvances: 0, totalCount: 0,
+        approvedTotal: 0, approvedCount: 0,
+        pendingTotal: 0, pendingCount: 0,
+        rejectedTotal: 0, rejectedCount: 0,
+        staffBreakdown: [], storeBreakdown: [],
+        monthlyTrend: [], recentRequests: [],
+      });
+    }
+
+    sendSuccess(res, {
+      totalAdvances: parseFloat(row.total_advances) || 0,
+      totalCount: row.total_count || 0,
+      approvedTotal: parseFloat(row.approved_total) || 0,
+      approvedCount: row.approved_count || 0,
+      pendingTotal: parseFloat(row.pending_total) || 0,
+      pendingCount: row.pending_count || 0,
+      rejectedTotal: parseFloat(row.rejected_total) || 0,
+      rejectedCount: row.rejected_count || 0,
+      staffBreakdown: row.staff_breakdown || [],
+      storeBreakdown: row.store_breakdown || [],
+      monthlyTrend: row.monthly_trend || [],
+      recentRequests: row.recent_requests || [],
+    });
+  } catch (error) {
+    console.error('Error fetching staff advance report:', error);
+    sendInternalError(res, 'Failed to fetch staff advance report');
+  }
+});
+
 // Customer lookup by phone (for returning customer detection)
 app.get('/api/customers/lookup', async (req, res) => {
   try {

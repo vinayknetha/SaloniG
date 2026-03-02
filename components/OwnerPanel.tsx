@@ -18,6 +18,7 @@ import {
   Package,
   BarChart3,
   Receipt,
+  Banknote,
 } from 'lucide-react';
 import { Employee, Store } from '../types';
 
@@ -208,6 +209,18 @@ export const OwnerPanel: React.FC<OwnerPanelProps> = ({
       borderColor: 'border-rose-500/30',
       hoverBorder: 'hover:border-rose-400/60',
       view: 'expensesReport',
+    },
+    {
+      id: 'staffAdvanceReport',
+      label: 'Staff Advances',
+      description: 'Monthly advance tracking',
+      icon: Banknote,
+      color: 'from-amber-600 to-amber-700',
+      iconBg: 'bg-amber-500/20',
+      iconColor: 'text-amber-400',
+      borderColor: 'border-amber-500/30',
+      hoverBorder: 'hover:border-amber-400/60',
+      view: 'staffAdvanceReport',
     },
     {
       id: 'appointments',
