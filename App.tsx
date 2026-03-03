@@ -23,6 +23,7 @@ import { RewardsSettings } from './components/RewardsSettings';
 import { DiscountSettings } from './components/DiscountSettings';
 import { SupportSettings } from './components/SupportSettings';
 import { SystemSettings } from './components/SystemSettings';
+import { ExpenseCategorySettings } from './components/ExpenseCategorySettings';
 import { LiveTrackingMap } from './components/LiveTrackingMap';
 import { FirstArrivalStoreOpen } from './components/FirstArrivalStoreOpen';
 import { ServicesList } from './components/ServicesList';
@@ -433,7 +434,7 @@ const App: React.FC = () => {
   const [businessName, setBusinessName] = useState<string>('');
   const [showCompletionMessage, setShowCompletionMessage] = useState(false);
   const [viewMode, setViewMode] = useState<ViewMode>('dashboard');
-  const [settingsTab, setSettingsTab] = useState<'notifications' | 'rewards' | 'discounts' | 'support' | 'system'>('notifications');
+  const [settingsTab, setSettingsTab] = useState<'notifications' | 'rewards' | 'discounts' | 'expenses' | 'support' | 'system'>('notifications');
   const [selectedEmployeeForView, setSelectedEmployeeForView] = useState<Employee | null>(null);
   const [selectedStoreIdForMap, setSelectedStoreIdForMap] = useState<string | undefined>(undefined);
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
@@ -2267,7 +2268,9 @@ const App: React.FC = () => {
             amount: op.amount,
             description: op.description,
             recordedBy: barber.currentUser?.staffId, // Send staff ID (UUID), not user ID
-            businessId: barber.currentUser?.businessId
+            businessId: barber.currentUser?.businessId,
+            categoryId: op.categoryId,
+            subCategoryId: op.subCategoryId
           })
         });
         if (response.ok) {
@@ -2917,6 +2920,16 @@ const App: React.FC = () => {
                        Discounts
                      </button>
                      <button
+                       onClick={() => setSettingsTab('expenses')}
+                       className={`px-4 py-2 rounded-lg text-sm font-medium transition-all ${
+                         settingsTab === 'expenses'
+                           ? 'bg-orange-600 text-white'
+                           : 'text-slate-400 hover:text-white hover:bg-slate-800'
+                       }`}
+                     >
+                       Expenses
+                     </button>
+                     <button
                        onClick={() => setSettingsTab('support')}
                        className={`px-4 py-2 rounded-lg text-sm font-medium transition-all ${
                          settingsTab === 'support'
@@ -2939,7 +2952,7 @@ const App: React.FC = () => {
                    </div>
                  </div>
                </div>
-               {settingsTab === 'notifications' ? <NotificationSettings /> : settingsTab === 'rewards' ? <RewardsSettings /> : settingsTab === 'discounts' ? <DiscountSettings stores={barber.stores} staff={barber.staff} /> : settingsTab === 'support' ? <SupportSettings businessId={barber.currentUser?.businessId} userId={barber.currentUser?.id} /> : <SystemSettings stores={barber.stores} businessId={barber.currentUser?.businessId} />}
+               {settingsTab === 'notifications' ? <NotificationSettings /> : settingsTab === 'rewards' ? <RewardsSettings /> : settingsTab === 'discounts' ? <DiscountSettings stores={barber.stores} staff={barber.staff} /> : settingsTab === 'expenses' ? <ExpenseCategorySettings businessId={barber.currentUser?.businessId} /> : settingsTab === 'support' ? <SupportSettings businessId={barber.currentUser?.businessId} userId={barber.currentUser?.id} /> : <SystemSettings stores={barber.stores} businessId={barber.currentUser?.businessId} />}
              </div>
         ) : viewMode === 'liveTracking' && isOwner ? (
              <LiveTrackingMap

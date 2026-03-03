@@ -283,6 +283,29 @@ export interface CashOp {
   storeId: string;
   performedBy: string;
   date: number;
+  categoryId?: string;
+  subCategoryId?: string;
+  categoryName?: string;
+  subCategoryName?: string;
+}
+
+export interface ExpenseCategory {
+  id: string;
+  name: string;
+  icon: string;
+  sortOrder: number;
+  isActive: boolean;
+  businessId?: string | null;
+  subCategories?: ExpenseSubCategory[];
+}
+
+export interface ExpenseSubCategory {
+  id: string;
+  categoryId: string;
+  name: string;
+  sortOrder: number;
+  isActive: boolean;
+  businessId?: string | null;
 }
 
 export interface BarberState {

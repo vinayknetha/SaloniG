@@ -6598,16 +6598,182 @@ app.put('/api/cash-requests/:id', async (req, res) => {
   }
 });
 
+// ==================== Expense Categories CRUD ====================
+
+app.get('/api/expense-categories', async (req, res) => {
+  try {
+    const { businessId } = req.query;
+    const catResult = await pool.query(
+      `SELECT category_id AS id, business_id AS "businessId", name, icon, sort_order AS "sortOrder", is_active AS "isActive"
+       FROM expense_categories
+       WHERE is_active = true AND (business_id IS NULL OR business_id = $1)
+       ORDER BY sort_order, name`,
+      [businessId || null]
+    );
+    const subResult = await pool.query(
+      `SELECT sc.sub_category_id AS id, sc.category_id AS "categoryId", sc.business_id AS "businessId",
+              sc.name, sc.sort_order AS "sortOrder", sc.is_active AS "isActive"
+       FROM expense_sub_categories sc
+       JOIN expense_categories c ON sc.category_id = c.category_id
+       WHERE sc.is_active = true AND (sc.business_id IS NULL OR sc.business_id = $1)
+       ORDER BY sc.sort_order, sc.name`,
+      [businessId || null]
+    );
+    const subsByCategory = new Map<string, any[]>();
+    for (const sub of subResult.rows) {
+      if (!subsByCategory.has(sub.categoryId)) subsByCategory.set(sub.categoryId, []);
+      subsByCategory.get(sub.categoryId)!.push(sub);
+    }
+    const categories = catResult.rows.map(cat => ({
+      ...cat,
+      subCategories: subsByCategory.get(cat.id) || []
+    }));
+    res.json(categories);
+  } catch (error) {
+    console.error('Error fetching expense categories:', error);
+    res.status(500).json({ error: 'Failed to fetch expense categories' });
+  }
+});
+
+app.post('/api/expense-categories', async (req, res) => {
+  try {
+    const { businessId, name, icon } = req.body;
+    if (!businessId || !name) return res.status(400).json({ error: 'businessId and name are required' });
+    const maxOrder = await pool.query(
+      'SELECT COALESCE(MAX(sort_order), 0) + 1 AS next FROM expense_categories WHERE business_id IS NULL OR business_id = $1',
+      [businessId]
+    );
+    const result = await pool.query(
+      `INSERT INTO expense_categories (business_id, name, icon, sort_order)
+       VALUES ($1, $2, $3, $4)
+       RETURNING category_id AS id, business_id AS "businessId", name, icon, sort_order AS "sortOrder", is_active AS "isActive"`,
+      [businessId, name.trim(), icon || 'Tag', maxOrder.rows[0].next]
+    );
+    res.json({ ...result.rows[0], subCategories: [] });
+  } catch (error) {
+    console.error('Error creating expense category:', error);
+    res.status(500).json({ error: 'Failed to create expense category' });
+  }
+});
+
+app.put('/api/expense-categories/:categoryId', async (req, res) => {
+  try {
+    const { categoryId } = req.params;
+    const { name, icon, sortOrder } = req.body;
+    const sets: string[] = [];
+    const params: any[] = [];
+    if (name !== undefined) { params.push(name.trim()); sets.push(`name = $${params.length}`); }
+    if (icon !== undefined) { params.push(icon); sets.push(`icon = $${params.length}`); }
+    if (sortOrder !== undefined) { params.push(sortOrder); sets.push(`sort_order = $${params.length}`); }
+    if (sets.length === 0) return res.status(400).json({ error: 'Nothing to update' });
+    sets.push('updated_at = NOW()');
+    params.push(categoryId);
+    const result = await pool.query(
+      `UPDATE expense_categories SET ${sets.join(', ')} WHERE category_id = $${params.length}
+       RETURNING category_id AS id, business_id AS "businessId", name, icon, sort_order AS "sortOrder", is_active AS "isActive"`,
+      params
+    );
+    if (result.rows.length === 0) return res.status(404).json({ error: 'Category not found' });
+    res.json(result.rows[0]);
+  } catch (error) {
+    console.error('Error updating expense category:', error);
+    res.status(500).json({ error: 'Failed to update expense category' });
+  }
+});
+
+app.delete('/api/expense-categories/:categoryId', async (req, res) => {
+  try {
+    const { categoryId } = req.params;
+    await pool.query('UPDATE expense_sub_categories SET is_active = false, updated_at = NOW() WHERE category_id = $1', [categoryId]);
+    const result = await pool.query(
+      'UPDATE expense_categories SET is_active = false, updated_at = NOW() WHERE category_id = $1 RETURNING category_id',
+      [categoryId]
+    );
+    if (result.rows.length === 0) return res.status(404).json({ error: 'Category not found' });
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Error deleting expense category:', error);
+    res.status(500).json({ error: 'Failed to delete expense category' });
+  }
+});
+
+app.post('/api/expense-categories/:categoryId/sub-categories', async (req, res) => {
+  try {
+    const { categoryId } = req.params;
+    const { businessId, name } = req.body;
+    if (!name) return res.status(400).json({ error: 'name is required' });
+    const maxOrder = await pool.query(
+      'SELECT COALESCE(MAX(sort_order), 0) + 1 AS next FROM expense_sub_categories WHERE category_id = $1',
+      [categoryId]
+    );
+    const result = await pool.query(
+      `INSERT INTO expense_sub_categories (category_id, business_id, name, sort_order)
+       VALUES ($1, $2, $3, $4)
+       RETURNING sub_category_id AS id, category_id AS "categoryId", business_id AS "businessId", name, sort_order AS "sortOrder", is_active AS "isActive"`,
+      [categoryId, businessId || null, name.trim(), maxOrder.rows[0].next]
+    );
+    res.json(result.rows[0]);
+  } catch (error) {
+    console.error('Error creating sub-category:', error);
+    res.status(500).json({ error: 'Failed to create sub-category' });
+  }
+});
+
+app.put('/api/expense-categories/:categoryId/sub-categories/:subCategoryId', async (req, res) => {
+  try {
+    const { subCategoryId } = req.params;
+    const { name, sortOrder } = req.body;
+    const sets: string[] = [];
+    const params: any[] = [];
+    if (name !== undefined) { params.push(name.trim()); sets.push(`name = $${params.length}`); }
+    if (sortOrder !== undefined) { params.push(sortOrder); sets.push(`sort_order = $${params.length}`); }
+    if (sets.length === 0) return res.status(400).json({ error: 'Nothing to update' });
+    sets.push('updated_at = NOW()');
+    params.push(subCategoryId);
+    const result = await pool.query(
+      `UPDATE expense_sub_categories SET ${sets.join(', ')} WHERE sub_category_id = $${params.length}
+       RETURNING sub_category_id AS id, category_id AS "categoryId", business_id AS "businessId", name, sort_order AS "sortOrder", is_active AS "isActive"`,
+      params
+    );
+    if (result.rows.length === 0) return res.status(404).json({ error: 'Sub-category not found' });
+    res.json(result.rows[0]);
+  } catch (error) {
+    console.error('Error updating sub-category:', error);
+    res.status(500).json({ error: 'Failed to update sub-category' });
+  }
+});
+
+app.delete('/api/expense-categories/:categoryId/sub-categories/:subCategoryId', async (req, res) => {
+  try {
+    const { subCategoryId } = req.params;
+    const result = await pool.query(
+      'UPDATE expense_sub_categories SET is_active = false, updated_at = NOW() WHERE sub_category_id = $1 RETURNING sub_category_id',
+      [subCategoryId]
+    );
+    if (result.rows.length === 0) return res.status(404).json({ error: 'Sub-category not found' });
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Error deleting sub-category:', error);
+    res.status(500).json({ error: 'Failed to delete sub-category' });
+  }
+});
+
+// ==================== Cash Operations ====================
+
 app.get('/api/cash-ops', async (req, res) => {
   try {
     const { storeId, date, businessId } = req.query;
     // recorded_by stores staff_id, so join staff then users to get display_name
     let query = `SELECT co.id, co.store_id as "storeId", co.type, co.category, co.amount, co.description,
                         co.recorded_by as "recordedBy", co.date,
+                        co.category_id as "categoryId", co.sub_category_id as "subCategoryId",
+                        ec.name as "categoryName", esc.name as "subCategoryName",
                         u.display_name as "performedBy"
                  FROM cash_ops co
                  LEFT JOIN staff s ON co.recorded_by = s.staff_id
-                 LEFT JOIN users u ON s.user_id = u.user_id`;
+                 LEFT JOIN users u ON s.user_id = u.user_id
+                 LEFT JOIN expense_categories ec ON co.category_id = ec.category_id
+                 LEFT JOIN expense_sub_categories esc ON co.sub_category_id = esc.sub_category_id`;
     const params: string[] = [];
     const conditions: string[] = [];
 
@@ -6624,7 +6790,7 @@ app.get('/api/cash-ops', async (req, res) => {
       query += ' WHERE ' + conditions.join(' AND ');
     }
     query += ' ORDER BY co.date DESC';
-    
+
     const result = await pool.query(query, params);
     res.json(result.rows.map(row => ({
       ...row,
@@ -6639,7 +6805,7 @@ app.get('/api/cash-ops', async (req, res) => {
 
 app.post('/api/cash-ops', async (req, res) => {
   try {
-    const { storeId, type, category, amount, description, recordedBy, businessId } = req.body;
+    const { storeId, type, category, amount, description, recordedBy, businessId, categoryId, subCategoryId } = req.body;
 
     if (!businessId) {
       return res.status(400).json({ error: 'businessId is required' });
@@ -6653,20 +6819,35 @@ app.post('/api/cash-ops', async (req, res) => {
       }
     }
 
+    // Resolve category name from FK for backward-compat text column
+    let resolvedCategory = category || '';
+    if (categoryId && !category) {
+      const catRow = await pool.query('SELECT name FROM expense_categories WHERE category_id = $1', [categoryId]);
+      if (catRow.rows.length > 0) resolvedCategory = catRow.rows[0].name;
+    }
+
     const dateTimestamp = Date.now();
     const dateForDb = new Date().toISOString().split('T')[0]; // Format as YYYY-MM-DD for DATE column
 
     // Let the database auto-generate the id (SERIAL)
     // operation_type is NOT NULL, so set it same as type
     const result = await pool.query(
-      `INSERT INTO cash_ops (store_id, type, operation_type, category, amount, description, recorded_by, date)
-       VALUES ($1, $2, $2, $3, $4, $5, $6, $7)
+      `INSERT INTO cash_ops (store_id, type, operation_type, category, amount, description, recorded_by, date, category_id, sub_category_id)
+       VALUES ($1, $2, $2, $3, $4, $5, $6, $7, $8, $9)
        RETURNING id`,
-      [storeId, type, category, amount, description, recordedBy, dateForDb]
+      [storeId, type, resolvedCategory, amount, description, recordedBy, dateForDb, categoryId || null, subCategoryId || null]
     );
 
+    // Fetch category/subcategory names for response
+    let categoryName = resolvedCategory;
+    let subCategoryName = null;
+    if (subCategoryId) {
+      const subRow = await pool.query('SELECT name FROM expense_sub_categories WHERE sub_category_id = $1', [subCategoryId]);
+      if (subRow.rows.length > 0) subCategoryName = subRow.rows[0].name;
+    }
+
     const id = result.rows[0].id;
-    res.json({ id, storeId, type, category, amount, description, recordedBy, date: dateTimestamp });
+    res.json({ id, storeId, type, category: resolvedCategory, amount, description, recordedBy, date: dateTimestamp, categoryId, subCategoryId, categoryName, subCategoryName });
   } catch (error) {
     console.error('Error creating cash operation:', error);
     res.status(500).json({ error: 'Failed to create cash operation' });

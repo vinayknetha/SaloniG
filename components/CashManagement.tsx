@@ -1,6 +1,6 @@
 ﻿import React, { useState, useMemo, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActiveSession, Employee, Store, PaymentMethod, CashRequest, CashOp } from '../types';
+import { ActiveSession, Employee, Store, PaymentMethod, CashRequest, CashOp, ExpenseCategory } from '../types';
 import { formatCurrency } from '../constants';
 import { isSameDay } from '../utils/date';
 import { Banknote, Calendar, ChevronLeft, ChevronRight, TrendingUp, TrendingDown, Wallet, Building2, User, ArrowRight, HandCoins, ArrowDownCircle, ArrowUpCircle, Plus, Check, X, AlertCircle, Lock, Eye, Clock, Loader2, CreditCard, Smartphone, Search, ChevronDown, ChevronUp, BookOpen, Minus, Grid2X2, Columns3, ArrowLeft } from 'lucide-react';
@@ -128,7 +128,25 @@ export const CashManagement: React.FC<CashManagementProps> = ({
   };
 
   const [requestForm, setRequestForm] = useState({ amount: '', reason: '' });
-  const [opForm, setOpForm] = useState({ type: 'OUT' as 'IN' | 'OUT', category: '', amount: '', description: '' });
+  const [opForm, setOpForm] = useState({ type: 'OUT' as 'IN' | 'OUT', category: '', amount: '', description: '', categoryId: '', subCategoryId: '' });
+  const [expenseCategories, setExpenseCategories] = useState<ExpenseCategory[]>([]);
+
+  // Fetch expense categories
+  useEffect(() => {
+    const fetchCategories = async () => {
+      try {
+        const params = new URLSearchParams();
+        if (currentUser.businessId) params.set('businessId', currentUser.businessId);
+        const response = await fetch(`/api/expense-categories?${params}`);
+        if (response.ok) {
+          setExpenseCategories(await response.json());
+        }
+      } catch (error) {
+        console.error('Error fetching expense categories:', error);
+      }
+    };
+    fetchCategories();
+  }, [currentUser.businessId]);
 
   // Fetch sessions from database
   useEffect(() => {
@@ -804,7 +822,8 @@ export const CashManagement: React.FC<CashManagementProps> = ({
 
   const submitOp = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!opForm.amount || !opForm.category || !effectiveStoreId) return;
+    const hasCategory = opForm.categoryId || opForm.category;
+    if (!opForm.amount || !hasCategory || !effectiveStoreId) return;
 
     const amount = parseFloat(opForm.amount);
     if (amount <= 0) {
@@ -812,18 +831,24 @@ export const CashManagement: React.FC<CashManagementProps> = ({
          return;
     }
 
+    // Resolve category name from selected category for display
+    const selectedCat = expenseCategories.find(c => c.id === opForm.categoryId);
+    const categoryName = selectedCat?.name || opForm.category;
+
     onAddOp({
       id: `op_${Date.now()}`,
       type: opForm.type,
       amount: amount,
-      category: opForm.category,
+      category: categoryName,
       description: opForm.description,
       storeId: effectiveStoreId, // Use currently viewed store
       performedBy: currentUser.name,
-      date: Date.now()
+      date: Date.now(),
+      categoryId: opForm.categoryId || undefined,
+      subCategoryId: opForm.subCategoryId || undefined,
     });
     setIsOpModalOpen(false);
-    setOpForm({ type: 'OUT', category: '', amount: '', description: '' });
+    setOpForm({ type: 'OUT', category: '', amount: '', description: '', categoryId: '', subCategoryId: '' });
   };
 
   // Helper for Modal display
@@ -1627,7 +1652,8 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                <div className="flex justify-between items-start">
                   <div>
                      <div className="flex items-center gap-2">
-                        <h4 className="font-bold text-white">{op.category}</h4>
+                        <h4 className="font-bold text-white">{op.categoryName || op.category}</h4>
+                        {op.subCategoryName && <span className="text-xs text-slate-400">/ {op.subCategoryName}</span>}
                         <span className={`text-[10px] px-1.5 py-0.5 rounded uppercase font-black border ${
                            op.type === 'IN' ? 'bg-green-500/10 text-green-400 border-green-500/20' : 'bg-red-500/10 text-red-400 border-red-500/20'
                         }`}>{op.type === 'IN' ? 'Cash In' : 'Expense'}</span>
@@ -2188,8 +2214,43 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                 </div>
                 <div>
                    <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">{t('expenses.category')}</label>
-                   <input type="text" required value={opForm.category} onChange={e=>setOpForm({...opForm, category: e.target.value})} className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none" placeholder={opForm.type === 'IN' ? t('expenses.categoryPlaceholderIn') : t('expenses.categoryPlaceholderOut')} />
+                   {expenseCategories.length > 0 ? (
+                     <select
+                       required
+                       value={opForm.categoryId}
+                       onChange={e => setOpForm({...opForm, categoryId: e.target.value, subCategoryId: '', category: ''})}
+                       className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none appearance-none"
+                     >
+                       <option value="">{t('expenses.selectCategory', 'Select category...')}</option>
+                       {expenseCategories.map(cat => (
+                         <option key={cat.id} value={cat.id}>{cat.name}</option>
+                       ))}
+                     </select>
+                   ) : (
+                     <input type="text" required value={opForm.category} onChange={e=>setOpForm({...opForm, category: e.target.value})} className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none" placeholder={opForm.type === 'IN' ? t('expenses.categoryPlaceholderIn') : t('expenses.categoryPlaceholderOut')} />
+                   )}
                 </div>
+                {/* Sub-category dropdown — only shown when selected category has sub-categories */}
+                {(() => {
+                  const selectedCat = expenseCategories.find(c => c.id === opForm.categoryId);
+                  const subs = selectedCat?.subCategories || [];
+                  if (subs.length === 0) return null;
+                  return (
+                    <div>
+                      <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">{t('expenses.subCategory', 'Sub-Category')}</label>
+                      <select
+                        value={opForm.subCategoryId}
+                        onChange={e => setOpForm({...opForm, subCategoryId: e.target.value})}
+                        className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none appearance-none"
+                      >
+                        <option value="">{t('expenses.selectSubCategory', 'None (optional)')}</option>
+                        {subs.map(sub => (
+                          <option key={sub.id} value={sub.id}>{sub.name}</option>
+                        ))}
+                      </select>
+                    </div>
+                  );
+                })()}
                 <div>
                    <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">{t('expenses.description')}</label>
                    <input type="text" value={opForm.description} onChange={e=>setOpForm({...opForm, description: e.target.value})} className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none" placeholder={t('expenses.descriptionPlaceholder')} />
