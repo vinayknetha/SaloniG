@@ -304,10 +304,10 @@ export const CashManagement: React.FC<CashManagementProps> = ({
     return filtered;
   }, [dailyHistory, showAggregate, effectiveStoreId, isOwner, isManager, currentUser.id]);
 
-  // 2. Cash Requests (Advances)
+  // 2. Cash Requests (Advances) — filtered by selected date
   const viewRequests = useMemo(() => {
-    let filtered = requests;
-    if (showAggregate) return filtered; // Owner sees all
+    let filtered = requests.filter(r => isSameDay(new Date(r.requestDate), selectedDate));
+    if (showAggregate) return filtered.sort((a,b) => b.requestDate - a.requestDate);
 
     // Include advances from the selected store OR from staff whose current store matches
     const storeStaffIds = new Set(staff.filter(s => s.storeId === effectiveStoreId).map(s => s.staffId || s.id));
@@ -318,7 +318,7 @@ export const CashManagement: React.FC<CashManagementProps> = ({
       filtered = filtered.filter(r => r.requesterId === currentUser.id);
     }
     return filtered.sort((a,b) => b.requestDate - a.requestDate);
-  }, [requests, showAggregate, effectiveStoreId, isOwner, isManager, currentUser.id, staff]);
+  }, [requests, selectedDate, showAggregate, effectiveStoreId, isOwner, isManager, currentUser.id, staff]);
 
   // 3. Cash Operations (Expenses/In)
   const viewOps = useMemo(() => {
