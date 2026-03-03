@@ -6440,14 +6440,16 @@ app.patch('/api/appointments/:id/assign', async (req, res) => {
 app.get('/api/cash-requests', async (req, res) => {
   try {
     const { status, storeId, businessId } = req.query;
-    // processed_by stores user_id, so join directly to users table
+    // processed_by may store user_id or staff_id, so try both join paths
     let query = `SELECT cr.id, cr.requester_id as "requesterId", cr.requester_name as "requesterName",
                         cr.requester_role as "requesterRole", cr.store_id as "storeId", cr.amount, cr.reason,
                         cr.status, cr.request_date as "requestDate", cr.processed_at as "processedAt",
                         cr.processed_by as "processedBy",
-                        u.display_name as "processedByName"
+                        COALESCE(u1.display_name, u2.display_name) as "processedByName"
                  FROM cash_requests cr
-                 LEFT JOIN users u ON cr.processed_by = u.user_id`;
+                 LEFT JOIN users u1 ON cr.processed_by = u1.user_id
+                 LEFT JOIN staff s ON cr.processed_by = s.staff_id
+                 LEFT JOIN users u2 ON s.user_id = u2.user_id`;
     const params: string[] = [];
     const conditions: string[] = [];
 
