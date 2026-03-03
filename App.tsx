@@ -625,7 +625,8 @@ const App: React.FC = () => {
       if (!barber.isLoggedIn || !barber.currentUser?.businessId) return;
       const businessId = barber.currentUser.businessId;
       try {
-        const res = await fetch(`/api/service-history?businessId=${businessId}`);
+        const today = new Date().toISOString().split('T')[0];
+        const res = await fetch(`/api/service-history?businessId=${businessId}&date=${today}&limit=500`);
         if (res.ok) {
           const result = await res.json();
           const history = Array.isArray(result) ? result : (result.data || []);

@@ -25,12 +25,19 @@ interface UseTodayStatsParams {
  * For staff: pass employeeId to see only their sessions
  */
 export function useTodayStats({ businessId, storeId, employeeId }: UseTodayStatsParams): TodayStats {
-  const [stats, setStats] = useState<TodayStats>({ 
-    sessions: 0, 
-    revenue: 0, 
+  const [stats, setStats] = useState<TodayStats>({
+    sessions: 0,
+    revenue: 0,
     paymentBreakdown: { cash: 0, upi: 0, online: 0 },
-    loading: true 
+    loading: true
   });
+  const [refreshKey, setRefreshKey] = useState(0);
+
+  // Auto-refresh every 60 seconds so stats stay current
+  useEffect(() => {
+    const interval = setInterval(() => setRefreshKey(k => k + 1), 60000);
+    return () => clearInterval(interval);
+  }, []);
 
   useEffect(() => {
     const fetchTodayStats = async () => {
@@ -93,7 +100,7 @@ export function useTodayStats({ businessId, storeId, employeeId }: UseTodayStats
     };
 
     fetchTodayStats();
-  }, [businessId, storeId, employeeId]);
+  }, [businessId, storeId, employeeId, refreshKey]);
 
   return stats;
 }
