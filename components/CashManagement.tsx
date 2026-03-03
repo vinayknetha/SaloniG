@@ -326,12 +326,16 @@ export const CashManagement: React.FC<CashManagementProps> = ({
     let filtered = ops.filter(o => isSameDay(new Date(o.date), selectedDate));
     if (showAggregate) return filtered;
     filtered = filtered.filter(o => o.storeId === effectiveStoreId);
-    // Barber sees only their own expenses
+    // Barber sees only their own expenses (match by staff_id or name as fallback)
     if (!isOwner && !isManager && !isAccountant && !isShopIncharge) {
-      filtered = filtered.filter(o => o.performedBy === currentUser.name);
+      filtered = filtered.filter(o =>
+        o.recordedBy === currentUser.staffId ||
+        o.recordedBy === currentUser.id ||
+        o.performedBy === currentUser.name
+      );
     }
     return filtered;
-  }, [ops, selectedDate, showAggregate, effectiveStoreId, isOwner, isManager, isAccountant, isShopIncharge, currentUser.name]);
+  }, [ops, selectedDate, showAggregate, effectiveStoreId, isOwner, isManager, isAccountant, isShopIncharge, currentUser.name, currentUser.staffId, currentUser.id]);
 
   // 2b. Filtered & grouped advances for new advance tab views
   const filteredAdvances = useMemo(() => {
@@ -1659,7 +1663,7 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                            op.type === 'IN' ? 'bg-green-500/10 text-green-400 border-green-500/20' : 'bg-red-500/10 text-red-400 border-red-500/20'
                         }`}>{op.type === 'IN' ? 'Cash In' : 'Expense'}</span>
                      </div>
-                     <p className="text-xs text-slate-500 mt-1">{new Date(op.date).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit', timeZone: tz})}</p>
+                     <p className="text-xs text-slate-500 mt-1">{new Date(op.date).toLocaleDateString(undefined, { day: 'numeric', month: 'short', timeZone: tz })} {new Date(op.date).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit', timeZone: tz})}</p>
                   </div>
                   <p className={`text-xl font-black ${op.type === 'IN' ? 'text-green-400' : 'text-red-400'}`}>
                      {op.type === 'IN' ? '+' : '-'}{formatCurrency(op.amount)}

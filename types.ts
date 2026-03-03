@@ -281,6 +281,7 @@ export interface CashOp {
   category: string; // e.g. Utility, Bill, Deposit
   description: string;
   storeId: string;
+  recordedBy?: string; // staff_id of who recorded
   performedBy: string;
   date: number;
   categoryId?: string;
