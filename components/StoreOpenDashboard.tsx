@@ -424,7 +424,7 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
   const fetchStoreStatuses = async () => {
     setLoading(true);
     try {
-      const res = await fetch('/api/store-operations/status');
+      const res = await fetch(`/api/store-operations/status?businessId=${currentUser?.businessId || ''}`);
       if (res.ok) {
         const data = await res.json();
         const statusMap: Record<string, StoreStatus> = {};
@@ -442,13 +442,14 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
 
   const openStoreModalWithPreset = (store: Store, storeId: string) => {
     const status = storeStatuses[storeId];
-    // Pre-fill from lifetime starting cash, then fall back to daily preset
+    // Priority: last closing cash (carry-forward) > lifetime starting cash > daily preset
+    const lastClosing = status?.lastClosingCash != null ? Number(status.lastClosingCash) : null;
     const lifetimeCash = status?.startingCash != null ? Number(status.startingCash) : null;
     const dailyPreset = status?.openingCash != null && status.openingCash > 0 && !status.openedAt
       ? status.openingCash : null;
-    const presetCash = lifetimeCash ?? dailyPreset;
+    const presetCash = lastClosing ?? lifetimeCash ?? dailyPreset;
 
-    setOpeningCash(presetCash ? String(presetCash) : '');
+    setOpeningCash(presetCash != null ? String(presetCash) : '');
     setNotes('');
     setOpeningResponsibility(false);
     setShowOpenModal(store);
@@ -1309,7 +1310,11 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
                     className="w-full pl-10 pr-4 py-3 bg-slate-900 border border-slate-700 rounded-xl text-white text-lg font-bold placeholder-slate-500 focus:outline-none focus:border-emerald-500"
                   />
                 </div>
-                <p className="text-xs text-slate-500 mt-1">Count the cash in the drawer and enter the amount</p>
+                {showOpenModal && storeStatuses[showOpenModal.storeId || showOpenModal.id]?.lastClosingCash != null ? (
+                  <p className="text-xs text-blue-300 mt-1">Auto-filled from last closing cash (₹{Number(storeStatuses[showOpenModal.storeId || showOpenModal.id]?.lastClosingCash).toLocaleString('en-IN')})</p>
+                ) : (
+                  <p className="text-xs text-slate-500 mt-1">Count the cash in the drawer and enter the amount</p>
+                )}
               </div>
               <div>
                 <label className="block text-sm font-medium text-slate-300 mb-2">Notes (Optional)</label>

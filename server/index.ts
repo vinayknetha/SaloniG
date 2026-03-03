@@ -9391,11 +9391,11 @@ app.get('/api/store-operations/status', async (req, res) => {
       const lastClosed = lastClosedMap.get(row.storeId);
       return {
         ...row,
-        lastClosedAt: lastClosed?.lastClosedAt || null,
-        lastClosedDate: lastClosed?.lastClosedDate || null,
-        lastClosingCash: lastClosed?.lastClosingCash || null,
-        lastClosedBy: lastClosed?.lastClosedByName || null,
-        lastAutoClosed: lastClosed?.lastAutoClosed || false
+        lastClosedAt: lastClosed?.lastClosedAt ?? null,
+        lastClosedDate: lastClosed?.lastClosedDate ?? null,
+        lastClosingCash: lastClosed?.lastClosingCash ?? null,
+        lastClosedBy: lastClosed?.lastClosedByName ?? null,
+        lastAutoClosed: lastClosed?.lastAutoClosed ?? false
       };
     });
 
