@@ -3180,11 +3180,10 @@ const App: React.FC = () => {
 
                             {/* Today's Stats */}
                             {(() => {
-                              const storeId = barber.currentUser?.storeId;
+                              const myId = barber.currentUser?.staffId || barber.currentUser?.id;
                               const todaySessions = barber.history.filter(s => {
                                 const isToday = s.endTime && isSameDay(s.endTime, Date.now());
-                                const isThisStore = !storeId || s.storeId === storeId;
-                                return isToday && isThisStore;
+                                return isToday && s.employeeId === myId;
                               });
                               const revenue = todaySessions.reduce((acc, s) => acc + (s.totalAmount || 0) + ((s.tipAmount as number) || 0), 0);
                               return (
