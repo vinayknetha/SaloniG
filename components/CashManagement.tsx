@@ -306,7 +306,8 @@ export const CashManagement: React.FC<CashManagementProps> = ({
 
   // 2. Cash Requests (Advances) — filtered by selected date
   const viewRequests = useMemo(() => {
-    let filtered = requests.filter(r => isSameDay(new Date(r.requestDate), selectedDate));
+    // PENDING requests show on any date; APPROVED/REJECTED filter by selected date
+    let filtered = requests.filter(r => r.status === 'PENDING' || isSameDay(new Date(r.requestDate), selectedDate));
     if (showAggregate) return filtered.sort((a,b) => b.requestDate - a.requestDate);
 
     // Include advances from the selected store OR from staff whose current store matches
