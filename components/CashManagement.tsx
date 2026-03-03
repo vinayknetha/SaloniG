@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { ActiveSession, Employee, Store, PaymentMethod, CashRequest, CashOp } from '../types';
 import { formatCurrency } from '../constants';
 import { isSameDay } from '../utils/date';
-import { Banknote, Calendar, ChevronLeft, ChevronRight, TrendingUp, TrendingDown, Wallet, Building2, User, ArrowRight, HandCoins, ArrowDownCircle, ArrowUpCircle, Plus, Check, X, AlertCircle, Lock, Eye, Clock, Loader2, CreditCard, Smartphone, Search, ChevronDown, ChevronUp, BookOpen, Minus } from 'lucide-react';
+import { Banknote, Calendar, ChevronLeft, ChevronRight, TrendingUp, TrendingDown, Wallet, Building2, User, ArrowRight, HandCoins, ArrowDownCircle, ArrowUpCircle, Plus, Check, X, AlertCircle, Lock, Eye, Clock, Loader2, CreditCard, Smartphone, Search, ChevronDown, ChevronUp, BookOpen, Minus, Grid2X2, Columns3, ArrowLeft } from 'lucide-react';
 import { useToast } from '../src/contexts';
 import { useRoleBasedFiltering } from '../src/hooks/useRoleBasedFiltering';
 import { useTimezone } from '../src/hooks';
@@ -79,6 +79,22 @@ export const CashManagement: React.FC<CashManagementProps> = ({
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
   const [viewMode, setViewMode] = useState<'flat' | 'hourly'>('flat');
   const [collapsedHours, setCollapsedHours] = useState<Set<string>>(new Set());
+
+  // Advance tab view state
+  const [advanceViewMode, setAdvanceViewMode] = useState<'grid' | 'hierarchy'>('grid');
+  const [advanceSearchQuery, setAdvanceSearchQuery] = useState('');
+  const [advanceStatusFilter, setAdvanceStatusFilter] = useState<'all' | 'PENDING' | 'APPROVED' | 'REJECTED'>('all');
+  const [advMillerSelectedStoreId, setAdvMillerSelectedStoreId] = useState<string | null>(null);
+  const [advMillerSelectedStaff, setAdvMillerSelectedStaff] = useState<string | null>(null);
+  const [advMillerMobileColumn, setAdvMillerMobileColumn] = useState<'stores' | 'staff' | 'detail'>('stores');
+
+  // Expense tab view state
+  const [expenseViewMode, setExpenseViewMode] = useState<'grid' | 'hierarchy'>('grid');
+  const [expenseSearchQuery, setExpenseSearchQuery] = useState('');
+  const [expenseTypeFilter, setExpenseTypeFilter] = useState<'all' | 'IN' | 'OUT'>('all');
+  const [expMillerSelectedStoreId, setExpMillerSelectedStoreId] = useState<string | null>(null);
+  const [expMillerSelectedCategory, setExpMillerSelectedCategory] = useState<string | null>(null);
+  const [expMillerMobileColumn, setExpMillerMobileColumn] = useState<'stores' | 'categories' | 'detail'>('stores');
 
   // Galla tab state
   const [gallaData, setGallaData] = useState<GallaDashboardData | null>(null);
@@ -297,6 +313,140 @@ export const CashManagement: React.FC<CashManagementProps> = ({
     }
     return filtered;
   }, [ops, selectedDate, showAggregate, effectiveStoreId, isOwner, isManager, isAccountant, isShopIncharge, currentUser.name]);
+
+  // 2b. Filtered & grouped advances for new advance tab views
+  const filteredAdvances = useMemo(() => {
+    let filtered = viewRequests;
+    if (advanceStatusFilter !== 'all') {
+      filtered = filtered.filter(r => r.status === advanceStatusFilter);
+    }
+    if (advanceSearchQuery.trim()) {
+      const q = advanceSearchQuery.toLowerCase();
+      filtered = filtered.filter(r =>
+        r.requesterName.toLowerCase().includes(q) ||
+        r.reason.toLowerCase().includes(q)
+      );
+    }
+    return filtered;
+  }, [viewRequests, advanceStatusFilter, advanceSearchQuery]);
+
+  const advancesByStore = useMemo(() => {
+    const storeMap = new Map<string, CashRequest[]>();
+    filteredAdvances.forEach(req => {
+      const sId = req.storeId || 'unassigned';
+      if (!storeMap.has(sId)) storeMap.set(sId, []);
+      storeMap.get(sId)!.push(req);
+    });
+    const groups: { storeId: string; storeName: string; requests: CashRequest[] }[] = [];
+    storeMap.forEach((reqs, sId) => {
+      groups.push({
+        storeId: sId,
+        storeName: sId === 'unassigned' ? 'Unassigned' : (stores.find(s => s.id === sId || s.storeId === sId)?.name || 'Unknown Store'),
+        requests: reqs.sort((a, b) => b.requestDate - a.requestDate),
+      });
+    });
+    groups.sort((a, b) => a.storeName.localeCompare(b.storeName));
+    return groups;
+  }, [filteredAdvances, stores]);
+
+  const advMillerStoreRequests = useMemo(() => {
+    const group = advancesByStore.find(g => g.storeId === advMillerSelectedStoreId);
+    return group?.requests || [];
+  }, [advMillerSelectedStoreId, advancesByStore]);
+
+  const advMillerStaffList = useMemo(() => {
+    const staffMap = new Map<string, { id: string; name: string; role: string; pendingCount: number; totalAmount: number }>();
+    advMillerStoreRequests.forEach(req => {
+      const key = req.requesterId;
+      if (!staffMap.has(key)) {
+        staffMap.set(key, { id: key, name: req.requesterName, role: req.requesterRole, pendingCount: 0, totalAmount: 0 });
+      }
+      const entry = staffMap.get(key)!;
+      entry.totalAmount += req.amount;
+      if (req.status === 'PENDING') entry.pendingCount++;
+    });
+    return Array.from(staffMap.values()).sort((a, b) => a.name.localeCompare(b.name));
+  }, [advMillerStoreRequests]);
+
+  const advMillerSelectedStaffRequests = useMemo(() => {
+    if (!advMillerSelectedStaff) return [];
+    return advMillerStoreRequests.filter(r => r.requesterId === advMillerSelectedStaff);
+  }, [advMillerSelectedStaff, advMillerStoreRequests]);
+
+  // Reset advance Miller selections when filters change
+  useEffect(() => {
+    setAdvMillerSelectedStoreId(null);
+    setAdvMillerSelectedStaff(null);
+    setAdvMillerMobileColumn('stores');
+  }, [advanceSearchQuery, advanceStatusFilter]);
+
+  // 3b. Filtered & grouped expenses for new expense tab views
+  const filteredExpenses = useMemo(() => {
+    let filtered = viewOps;
+    if (expenseTypeFilter !== 'all') {
+      filtered = filtered.filter(o => o.type === expenseTypeFilter);
+    }
+    if (expenseSearchQuery.trim()) {
+      const q = expenseSearchQuery.toLowerCase();
+      filtered = filtered.filter(o =>
+        o.category.toLowerCase().includes(q) ||
+        o.description.toLowerCase().includes(q) ||
+        o.performedBy.toLowerCase().includes(q)
+      );
+    }
+    return filtered;
+  }, [viewOps, expenseTypeFilter, expenseSearchQuery]);
+
+  const expensesByStore = useMemo(() => {
+    const storeMap = new Map<string, CashOp[]>();
+    filteredExpenses.forEach(op => {
+      const sId = op.storeId || 'unassigned';
+      if (!storeMap.has(sId)) storeMap.set(sId, []);
+      storeMap.get(sId)!.push(op);
+    });
+    const groups: { storeId: string; storeName: string; ops: CashOp[] }[] = [];
+    storeMap.forEach((opList, sId) => {
+      groups.push({
+        storeId: sId,
+        storeName: sId === 'unassigned' ? 'Unassigned' : (stores.find(s => s.id === sId || s.storeId === sId)?.name || 'Unknown Store'),
+        ops: opList.sort((a, b) => b.date - a.date),
+      });
+    });
+    groups.sort((a, b) => a.storeName.localeCompare(b.storeName));
+    return groups;
+  }, [filteredExpenses, stores]);
+
+  const expMillerStoreOps = useMemo(() => {
+    const group = expensesByStore.find(g => g.storeId === expMillerSelectedStoreId);
+    return group?.ops || [];
+  }, [expMillerSelectedStoreId, expensesByStore]);
+
+  const expMillerCategoryList = useMemo(() => {
+    const catMap = new Map<string, { category: string; count: number; totalIn: number; totalOut: number }>();
+    expMillerStoreOps.forEach(op => {
+      const key = op.category || 'Uncategorized';
+      if (!catMap.has(key)) {
+        catMap.set(key, { category: key, count: 0, totalIn: 0, totalOut: 0 });
+      }
+      const entry = catMap.get(key)!;
+      entry.count++;
+      if (op.type === 'IN') entry.totalIn += op.amount;
+      else entry.totalOut += op.amount;
+    });
+    return Array.from(catMap.values()).sort((a, b) => a.category.localeCompare(b.category));
+  }, [expMillerStoreOps]);
+
+  const expMillerSelectedCategoryOps = useMemo(() => {
+    if (!expMillerSelectedCategory) return [];
+    return expMillerStoreOps.filter(o => (o.category || 'Uncategorized') === expMillerSelectedCategory);
+  }, [expMillerSelectedCategory, expMillerStoreOps]);
+
+  // Reset expense Miller selections when filters change
+  useEffect(() => {
+    setExpMillerSelectedStoreId(null);
+    setExpMillerSelectedCategory(null);
+    setExpMillerMobileColumn('stores');
+  }, [expenseSearchQuery, expenseTypeFilter]);
 
   // 4. Combined All Transactions (Sessions + Approved Advances + Expenses)
   type TransactionItem = {
@@ -1122,8 +1272,84 @@ export const CashManagement: React.FC<CashManagementProps> = ({
       )}
 
       {/* 2. ADVANCES TAB */}
-      {activeTab === 'advances' && (
+      {activeTab === 'advances' && (() => {
+         // Helper to render a single advance card (reused in grid and hierarchy views)
+         const renderAdvanceCard = (req: CashRequest, compact?: boolean) => {
+            const isHighValue = req.amount > 5000;
+            const isManagerRequest = req.requesterRole?.toUpperCase() === 'MANAGER' || req.requesterRole?.toUpperCase() === 'SHOPINCHARGE';
+            const isSelfRequest = req.requesterId === currentUser.id ||
+                                 req.requesterId === currentUser.staffId ||
+                                 (req.requesterName && currentUser.name && req.requesterName.toLowerCase() === currentUser.name.toLowerCase());
+            const canApproveRole = isOwner || (canApproveAdvances && !isHighValue && !isManagerRequest);
+            const canApprove = canApproveRole && (!isSelfRequest || isOnlyApprover);
+
+            return (
+               <div key={req.id} className={`bg-slate-800 border border-slate-700 rounded-2xl p-4 flex flex-col gap-3 ${compact ? '' : ''}`}>
+                  <div className="flex justify-between items-start">
+                     <div>
+                        <div className="flex items-center gap-2">
+                          <h4 className="font-bold text-white">{req.requesterName}</h4>
+                          <span className="text-[10px] bg-slate-700 text-slate-300 px-1.5 py-0.5 rounded uppercase">{req.requesterRole}</span>
+                        </div>
+                        <p className="text-xs text-slate-500 mt-1">{new Date(req.requestDate).toLocaleDateString()}</p>
+                     </div>
+                     <span className={`px-2 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider border ${
+                        req.status === 'APPROVED' ? 'bg-green-500/10 text-green-400 border-green-500/20' :
+                        req.status === 'REJECTED' ? 'bg-red-500/10 text-red-400 border-red-500/20' :
+                        'bg-yellow-500/10 text-yellow-500 border-yellow-500/20'
+                     }`}>
+                        {req.status}
+                     </span>
+                  </div>
+
+                  <div className="bg-slate-900/50 p-3 rounded-xl">
+                     <p className="text-2xl font-black text-white">{formatCurrency(req.amount)}</p>
+                     <p className="text-sm text-slate-400 mt-1">"{req.reason}"</p>
+                  </div>
+
+                  {req.status === 'PENDING' && (canApproveAdvances || isOwner) ? (
+                     <div className="mt-auto pt-3 flex gap-2">
+                        {!isSelfRequest && (
+                           <button
+                              onClick={() => onProcessRequest(req.id, 'REJECTED')}
+                              className="flex-1 py-2 bg-slate-700 hover:bg-red-500/20 hover:text-red-400 text-slate-300 rounded-xl font-bold text-xs"
+                           >
+                              {t('advances.reject')}
+                           </button>
+                        )}
+                        {canApprove ? (
+                           <button
+                              onClick={() => onProcessRequest(req.id, 'APPROVED')}
+                              className="flex-1 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl font-bold text-xs shadow-lg"
+                           >
+                              {t('advances.approve')}
+                           </button>
+                        ) : isSelfRequest && !isOnlyApprover ? (
+                           <div className="flex-1 py-2 bg-yellow-500/10 border border-yellow-500/20 text-yellow-500 rounded-xl font-bold text-[10px] flex items-center justify-center gap-1 cursor-not-allowed">
+                              <AlertCircle className="w-3 h-3" /> {t('advances.cannotSelfApprove')}
+                           </div>
+                        ) : (
+                           <div className="flex-1 py-2 bg-slate-700/30 border border-slate-700 text-slate-500 rounded-xl font-bold text-[10px] flex items-center justify-center gap-1 cursor-not-allowed">
+                              <AlertCircle className="w-3 h-3" /> {t('advances.ownerOnly')}
+                           </div>
+                        )}
+                     </div>
+                  ) : req.status === 'PENDING' ? (
+                     <div className="mt-auto pt-2 text-xs text-slate-500 text-right">
+                        {t('advances.pendingWith', { role: isHighValue || isManagerRequest ? 'Owner' : 'Manager' })}
+                     </div>
+                  ) : (
+                     <div className="mt-auto pt-2 text-xs text-slate-500 text-right">
+                        {t('advances.processedBy', { name: (req as any).processedByName || req.processedBy })}
+                     </div>
+                  )}
+               </div>
+            );
+         };
+
+         return (
          <div className="space-y-6">
+            {/* Header */}
             <div className="flex justify-between items-center bg-slate-800/50 p-4 rounded-2xl border border-slate-700">
                <div>
                   <h3 className="text-xl font-bold text-white">{t('advances.title')}</h3>
@@ -1134,95 +1360,298 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                </button>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-               {viewRequests.length === 0 ? (
-                   <div className="col-span-full py-12 text-center text-slate-500 italic bg-slate-800/30 rounded-2xl border-2 border-dashed border-slate-700">{t('advances.noRequests')}</div>
-               ) : (
-                   viewRequests.map(req => {
-                      const isHighValue = req.amount > 5000;
-                      const isManagerRequest = req.requesterRole?.toUpperCase() === 'MANAGER' || req.requesterRole?.toUpperCase() === 'SHOPINCHARGE';
-                      // Check if this is the current user's own request (compare by ID, staffId, or name)
-                      const isSelfRequest = req.requesterId === currentUser.id ||
-                                           req.requesterId === currentUser.staffId ||
-                                           (req.requesterName && currentUser.name && req.requesterName.toLowerCase() === currentUser.name.toLowerCase());
-                      // Use permission-based check instead of hardcoded role check
-                      // Managers/ShopIncharge can only be approved by Owner; high value requests also need Owner
-                      // Accountants cannot approve advances (canApproveAdvances will be false)
-                      // Self-approval is blocked UNLESS user is the only approver in the system
-                      const canApproveRole = isOwner || (canApproveAdvances && !isHighValue && !isManagerRequest);
-                      const canApprove = canApproveRole && (!isSelfRequest || isOnlyApprover);
-                      
-                      return (
-                         <div key={req.id} className="bg-slate-800 border border-slate-700 rounded-2xl p-4 flex flex-col gap-3">
-                             <div className="flex justify-between items-start">
-                                <div>
-                                   <div className="flex items-center gap-2">
-                                     <h4 className="font-bold text-white">{req.requesterName}</h4>
-                                     <span className="text-[10px] bg-slate-700 text-slate-300 px-1.5 py-0.5 rounded uppercase">{req.requesterRole}</span>
-                                   </div>
-                                   <p className="text-xs text-slate-500 mt-1">{new Date(req.requestDate).toLocaleDateString()}</p>
-                                </div>
-                                <span className={`px-2 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider border ${
-                                   req.status === 'APPROVED' ? 'bg-green-500/10 text-green-400 border-green-500/20' :
-                                   req.status === 'REJECTED' ? 'bg-red-500/10 text-red-400 border-red-500/20' :
-                                   'bg-yellow-500/10 text-yellow-500 border-yellow-500/20'
-                                }`}>
-                                   {req.status}
-                                </span>
-                             </div>
-                             
-                             <div className="bg-slate-900/50 p-3 rounded-xl">
-                                <p className="text-2xl font-black text-white">{formatCurrency(req.amount)}</p>
-                                <p className="text-sm text-slate-400 mt-1">"{req.reason}"</p>
-                             </div>
-
-                             {req.status === 'PENDING' && (canApproveAdvances || isOwner) ? (
-                                <div className="mt-auto pt-3 flex gap-2">
-                                   {!isSelfRequest && (
-                                      <button
-                                         onClick={() => onProcessRequest(req.id, 'REJECTED')}
-                                         className="flex-1 py-2 bg-slate-700 hover:bg-red-500/20 hover:text-red-400 text-slate-300 rounded-xl font-bold text-xs"
-                                      >
-                                         {t('advances.reject')}
-                                      </button>
-                                   )}
-                                   {canApprove ? (
-                                      <button
-                                         onClick={() => onProcessRequest(req.id, 'APPROVED')}
-                                         className="flex-1 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl font-bold text-xs shadow-lg"
-                                      >
-                                         {t('advances.approve')}
-                                      </button>
-                                   ) : isSelfRequest && !isOnlyApprover ? (
-                                      <div className="flex-1 py-2 bg-yellow-500/10 border border-yellow-500/20 text-yellow-500 rounded-xl font-bold text-[10px] flex items-center justify-center gap-1 cursor-not-allowed">
-                                         <AlertCircle className="w-3 h-3" /> {t('advances.cannotSelfApprove')}
-                                      </div>
-                                   ) : (
-                                      <div className="flex-1 py-2 bg-slate-700/30 border border-slate-700 text-slate-500 rounded-xl font-bold text-[10px] flex items-center justify-center gap-1 cursor-not-allowed">
-                                         <AlertCircle className="w-3 h-3" /> {t('advances.ownerOnly')}
-                                      </div>
-                                   )}
-                                </div>
-                             ) : req.status === 'PENDING' ? (
-                                <div className="mt-auto pt-2 text-xs text-slate-500 text-right">
-                                   {t('advances.pendingWith', { role: isHighValue || isManagerRequest ? 'Owner' : 'Manager' })}
-                                </div>
-                             ) : (
-                                <div className="mt-auto pt-2 text-xs text-slate-500 text-right">
-                                   {t('advances.processedBy', { name: (req as any).processedByName || req.processedBy })}
-                                </div>
-                             )}
-                         </div>
-                      );
-                   })
-               )}
+            {/* Filter bar */}
+            <div className="flex flex-col sm:flex-row gap-3">
+               <div className="relative flex-1">
+                  <Search className="absolute left-4 top-3.5 w-5 h-5 text-slate-500" />
+                  <input
+                     type="text"
+                     placeholder={t('advances.searchPlaceholder', 'Search by name or reason...')}
+                     value={advanceSearchQuery}
+                     onChange={(e) => setAdvanceSearchQuery(e.target.value)}
+                     className="w-full bg-slate-800 border border-slate-700 rounded-2xl py-3 pl-12 pr-4 text-white focus:border-indigo-500 outline-none"
+                  />
+               </div>
+               {/* Status filter pills */}
+               <div className="flex gap-1.5 flex-wrap sm:flex-nowrap">
+                  {(['all', 'PENDING', 'APPROVED', 'REJECTED'] as const).map(status => (
+                     <button
+                        key={status}
+                        onClick={() => setAdvanceStatusFilter(status)}
+                        className={`px-3 py-2.5 rounded-2xl text-sm font-medium transition-all whitespace-nowrap ${
+                           advanceStatusFilter === status
+                              ? status === 'PENDING' ? 'bg-yellow-500/20 border border-yellow-500/50 text-yellow-400'
+                              : status === 'APPROVED' ? 'bg-green-500/20 border border-green-500/50 text-green-400'
+                              : status === 'REJECTED' ? 'bg-red-500/20 border border-red-500/50 text-red-400'
+                              : 'bg-indigo-600 text-white border border-indigo-500'
+                              : 'bg-slate-800 border border-slate-700 text-slate-400 hover:border-slate-600'
+                        }`}
+                     >
+                        {status === 'all' ? t('common:all', 'All') : status.charAt(0) + status.slice(1).toLowerCase()}
+                     </button>
+                  ))}
+               </div>
+               {/* View mode toggle */}
+               <div className="flex bg-slate-800 border border-slate-700 rounded-2xl p-1 sm:ml-auto self-stretch sm:self-auto">
+                  <button
+                     onClick={() => setAdvanceViewMode('grid')}
+                     className={`flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-sm font-medium transition-all flex-1 sm:flex-initial ${
+                        advanceViewMode === 'grid' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-slate-300'
+                     }`}
+                  >
+                     <Grid2X2 className="w-4 h-4" />
+                     {t('common:grid', 'Grid')}
+                  </button>
+                  <button
+                     onClick={() => setAdvanceViewMode('hierarchy')}
+                     className={`flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-sm font-medium transition-all flex-1 sm:flex-initial ${
+                        advanceViewMode === 'hierarchy' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-slate-300'
+                     }`}
+                  >
+                     <Columns3 className="w-4 h-4" />
+                     {t('common:hierarchy', 'Hierarchy')}
+                  </button>
+               </div>
             </div>
+
+            {/* Content */}
+            {filteredAdvances.length === 0 ? (
+               <div className="text-center py-10 text-slate-500 bg-slate-800/30 rounded-2xl border border-dashed border-slate-700">
+                  <HandCoins className="w-10 h-10 mx-auto mb-3 opacity-50" />
+                  <p>{t('advances.noRequests')}</p>
+               </div>
+            ) : advanceViewMode === 'grid' ? (
+               /* ─── Grid View: grouped by store ─── */
+               <div className="space-y-6">
+                  {advancesByStore.map(group => (
+                     <div key={group.storeId}>
+                        <div className="flex items-center gap-2 mb-3">
+                           <Building2 className="w-4 h-4 text-indigo-400" />
+                           <h3 className="text-white font-bold text-sm">{group.storeName}</h3>
+                           <span className="text-slate-500 text-xs">({group.requests.length})</span>
+                        </div>
+                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                           {group.requests.map(req => renderAdvanceCard(req))}
+                        </div>
+                     </div>
+                  ))}
+               </div>
+            ) : (
+               /* ─── Hierarchy View: Miller Columns ─── */
+               <>
+                  {/* Desktop: 3-column layout */}
+                  <div className="hidden md:grid grid-cols-[260px_300px_1fr] gap-0 bg-slate-800 border border-slate-700 rounded-2xl overflow-hidden" style={{ minHeight: '500px' }}>
+                     {/* Column 1: Stores */}
+                     <div className="border-r border-slate-700 overflow-y-auto">
+                        <div className="px-3 py-2 border-b border-slate-700 bg-slate-800/80 sticky top-0">
+                           <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">{t('common:stores', 'Stores')}</span>
+                        </div>
+                        {advancesByStore.map(group => {
+                           const totalAmount = group.requests.reduce((s, r) => s + r.amount, 0);
+                           return (
+                              <button
+                                 key={group.storeId}
+                                 onClick={() => { setAdvMillerSelectedStoreId(group.storeId); setAdvMillerSelectedStaff(null); }}
+                                 className={`w-full flex items-center gap-3 px-3 py-3 text-left transition-colors border-b border-slate-700/50 ${
+                                    advMillerSelectedStoreId === group.storeId
+                                       ? 'bg-indigo-600/20 text-white'
+                                       : 'text-slate-300 hover:bg-slate-700/50'
+                                 }`}
+                              >
+                                 <Building2 className="w-4 h-4 text-slate-400 flex-shrink-0" />
+                                 <div className="flex-1 min-w-0">
+                                    <p className="text-sm font-medium truncate">{group.storeName}</p>
+                                    <p className="text-xs text-slate-500">{group.requests.length} advances &middot; {formatCurrency(totalAmount)}</p>
+                                 </div>
+                                 <ChevronRight className="w-4 h-4 text-slate-500 flex-shrink-0" />
+                              </button>
+                           );
+                        })}
+                     </div>
+
+                     {/* Column 2: Staff in selected store */}
+                     <div className="border-r border-slate-700 overflow-y-auto">
+                        <div className="px-3 py-2 border-b border-slate-700 bg-slate-800/80 sticky top-0">
+                           <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">{t('common:staff', 'Staff')}</span>
+                        </div>
+                        {advMillerSelectedStoreId ? (
+                           advMillerStaffList.length > 0 ? (
+                              advMillerStaffList.map(member => (
+                                 <button
+                                    key={member.id}
+                                    onClick={() => setAdvMillerSelectedStaff(member.id)}
+                                    className={`w-full flex items-center gap-3 px-3 py-3 text-left transition-colors border-b border-slate-700/50 ${
+                                       advMillerSelectedStaff === member.id
+                                          ? 'bg-indigo-600/20 text-white'
+                                          : 'text-slate-300 hover:bg-slate-700/50'
+                                    }`}
+                                 >
+                                    <div className="w-8 h-8 bg-slate-700 rounded-full flex items-center justify-center flex-shrink-0">
+                                       <User className="w-4 h-4 text-slate-400" />
+                                    </div>
+                                    <div className="flex-1 min-w-0">
+                                       <div className="flex items-center gap-1.5">
+                                          <p className="text-sm font-medium truncate">{member.name}</p>
+                                          <span className="text-[10px] bg-slate-700 text-slate-300 px-1.5 py-0.5 rounded uppercase">{member.role}</span>
+                                       </div>
+                                       <p className="text-xs text-slate-500">
+                                          {member.pendingCount > 0 && <span className="text-yellow-500">{member.pendingCount} pending</span>}
+                                          {member.pendingCount > 0 && ' · '}
+                                          {formatCurrency(member.totalAmount)}
+                                       </p>
+                                    </div>
+                                    <ChevronRight className="w-4 h-4 text-slate-500 flex-shrink-0" />
+                                 </button>
+                              ))
+                           ) : (
+                              <div className="p-4 text-center text-slate-500 text-sm">{t('advances.noRequests')}</div>
+                           )
+                        ) : (
+                           <div className="flex items-center justify-center h-full text-slate-500 text-sm">
+                              <p>{t('common:selectStore', 'Select a store')}</p>
+                           </div>
+                        )}
+                     </div>
+
+                     {/* Column 3: Advances for selected staff */}
+                     <div className="overflow-y-auto">
+                        <div className="px-3 py-2 border-b border-slate-700 bg-slate-800/80 sticky top-0">
+                           <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">{t('advances.title')}</span>
+                        </div>
+                        {advMillerSelectedStaff ? (
+                           advMillerSelectedStaffRequests.length > 0 ? (
+                              <div className="p-3 space-y-3">
+                                 {advMillerSelectedStaffRequests.map(req => renderAdvanceCard(req, true))}
+                              </div>
+                           ) : (
+                              <div className="p-4 text-center text-slate-500 text-sm">{t('advances.noRequests')}</div>
+                           )
+                        ) : (
+                           <div className="flex items-center justify-center h-full text-slate-500 text-sm">
+                              <p>{t('common:selectStaff', 'Select a staff member')}</p>
+                           </div>
+                        )}
+                     </div>
+                  </div>
+
+                  {/* Mobile: single column at a time */}
+                  <div className="md:hidden">
+                     {advMillerMobileColumn === 'stores' && (
+                        <div className="bg-slate-800 border border-slate-700 rounded-2xl overflow-hidden">
+                           <div className="px-4 py-3 border-b border-slate-700">
+                              <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">{t('common:stores', 'Stores')}</span>
+                           </div>
+                           {advancesByStore.map(group => {
+                              const totalAmount = group.requests.reduce((s, r) => s + r.amount, 0);
+                              return (
+                                 <button
+                                    key={group.storeId}
+                                    onClick={() => { setAdvMillerSelectedStoreId(group.storeId); setAdvMillerSelectedStaff(null); setAdvMillerMobileColumn('staff'); }}
+                                    className="w-full flex items-center gap-3 px-4 py-3 text-left text-slate-300 hover:bg-slate-700/50 transition-colors border-b border-slate-700/50"
+                                 >
+                                    <Building2 className="w-4 h-4 text-slate-400" />
+                                    <div className="flex-1 min-w-0">
+                                       <p className="text-sm font-medium">{group.storeName}</p>
+                                       <p className="text-xs text-slate-500">{group.requests.length} advances &middot; {formatCurrency(totalAmount)}</p>
+                                    </div>
+                                    <ChevronRight className="w-4 h-4 text-slate-500" />
+                                 </button>
+                              );
+                           })}
+                        </div>
+                     )}
+
+                     {advMillerMobileColumn === 'staff' && (
+                        <div className="bg-slate-800 border border-slate-700 rounded-2xl overflow-hidden">
+                           <div className="px-4 py-3 border-b border-slate-700 flex items-center gap-2">
+                              <button onClick={() => setAdvMillerMobileColumn('stores')} className="p-1 hover:bg-slate-700 rounded-lg transition-colors">
+                                 <ArrowLeft className="w-4 h-4 text-slate-400" />
+                              </button>
+                              <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">
+                                 {advancesByStore.find(g => g.storeId === advMillerSelectedStoreId)?.storeName || t('common:staff', 'Staff')}
+                              </span>
+                           </div>
+                           {advMillerStaffList.map(member => (
+                              <button
+                                 key={member.id}
+                                 onClick={() => { setAdvMillerSelectedStaff(member.id); setAdvMillerMobileColumn('detail'); }}
+                                 className="w-full flex items-center gap-3 px-4 py-3 text-left text-slate-300 hover:bg-slate-700/50 transition-colors border-b border-slate-700/50"
+                              >
+                                 <div className="w-8 h-8 bg-slate-700 rounded-full flex items-center justify-center flex-shrink-0">
+                                    <User className="w-4 h-4 text-slate-400" />
+                                 </div>
+                                 <div className="flex-1 min-w-0">
+                                    <div className="flex items-center gap-1.5">
+                                       <p className="text-sm font-medium">{member.name}</p>
+                                       <span className="text-[10px] bg-slate-700 text-slate-300 px-1.5 py-0.5 rounded uppercase">{member.role}</span>
+                                    </div>
+                                    <p className="text-xs text-slate-500">
+                                       {member.pendingCount > 0 && <span className="text-yellow-500">{member.pendingCount} pending</span>}
+                                       {member.pendingCount > 0 && ' · '}
+                                       {formatCurrency(member.totalAmount)}
+                                    </p>
+                                 </div>
+                                 <ChevronRight className="w-4 h-4 text-slate-500" />
+                              </button>
+                           ))}
+                        </div>
+                     )}
+
+                     {advMillerMobileColumn === 'detail' && advMillerSelectedStaff && (
+                        <div className="bg-slate-800 border border-slate-700 rounded-2xl overflow-hidden">
+                           <div className="px-4 py-3 border-b border-slate-700 flex items-center gap-2">
+                              <button onClick={() => setAdvMillerMobileColumn('staff')} className="p-1 hover:bg-slate-700 rounded-lg transition-colors">
+                                 <ArrowLeft className="w-4 h-4 text-slate-400" />
+                              </button>
+                              <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">
+                                 {advMillerStaffList.find(m => m.id === advMillerSelectedStaff)?.name || t('advances.title')}
+                              </span>
+                           </div>
+                           <div className="p-3 space-y-3">
+                              {advMillerSelectedStaffRequests.map(req => renderAdvanceCard(req, true))}
+                           </div>
+                        </div>
+                     )}
+                  </div>
+               </>
+            )}
          </div>
-      )}
+         );
+      })()}
 
       {/* 3. EXPENSES TAB */}
-      {activeTab === 'expenses' && (
+      {activeTab === 'expenses' && (() => {
+         // Helper to render a single expense card
+         const renderExpenseCard = (op: CashOp) => (
+            <div key={op.id} className="bg-slate-800 border border-slate-700 rounded-2xl p-4 flex flex-col gap-3">
+               <div className="flex justify-between items-start">
+                  <div>
+                     <div className="flex items-center gap-2">
+                        <h4 className="font-bold text-white">{op.category}</h4>
+                        <span className={`text-[10px] px-1.5 py-0.5 rounded uppercase font-black border ${
+                           op.type === 'IN' ? 'bg-green-500/10 text-green-400 border-green-500/20' : 'bg-red-500/10 text-red-400 border-red-500/20'
+                        }`}>{op.type === 'IN' ? 'Cash In' : 'Expense'}</span>
+                     </div>
+                     <p className="text-xs text-slate-500 mt-1">{new Date(op.date).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit', timeZone: tz})}</p>
+                  </div>
+                  <p className={`text-xl font-black ${op.type === 'IN' ? 'text-green-400' : 'text-red-400'}`}>
+                     {op.type === 'IN' ? '+' : '-'}{formatCurrency(op.amount)}
+                  </p>
+               </div>
+               {op.description && (
+                  <div className="bg-slate-900/50 p-3 rounded-xl">
+                     <p className="text-sm text-slate-400">"{op.description}"</p>
+                  </div>
+               )}
+               <div className="mt-auto pt-1 text-xs text-slate-500 text-right">
+                  {t('expenses.by')}: {op.performedBy}
+               </div>
+            </div>
+         );
+
+         return (
          <div className="space-y-6">
+            {/* Header */}
             <div className="flex justify-between items-center bg-slate-800/50 p-4 rounded-2xl border border-slate-700">
                <div>
                   <h3 className="text-xl font-bold text-white">{t('expenses.title')}</h3>
@@ -1233,38 +1662,267 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                </button>
             </div>
 
-            <div className="bg-slate-800/50 border border-slate-700 rounded-3xl overflow-hidden">
-                <table className="w-full text-left text-sm">
-                   <thead className="bg-slate-800 text-slate-400 uppercase font-bold text-xs">
-                      <tr>
-                         <th className="px-6 py-4">{t('labels.time')}</th>
-                         <th className="px-6 py-4">{t('expenses.category')}</th>
-                         <th className="px-6 py-4">{t('expenses.description')}</th>
-                         <th className="px-6 py-4">{t('expenses.by')}</th>
-                         <th className="px-6 py-4 text-right">{t('labels.amount')}</th>
-                      </tr>
-                   </thead>
-                   <tbody className="divide-y divide-slate-700/50">
-                      {viewOps.length === 0 ? (
-                         <tr><td colSpan={5} className="px-6 py-12 text-center text-slate-500 italic">{t('expenses.noOperations')}</td></tr>
-                      ) : (
-                         [...viewOps].reverse().map(op => (
-                            <tr key={op.id} className="hover:bg-slate-800/50">
-                               <td className="px-6 py-4 text-slate-400 font-mono">{new Date(op.date).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit', timeZone: tz})}</td>
-                               <td className="px-6 py-4 text-white font-bold">{op.category}</td>
-                               <td className="px-6 py-4 text-slate-300">{op.description}</td>
-                               <td className="px-6 py-4 text-slate-400 text-xs">{op.performedBy}</td>
-                               <td className={`px-6 py-4 text-right font-mono font-bold ${op.type === 'IN' ? 'text-green-400' : 'text-red-400'}`}>
-                                  {op.type === 'IN' ? '+' : '-'}{formatCurrency(op.amount)}
-                               </td>
-                            </tr>
-                         ))
-                      )}
-                   </tbody>
-                </table>
+            {/* Filter bar */}
+            <div className="flex flex-col sm:flex-row gap-3">
+               <div className="relative flex-1">
+                  <Search className="absolute left-4 top-3.5 w-5 h-5 text-slate-500" />
+                  <input
+                     type="text"
+                     placeholder={t('expenses.searchPlaceholder', 'Search by category, description, or person...')}
+                     value={expenseSearchQuery}
+                     onChange={(e) => setExpenseSearchQuery(e.target.value)}
+                     className="w-full bg-slate-800 border border-slate-700 rounded-2xl py-3 pl-12 pr-4 text-white focus:border-indigo-500 outline-none"
+                  />
+               </div>
+               {/* Type filter pills */}
+               <div className="flex gap-1.5 flex-wrap sm:flex-nowrap">
+                  {(['all', 'OUT', 'IN'] as const).map(typ => (
+                     <button
+                        key={typ}
+                        onClick={() => setExpenseTypeFilter(typ)}
+                        className={`px-3 py-2.5 rounded-2xl text-sm font-medium transition-all whitespace-nowrap ${
+                           expenseTypeFilter === typ
+                              ? typ === 'OUT' ? 'bg-red-500/20 border border-red-500/50 text-red-400'
+                              : typ === 'IN' ? 'bg-green-500/20 border border-green-500/50 text-green-400'
+                              : 'bg-indigo-600 text-white border border-indigo-500'
+                              : 'bg-slate-800 border border-slate-700 text-slate-400 hover:border-slate-600'
+                        }`}
+                     >
+                        {typ === 'all' ? t('common:all', 'All') : typ === 'OUT' ? t('expenses.expenseLabel', 'Expenses') : t('expenses.cashInLabel', 'Cash In')}
+                     </button>
+                  ))}
+               </div>
+               {/* View mode toggle */}
+               <div className="flex bg-slate-800 border border-slate-700 rounded-2xl p-1 sm:ml-auto self-stretch sm:self-auto">
+                  <button
+                     onClick={() => setExpenseViewMode('grid')}
+                     className={`flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-sm font-medium transition-all flex-1 sm:flex-initial ${
+                        expenseViewMode === 'grid' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-slate-300'
+                     }`}
+                  >
+                     <Grid2X2 className="w-4 h-4" />
+                     {t('common:grid', 'Grid')}
+                  </button>
+                  <button
+                     onClick={() => setExpenseViewMode('hierarchy')}
+                     className={`flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-sm font-medium transition-all flex-1 sm:flex-initial ${
+                        expenseViewMode === 'hierarchy' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-slate-300'
+                     }`}
+                  >
+                     <Columns3 className="w-4 h-4" />
+                     {t('common:hierarchy', 'Hierarchy')}
+                  </button>
+               </div>
             </div>
+
+            {/* Content */}
+            {filteredExpenses.length === 0 ? (
+               <div className="text-center py-10 text-slate-500 bg-slate-800/30 rounded-2xl border border-dashed border-slate-700">
+                  <Banknote className="w-10 h-10 mx-auto mb-3 opacity-50" />
+                  <p>{t('expenses.noOperations')}</p>
+               </div>
+            ) : expenseViewMode === 'grid' ? (
+               /* ─── Grid View: grouped by store ─── */
+               <div className="space-y-6">
+                  {expensesByStore.map(group => (
+                     <div key={group.storeId}>
+                        <div className="flex items-center gap-2 mb-3">
+                           <Building2 className="w-4 h-4 text-indigo-400" />
+                           <h3 className="text-white font-bold text-sm">{group.storeName}</h3>
+                           <span className="text-slate-500 text-xs">({group.ops.length})</span>
+                        </div>
+                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                           {group.ops.map(op => renderExpenseCard(op))}
+                        </div>
+                     </div>
+                  ))}
+               </div>
+            ) : (
+               /* ─── Hierarchy View: Miller Columns (Store > Category > Expenses) ─── */
+               <>
+                  {/* Desktop: 3-column layout */}
+                  <div className="hidden md:grid grid-cols-[260px_300px_1fr] gap-0 bg-slate-800 border border-slate-700 rounded-2xl overflow-hidden" style={{ minHeight: '500px' }}>
+                     {/* Column 1: Stores */}
+                     <div className="border-r border-slate-700 overflow-y-auto">
+                        <div className="px-3 py-2 border-b border-slate-700 bg-slate-800/80 sticky top-0">
+                           <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">{t('common:stores', 'Stores')}</span>
+                        </div>
+                        {expensesByStore.map(group => {
+                           const totalOut = group.ops.filter(o => o.type === 'OUT').reduce((s, o) => s + o.amount, 0);
+                           const totalIn = group.ops.filter(o => o.type === 'IN').reduce((s, o) => s + o.amount, 0);
+                           return (
+                              <button
+                                 key={group.storeId}
+                                 onClick={() => { setExpMillerSelectedStoreId(group.storeId); setExpMillerSelectedCategory(null); }}
+                                 className={`w-full flex items-center gap-3 px-3 py-3 text-left transition-colors border-b border-slate-700/50 ${
+                                    expMillerSelectedStoreId === group.storeId
+                                       ? 'bg-indigo-600/20 text-white'
+                                       : 'text-slate-300 hover:bg-slate-700/50'
+                                 }`}
+                              >
+                                 <Building2 className="w-4 h-4 text-slate-400 flex-shrink-0" />
+                                 <div className="flex-1 min-w-0">
+                                    <p className="text-sm font-medium truncate">{group.storeName}</p>
+                                    <p className="text-xs text-slate-500">
+                                       {group.ops.length} items
+                                       {totalOut > 0 && <span className="text-red-400"> &middot; -{formatCurrency(totalOut)}</span>}
+                                       {totalIn > 0 && <span className="text-green-400"> &middot; +{formatCurrency(totalIn)}</span>}
+                                    </p>
+                                 </div>
+                                 <ChevronRight className="w-4 h-4 text-slate-500 flex-shrink-0" />
+                              </button>
+                           );
+                        })}
+                     </div>
+
+                     {/* Column 2: Categories in selected store */}
+                     <div className="border-r border-slate-700 overflow-y-auto">
+                        <div className="px-3 py-2 border-b border-slate-700 bg-slate-800/80 sticky top-0">
+                           <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">{t('expenses.category', 'Categories')}</span>
+                        </div>
+                        {expMillerSelectedStoreId ? (
+                           expMillerCategoryList.length > 0 ? (
+                              expMillerCategoryList.map(cat => (
+                                 <button
+                                    key={cat.category}
+                                    onClick={() => setExpMillerSelectedCategory(cat.category)}
+                                    className={`w-full flex items-center gap-3 px-3 py-3 text-left transition-colors border-b border-slate-700/50 ${
+                                       expMillerSelectedCategory === cat.category
+                                          ? 'bg-indigo-600/20 text-white'
+                                          : 'text-slate-300 hover:bg-slate-700/50'
+                                    }`}
+                                 >
+                                    <div className="w-8 h-8 bg-slate-700 rounded-full flex items-center justify-center flex-shrink-0">
+                                       <Banknote className="w-4 h-4 text-slate-400" />
+                                    </div>
+                                    <div className="flex-1 min-w-0">
+                                       <p className="text-sm font-medium truncate">{cat.category}</p>
+                                       <p className="text-xs text-slate-500">
+                                          {cat.count} items
+                                          {cat.totalOut > 0 && <span className="text-red-400"> &middot; -{formatCurrency(cat.totalOut)}</span>}
+                                          {cat.totalIn > 0 && <span className="text-green-400"> &middot; +{formatCurrency(cat.totalIn)}</span>}
+                                       </p>
+                                    </div>
+                                    <ChevronRight className="w-4 h-4 text-slate-500 flex-shrink-0" />
+                                 </button>
+                              ))
+                           ) : (
+                              <div className="p-4 text-center text-slate-500 text-sm">{t('expenses.noOperations')}</div>
+                           )
+                        ) : (
+                           <div className="flex items-center justify-center h-full text-slate-500 text-sm">
+                              <p>{t('common:selectStore', 'Select a store')}</p>
+                           </div>
+                        )}
+                     </div>
+
+                     {/* Column 3: Expenses for selected category */}
+                     <div className="overflow-y-auto">
+                        <div className="px-3 py-2 border-b border-slate-700 bg-slate-800/80 sticky top-0">
+                           <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">{t('expenses.title')}</span>
+                        </div>
+                        {expMillerSelectedCategory ? (
+                           expMillerSelectedCategoryOps.length > 0 ? (
+                              <div className="p-3 space-y-3">
+                                 {expMillerSelectedCategoryOps.map(op => renderExpenseCard(op))}
+                              </div>
+                           ) : (
+                              <div className="p-4 text-center text-slate-500 text-sm">{t('expenses.noOperations')}</div>
+                           )
+                        ) : (
+                           <div className="flex items-center justify-center h-full text-slate-500 text-sm">
+                              <p>{t('expenses.selectCategory', 'Select a category')}</p>
+                           </div>
+                        )}
+                     </div>
+                  </div>
+
+                  {/* Mobile: single column at a time */}
+                  <div className="md:hidden">
+                     {expMillerMobileColumn === 'stores' && (
+                        <div className="bg-slate-800 border border-slate-700 rounded-2xl overflow-hidden">
+                           <div className="px-4 py-3 border-b border-slate-700">
+                              <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">{t('common:stores', 'Stores')}</span>
+                           </div>
+                           {expensesByStore.map(group => {
+                              const totalOut = group.ops.filter(o => o.type === 'OUT').reduce((s, o) => s + o.amount, 0);
+                              const totalIn = group.ops.filter(o => o.type === 'IN').reduce((s, o) => s + o.amount, 0);
+                              return (
+                                 <button
+                                    key={group.storeId}
+                                    onClick={() => { setExpMillerSelectedStoreId(group.storeId); setExpMillerSelectedCategory(null); setExpMillerMobileColumn('categories'); }}
+                                    className="w-full flex items-center gap-3 px-4 py-3 text-left text-slate-300 hover:bg-slate-700/50 transition-colors border-b border-slate-700/50"
+                                 >
+                                    <Building2 className="w-4 h-4 text-slate-400" />
+                                    <div className="flex-1 min-w-0">
+                                       <p className="text-sm font-medium">{group.storeName}</p>
+                                       <p className="text-xs text-slate-500">
+                                          {group.ops.length} items
+                                          {totalOut > 0 && <span className="text-red-400"> &middot; -{formatCurrency(totalOut)}</span>}
+                                          {totalIn > 0 && <span className="text-green-400"> &middot; +{formatCurrency(totalIn)}</span>}
+                                       </p>
+                                    </div>
+                                    <ChevronRight className="w-4 h-4 text-slate-500" />
+                                 </button>
+                              );
+                           })}
+                        </div>
+                     )}
+
+                     {expMillerMobileColumn === 'categories' && (
+                        <div className="bg-slate-800 border border-slate-700 rounded-2xl overflow-hidden">
+                           <div className="px-4 py-3 border-b border-slate-700 flex items-center gap-2">
+                              <button onClick={() => setExpMillerMobileColumn('stores')} className="p-1 hover:bg-slate-700 rounded-lg transition-colors">
+                                 <ArrowLeft className="w-4 h-4 text-slate-400" />
+                              </button>
+                              <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">
+                                 {expensesByStore.find(g => g.storeId === expMillerSelectedStoreId)?.storeName || t('expenses.category', 'Categories')}
+                              </span>
+                           </div>
+                           {expMillerCategoryList.map(cat => (
+                              <button
+                                 key={cat.category}
+                                 onClick={() => { setExpMillerSelectedCategory(cat.category); setExpMillerMobileColumn('detail'); }}
+                                 className="w-full flex items-center gap-3 px-4 py-3 text-left text-slate-300 hover:bg-slate-700/50 transition-colors border-b border-slate-700/50"
+                              >
+                                 <div className="w-8 h-8 bg-slate-700 rounded-full flex items-center justify-center flex-shrink-0">
+                                    <Banknote className="w-4 h-4 text-slate-400" />
+                                 </div>
+                                 <div className="flex-1 min-w-0">
+                                    <p className="text-sm font-medium">{cat.category}</p>
+                                    <p className="text-xs text-slate-500">
+                                       {cat.count} items
+                                       {cat.totalOut > 0 && <span className="text-red-400"> &middot; -{formatCurrency(cat.totalOut)}</span>}
+                                       {cat.totalIn > 0 && <span className="text-green-400"> &middot; +{formatCurrency(cat.totalIn)}</span>}
+                                    </p>
+                                 </div>
+                                 <ChevronRight className="w-4 h-4 text-slate-500" />
+                              </button>
+                           ))}
+                        </div>
+                     )}
+
+                     {expMillerMobileColumn === 'detail' && expMillerSelectedCategory && (
+                        <div className="bg-slate-800 border border-slate-700 rounded-2xl overflow-hidden">
+                           <div className="px-4 py-3 border-b border-slate-700 flex items-center gap-2">
+                              <button onClick={() => setExpMillerMobileColumn('categories')} className="p-1 hover:bg-slate-700 rounded-lg transition-colors">
+                                 <ArrowLeft className="w-4 h-4 text-slate-400" />
+                              </button>
+                              <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">
+                                 {expMillerSelectedCategory}
+                              </span>
+                           </div>
+                           <div className="p-3 space-y-3">
+                              {expMillerSelectedCategoryOps.map(op => renderExpenseCard(op))}
+                           </div>
+                        </div>
+                     )}
+                  </div>
+               </>
+            )}
          </div>
-      )}
+         );
+      })()}
 
       {/* 4. GALLA TAB */}
       {activeTab === 'galla' && (
