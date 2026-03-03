@@ -279,8 +279,8 @@ const App: React.FC = () => {
 
           // Restore the barber state
           // Use stored roles array if available, otherwise build from role
-          const restoredRoles: string[] = storedAuth.roles && storedAuth.roles.length > 0 
-            ? [...storedAuth.roles] 
+          const restoredRoles: string[] = storedAuth.roles && storedAuth.roles.length > 0
+            ? [...storedAuth.roles]
             : [storedAuth.role];
           // Also include designation if different
           if (staffData.designation && !restoredRoles.includes(staffData.designation)) {
@@ -336,9 +336,14 @@ const App: React.FC = () => {
 
           setAppMode('staff');
           AuthPersistence.extendSession(); // Extend session on successful restore
-        } else {
-          // Session invalid on server - clear local storage
+        } else if (response.status === 401 || response.status === 403 || response.status === 404) {
+          // Only clear auth for genuine auth failures (unauthorized, forbidden, staff not found)
+          console.log('Auth session invalid on server, status:', response.status);
           AuthPersistence.clear();
+        } else {
+          // Server error (500, 503, etc.) - don't log out, restore from local data
+          console.warn('Server error during auth validation, restoring from local data. Status:', response.status);
+          throw new Error(`Server returned ${response.status}`);
         }
       } catch (error) {
         console.error('Failed to restore session:', error);
@@ -396,6 +401,20 @@ const App: React.FC = () => {
     };
 
     restoreAuthSession();
+  }, []);
+
+  // Keep session alive when Chrome mobile resumes a killed tab
+  useEffect(() => {
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        const auth = AuthPersistence.restore();
+        if (auth && AuthPersistence.isValid(auth)) {
+          AuthPersistence.extendSession();
+        }
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
   }, []);
 
   const [barber, setBarber] = useState<BarberState>({
