@@ -1435,7 +1435,8 @@ const App: React.FC = () => {
     const clockId = barber.activeClockId;
     
     // Calculate today's sessions and revenue for summary
-    const todayHistory = barber.history.filter(s => s.endTime && isSameDay(s.endTime, Date.now()));
+    const myId = barber.currentUser?.staffId || barber.currentUser?.id;
+    const todayHistory = barber.history.filter(s => s.endTime && isSameDay(s.endTime, Date.now()) && s.employeeId === myId);
     const todayRevenue = todayHistory.reduce((acc, s) => acc + s.totalAmount + (s.tipAmount || 0), 0);
     const todaySessions = todayHistory.length;
 
@@ -3591,7 +3592,7 @@ const App: React.FC = () => {
                       <CheckCircle className="w-16 h-16 text-green-500" />
                     </div>
                     <h2 className="text-2xl sm:text-3xl font-black text-white mb-2">Great job today!</h2>
-                    <p className="text-slate-500 max-w-sm mx-auto">Your shift is complete. You earned ₹{barber.history.filter(s => s.endTime && isSameDay(s.endTime, Date.now())).reduce((a, b) => a + (b.totalAmount || 0) + ((b.tipAmount as number) || 0), 0).toLocaleString('en-IN')} today.</p>
+                    <p className="text-slate-500 max-w-sm mx-auto">Your shift is complete. You earned ₹{barber.history.filter(s => s.endTime && isSameDay(s.endTime, Date.now()) && s.employeeId === (barber.currentUser?.staffId || barber.currentUser?.id)).reduce((a, b) => a + (b.totalAmount || 0) + ((b.tipAmount as number) || 0), 0).toLocaleString('en-IN')} today.</p>
                     <div className="mt-8">
                       <button onClick={() => setViewMode('activity')} className="text-indigo-400 font-bold flex items-center gap-2 mx-auto hover:underline">
                         View Daily Summary <ArrowRightIcon className="w-4 h-4" />
