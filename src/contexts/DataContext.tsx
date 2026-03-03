@@ -417,7 +417,7 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   // Poll store status
   useEffect(() => {
     fetchStoreStatus();
-    const interval = setInterval(fetchStoreStatus, 30000);
+    const interval = setInterval(fetchStoreStatus, 60000);
     return () => clearInterval(interval);
   }, [fetchStoreStatus]);
 

@@ -32,7 +32,7 @@ import { ProductsList } from './components/ProductsList';
 import { LanguageSwitcher } from './components/LanguageSwitcher';
 import { GeofenceExitPrompt, useGeofenceExitMonitor } from './components/GeofenceExitPrompt';
 import { useLocationTracking } from './src/hooks/useLocationTracking';
-import { useToast } from './src/contexts';
+import { useToast, useData } from './src/contexts';
 import { isSameDay } from './utils/date';
 import * as SessionPersistence from './src/utils/sessionPersistence';
 import { AuthPersistence } from './src/utils/authPersistence';
@@ -120,6 +120,7 @@ class AppErrorBoundary extends React.Component<
 const App: React.FC = () => {
   const { t } = useTranslation(['dashboard', 'common']);
   const toast = useToast();
+  const { storeStatus: dataContextStoreStatus } = useData();
   const [appMode, setAppMode] = useState<AppMode>('landing');
   const [authView, setAuthView] = useState<AuthView>('login');
   const [authToken, setAuthToken] = useState<string>('');
@@ -759,33 +760,17 @@ const App: React.FC = () => {
     };
     if (barber.isLoggedIn && barber.currentUser) {
       fetchStoreCheckedIn();
-      const interval = setInterval(fetchStoreCheckedIn, 15000);
+      const interval = setInterval(fetchStoreCheckedIn, 30000);
       return () => clearInterval(interval);
     }
   }, [barber.isLoggedIn, barber.currentUser?.storeId]);
 
-  // Fetch store open status
+  // Sync store open status from DataContext (already polls at 60s interval)
   useEffect(() => {
-    const fetchStoreStatus = async () => {
-      try {
-        const res = await fetch('/api/store-operations/status');
-        if (res.ok) {
-          const data = await res.json();
-          const statusMap: Record<string, boolean> = {};
-          const statusArray = Array.isArray(data) ? data : (data?.data || []);
-          statusArray.forEach((s: any) => {
-            if (s?.storeId) statusMap[s.storeId] = s.isOpen === true;
-          });
-          setStoreOpenStatus(statusMap);
-        }
-      } catch (error) {
-        console.error('Failed to fetch store status:', error);
-      }
-    };
-    fetchStoreStatus();
-    const interval = setInterval(fetchStoreStatus, 30000);
-    return () => clearInterval(interval);
-  }, []);
+    if (Object.keys(dataContextStoreStatus).length > 0) {
+      setStoreOpenStatus(prev => ({ ...prev, ...dataContextStoreStatus }));
+    }
+  }, [dataContextStoreStatus]);
 
   // Close profile menu when clicking outside
   useEffect(() => {
