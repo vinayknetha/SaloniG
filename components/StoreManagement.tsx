@@ -1187,7 +1187,7 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff,
                         const response = await fetch(`/api/stores/${editingStore.storeId || editingStore.id}/config`, {
                           method: 'PUT',
                           headers: { 'Content-Type': 'application/json' },
-                          body: JSON.stringify(storeConfig)
+                          body: JSON.stringify({ ...storeConfig, businessId })
                         });
                         if (response.ok) {
                           toast.success('Success', 'Store configuration saved!');
