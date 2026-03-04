@@ -1657,15 +1657,15 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                <div className="flex justify-between items-start">
                   <div>
                      <div className="flex items-center gap-2">
-                        <h4 className="font-bold text-white">{op.categoryName || op.category}</h4>
-                        {op.subCategoryName && <span className="text-xs text-slate-400">/ {op.subCategoryName}</span>}
-                        <span className={`text-[10px] px-1.5 py-0.5 rounded uppercase font-black border ${
+                        <h4 className="text-sm font-semibold text-white">{op.categoryName || op.category}</h4>
+                        {op.subCategoryName && <span className="text-[11px] text-slate-400">/ {op.subCategoryName}</span>}
+                        <span className={`text-[9px] px-1.5 py-0.5 rounded uppercase font-bold border ${
                            op.type === 'IN' ? 'bg-green-500/10 text-green-400 border-green-500/20' : 'bg-red-500/10 text-red-400 border-red-500/20'
                         }`}>{op.type === 'IN' ? 'Cash In' : 'Expense'}</span>
                      </div>
-                     <p className="text-xs text-slate-500 mt-1">{new Date(op.date).toLocaleDateString(undefined, { day: 'numeric', month: 'short', timeZone: tz })} {new Date(op.date).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit', timeZone: tz})}</p>
+                     <p className="text-[11px] text-slate-500 mt-0.5">{new Date(op.date).toLocaleDateString(undefined, { day: 'numeric', month: 'short', timeZone: tz })} {new Date(op.date).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit', timeZone: tz})}</p>
                   </div>
-                  <p className={`text-xl font-black ${op.type === 'IN' ? 'text-green-400' : 'text-red-400'}`}>
+                  <p className={`text-base font-bold ${op.type === 'IN' ? 'text-green-400' : 'text-red-400'}`}>
                      {op.type === 'IN' ? '+' : '-'}{formatCurrency(op.amount)}
                   </p>
                </div>
