@@ -879,6 +879,7 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({ staff, stores,
       const updateData: any = {
         id: editingEmployee.id,
         status: deactivateAction,
+        businessId: currentUser?.businessId,
       };
 
       if (deactivateAction === 'terminated') {
