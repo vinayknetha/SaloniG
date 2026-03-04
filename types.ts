@@ -588,6 +588,43 @@ export interface ClientVisitHistory {
 
   createdAt: string;
 }
+export interface Vendor {
+  vendorId: string;
+  businessId: string;
+  name: string;
+  contactName?: string;
+  phone?: string;
+  email?: string;
+  address?: string;
+  city?: string;
+  state?: string;
+  pincode?: string;
+  gstNumber?: string;
+  paymentTerms?: string;
+  notes?: string;
+  isActive: boolean;
+  createdAt: string;
+  productCount?: number;
+  totalOrdered?: number;
+}
+
+export interface ProductOrder {
+  orderId: string;
+  vendorId: string;
+  vendorName?: string;
+  productId: string;
+  productName?: string;
+  storeId?: string;
+  storeName?: string;
+  orderDate: string;
+  quantity: number;
+  unitPrice: number;
+  totalAmount: number;
+  notes?: string;
+  createdByName?: string;
+  createdAt: string;
+}
+
 export interface Receipt {
   receiptId: string;
   appointmentId: string;

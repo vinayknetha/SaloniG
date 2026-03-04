@@ -57,12 +57,13 @@ import { ExpensesReport } from './components/ExpensesReport';
 import { StaffAdvanceReport } from './components/StaffAdvanceReport';
 import { StaffPerformanceReport } from './components/StaffPerformanceReport';
 import { ClientDirectory } from './components/ClientDirectory';
+import { VendorDirectory } from './components/VendorDirectory';
 import { ShiftSummaryModal } from './components/ShiftSummaryModal';
 import { getDeviceFingerprint } from './src/utils/deviceFingerprint';
 import { hasSkippedPasscodeSetup, saveRecognizedUser, getRecognizedUser, clearRecognizedUser } from './src/utils/passcodePersistence';
 import type { ImpersonationState } from './src/utils/authPersistence';
 
-type ViewMode = 'dashboard' | 'history' | 'activity' | 'work' | 'stores' | 'staff' | 'cash' | 'cashAdvances' | 'storeExpenses' | 'appointments' | 'storeOpen' | 'superadmin' | 'settings' | 'liveTracking' | 'services' | 'servicesCatalog' | 'productsCatalog' | 'products' | 'profile' | 'help' | 'staffDailySummary' | 'paymentReport' | 'ownerDailyReport' | 'expensesReport' | 'staffAdvanceReport' | 'staffPerformanceReport' | 'clientDirectory';
+type ViewMode = 'dashboard' | 'history' | 'activity' | 'work' | 'stores' | 'staff' | 'cash' | 'cashAdvances' | 'storeExpenses' | 'appointments' | 'storeOpen' | 'superadmin' | 'settings' | 'liveTracking' | 'services' | 'servicesCatalog' | 'productsCatalog' | 'products' | 'profile' | 'help' | 'staffDailySummary' | 'paymentReport' | 'ownerDailyReport' | 'expensesReport' | 'staffAdvanceReport' | 'staffPerformanceReport' | 'clientDirectory' | 'vendorDirectory';
 type AppMode = 'landing' | 'staff' | 'client' | 'kiosk' | 'register';
 type AuthView = 'login' | 'forgot-password' | 'reset-password' | 'accept-invite' | 'signup';
 
@@ -2638,7 +2639,7 @@ const App: React.FC = () => {
                       </button>
 
                       <button
-                        onClick={() => setViewMode(isOwner ? 'productsCatalog' : 'products')}
+                        onClick={() => setViewMode('productsCatalog')}
                         className={`p-2 rounded-lg transition-all flex items-center gap-2 text-[10px] font-black uppercase tracking-widest ${viewMode === 'productsCatalog' || viewMode === 'products' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}`}
                       >
                         <Package className="w-3.5 h-3.5" />
@@ -2821,6 +2822,12 @@ const App: React.FC = () => {
                 staff={barber.staff}
                 onBack={() => setViewMode('dashboard')}
              />
+        ) : viewMode === 'vendorDirectory' && isOwner ? (
+             <VendorDirectory
+                businessId={barber.currentUser?.businessId}
+                stores={barber.stores}
+                onBack={() => setViewMode('dashboard')}
+             />
         ) : viewMode === 'activity' ? (
              <HistoryView history={barber.history} employeeId={isOwner || isManagementRole ? undefined : (barber.currentUser?.staffId || barber.currentUser?.id)} storeId={!isOwner && isManagementRole ? barber.currentUser?.storeId : undefined} businessId={barber.currentUser?.businessId} />
         ) : viewMode === 'cash' ? (
@@ -2876,8 +2883,8 @@ const App: React.FC = () => {
              />
         ) : viewMode === 'servicesCatalog' && isOwner ? (
              <ServicesCatalog businessId={barber.currentUser?.businessId} />
-        ) : viewMode === 'productsCatalog' && isOwner ? (
-             <ProductsCatalog businessId={barber.currentUser?.businessId} />
+        ) : viewMode === 'productsCatalog' ? (
+             <ProductsCatalog businessId={barber.currentUser?.businessId} isOwner={isOwner} userStoreId={barber.currentUser?.storeId} />
         ) : viewMode === 'products' ? (
              <ProductsList
                 storeId={barber.currentUser?.storeId}
@@ -3265,7 +3272,7 @@ const App: React.FC = () => {
                                 { id: 'cash', label: t('navigation.cash'), desc: 'Cash & expenses', icon: Wallet, iconColor: 'text-teal-400', iconBg: 'bg-teal-500/20', borderColor: 'border-teal-500/30', hoverBorder: 'hover:border-teal-400/50' },
                                 { id: 'appointments', label: t('navigation.appointments'), desc: 'Upcoming bookings', icon: Calendar, iconColor: 'text-cyan-400', iconBg: 'bg-cyan-500/20', borderColor: 'border-cyan-500/30', hoverBorder: 'hover:border-cyan-400/50' },
                                 { id: 'services', label: t('navigation.services'), desc: 'Service catalog', icon: Scissors, iconColor: 'text-pink-400', iconBg: 'bg-pink-500/20', borderColor: 'border-pink-500/30', hoverBorder: 'hover:border-pink-400/50' },
-                                { id: 'products', label: 'Products', desc: 'Store products', icon: Package, iconColor: 'text-violet-400', iconBg: 'bg-violet-500/20', borderColor: 'border-violet-500/30', hoverBorder: 'hover:border-violet-400/50' },
+                                { id: 'productsCatalog', label: 'Products', desc: 'Store products', icon: Package, iconColor: 'text-violet-400', iconBg: 'bg-violet-500/20', borderColor: 'border-violet-500/30', hoverBorder: 'hover:border-violet-400/50' },
                               ].map(item => {
                                 const Icon = item.icon;
                                 return (
@@ -3392,7 +3399,7 @@ const App: React.FC = () => {
                           { id: 'storeExpenses', label: 'Store Expenses', desc: 'Add & view expenses', icon: Banknote, iconColor: 'text-rose-400', iconBg: 'bg-rose-500/20', borderColor: 'border-rose-500/30', hoverBorder: 'hover:border-rose-400/50' },
                           { id: 'appointments', label: t('navigation.appointments'), desc: 'Upcoming bookings', icon: Calendar, iconColor: 'text-cyan-400', iconBg: 'bg-cyan-500/20', borderColor: 'border-cyan-500/30', hoverBorder: 'hover:border-cyan-400/50' },
                           { id: 'services', label: t('navigation.services'), desc: 'Service catalog', icon: Scissors, iconColor: 'text-pink-400', iconBg: 'bg-pink-500/20', borderColor: 'border-pink-500/30', hoverBorder: 'hover:border-pink-400/50' },
-                          { id: 'products', label: 'Products', desc: 'View products', icon: Package, iconColor: 'text-violet-400', iconBg: 'bg-violet-500/20', borderColor: 'border-violet-500/30', hoverBorder: 'hover:border-violet-400/50' },
+                          { id: 'productsCatalog', label: 'Products', desc: 'View products', icon: Package, iconColor: 'text-violet-400', iconBg: 'bg-violet-500/20', borderColor: 'border-violet-500/30', hoverBorder: 'hover:border-violet-400/50' },
                         ].map(item => {
                           const Icon = item.icon;
                           return (

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { Package, Search, Plus, Edit2, X, Save, Loader2, IndianRupee, AlertTriangle, Trash2, BarChart3, ChevronDown, ChevronRight, Store, Minus, PlusCircle, SortAsc, SortDesc, LayoutGrid, List, Tag, Filter } from 'lucide-react';
+import { Package, Search, Plus, Edit2, X, Save, Loader2, IndianRupee, AlertTriangle, Trash2, BarChart3, ChevronDown, ChevronRight, Store, Minus, PlusCircle, SortAsc, SortDesc, LayoutGrid, List, Tag, Filter, Truck, ArrowLeft, Calendar, Clock, ShoppingCart } from 'lucide-react';
 import { useToast } from '../src/contexts';
 
 interface Product {
@@ -19,6 +19,27 @@ interface Product {
   imageUrl: string;
   isActive: boolean;
   displayOrder: number;
+  vendorId?: string;
+  vendorName?: string;
+}
+
+interface VendorOption {
+  vendorId: string;
+  name: string;
+}
+
+interface ProductOrderRow {
+  orderId: string;
+  vendorId: string;
+  vendorName: string;
+  storeId: string;
+  storeName: string;
+  orderDate: string;
+  quantity: number;
+  unitPrice: number;
+  totalAmount: number;
+  notes: string;
+  createdAt: string;
 }
 
 interface InventoryItem {
@@ -34,13 +55,15 @@ interface InventoryItem {
 
 interface ProductsCatalogProps {
   businessId?: string;
+  isOwner?: boolean;
+  userStoreId?: string;
 }
 
 type SortField = 'name' | 'price' | 'stock';
 type SortDir = 'asc' | 'desc';
 type CatalogViewMode = 'grouped' | 'flat';
 
-export const ProductsCatalog: React.FC<ProductsCatalogProps> = ({ businessId }) => {
+export const ProductsCatalog: React.FC<ProductsCatalogProps> = ({ businessId, isOwner = false, userStoreId }) => {
   const toast = useToast();
   const [products, setProducts] = useState<Product[]>([]);
   const [inventory, setInventory] = useState<Record<string, InventoryItem[]>>({});
@@ -82,6 +105,23 @@ export const ProductsCatalog: React.FC<ProductsCatalogProps> = ({ businessId }) 
   const [adjustmentReason, setAdjustmentReason] = useState('');
   const [adjustingSaving, setAdjustingSaving] = useState(false);
 
+  // Vendor state
+  const [vendors, setVendors] = useState<VendorOption[]>([]);
+
+  // Product detail panel state
+  const [detailProduct, setDetailProduct] = useState<Product | null>(null);
+  const [detailTab, setDetailTab] = useState<'inventory' | 'orders' | 'trend'>('inventory');
+  const [productOrders, setProductOrders] = useState<ProductOrderRow[]>([]);
+  const [ordersLoading, setOrdersLoading] = useState(false);
+  const [stockMovements, setStockMovements] = useState<Array<{ date: string; stock: number }>>([]);
+
+  // Order logging modal
+  const [isOrderModalOpen, setIsOrderModalOpen] = useState(false);
+  const [orderForm, setOrderForm] = useState({
+    vendorId: '', quantity: 0, unitPrice: 0, storeId: '', orderDate: new Date().toISOString().split('T')[0], notes: '', autoAdjustStock: true
+  });
+  const [orderSaving, setOrderSaving] = useState(false);
+
   const [formData, setFormData] = useState({
     name: '',
     description: '',
@@ -95,7 +135,8 @@ export const ProductsCatalog: React.FC<ProductsCatalogProps> = ({ businessId }) 
     hsnCode: '',
     gstRate: 18,
     barcode: '',
-    isActive: true
+    isActive: true,
+    vendorId: ''
   });
 
   const fetchProducts = useCallback(async () => {
@@ -129,6 +170,96 @@ export const ProductsCatalog: React.FC<ProductsCatalogProps> = ({ businessId }) 
     }
     fetchProducts();
   }, [businessId, fetchProducts]);
+
+  // Fetch vendors for dropdown
+  useEffect(() => {
+    if (!businessId) return;
+    fetch(`/api/vendors?businessId=${businessId}&isActive=true&limit=200`)
+      .then(r => r.ok ? r.json() : { vendors: [] })
+      .then(data => setVendors((data.vendors || []).map((v: any) => ({ vendorId: v.vendorId, name: v.name }))))
+      .catch(() => {});
+  }, [businessId]);
+
+  // Fetch product orders when detail panel opens
+  const fetchProductOrders = useCallback(async (productId: string) => {
+    setOrdersLoading(true);
+    try {
+      const res = await fetch(`/api/products/${productId}/orders?limit=50`);
+      if (res.ok) {
+        const data = await res.json();
+        setProductOrders(data.orders || []);
+      }
+    } catch {
+      setProductOrders([]);
+    } finally {
+      setOrdersLoading(false);
+    }
+  }, []);
+
+  // Fetch stock movements for trend
+  const fetchStockMovements = useCallback(async (productId: string) => {
+    if (!businessId) return;
+    try {
+      const res = await fetch(`/api/stock-movements?businessId=${businessId}&productId=${productId}&limit=30`);
+      if (res.ok) {
+        const data = await res.json();
+        setStockMovements((data.movements || []).map((m: any) => ({
+          date: m.createdAt || m.created_at,
+          stock: parseFloat(m.stockAfter || m.stock_after || 0)
+        })).reverse());
+      }
+    } catch {
+      setStockMovements([]);
+    }
+  }, [businessId]);
+
+  const openDetailPanel = (product: Product) => {
+    setDetailProduct(product);
+    setDetailTab('inventory');
+    fetchProductOrders(product.id);
+    fetchStockMovements(product.id);
+  };
+
+  const handleLogOrder = async () => {
+    if (!detailProduct || !orderForm.vendorId || !orderForm.quantity || !orderForm.unitPrice) {
+      toast.error('Please fill vendor, quantity, and unit price');
+      return;
+    }
+    setOrderSaving(true);
+    try {
+      const res = await fetch('/api/product-orders', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          businessId,
+          vendorId: orderForm.vendorId,
+          productId: detailProduct.id,
+          storeId: orderForm.storeId || null,
+          orderDate: orderForm.orderDate,
+          quantity: orderForm.quantity,
+          unitPrice: orderForm.unitPrice,
+          notes: orderForm.notes,
+          autoAdjustStock: orderForm.autoAdjustStock
+        })
+      });
+      if (res.ok) {
+        toast.success('Order logged successfully');
+        setIsOrderModalOpen(false);
+        fetchProductOrders(detailProduct.id);
+        if (orderForm.autoAdjustStock && orderForm.storeId) {
+          fetchProducts();
+        }
+        setOrderForm({ vendorId: detailProduct.vendorId || '', quantity: 0, unitPrice: 0, storeId: !isOwner && userStoreId ? userStoreId : '', orderDate: new Date().toISOString().split('T')[0], notes: '', autoAdjustStock: true });
+      } else {
+        const err = await res.json();
+        toast.error(err.error || 'Failed to log order');
+      }
+    } catch {
+      toast.error('Failed to log order');
+    } finally {
+      setOrderSaving(false);
+    }
+  };
 
   // Derive categories from products
   const categories = useMemo(() => {
@@ -261,7 +392,8 @@ export const ProductsCatalog: React.FC<ProductsCatalogProps> = ({ businessId }) 
         hsnCode: product.hsnCode || '',
         gstRate: product.gstRate || 18,
         barcode: product.barcode || '',
-        isActive: product.isActive
+        isActive: product.isActive,
+        vendorId: product.vendorId || ''
       });
     } else {
       setEditingProduct(null);
@@ -278,7 +410,8 @@ export const ProductsCatalog: React.FC<ProductsCatalogProps> = ({ businessId }) 
         hsnCode: '',
         gstRate: 18,
         barcode: '',
-        isActive: true
+        isActive: true,
+        vendorId: ''
       });
     }
     setIsModalOpen(true);
@@ -400,6 +533,11 @@ export const ProductsCatalog: React.FC<ProductsCatalogProps> = ({ businessId }) 
 
   const activeCount = products.filter(p => p.isActive).length;
 
+  // Count low stock products (must be before early return to respect rules of hooks)
+  const lowStockCount = useMemo(() => {
+    return products.filter(p => p.isActive && isLowStock(p.id)).length;
+  }, [products, inventory]);
+
   if (loading) {
     return (
       <div className="flex items-center justify-center py-20">
@@ -418,9 +556,14 @@ export const ProductsCatalog: React.FC<ProductsCatalogProps> = ({ businessId }) 
     return (
       <div className={`px-5 py-3.5 hover:bg-slate-800/30 transition-colors ${!product.isActive ? 'opacity-50' : ''}`}>
         <div className="flex items-center justify-between gap-4">
-          <div className="flex-1 min-w-0">
+          <div className="flex-1 min-w-0 cursor-pointer" onClick={() => openDetailPanel(product)}>
             <div className="flex items-center gap-2 mb-0.5">
-              <h4 className="text-sm font-bold text-white truncate">{product.name}</h4>
+              <div className="relative">
+                <h4 className="text-sm font-bold text-white truncate">{product.name}</h4>
+                {lowStock && (
+                  <span className="absolute -top-1 -right-2 w-2 h-2 bg-red-500 rounded-full" />
+                )}
+              </div>
               {product.brand && (
                 <span className="text-[10px] text-violet-400 bg-violet-500/10 px-1.5 py-0.5 rounded">{product.brand}</span>
               )}
@@ -431,10 +574,16 @@ export const ProductsCatalog: React.FC<ProductsCatalogProps> = ({ businessId }) 
                 <span className="text-[10px] text-red-400 bg-red-500/10 px-1.5 py-0.5 rounded">Inactive</span>
               )}
             </div>
+            {product.vendorName && (
+              <div className="flex items-center gap-1 mb-0.5">
+                <Truck className="w-3 h-3 text-orange-400" />
+                <span className="text-[10px] text-orange-400">{product.vendorName}</span>
+              </div>
+            )}
             {product.description && <p className="text-slate-500 text-xs line-clamp-1">{product.description}</p>}
             <div className="flex items-center gap-3 mt-1 text-xs text-slate-500">
               <button
-                onClick={() => storeItems.length > 0 && toggleProduct(product.id)}
+                onClick={(e) => { e.stopPropagation(); storeItems.length > 0 && toggleProduct(product.id); }}
                 className={`flex items-center gap-1 ${lowStock ? 'text-amber-400' : 'text-slate-500'} ${storeItems.length > 0 ? 'hover:text-white cursor-pointer' : ''}`}
               >
                 <BarChart3 className="w-3 h-3" />
@@ -456,20 +605,22 @@ export const ProductsCatalog: React.FC<ProductsCatalogProps> = ({ businessId }) 
                 <div className="text-[10px] text-slate-500 line-through">MRP: ₹{product.mrp.toLocaleString('en-IN')}</div>
               )}
             </div>
-            <div className="flex items-center gap-1">
-              <button
-                onClick={() => handleOpenModal(product)}
-                className="p-1.5 text-slate-400 hover:text-violet-400 hover:bg-slate-700 rounded-lg transition-all"
-              >
-                <Edit2 className="w-4 h-4" />
-              </button>
-              <button
-                onClick={() => openDeleteConfirm(product.id, product.name)}
-                className="p-1.5 text-slate-400 hover:text-red-400 hover:bg-slate-700 rounded-lg transition-all"
-              >
-                <Trash2 className="w-4 h-4" />
-              </button>
-            </div>
+            {isOwner && (
+              <div className="flex items-center gap-1">
+                <button
+                  onClick={() => handleOpenModal(product)}
+                  className="p-1.5 text-slate-400 hover:text-violet-400 hover:bg-slate-700 rounded-lg transition-all"
+                >
+                  <Edit2 className="w-4 h-4" />
+                </button>
+                <button
+                  onClick={() => openDeleteConfirm(product.id, product.name)}
+                  className="p-1.5 text-slate-400 hover:text-red-400 hover:bg-slate-700 rounded-lg transition-all"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </div>
+            )}
           </div>
         </div>
 
@@ -524,13 +675,15 @@ export const ProductsCatalog: React.FC<ProductsCatalogProps> = ({ businessId }) 
             {activeCount} active
           </span>
         </div>
-        <button
-          onClick={() => handleOpenModal()}
-          className="flex items-center gap-2 px-4 py-2 bg-violet-600 hover:bg-violet-700 text-white rounded-xl font-medium transition-all"
-        >
-          <Plus className="w-4 h-4" />
-          Add Product
-        </button>
+        {isOwner && (
+          <button
+            onClick={() => handleOpenModal()}
+            className="flex items-center gap-2 px-4 py-2 bg-violet-600 hover:bg-violet-700 text-white rounded-xl font-medium transition-all"
+          >
+            <Plus className="w-4 h-4" />
+            Add Product
+          </button>
+        )}
       </div>
 
       {/* ─── Layout: Sidebar + Content ─── */}
@@ -648,6 +801,11 @@ export const ProductsCatalog: React.FC<ProductsCatalogProps> = ({ businessId }) 
                   }`}
                 >
                   <AlertTriangle className="w-3.5 h-3.5" /> Low Stock
+                  {lowStockCount > 0 && (
+                    <span className={`text-[10px] px-1.5 py-0.5 rounded-full ${showLowStock ? 'bg-amber-500/30 text-white' : 'bg-red-500/20 text-red-400'}`}>
+                      {lowStockCount}
+                    </span>
+                  )}
                 </button>
                 <button
                   onClick={() => setShowInactive(!showInactive)}
@@ -887,6 +1045,21 @@ export const ProductsCatalog: React.FC<ProductsCatalogProps> = ({ businessId }) 
                 </div>
               </div>
 
+              {/* Vendor Dropdown */}
+              <div>
+                <label className="block text-sm font-medium text-slate-300 mb-1">Vendor</label>
+                <select
+                  value={formData.vendorId}
+                  onChange={(e) => setFormData({ ...formData, vendorId: e.target.value })}
+                  className="w-full px-4 py-2 bg-slate-900 border border-slate-700 rounded-xl text-white focus:outline-none focus:border-violet-500"
+                >
+                  <option value="">No vendor</option>
+                  {vendors.map(v => (
+                    <option key={v.vendorId} value={v.vendorId}>{v.name}</option>
+                  ))}
+                </select>
+              </div>
+
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="block text-sm font-medium text-slate-300 mb-1">SKU</label>
@@ -1060,6 +1233,375 @@ export const ProductsCatalog: React.FC<ProductsCatalogProps> = ({ businessId }) 
               >
                 {deleting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
                 {deleting ? 'Deleting...' : 'Delete'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ─── Product Detail Panel ─── */}
+      {detailProduct && (
+        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
+          <div className="w-full sm:max-w-2xl bg-slate-900 border border-slate-700/50 rounded-t-2xl sm:rounded-2xl max-h-[92vh] overflow-y-auto">
+            {/* Header */}
+            <div className="sticky top-0 bg-slate-900 z-10 p-4 border-b border-slate-700/50">
+              <div className="flex items-center gap-3">
+                <button onClick={() => setDetailProduct(null)} className="p-2 hover:bg-slate-800 rounded-xl">
+                  <ArrowLeft className="w-5 h-5 text-slate-400" />
+                </button>
+                <div className="flex-1 min-w-0">
+                  <h3 className="text-lg font-black text-white truncate">{detailProduct.name}</h3>
+                  <div className="flex items-center gap-2 mt-0.5">
+                    {detailProduct.category && <span className="text-xs text-slate-400">{detailProduct.category}</span>}
+                    {detailProduct.brand && <span className="text-xs text-violet-400 bg-violet-500/10 px-1.5 py-0.5 rounded">{detailProduct.brand}</span>}
+                    {detailProduct.sku && <span className="text-xs text-slate-500 bg-slate-800 px-1.5 py-0.5 rounded">{detailProduct.sku}</span>}
+                    {detailProduct.vendorName && (
+                      <span className="text-xs text-orange-400 bg-orange-500/10 px-1.5 py-0.5 rounded flex items-center gap-1">
+                        <Truck className="w-3 h-3" />{detailProduct.vendorName}
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <div className="text-right flex-shrink-0">
+                  <div className="text-lg font-black text-emerald-400">₹{detailProduct.sellingPrice.toLocaleString('en-IN')}</div>
+                  {detailProduct.mrp > detailProduct.sellingPrice && (
+                    <div className="text-[10px] text-slate-500 line-through">MRP ₹{detailProduct.mrp.toLocaleString('en-IN')}</div>
+                  )}
+                  {detailProduct.costPrice > 0 && (
+                    <div className="text-[10px] text-slate-500">
+                      Cost ₹{detailProduct.costPrice.toLocaleString('en-IN')}
+                      {detailProduct.sellingPrice > detailProduct.costPrice && (
+                        <span className="text-emerald-400 ml-1">
+                          {Math.round(((detailProduct.sellingPrice - detailProduct.costPrice) / detailProduct.sellingPrice) * 100)}% margin
+                        </span>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* Stats Row */}
+            <div className="grid grid-cols-4 gap-2 p-4">
+              <div className="bg-slate-800/50 rounded-xl p-2.5 text-center border border-slate-700/50">
+                <p className="text-base font-black text-white">{getTotalStock(detailProduct.id)}</p>
+                <p className="text-[9px] text-slate-500 uppercase tracking-wider">Total Stock</p>
+              </div>
+              <div className="bg-slate-800/50 rounded-xl p-2.5 text-center border border-slate-700/50">
+                <p className="text-base font-black text-white">{productOrders.length}</p>
+                <p className="text-[9px] text-slate-500 uppercase tracking-wider">Orders</p>
+              </div>
+              <div className="bg-slate-800/50 rounded-xl p-2.5 text-center border border-slate-700/50">
+                <p className="text-base font-black text-white">
+                  {productOrders.length > 0
+                    ? new Date(productOrders[0].orderDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })
+                    : '-'}
+                </p>
+                <p className="text-[9px] text-slate-500 uppercase tracking-wider">Last Order</p>
+              </div>
+              <div className="bg-slate-800/50 rounded-xl p-2.5 text-center border border-slate-700/50">
+                <p className="text-base font-black text-emerald-400">
+                  ₹{(getTotalStock(detailProduct.id) * (detailProduct.costPrice || detailProduct.sellingPrice)).toLocaleString('en-IN')}
+                </p>
+                <p className="text-[9px] text-slate-500 uppercase tracking-wider">Stock Value</p>
+              </div>
+            </div>
+
+            {/* Tabs */}
+            <div className="flex gap-1 mx-4 bg-slate-800/50 rounded-xl p-1 border border-slate-700/50">
+              {(['inventory', 'orders', 'trend'] as const).map(tab => (
+                <button
+                  key={tab}
+                  onClick={() => setDetailTab(tab)}
+                  className={`flex-1 py-2 text-xs font-bold rounded-lg transition-all capitalize ${
+                    detailTab === tab ? 'bg-violet-600 text-white' : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  {tab === 'trend' ? 'Stock Trend' : tab}
+                </button>
+              ))}
+            </div>
+
+            {/* Tab Content */}
+            <div className="p-4">
+              {detailTab === 'inventory' && (
+                <div className="space-y-2">
+                  {getStoreInventory(detailProduct.id).length === 0 ? (
+                    <p className="text-center text-slate-500 py-8 text-sm">No inventory data for this product</p>
+                  ) : (
+                    getStoreInventory(detailProduct.id).map(item => (
+                      <div key={item.storeId} className="flex items-center justify-between bg-slate-800/50 rounded-xl px-4 py-3 border border-slate-700/30">
+                        <div className="flex items-center gap-2">
+                          <Store className="w-4 h-4 text-slate-500" />
+                          <span className="text-sm text-slate-300">{item.storeName}</span>
+                        </div>
+                        <div className="flex items-center gap-3">
+                          <span className={`text-sm font-bold ${
+                            (parseFloat(String(item.currentStock)) || 0) <= (parseFloat(String(item.reorderLevel)) || 5)
+                              ? 'text-amber-400' : 'text-white'
+                          }`}>
+                            {parseFloat(String(item.currentStock)) || 0} {detailProduct.unit}
+                          </span>
+                          <span className="text-[10px] text-slate-500">
+                            Reorder: {parseFloat(String(item.reorderLevel)) || 5}
+                          </span>
+                          {isOwner && (
+                            <button
+                              onClick={() => openAdjustModal(detailProduct.id, detailProduct.name, item.storeId, item.storeName, parseFloat(String(item.currentStock)) || 0, detailProduct.unit)}
+                              className="p-1.5 text-violet-400 hover:text-violet-300 hover:bg-violet-900/30 rounded-lg transition-all"
+                            >
+                              <Edit2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+              )}
+
+              {detailTab === 'orders' && (
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h4 className="text-sm font-bold text-white">Order History</h4>
+                    <button
+                      onClick={() => {
+                        setOrderForm({
+                          vendorId: detailProduct.vendorId || '',
+                          quantity: 0, unitPrice: detailProduct.costPrice || 0,
+                          storeId: !isOwner && userStoreId ? userStoreId : '', orderDate: new Date().toISOString().split('T')[0],
+                          notes: '', autoAdjustStock: true
+                        });
+                        setIsOrderModalOpen(true);
+                      }}
+                      className="flex items-center gap-1.5 px-3 py-1.5 bg-violet-600 hover:bg-violet-500 text-white text-xs font-bold rounded-lg transition-colors"
+                    >
+                      <Plus className="w-3.5 h-3.5" /> Log Order
+                    </button>
+                  </div>
+                  {ordersLoading ? (
+                    <div className="flex items-center justify-center py-8">
+                      <Loader2 className="w-6 h-6 text-violet-400 animate-spin" />
+                    </div>
+                  ) : productOrders.length === 0 ? (
+                    <p className="text-center text-slate-500 py-8 text-sm">No orders recorded for this product</p>
+                  ) : (
+                    <div className="space-y-2">
+                      {productOrders.map(o => (
+                        <div key={o.orderId} className="bg-slate-800/50 rounded-xl px-4 py-3 border border-slate-700/30">
+                          <div className="flex items-center justify-between mb-1">
+                            <div className="flex items-center gap-2">
+                              <Calendar className="w-3.5 h-3.5 text-slate-500" />
+                              <span className="text-sm text-white font-medium">
+                                {new Date(o.orderDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
+                              </span>
+                            </div>
+                            <span className="text-sm font-bold text-emerald-400">₹{parseFloat(String(o.totalAmount)).toLocaleString('en-IN')}</span>
+                          </div>
+                          <div className="flex items-center gap-3 text-xs text-slate-500">
+                            {o.vendorName && (
+                              <span className="flex items-center gap-1 text-orange-400">
+                                <Truck className="w-3 h-3" />{o.vendorName}
+                              </span>
+                            )}
+                            <span>Qty: {o.quantity}</span>
+                            <span>@ ₹{parseFloat(String(o.unitPrice)).toLocaleString('en-IN')}</span>
+                            {o.storeName && <span className="flex items-center gap-1"><Store className="w-3 h-3" />{o.storeName}</span>}
+                          </div>
+                          {o.notes && <p className="text-xs text-slate-500 mt-1 italic">{o.notes}</p>}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {detailTab === 'trend' && (
+                <div className="space-y-3">
+                  <h4 className="text-sm font-bold text-white">Stock Trend (Recent Movements)</h4>
+                  {stockMovements.length < 2 ? (
+                    <p className="text-center text-slate-500 py-8 text-sm">Not enough data for a trend chart</p>
+                  ) : (
+                    <div className="bg-slate-800/50 rounded-xl p-4 border border-slate-700/30">
+                      <svg viewBox="0 0 400 120" className="w-full h-32">
+                        {/* Grid lines */}
+                        {[0, 30, 60, 90, 120].map(y => (
+                          <line key={y} x1="0" y1={y} x2="400" y2={y} stroke="#334155" strokeWidth="0.5" />
+                        ))}
+                        {/* Stock trend line */}
+                        {(() => {
+                          const maxStock = Math.max(...stockMovements.map(m => m.stock), 1);
+                          const reorderLevel = getStoreInventory(detailProduct.id)[0]?.reorderLevel || 5;
+                          const points = stockMovements.map((m, i) => {
+                            const x = (i / (stockMovements.length - 1)) * 380 + 10;
+                            const y = 110 - (m.stock / maxStock) * 100;
+                            return `${x},${y}`;
+                          }).join(' ');
+                          const reorderY = 110 - (parseFloat(String(reorderLevel)) / maxStock) * 100;
+                          return (
+                            <>
+                              {/* Reorder level dashed line */}
+                              <line x1="0" y1={reorderY} x2="400" y2={reorderY} stroke="#f59e0b" strokeWidth="1" strokeDasharray="4 4" opacity="0.6" />
+                              <text x="5" y={reorderY - 4} fill="#f59e0b" fontSize="8" opacity="0.6">Reorder</text>
+                              {/* Stock line */}
+                              <polyline points={points} fill="none" stroke="#8b5cf6" strokeWidth="2" />
+                              {/* Data points */}
+                              {stockMovements.map((m, i) => {
+                                const x = (i / (stockMovements.length - 1)) * 380 + 10;
+                                const y = 110 - (m.stock / maxStock) * 100;
+                                return <circle key={i} cx={x} cy={y} r="2.5" fill="#8b5cf6" />;
+                              })}
+                            </>
+                          );
+                        })()}
+                      </svg>
+                      <div className="flex items-center justify-between mt-2 text-[10px] text-slate-500">
+                        <span>{stockMovements.length > 0 ? new Date(stockMovements[0].date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : ''}</span>
+                        <div className="flex items-center gap-3">
+                          <span className="flex items-center gap-1"><span className="w-3 h-0.5 bg-violet-500 inline-block" /> Stock</span>
+                          <span className="flex items-center gap-1"><span className="w-3 h-0.5 bg-amber-500 inline-block border-dashed" style={{ borderTop: '1px dashed #f59e0b' }} /> Reorder</span>
+                        </div>
+                        <span>{stockMovements.length > 0 ? new Date(stockMovements[stockMovements.length - 1].date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : ''}</span>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ─── Log Order Modal ─── */}
+      {isOrderModalOpen && detailProduct && (
+        <div className="fixed inset-0 bg-black/80 backdrop-blur-sm z-[60] flex items-center justify-center p-4">
+          <div className="w-full max-w-md bg-slate-900 border border-slate-700/50 rounded-2xl overflow-hidden">
+            <div className="flex items-center justify-between p-4 border-b border-slate-700/50">
+              <h3 className="text-lg font-black text-white">Log Order</h3>
+              <button onClick={() => setIsOrderModalOpen(false)} className="p-2 hover:bg-slate-800 rounded-xl">
+                <X className="w-5 h-5 text-slate-400" />
+              </button>
+            </div>
+            <div className="p-4 space-y-3">
+              <div className="bg-slate-800/50 rounded-xl p-3 border border-slate-700/30">
+                <p className="text-sm font-bold text-white">{detailProduct.name}</p>
+                <p className="text-xs text-slate-400">{[detailProduct.category, detailProduct.brand].filter(Boolean).join(' · ')}</p>
+              </div>
+
+              <div>
+                <label className="text-xs font-bold text-slate-400 uppercase tracking-wider">Vendor *</label>
+                <select
+                  value={orderForm.vendorId}
+                  onChange={e => setOrderForm(f => ({ ...f, vendorId: e.target.value }))}
+                  className="w-full mt-1 px-3 py-2.5 bg-slate-800 border border-slate-700 rounded-xl text-sm text-white focus:outline-none focus:border-violet-500"
+                >
+                  <option value="">Select vendor</option>
+                  {vendors.map(v => (
+                    <option key={v.vendorId} value={v.vendorId}>{v.name}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-xs font-bold text-slate-400 uppercase tracking-wider">Quantity *</label>
+                  <input
+                    type="number"
+                    value={orderForm.quantity || ''}
+                    onChange={e => setOrderForm(f => ({ ...f, quantity: parseFloat(e.target.value) || 0 }))}
+                    className="w-full mt-1 px-3 py-2.5 bg-slate-800 border border-slate-700 rounded-xl text-sm text-white focus:outline-none focus:border-violet-500"
+                    placeholder="0"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-bold text-slate-400 uppercase tracking-wider">Unit Price (₹) *</label>
+                  <input
+                    type="number"
+                    value={orderForm.unitPrice || ''}
+                    onChange={e => setOrderForm(f => ({ ...f, unitPrice: parseFloat(e.target.value) || 0 }))}
+                    className="w-full mt-1 px-3 py-2.5 bg-slate-800 border border-slate-700 rounded-xl text-sm text-white focus:outline-none focus:border-violet-500"
+                    placeholder="0"
+                  />
+                </div>
+              </div>
+
+              {orderForm.quantity > 0 && orderForm.unitPrice > 0 && (
+                <div className="text-right text-sm text-emerald-400 font-bold">
+                  Total: ₹{(orderForm.quantity * orderForm.unitPrice).toLocaleString('en-IN')}
+                </div>
+              )}
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-xs font-bold text-slate-400 uppercase tracking-wider">Store</label>
+                  {!isOwner && userStoreId ? (
+                    <div className="w-full mt-1 px-3 py-2.5 bg-slate-800/50 border border-slate-700 rounded-xl text-sm text-slate-300">
+                      {getStoreInventory(detailProduct.id).find(i => i.storeId === userStoreId)?.storeName || 'Your store'}
+                    </div>
+                  ) : (
+                    <select
+                      value={orderForm.storeId}
+                      onChange={e => setOrderForm(f => ({ ...f, storeId: e.target.value }))}
+                      className="w-full mt-1 px-3 py-2.5 bg-slate-800 border border-slate-700 rounded-xl text-sm text-white focus:outline-none focus:border-violet-500"
+                    >
+                      <option value="">No store</option>
+                      {getStoreInventory(detailProduct.id).map(item => (
+                        <option key={item.storeId} value={item.storeId}>{item.storeName}</option>
+                      ))}
+                    </select>
+                  )}
+                </div>
+                <div>
+                  <label className="text-xs font-bold text-slate-400 uppercase tracking-wider">Date</label>
+                  <input
+                    type="date"
+                    value={orderForm.orderDate}
+                    onChange={e => setOrderForm(f => ({ ...f, orderDate: e.target.value }))}
+                    className="w-full mt-1 px-3 py-2.5 bg-slate-800 border border-slate-700 rounded-xl text-sm text-white focus:outline-none focus:border-violet-500"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="text-xs font-bold text-slate-400 uppercase tracking-wider">Notes</label>
+                <input
+                  type="text"
+                  value={orderForm.notes}
+                  onChange={e => setOrderForm(f => ({ ...f, notes: e.target.value }))}
+                  className="w-full mt-1 px-3 py-2.5 bg-slate-800 border border-slate-700 rounded-xl text-sm text-white focus:outline-none focus:border-violet-500"
+                  placeholder="Optional notes..."
+                />
+              </div>
+
+              {orderForm.storeId && (
+                <>
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={orderForm.autoAdjustStock}
+                      onChange={e => setOrderForm(f => ({ ...f, autoAdjustStock: e.target.checked }))}
+                      className="w-4 h-4 text-violet-600 bg-slate-900 border-slate-700 rounded focus:ring-violet-500"
+                    />
+                    <span className="text-sm text-slate-300">Auto-adjust stock (+{orderForm.quantity || 0} to {getStoreInventory(detailProduct.id).find(i => i.storeId === orderForm.storeId)?.storeName || 'store'})</span>
+                  </label>
+                  <p className="text-xs text-amber-400/80">This order will also be recorded as a "Supplies" expense in the Expenses Report.</p>
+                </>
+              )}
+            </div>
+            <div className="p-4 border-t border-slate-700/50 flex gap-3">
+              <button
+                onClick={() => setIsOrderModalOpen(false)}
+                className="flex-1 py-2.5 text-sm font-bold text-slate-400 bg-slate-800 rounded-xl hover:bg-slate-700"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleLogOrder}
+                disabled={orderSaving}
+                className="flex-1 py-2.5 text-sm font-bold text-white bg-violet-600 rounded-xl hover:bg-violet-500 disabled:opacity-50 flex items-center justify-center gap-2"
+              >
+                {orderSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <ShoppingCart className="w-4 h-4" />}
+                {orderSaving ? 'Saving...' : 'Log Order'}
               </button>
             </div>
           </div>

@@ -15628,7 +15628,9 @@ app.get('/api/products', async (req, res) => {
         p.image_url as "imageUrl",
         p.is_active as "isActive",
         p.display_order as "displayOrder",
-        p.created_at as "createdAt"
+        p.created_at as "createdAt",
+        p.vendor_id as "vendorId",
+        v.name as "vendorName"
     `;
 
     // Include inventory if storeId is provided
@@ -15638,12 +15640,14 @@ app.get('/api/products', async (req, res) => {
         COALESCE(pi.reorder_level, 5) as "reorderLevel",
         pi.last_restocked_at as "lastRestockedAt"
       FROM products p
+      LEFT JOIN vendors v ON v.vendor_id = p.vendor_id AND v.is_deleted = false
       LEFT JOIN product_inventory pi ON p.product_id = pi.product_id AND pi.store_id = $2
       WHERE p.business_id = $1 AND p.is_deleted = false
       `;
     } else {
       query += `
       FROM products p
+      LEFT JOIN vendors v ON v.vendor_id = p.vendor_id AND v.is_deleted = false
       WHERE p.business_id = $1 AND p.is_deleted = false
       `;
     }
@@ -15710,7 +15714,7 @@ app.post('/api/products', async (req, res) => {
     const {
       businessId, name, description, category, brand, sku, unit,
       mrp, sellingPrice, costPrice, hsnCode, gstRate, barcode, imageUrl,
-      createdBy
+      createdBy, vendorId
     } = req.body;
 
     if (!businessId || !name || !mrp || !sellingPrice) {
@@ -15720,12 +15724,13 @@ app.post('/api/products', async (req, res) => {
     const result = await pool.query(`
       INSERT INTO products (
         business_id, name, description, category, brand, sku, unit,
-        mrp, selling_price, cost_price, hsn_code, gst_rate, barcode, image_url, created_by
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+        mrp, selling_price, cost_price, hsn_code, gst_rate, barcode, image_url, created_by, vendor_id
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
       RETURNING product_id as "productId"
     `, [
       businessId, name, description, category, brand, sku, unit || 'piece',
-      mrp, sellingPrice, costPrice, hsnCode, gstRate || 18.00, barcode, imageUrl, createdBy
+      mrp, sellingPrice, costPrice, hsnCode, gstRate || 18.00, barcode, imageUrl, createdBy,
+      vendorId || null
     ]);
 
     res.status(201).json({
@@ -15748,7 +15753,7 @@ app.put('/api/products/:productId', async (req, res) => {
     const { productId } = req.params;
     const {
       name, description, category, brand, sku, unit,
-      mrp, sellingPrice, costPrice, hsnCode, gstRate, barcode, imageUrl, isActive, displayOrder
+      mrp, sellingPrice, costPrice, hsnCode, gstRate, barcode, imageUrl, isActive, displayOrder, vendorId
     } = req.body;
 
     const result = await pool.query(`
@@ -15768,10 +15773,11 @@ app.put('/api/products/:productId', async (req, res) => {
         image_url = COALESCE($13, image_url),
         is_active = COALESCE($14, is_active),
         display_order = COALESCE($15, display_order),
+        vendor_id = $16,
         updated_at = CURRENT_TIMESTAMP
-      WHERE product_id = $16
+      WHERE product_id = $17
       RETURNING product_id as "productId"
-    `, [name, description, category, brand, sku, unit, mrp, sellingPrice, costPrice, hsnCode, gstRate, barcode, imageUrl, isActive, displayOrder, productId]);
+    `, [name, description, category, brand, sku, unit, mrp, sellingPrice, costPrice, hsnCode, gstRate, barcode, imageUrl, isActive, displayOrder, vendorId || null, productId]);
 
     if (result.rows.length === 0) {
       return res.status(404).json({ error: 'Product not found' });
@@ -15798,6 +15804,517 @@ app.delete('/api/products/:productId', async (req, res) => {
   } catch (error) {
     console.error('Error deleting product:', error);
     res.status(500).json({ error: 'Failed to delete product' });
+  }
+});
+
+// ==========================================
+// VENDOR API ENDPOINTS
+// ==========================================
+
+// Get all vendors for a business
+app.get('/api/vendors', async (req, res) => {
+  try {
+    const { businessId, search, isActive, limit, offset } = req.query;
+
+    if (!businessId) {
+      return res.status(400).json({ error: 'businessId is required' });
+    }
+
+    let countQuery = `SELECT COUNT(*) FROM vendors WHERE business_id = $1 AND is_deleted = false`;
+    let query = `
+      SELECT
+        v.vendor_id as "vendorId",
+        v.business_id as "businessId",
+        v.name,
+        v.contact_name as "contactName",
+        v.phone,
+        v.email,
+        v.address,
+        v.city,
+        v.state,
+        v.pincode,
+        v.gst_number as "gstNumber",
+        v.payment_terms as "paymentTerms",
+        v.notes,
+        v.is_active as "isActive",
+        v.created_at as "createdAt",
+        COALESCE(pc.product_count, 0)::int as "productCount",
+        COALESCE(oc.total_ordered, 0)::numeric as "totalOrdered"
+      FROM vendors v
+      LEFT JOIN (
+        SELECT vendor_id, COUNT(*) as product_count
+        FROM products WHERE is_deleted = false
+        GROUP BY vendor_id
+      ) pc ON pc.vendor_id = v.vendor_id
+      LEFT JOIN (
+        SELECT vendor_id, SUM(quantity * unit_price) as total_ordered
+        FROM product_orders
+        GROUP BY vendor_id
+      ) oc ON oc.vendor_id = v.vendor_id
+      WHERE v.business_id = $1 AND v.is_deleted = false
+    `;
+
+    const params: any[] = [businessId];
+    const countParams: any[] = [businessId];
+
+    if (isActive !== undefined) {
+      params.push(isActive === 'true');
+      countParams.push(isActive === 'true');
+      query += ` AND v.is_active = $${params.length}`;
+      countQuery += ` AND is_active = $${countParams.length}`;
+    }
+
+    if (search) {
+      params.push(`%${search}%`);
+      countParams.push(`%${search}%`);
+      query += ` AND (v.name ILIKE $${params.length} OR v.phone ILIKE $${params.length} OR v.email ILIKE $${params.length} OR v.city ILIKE $${params.length} OR v.contact_name ILIKE $${params.length})`;
+      countQuery += ` AND (name ILIKE $${countParams.length} OR phone ILIKE $${countParams.length} OR email ILIKE $${countParams.length} OR city ILIKE $${countParams.length} OR contact_name ILIKE $${countParams.length})`;
+    }
+
+    query += ' ORDER BY v.name';
+
+    if (limit) {
+      params.push(parseInt(limit as string));
+      query += ` LIMIT $${params.length}`;
+    }
+    if (offset) {
+      params.push(parseInt(offset as string));
+      query += ` OFFSET $${params.length}`;
+    }
+
+    const [result, countResult] = await Promise.all([
+      pool.query(query, params),
+      pool.query(countQuery, countParams)
+    ]);
+
+    res.json({
+      vendors: result.rows,
+      total: parseInt(countResult.rows[0].count)
+    });
+  } catch (error) {
+    console.error('Error fetching vendors:', error);
+    res.status(500).json({ error: 'Failed to fetch vendors' });
+  }
+});
+
+// Create a new vendor
+app.post('/api/vendors', async (req, res) => {
+  try {
+    const {
+      businessId, name, contactName, phone, email, address,
+      city, state, pincode, gstNumber, paymentTerms, notes, createdBy
+    } = req.body;
+
+    if (!businessId || !name) {
+      return res.status(400).json({ error: 'businessId and name are required' });
+    }
+
+    const result = await pool.query(`
+      INSERT INTO vendors (
+        business_id, name, contact_name, phone, email, address,
+        city, state, pincode, gst_number, payment_terms, notes, created_by
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+      RETURNING vendor_id as "vendorId"
+    `, [
+      businessId, name, contactName, phone, email, address,
+      city, state, pincode, gstNumber, paymentTerms, notes, createdBy || null
+    ]);
+
+    res.status(201).json({
+      success: true,
+      vendorId: result.rows[0].vendorId,
+      message: 'Vendor created successfully'
+    });
+  } catch (error) {
+    console.error('Error creating vendor:', error);
+    res.status(500).json({ error: 'Failed to create vendor' });
+  }
+});
+
+// Get vendor detail with products and recent orders
+app.get('/api/vendors/:vendorId', async (req, res) => {
+  try {
+    const { vendorId } = req.params;
+
+    const vendorResult = await pool.query(`
+      SELECT
+        v.vendor_id as "vendorId",
+        v.business_id as "businessId",
+        v.name,
+        v.contact_name as "contactName",
+        v.phone,
+        v.email,
+        v.address,
+        v.city,
+        v.state,
+        v.pincode,
+        v.gst_number as "gstNumber",
+        v.payment_terms as "paymentTerms",
+        v.notes,
+        v.is_active as "isActive",
+        v.created_at as "createdAt"
+      FROM vendors v
+      WHERE v.vendor_id = $1 AND v.is_deleted = false
+    `, [vendorId]);
+
+    if (vendorResult.rows.length === 0) {
+      return res.status(404).json({ error: 'Vendor not found' });
+    }
+
+    const [productsResult, ordersResult, statsResult] = await Promise.all([
+      pool.query(`
+        SELECT product_id as "productId", name, category, brand, sku, selling_price as "sellingPrice", is_active as "isActive"
+        FROM products WHERE vendor_id = $1 AND is_deleted = false ORDER BY name
+      `, [vendorId]),
+      pool.query(`
+        SELECT
+          po.order_id as "orderId",
+          po.product_id as "productId",
+          p.name as "productName",
+          po.store_id as "storeId",
+          s.store_name as "storeName",
+          po.order_date as "orderDate",
+          po.quantity,
+          po.unit_price as "unitPrice",
+          po.total_amount as "totalAmount",
+          po.notes,
+          po.created_at as "createdAt"
+        FROM product_orders po
+        LEFT JOIN products p ON p.product_id = po.product_id
+        LEFT JOIN stores s ON s.store_id = po.store_id
+        WHERE po.vendor_id = $1
+        ORDER BY po.order_date DESC
+        LIMIT 50
+      `, [vendorId]),
+      pool.query(`
+        SELECT
+          COUNT(DISTINCT po.order_id) as "totalOrders",
+          COALESCE(SUM(po.quantity * po.unit_price), 0) as "totalAmount",
+          MAX(po.order_date) as "lastOrderDate"
+        FROM product_orders po WHERE po.vendor_id = $1
+      `, [vendorId])
+    ]);
+
+    res.json({
+      vendor: vendorResult.rows[0],
+      products: productsResult.rows,
+      orders: ordersResult.rows,
+      stats: statsResult.rows[0]
+    });
+  } catch (error) {
+    console.error('Error fetching vendor detail:', error);
+    res.status(500).json({ error: 'Failed to fetch vendor detail' });
+  }
+});
+
+// Update a vendor
+app.put('/api/vendors/:vendorId', async (req, res) => {
+  try {
+    const { vendorId } = req.params;
+    const {
+      name, contactName, phone, email, address,
+      city, state, pincode, gstNumber, paymentTerms, notes, isActive
+    } = req.body;
+
+    const result = await pool.query(`
+      UPDATE vendors SET
+        name = COALESCE($1, name),
+        contact_name = COALESCE($2, contact_name),
+        phone = COALESCE($3, phone),
+        email = COALESCE($4, email),
+        address = COALESCE($5, address),
+        city = COALESCE($6, city),
+        state = COALESCE($7, state),
+        pincode = COALESCE($8, pincode),
+        gst_number = COALESCE($9, gst_number),
+        payment_terms = COALESCE($10, payment_terms),
+        notes = COALESCE($11, notes),
+        is_active = COALESCE($12, is_active),
+        updated_at = CURRENT_TIMESTAMP
+      WHERE vendor_id = $13 AND is_deleted = false
+      RETURNING vendor_id as "vendorId"
+    `, [name, contactName, phone, email, address, city, state, pincode, gstNumber, paymentTerms, notes, isActive, vendorId]);
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: 'Vendor not found' });
+    }
+
+    res.json({ success: true, message: 'Vendor updated successfully' });
+  } catch (error) {
+    console.error('Error updating vendor:', error);
+    res.status(500).json({ error: 'Failed to update vendor' });
+  }
+});
+
+// Delete a vendor (soft delete)
+app.delete('/api/vendors/:vendorId', async (req, res) => {
+  try {
+    const { vendorId } = req.params;
+
+    await pool.query(`
+      UPDATE vendors SET is_deleted = true, is_active = false, updated_at = CURRENT_TIMESTAMP
+      WHERE vendor_id = $1
+    `, [vendorId]);
+
+    res.json({ success: true, message: 'Vendor deleted successfully' });
+  } catch (error) {
+    console.error('Error deleting vendor:', error);
+    res.status(500).json({ error: 'Failed to delete vendor' });
+  }
+});
+
+// ==========================================
+// PRODUCT ORDER API ENDPOINTS
+// ==========================================
+
+// Get product orders
+app.get('/api/product-orders', async (req, res) => {
+  try {
+    const { businessId, vendorId, productId, startDate, endDate, limit, offset } = req.query;
+
+    if (!businessId) {
+      return res.status(400).json({ error: 'businessId is required' });
+    }
+
+    let query = `
+      SELECT
+        po.order_id as "orderId",
+        po.vendor_id as "vendorId",
+        v.name as "vendorName",
+        po.product_id as "productId",
+        p.name as "productName",
+        po.store_id as "storeId",
+        s.store_name as "storeName",
+        po.order_date as "orderDate",
+        po.quantity,
+        po.unit_price as "unitPrice",
+        po.total_amount as "totalAmount",
+        po.notes,
+        po.created_at as "createdAt",
+        st.first_name || ' ' || st.last_name as "createdByName"
+      FROM product_orders po
+      LEFT JOIN vendors v ON v.vendor_id = po.vendor_id
+      LEFT JOIN products p ON p.product_id = po.product_id
+      LEFT JOIN stores s ON s.store_id = po.store_id
+      LEFT JOIN staff st ON st.staff_id = po.created_by
+      WHERE po.business_id = $1
+    `;
+
+    const params: any[] = [businessId];
+
+    if (vendorId) {
+      params.push(vendorId);
+      query += ` AND po.vendor_id = $${params.length}`;
+    }
+    if (productId) {
+      params.push(productId);
+      query += ` AND po.product_id = $${params.length}`;
+    }
+    if (startDate) {
+      params.push(startDate);
+      query += ` AND po.order_date >= $${params.length}`;
+    }
+    if (endDate) {
+      params.push(endDate);
+      query += ` AND po.order_date <= $${params.length}`;
+    }
+
+    query += ' ORDER BY po.order_date DESC, po.created_at DESC';
+
+    if (limit) {
+      params.push(parseInt(limit as string));
+      query += ` LIMIT $${params.length}`;
+    }
+    if (offset) {
+      params.push(parseInt(offset as string));
+      query += ` OFFSET $${params.length}`;
+    }
+
+    const result = await pool.query(query, params);
+    res.json({ orders: result.rows });
+  } catch (error) {
+    console.error('Error fetching product orders:', error);
+    res.status(500).json({ error: 'Failed to fetch product orders' });
+  }
+});
+
+// Get order history for a specific product
+app.get('/api/products/:productId/orders', async (req, res) => {
+  try {
+    const { productId } = req.params;
+    const { limit } = req.query;
+
+    const result = await pool.query(`
+      SELECT
+        po.order_id as "orderId",
+        po.vendor_id as "vendorId",
+        v.name as "vendorName",
+        po.store_id as "storeId",
+        s.store_name as "storeName",
+        po.order_date as "orderDate",
+        po.quantity,
+        po.unit_price as "unitPrice",
+        po.total_amount as "totalAmount",
+        po.notes,
+        po.created_at as "createdAt"
+      FROM product_orders po
+      LEFT JOIN vendors v ON v.vendor_id = po.vendor_id
+      LEFT JOIN stores s ON s.store_id = po.store_id
+      WHERE po.product_id = $1
+      ORDER BY po.order_date DESC
+      LIMIT $2
+    `, [productId, limit ? parseInt(limit as string) : 50]);
+
+    res.json({ orders: result.rows });
+  } catch (error) {
+    console.error('Error fetching product orders:', error);
+    res.status(500).json({ error: 'Failed to fetch product orders' });
+  }
+});
+
+// Create a product order
+app.post('/api/product-orders', async (req, res) => {
+  try {
+    const {
+      businessId, vendorId, productId, storeId,
+      orderDate, quantity, unitPrice, notes, createdBy,
+      autoAdjustStock
+    } = req.body;
+
+    if (!businessId || !vendorId || !productId || !quantity || !unitPrice) {
+      return res.status(400).json({ error: 'businessId, vendorId, productId, quantity, and unitPrice are required' });
+    }
+
+    const result = await pool.query(`
+      INSERT INTO product_orders (
+        business_id, vendor_id, product_id, store_id,
+        order_date, quantity, unit_price, notes, created_by
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+      RETURNING order_id as "orderId", total_amount as "totalAmount"
+    `, [
+      businessId, vendorId, productId, storeId || null,
+      orderDate || new Date().toISOString().split('T')[0],
+      quantity, unitPrice, notes, createdBy || null
+    ]);
+
+    // Auto-adjust stock if requested and storeId is provided
+    if (autoAdjustStock && storeId) {
+      const currentResult = await pool.query(
+        `SELECT current_stock FROM product_inventory WHERE product_id = $1 AND store_id = $2`,
+        [productId, storeId]
+      );
+      const currentStock = currentResult.rows.length > 0 ? parseFloat(currentResult.rows[0].current_stock) : 0;
+      const newStock = currentStock + parseFloat(quantity);
+
+      await pool.query(`
+        INSERT INTO product_inventory (product_id, store_id, current_stock, last_restocked_at)
+        VALUES ($1, $2, $3, CURRENT_TIMESTAMP)
+        ON CONFLICT (product_id, store_id) DO UPDATE SET
+          current_stock = $3,
+          last_restocked_at = CURRENT_TIMESTAMP,
+          updated_at = CURRENT_TIMESTAMP
+      `, [productId, storeId, newStock]);
+
+      await pool.query(`
+        INSERT INTO stock_movements (product_id, store_id, business_id, movement_type, quantity, stock_before, stock_after, notes, created_by)
+        VALUES ($1, $2, $3, 'purchase', $4, $5, $6, $7, $8)
+      `, [productId, storeId, businessId, quantity, currentStock, newStock, `Order from vendor`, createdBy || null]);
+    }
+
+    // Auto-create expense entry when a store is selected
+    if (storeId) {
+      try {
+        const totalAmount = result.rows[0].totalAmount;
+        const orderDateForDb = orderDate || new Date().toISOString().split('T')[0];
+
+        // Fetch product name, category, and vendor name
+        const infoResult = await pool.query(`
+          SELECT p.name AS product_name, p.category AS product_category, v.name AS vendor_name
+          FROM products p
+          LEFT JOIN vendors v ON v.vendor_id = $2
+          WHERE p.id = $1
+        `, [productId, vendorId]);
+        const info = infoResult.rows[0] || {};
+        const productName = info.product_name || 'Product';
+        const productCategory = info.product_category ? ` (${info.product_category})` : '';
+        const vendorName = info.vendor_name || 'Vendor';
+        const expenseDesc = `Product order: ${productName}${productCategory} x${quantity} from ${vendorName}`;
+
+        // Look up the global "Supplies" expense category
+        const suppliesCat = await pool.query(
+          `SELECT category_id FROM expense_categories WHERE LOWER(name) = 'supplies' AND (business_id IS NULL OR business_id = $1) ORDER BY business_id NULLS LAST LIMIT 1`,
+          [businessId]
+        );
+        const suppliesCategoryId = suppliesCat.rows.length > 0 ? suppliesCat.rows[0].category_id : null;
+
+        await pool.query(
+          `INSERT INTO cash_ops (store_id, type, operation_type, category, amount, description, recorded_by, date, category_id)
+           VALUES ($1, 'OUT', 'OUT', $2, $3, $4, $5, $6, $7)`,
+          [storeId, suppliesCategoryId ? 'Supplies' : 'Product Order', totalAmount, expenseDesc, createdBy || null, orderDateForDb, suppliesCategoryId]
+        );
+      } catch (expErr) {
+        console.error('Auto-expense creation failed (non-blocking):', expErr);
+      }
+    }
+
+    res.status(201).json({
+      success: true,
+      orderId: result.rows[0].orderId,
+      totalAmount: result.rows[0].totalAmount,
+      message: 'Order logged successfully'
+    });
+  } catch (error) {
+    console.error('Error creating product order:', error);
+    res.status(500).json({ error: 'Failed to create product order' });
+  }
+});
+
+// Update a product order
+app.put('/api/product-orders/:orderId', async (req, res) => {
+  try {
+    const { orderId } = req.params;
+    const { vendorId, productId, storeId, orderDate, quantity, unitPrice, notes } = req.body;
+
+    const result = await pool.query(`
+      UPDATE product_orders SET
+        vendor_id = COALESCE($1, vendor_id),
+        product_id = COALESCE($2, product_id),
+        store_id = COALESCE($3, store_id),
+        order_date = COALESCE($4, order_date),
+        quantity = COALESCE($5, quantity),
+        unit_price = COALESCE($6, unit_price),
+        notes = COALESCE($7, notes),
+        updated_at = CURRENT_TIMESTAMP
+      WHERE order_id = $8
+      RETURNING order_id as "orderId"
+    `, [vendorId, productId, storeId, orderDate, quantity, unitPrice, notes, orderId]);
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: 'Order not found' });
+    }
+
+    res.json({ success: true, message: 'Order updated successfully' });
+  } catch (error) {
+    console.error('Error updating product order:', error);
+    res.status(500).json({ error: 'Failed to update product order' });
+  }
+});
+
+// Delete a product order
+app.delete('/api/product-orders/:orderId', async (req, res) => {
+  try {
+    const { orderId } = req.params;
+
+    const result = await pool.query(`DELETE FROM product_orders WHERE order_id = $1 RETURNING order_id`, [orderId]);
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: 'Order not found' });
+    }
+
+    res.json({ success: true, message: 'Order deleted successfully' });
+  } catch (error) {
+    console.error('Error deleting product order:', error);
+    res.status(500).json({ error: 'Failed to delete product order' });
   }
 });
 
