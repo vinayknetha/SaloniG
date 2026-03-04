@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { ActiveSession, Employee, Store, PaymentMethod, CashRequest, CashOp, ExpenseCategory } from '../types';
 import { formatCurrency } from '../constants';
 import { isSameDay } from '../utils/date';
-import { Banknote, Calendar, ChevronLeft, ChevronRight, TrendingUp, TrendingDown, Wallet, Building2, User, ArrowRight, HandCoins, ArrowDownCircle, ArrowUpCircle, Plus, Check, X, AlertCircle, Lock, Eye, Clock, Loader2, CreditCard, Smartphone, Search, ChevronDown, ChevronUp, BookOpen, Minus, Grid2X2, Columns3, ArrowLeft } from 'lucide-react';
+import { Banknote, Calendar, ChevronLeft, ChevronRight, TrendingUp, TrendingDown, Wallet, Building2, User, ArrowRight, HandCoins, ArrowDownCircle, ArrowUpCircle, Plus, Check, X, AlertCircle, Lock, Eye, Clock, Loader2, CreditCard, Smartphone, Search, ChevronDown, ChevronUp, BookOpen, Minus, Grid2X2, Columns3, ArrowLeft, Edit2 } from 'lucide-react';
 import { useToast } from '../src/contexts';
 import { useRoleBasedFiltering } from '../src/hooks/useRoleBasedFiltering';
 import { useTimezone } from '../src/hooks';
@@ -18,6 +18,7 @@ interface CashManagementProps {
   onRequestAdvance: (req: CashRequest) => void;
   onProcessRequest: (reqId: string, status: 'APPROVED' | 'REJECTED') => void;
   onAddOp: (op: CashOp) => void;
+  onEditOp?: (op: CashOp) => void;
   initialTab?: 'overview' | 'advances' | 'expenses' | 'galla';
 }
 
@@ -56,7 +57,7 @@ interface GallaHistoryRow {
 
 export const CashManagement: React.FC<CashManagementProps> = ({
   currentUser, stores, staff, requests, ops,
-  onRequestAdvance, onProcessRequest, onAddOp, initialTab
+  onRequestAdvance, onProcessRequest, onAddOp, onEditOp, initialTab
 }) => {
   const { t } = useTranslation(['cash', 'common']);
   const toast = useToast();
@@ -129,6 +130,11 @@ export const CashManagement: React.FC<CashManagementProps> = ({
 
   const [requestForm, setRequestForm] = useState({ amount: '', reason: '' });
   const [opForm, setOpForm] = useState({ type: 'OUT' as 'IN' | 'OUT', category: '', amount: '', description: '', categoryId: '', subCategoryId: '' });
+
+  // Edit expense modal state
+  const [editingOp, setEditingOp] = useState<CashOp | null>(null);
+  const [editForm, setEditForm] = useState({ categoryId: '', subCategoryId: '', description: '' });
+  const [editSaving, setEditSaving] = useState(false);
   const [expenseCategories, setExpenseCategories] = useState<ExpenseCategory[]>([]);
 
   // Fetch expense categories
@@ -1674,8 +1680,24 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                      <p className="text-sm text-slate-400">"{op.description}"</p>
                   </div>
                )}
-               <div className="mt-auto pt-1 text-xs text-slate-500 text-right">
-                  {t('expenses.by')}: {op.performedBy}
+               <div className="mt-auto pt-1 text-xs text-slate-500 flex justify-between items-center">
+                  <span>{t('expenses.by')}: {op.performedBy}</span>
+                  {isOwner && onEditOp && (
+                     <button
+                        onClick={() => {
+                           setEditingOp(op);
+                           setEditForm({
+                              categoryId: op.categoryId || '',
+                              subCategoryId: op.subCategoryId || '',
+                              description: op.description || ''
+                           });
+                        }}
+                        className="text-slate-500 hover:text-indigo-400 transition-colors p-1"
+                        title="Edit expense"
+                     >
+                        <Edit2 className="w-3.5 h-3.5" />
+                     </button>
+                  )}
                </div>
             </div>
          );
@@ -2261,6 +2283,112 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                    <input type="text" value={opForm.description} onChange={e=>setOpForm({...opForm, description: e.target.value})} className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none" placeholder={t('expenses.descriptionPlaceholder')} />
                 </div>
                 <button type="submit" className="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-black py-3 rounded-xl mt-2 shadow-lg">{t('expenses.saveRecord')}</button>
+             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Expense Modal (Owner only) */}
+      {editingOp && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="bg-slate-900 w-full max-w-md rounded-3xl shadow-2xl border border-slate-700 p-6">
+             <div className="flex justify-between items-center mb-6">
+                <h3 className="text-xl font-bold text-white">Edit Expense</h3>
+                <button onClick={() => setEditingOp(null)} className="text-slate-500 hover:text-white"><X className="w-5 h-5" /></button>
+             </div>
+             <form onSubmit={async (e) => {
+                e.preventDefault();
+                if (!editingOp || !onEditOp) return;
+                setEditSaving(true);
+                try {
+                  const res = await fetch(`/api/cash-ops/${editingOp.id}`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                      categoryId: editForm.categoryId || undefined,
+                      subCategoryId: editForm.subCategoryId || undefined,
+                      description: editForm.description
+                    })
+                  });
+                  if (res.ok) {
+                    const updated = await res.json();
+                    onEditOp({ ...editingOp, ...updated, performedBy: editingOp.performedBy });
+                    setEditingOp(null);
+                    toast.success('Updated', 'Expense updated successfully');
+                  } else {
+                    toast.error('Error', 'Failed to update expense');
+                  }
+                } catch {
+                  toast.error('Error', 'Failed to update expense');
+                } finally {
+                  setEditSaving(false);
+                }
+             }} className="space-y-4">
+                {/* Current info */}
+                <div className="bg-slate-800 rounded-xl p-3 flex justify-between items-center">
+                   <div>
+                      <p className="text-xs text-slate-500">Amount</p>
+                      <p className={`text-lg font-bold ${editingOp.type === 'IN' ? 'text-green-400' : 'text-red-400'}`}>
+                         {editingOp.type === 'IN' ? '+' : '-'}{formatCurrency(editingOp.amount)}
+                      </p>
+                   </div>
+                   <div className="text-right">
+                      <p className="text-xs text-slate-500">Recorded by</p>
+                      <p className="text-sm text-white">{editingOp.performedBy}</p>
+                   </div>
+                </div>
+
+                {/* Category dropdown */}
+                <div>
+                   <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Category</label>
+                   {expenseCategories.length > 0 ? (
+                     <select
+                       value={editForm.categoryId}
+                       onChange={e => setEditForm({...editForm, categoryId: e.target.value, subCategoryId: ''})}
+                       className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none appearance-none"
+                     >
+                       <option value="">Select category...</option>
+                       {expenseCategories.map(cat => (
+                         <option key={cat.id} value={cat.id}>{cat.name}</option>
+                       ))}
+                     </select>
+                   ) : (
+                     <p className="text-sm text-slate-400 py-2">{editingOp.categoryName || editingOp.category}</p>
+                   )}
+                </div>
+
+                {/* Sub-category dropdown */}
+                {(() => {
+                  const selectedCat = expenseCategories.find(c => c.id === editForm.categoryId);
+                  const subs = selectedCat?.subCategories || [];
+                  if (subs.length === 0) return null;
+                  return (
+                    <div>
+                      <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Sub-Category</label>
+                      <select
+                        value={editForm.subCategoryId}
+                        onChange={e => setEditForm({...editForm, subCategoryId: e.target.value})}
+                        className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none appearance-none"
+                      >
+                        <option value="">None (optional)</option>
+                        {subs.map(sub => (
+                          <option key={sub.id} value={sub.id}>{sub.name}</option>
+                        ))}
+                      </select>
+                    </div>
+                  );
+                })()}
+
+                {/* Description */}
+                <div>
+                   <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Description</label>
+                   <input type="text" value={editForm.description} onChange={e=>setEditForm({...editForm, description: e.target.value})} className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none" placeholder="Description" />
+                </div>
+
+                <button type="submit" disabled={editSaving} className="w-full bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white font-black py-3 rounded-xl mt-2 shadow-lg flex items-center justify-center gap-2">
+                   {editSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
+                   Save Changes
+                </button>
              </form>
           </div>
         </div>

@@ -6856,6 +6856,77 @@ app.post('/api/cash-ops', async (req, res) => {
   }
 });
 
+app.put('/api/cash-ops/:id', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { categoryId, subCategoryId, category, description } = req.body;
+    const sets: string[] = [];
+    const params: any[] = [];
+
+    if (categoryId !== undefined) {
+      params.push(categoryId || null);
+      sets.push(`category_id = $${params.length}`);
+      // Also resolve category name for backward-compat text column
+      if (categoryId) {
+        const catRow = await pool.query('SELECT name FROM expense_categories WHERE category_id = $1', [categoryId]);
+        if (catRow.rows.length > 0) {
+          params.push(catRow.rows[0].name);
+          sets.push(`category = $${params.length}`);
+        }
+      }
+    }
+    if (category !== undefined && !categoryId) {
+      params.push(category);
+      sets.push(`category = $${params.length}`);
+    }
+    if (subCategoryId !== undefined) {
+      params.push(subCategoryId || null);
+      sets.push(`sub_category_id = $${params.length}`);
+    }
+    if (description !== undefined) {
+      params.push(description);
+      sets.push(`description = $${params.length}`);
+    }
+
+    if (sets.length === 0) return res.status(400).json({ error: 'Nothing to update' });
+
+    params.push(id);
+    const result = await pool.query(
+      `UPDATE cash_ops SET ${sets.join(', ')} WHERE id = $${params.length}
+       RETURNING id, store_id as "storeId", type, category, amount, description,
+                 recorded_by as "recordedBy", date,
+                 category_id as "categoryId", sub_category_id as "subCategoryId"`,
+      params
+    );
+
+    if (result.rows.length === 0) return res.status(404).json({ error: 'Cash operation not found' });
+
+    const row = result.rows[0];
+    // Fetch names for response
+    let categoryName = row.category;
+    let subCategoryName = null;
+    if (row.categoryId) {
+      const catRow = await pool.query('SELECT name FROM expense_categories WHERE category_id = $1', [row.categoryId]);
+      if (catRow.rows.length > 0) categoryName = catRow.rows[0].name;
+    }
+    if (row.subCategoryId) {
+      const subRow = await pool.query('SELECT name FROM expense_sub_categories WHERE sub_category_id = $1', [row.subCategoryId]);
+      if (subRow.rows.length > 0) subCategoryName = subRow.rows[0].name;
+    }
+
+    res.json({
+      ...row,
+      amount: parseFloat(row.amount),
+      date: new Date(row.date).getTime(),
+      categoryName,
+      subCategoryName
+    });
+  } catch (error) {
+    console.error('Error updating cash operation:', error);
+    res.status(500).json({ error: 'Failed to update cash operation' });
+  }
+});
+
 app.get('/api/users', async (req, res) => {
   try {
     const { businessId } = req.query;

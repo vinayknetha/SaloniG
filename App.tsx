@@ -2285,6 +2285,13 @@ const App: React.FC = () => {
       }
   };
 
+  const handleEditCashOp = (updatedOp: CashOp) => {
+    setBarber(prev => ({
+      ...prev,
+      cashOps: prev.cashOps.map(op => op.id === updatedOp.id ? updatedOp : op)
+    }));
+  };
+
   // Show loading state while restoring session
   if (sessionRestoring) {
     return (
@@ -2826,6 +2833,7 @@ const App: React.FC = () => {
                 onRequestAdvance={handleAddCashRequest}
                 onProcessRequest={handleProcessCashRequest}
                 onAddOp={handleAddCashOp}
+                onEditOp={handleEditCashOp}
              />
         ) : viewMode === 'cashAdvances' ? (
              <CashManagement
@@ -2837,6 +2845,7 @@ const App: React.FC = () => {
                 onRequestAdvance={handleAddCashRequest}
                 onProcessRequest={handleProcessCashRequest}
                 onAddOp={handleAddCashOp}
+                onEditOp={handleEditCashOp}
                 initialTab="advances"
              />
         ) : viewMode === 'storeExpenses' ? (
@@ -2849,6 +2858,7 @@ const App: React.FC = () => {
                 onRequestAdvance={handleAddCashRequest}
                 onProcessRequest={handleProcessCashRequest}
                 onAddOp={handleAddCashOp}
+                onEditOp={handleEditCashOp}
                 initialTab="expenses"
              />
         ) : viewMode === 'storeOpen' ? (
