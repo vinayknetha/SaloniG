@@ -137,6 +137,30 @@ export const CashManagement: React.FC<CashManagementProps> = ({
   const [editSaving, setEditSaving] = useState(false);
   const [expenseCategories, setExpenseCategories] = useState<ExpenseCategory[]>([]);
 
+  // Cash advance high-value threshold (configurable via System Settings > Cash)
+  const [highValueAdvanceThreshold, setHighValueAdvanceThreshold] = useState(5000);
+
+  // Fetch cash settings (high-value threshold)
+  useEffect(() => {
+    const fetchCashSettings = async () => {
+      try {
+        const params = new URLSearchParams();
+        if (currentUser.businessId) params.set('businessId', currentUser.businessId);
+        const response = await fetch(`/api/settings/system/cash?${params}`);
+        if (response.ok) {
+          const result = await response.json();
+          const data = result.data || result;
+          if (data.highValueAdvanceThreshold) {
+            setHighValueAdvanceThreshold(parseFloat(data.highValueAdvanceThreshold) || 5000);
+          }
+        }
+      } catch (error) {
+        console.error('Error fetching cash settings:', error);
+      }
+    };
+    fetchCashSettings();
+  }, [currentUser.businessId]);
+
   // Fetch expense categories
   useEffect(() => {
     const fetchCategories = async () => {
@@ -1311,7 +1335,7 @@ export const CashManagement: React.FC<CashManagementProps> = ({
       {activeTab === 'advances' && (() => {
          // Helper to render a single advance card (reused in grid and hierarchy views)
          const renderAdvanceCard = (req: CashRequest, compact?: boolean) => {
-            const isHighValue = req.amount > 5000;
+            const isHighValue = req.amount > highValueAdvanceThreshold;
             const isManagerRequest = req.requesterRole?.toUpperCase() === 'MANAGER' || req.requesterRole?.toUpperCase() === 'SHOPINCHARGE';
             const isSelfRequest = req.requesterId === currentUser.id ||
                                  req.requesterId === currentUser.staffId ||

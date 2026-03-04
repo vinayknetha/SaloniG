@@ -46,6 +46,7 @@ interface CashSettings {
   notifyOnVariance: boolean;
   notifyOnLargeVariance: boolean;
   largeVarianceThreshold: number;
+  highValueAdvanceThreshold: number;
 }
 
 interface BillingSettings {
@@ -93,6 +94,7 @@ const defaultCashSettings: CashSettings = {
   notifyOnVariance: true,
   notifyOnLargeVariance: true,
   largeVarianceThreshold: 100,
+  highValueAdvanceThreshold: 5000,
 };
 
 export const SystemSettings: React.FC<SystemSettingsProps> = ({ stores, businessId }) => {
@@ -803,12 +805,25 @@ export const SystemSettings: React.FC<SystemSettingsProps> = ({ stores, business
                   suffix="₹"
                 />
               )}
+
+              {/* Cash Advances */}
+              <h4 className="text-xs font-semibold text-slate-500 uppercase tracking-wider mt-4 mb-1">Cash Advances</h4>
+              <NumberInput
+                label="High-Value Advance Threshold"
+                description="Advance requests above this amount require Owner approval (Managers cannot approve)"
+                value={cashSettings.highValueAdvanceThreshold}
+                onChange={(val) => setCashSettings(prev => ({ ...prev, highValueAdvanceThreshold: val }))}
+                min={500}
+                max={100000}
+                suffix="₹"
+              />
             </div>
 
             {/* Info */}
             <div className="px-4 py-3 bg-slate-900/30 border-t border-slate-700">
               <p className="text-xs text-slate-500">
                 These settings apply to all stores. Variances within the auto-approve threshold are logged but don't require review.
+                Cash advance requests above the high-value threshold can only be approved by Owners.
               </p>
             </div>
 

@@ -12344,7 +12344,8 @@ app.get('/api/settings/system/cash', async (req, res) => {
         escalation_threshold as "escalationThreshold",
         notify_on_variance as "notifyOnVariance",
         notify_on_large_variance as "notifyOnLargeVariance",
-        large_variance_threshold as "largeVarianceThreshold"
+        large_variance_threshold as "largeVarianceThreshold",
+        COALESCE(high_value_advance_threshold, 5000) as "highValueAdvanceThreshold"
       FROM store_closing_settings
       WHERE business_id = $1
       LIMIT 1
@@ -12364,7 +12365,7 @@ app.put('/api/settings/system/cash', async (req, res) => {
       businessId, autoApproveThreshold, requirePhysicalCount,
       requireClosingConfirmation, allowVarianceWithoutApproval,
       escalationThreshold, notifyOnVariance, notifyOnLargeVariance,
-      largeVarianceThreshold
+      largeVarianceThreshold, highValueAdvanceThreshold
     } = req.body;
 
     if (!businessId) {
@@ -12389,13 +12390,15 @@ app.put('/api/settings/system/cash', async (req, res) => {
           notify_on_variance = $6,
           notify_on_large_variance = $7,
           large_variance_threshold = $8,
+          high_value_advance_threshold = $9,
           updated_at = CURRENT_TIMESTAMP
-        WHERE business_id = $9
+        WHERE business_id = $10
         RETURNING setting_id
       `, [
         autoApproveThreshold, requirePhysicalCount, requireClosingConfirmation,
         allowVarianceWithoutApproval, escalationThreshold,
         notifyOnVariance, notifyOnLargeVariance, largeVarianceThreshold,
+        highValueAdvanceThreshold || 5000,
         businessId
       ]);
     } else {
@@ -12404,14 +12407,14 @@ app.put('/api/settings/system/cash', async (req, res) => {
           business_id, auto_approve_threshold, require_physical_count,
           require_closing_confirmation, allow_variance_without_approval,
           escalation_threshold, notify_on_variance, notify_on_large_variance,
-          large_variance_threshold
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+          large_variance_threshold, high_value_advance_threshold
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
         RETURNING setting_id
       `, [
         businessId, autoApproveThreshold, requirePhysicalCount,
         requireClosingConfirmation, allowVarianceWithoutApproval,
         escalationThreshold, notifyOnVariance, notifyOnLargeVariance,
-        largeVarianceThreshold
+        largeVarianceThreshold, highValueAdvanceThreshold || 5000
       ]);
     }
 
