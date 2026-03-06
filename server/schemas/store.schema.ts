@@ -17,7 +17,8 @@ export const createStoreSchema = z.object({
   longitude: z.number().min(-180).max(180).optional().nullable(),
   city: z.string().max(100).optional(),
   state: z.string().max(100).optional(),
-  pincode: z.string().max(20).optional()
+  pincode: z.string().max(20).optional(),
+  businessId: z.string().uuid('Invalid business ID')
 });
 
 // Update store schema (all fields optional)

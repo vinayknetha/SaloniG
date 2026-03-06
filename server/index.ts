@@ -7498,7 +7498,16 @@ app.put('/api/staff/:id', async (req, res) => {
       return res.status(403).json({ error: 'Staff not found or does not belong to this business' });
     }
     const userId = staffCheck.rows[0].user_id;
-    
+
+    // Only update users table if name fields are provided (skip for status-only updates like deactivate)
+    if (firstName) {
+      await pool.query(
+        `UPDATE users SET first_name = $1, last_name = $2, display_name = $3, email = $4, phone = $5,
+         profile_photo_url = $6, business_id = COALESCE(business_id, $7), updated_at = CURRENT_TIMESTAMP WHERE user_id = $8`,
+        [firstName, lastName, displayName || `${firstName} ${lastName}`, email || null, phone || null, photoUrl || null, businessId, userId]
+      );
+    }
+
     // Resolve reportsTo - could be user_id or staff_id
     let resolvedReportsTo = reportsTo || null;
     if (reportsTo) {
@@ -7518,43 +7527,53 @@ app.put('/api/staff/:id', async (req, res) => {
       }
     }
     
-    await pool.query(
-      `UPDATE users SET first_name = $1, last_name = $2, display_name = $3, email = $4, phone = $5,
-       profile_photo_url = $6, business_id = COALESCE(business_id, $7), updated_at = CURRENT_TIMESTAMP WHERE user_id = $8`,
-      [firstName, lastName, displayName || `${firstName} ${lastName}`, email || null, phone || null, photoUrl || null, businessId, userId]
-    );
-    
-    await pool.query(
-      `UPDATE staff SET
-        designation = $1, department = $2, employment_type = $3, hire_date = $4, confirmation_date = $5,
-        probation_end_date = $6, termination_date = $7, termination_reason = $8, reports_to = $9,
-        default_shift_start = $10, default_shift_end = $11, weekly_off_days = $12, specializations = $13,
-        skill_level = $14, certifications = $15, pay_type = $16, base_salary = $17, hourly_rate = $18,
-        daily_rate = $19, commission_enabled = $20, commission_percentage = $21, commission_type = $22,
-        commission_target = $23, commission_rate_above_target = $24, commission_rate_below_target = $25,
-        revenue_share_percentage = $26,
-        tip_eligible = $27, tip_pool_participant = $28, bank_name = $29, bank_account_number = $30,
-        bank_ifsc_code = $31, bank_account_holder_name = $32, resume_url = $33, id_proof_url = $34,
-        address_proof_url = $35, photo_url = $36, status = $37, can_open_store = $38, can_close_store = $39,
-        updated_at = CURRENT_TIMESTAMP
-       WHERE staff_id = $40`,
-      [
-        designation || null, department || 'hair', employmentType || 'full_time',
-        hireDate || null, confirmationDate || null, probationEndDate || null, terminationDate || null,
-        terminationReason || null, resolvedReportsTo, defaultShiftStart || '09:00',
-        defaultShiftEnd || '18:00', weeklyOffDays ? JSON.stringify(weeklyOffDays) : null,
-        specializations ? JSON.stringify(specializations) : null, skillLevel || 'intermediate',
-        certifications ? JSON.stringify(certifications) : null, payType || 'monthly',
-        baseSalary || null, hourlyRate || null, dailyRate || null, commissionEnabled ?? true,
-        commissionPercentage || null, commissionType || 'percentage_of_service',
-        commissionTarget || null, commissionRateAboveTarget || null,
-        commissionRateBelowTarget || null, revenueSharePercentage || null,
-        tipEligible ?? true, tipPoolParticipant ?? false, bankName || null,
-        bankAccountNumber || null, bankIfscCode || null, bankAccountHolderName || null,
-        resumeUrl || null, idProofUrl || null, addressProofUrl || null, photoUrl || null,
-        status || 'active', canOpenStore ?? false, canCloseStore ?? false, id
-      ]
-    );
+    // Status-only update (deactivate/terminate) - don't overwrite all fields
+    const isStatusOnlyUpdate = !firstName && status && (status === 'inactive' || status === 'terminated');
+    if (isStatusOnlyUpdate) {
+      await pool.query(
+        `UPDATE staff SET status = $1, termination_date = $2, termination_reason = $3, updated_at = CURRENT_TIMESTAMP WHERE staff_id = $4`,
+        [status, terminationDate || null, terminationReason || null, id]
+      );
+      // Also disable the user account so they cannot log in
+      if (userId) {
+        await pool.query(
+          `UPDATE users SET status = $1, updated_at = CURRENT_TIMESTAMP WHERE user_id = $2 AND user_type NOT IN ('owner', 'superadmin')`,
+          [status, userId]
+        );
+      }
+    } else {
+      await pool.query(
+        `UPDATE staff SET
+          designation = $1, department = $2, employment_type = $3, hire_date = $4, confirmation_date = $5,
+          probation_end_date = $6, termination_date = $7, termination_reason = $8, reports_to = $9,
+          default_shift_start = $10, default_shift_end = $11, weekly_off_days = $12, specializations = $13,
+          skill_level = $14, certifications = $15, pay_type = $16, base_salary = $17, hourly_rate = $18,
+          daily_rate = $19, commission_enabled = $20, commission_percentage = $21, commission_type = $22,
+          commission_target = $23, commission_rate_above_target = $24, commission_rate_below_target = $25,
+          revenue_share_percentage = $26,
+          tip_eligible = $27, tip_pool_participant = $28, bank_name = $29, bank_account_number = $30,
+          bank_ifsc_code = $31, bank_account_holder_name = $32, resume_url = $33, id_proof_url = $34,
+          address_proof_url = $35, photo_url = $36, status = $37, can_open_store = $38, can_close_store = $39,
+          updated_at = CURRENT_TIMESTAMP
+         WHERE staff_id = $40`,
+        [
+          designation || null, department || 'hair', employmentType || 'full_time',
+          hireDate || null, confirmationDate || null, probationEndDate || null, terminationDate || null,
+          terminationReason || null, resolvedReportsTo, defaultShiftStart || '09:00',
+          defaultShiftEnd || '18:00', weeklyOffDays ? JSON.stringify(weeklyOffDays) : null,
+          specializations ? JSON.stringify(specializations) : null, skillLevel || 'intermediate',
+          certifications ? JSON.stringify(certifications) : null, payType || 'monthly',
+          baseSalary || null, hourlyRate || null, dailyRate || null, commissionEnabled ?? true,
+          commissionPercentage || null, commissionType || 'percentage_of_service',
+          commissionTarget || null, commissionRateAboveTarget || null,
+          commissionRateBelowTarget || null, revenueSharePercentage || null,
+          tipEligible ?? true, tipPoolParticipant ?? false, bankName || null,
+          bankAccountNumber || null, bankIfscCode || null, bankAccountHolderName || null,
+          resumeUrl || null, idProofUrl || null, addressProofUrl || null, photoUrl || null,
+          status || 'active', canOpenStore ?? false, canCloseStore ?? false, id
+        ]
+      );
+    }
     
     if (primaryStoreId) {
       // Resolve store_id - could be UUID or store code
