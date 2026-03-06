@@ -44,7 +44,8 @@ export const calculateCommissionSchema = z.object({
   storeId: uuidSchema,
   dateFrom: dateSchema,
   dateTo: dateSchema,
-  includeProcessed: z.boolean().optional().default(false)
+  includeProcessed: z.boolean().optional().default(false),
+  businessId: uuidSchema
 });
 
 // Create commission entry
@@ -60,7 +61,8 @@ export const createCommissionEntrySchema = z.object({
   commissionAmount: amountSchema.refine(val => val !== 0, 'Commission amount cannot be zero'),
   entryDate: dateSchema.optional(),
   description: z.string().max(500).optional(),
-  status: commissionStatusSchema.optional().default('pending')
+  status: commissionStatusSchema.optional().default('pending'),
+  businessId: uuidSchema
 });
 
 // Update commission entry status
@@ -100,7 +102,8 @@ export const createPayoutSchema = z.object({
   deductions: amountSchema.optional().default(0),
   bonuses: amountSchema.optional().default(0),
   paymentMethod: paymentMethodSchema.optional(),
-  notes: z.string().max(1000).optional()
+  notes: z.string().max(1000).optional(),
+  businessId: uuidSchema
 });
 
 // Process payout (approve/pay)
