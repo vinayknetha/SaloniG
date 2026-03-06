@@ -21,6 +21,7 @@ import {
   Banknote,
   Contact,
   Truck,
+  Lightbulb,
 } from 'lucide-react';
 import { Employee, Store } from '../types';
 
@@ -259,6 +260,18 @@ export const OwnerPanel: React.FC<OwnerPanelProps> = ({
       borderColor: 'border-orange-500/30',
       hoverBorder: 'hover:border-orange-400/60',
       view: 'vendorDirectory',
+    },
+    {
+      id: 'storeInsights',
+      label: 'Store Insights',
+      description: 'Smart recommendations',
+      icon: Lightbulb,
+      color: 'from-yellow-600 to-yellow-700',
+      iconBg: 'bg-yellow-500/20',
+      iconColor: 'text-yellow-400',
+      borderColor: 'border-yellow-500/30',
+      hoverBorder: 'hover:border-yellow-400/60',
+      view: 'storeInsights',
     },
     {
       id: 'appointments',

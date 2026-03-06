@@ -126,6 +126,7 @@ import { EmailService } from './services/emailService.js';
 import { PasscodeService } from './services/passcodeService.js';
 import { DeviceService } from './services/deviceService.js';
 import { TimezoneService } from './services/timezoneService.js';
+import { InsightsEngine } from './services/InsightsEngine.js';
 
 // Utility imports
 import {
@@ -14791,6 +14792,435 @@ app.get('/api/analytics/peak-hours', async (req, res) => {
   } catch (error: any) {
     console.error('Error fetching peak hours:', error);
     sendInternalError(res, 'Failed to fetch peak hours data');
+  }
+});
+
+// ============================================================================
+// STORE INSIGHTS & RECOMMENDATIONS ENDPOINTS
+// ============================================================================
+
+const insightsEngine = new InsightsEngine(pool);
+
+// Generate insights for a business
+app.post('/api/insights/generate', async (req, res) => {
+  try {
+    const { businessId, storeIds, periodDays = 90 } = req.body;
+    if (!businessId) return sendBadRequest(res, 'Business ID is required');
+
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+
+      // Mark previous active batches as superseded
+      await client.query(
+        `UPDATE recommendation_batches SET status = 'superseded' WHERE business_id = $1 AND status = 'active'`,
+        [businessId]
+      );
+
+      const periodStart = new Date();
+      periodStart.setDate(periodStart.getDate() - periodDays);
+
+      // Create new batch
+      const batchResult = await client.query(
+        `INSERT INTO recommendation_batches (business_id, analysis_period_start, analysis_period_end, status)
+         VALUES ($1, $2, NOW(), 'active') RETURNING batch_id`,
+        [businessId, periodStart]
+      );
+      const batchId = batchResult.rows[0].batch_id;
+
+      // Run analysis
+      const recommendations = await insightsEngine.analyze(businessId, storeIds || null, periodDays);
+
+      // Insert recommendations
+      for (const rec of recommendations) {
+        await client.query(
+          `INSERT INTO store_recommendations
+            (business_id, store_id, batch_id, recommendation_type, category, title, description,
+             impact_description, estimated_impact_percent, estimated_impact_amount, priority,
+             confidence_score, current_values, suggested_values, supporting_data, expires_at)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, NOW() + INTERVAL '30 days')`,
+          [businessId, rec.storeId, batchId, rec.recommendationType, rec.category,
+           rec.title, rec.description, rec.impactDescription, rec.estimatedImpactPercent,
+           rec.estimatedImpactAmount, rec.priority, rec.confidenceScore,
+           JSON.stringify(rec.currentValues), JSON.stringify(rec.suggestedValues),
+           JSON.stringify(rec.supportingData)]
+        );
+      }
+
+      // Update batch counts
+      await client.query(
+        `UPDATE recommendation_batches SET total_recommendations = $1 WHERE batch_id = $2`,
+        [recommendations.length, batchId]
+      );
+
+      await client.query('COMMIT');
+
+      // Fetch full batch with recommendations
+      const fullBatch = await pool.query(
+        `SELECT rb.*, json_agg(sr ORDER BY sr.priority DESC, sr.estimated_impact_amount DESC NULLS LAST) as recommendations
+         FROM recommendation_batches rb
+         LEFT JOIN store_recommendations sr ON sr.batch_id = rb.batch_id
+         WHERE rb.batch_id = $1
+         GROUP BY rb.batch_id`,
+        [batchId]
+      );
+
+      sendSuccess(res, fullBatch.rows[0]);
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+  } catch (error: any) {
+    console.error('Error generating insights:', error);
+    sendInternalError(res, 'Failed to generate insights');
+  }
+});
+
+// Get recommendations
+app.get('/api/insights/recommendations', async (req, res) => {
+  try {
+    const { businessId, storeId, status, category } = req.query;
+    if (!businessId) return sendBadRequest(res, 'Business ID is required');
+
+    let conditions = ['sr.business_id = $1', "rb.status = 'active'"];
+    const params: any[] = [businessId];
+    let paramIdx = 2;
+
+    if (storeId) {
+      conditions.push(`(sr.store_id = $${paramIdx} OR sr.store_id IS NULL)`);
+      params.push(storeId);
+      paramIdx++;
+    }
+    if (status) {
+      conditions.push(`sr.status = $${paramIdx}`);
+      params.push(status);
+      paramIdx++;
+    }
+    if (category) {
+      conditions.push(`sr.category = $${paramIdx}`);
+      params.push(category);
+      paramIdx++;
+    }
+
+    const result = await pool.query(
+      `SELECT sr.*, rb.analysis_period_start, rb.analysis_period_end, rb.created_at as batch_created_at,
+              s.store_name
+       FROM store_recommendations sr
+       JOIN recommendation_batches rb ON rb.batch_id = sr.batch_id
+       LEFT JOIN stores s ON s.store_id = sr.store_id
+       WHERE ${conditions.join(' AND ')}
+       ORDER BY
+         CASE sr.priority WHEN 'high' THEN 1 WHEN 'medium' THEN 2 ELSE 3 END,
+         sr.estimated_impact_amount DESC NULLS LAST`,
+      params
+    );
+
+    // Summary stats
+    const summary = await pool.query(
+      `SELECT
+         COUNT(*) as total,
+         COUNT(*) FILTER (WHERE sr.status = 'pending') as pending,
+         COUNT(*) FILTER (WHERE sr.status = 'approved') as approved,
+         COUNT(*) FILTER (WHERE sr.status = 'applied') as applied,
+         COUNT(*) FILTER (WHERE sr.status = 'rejected') as rejected,
+         COALESCE(SUM(sr.estimated_impact_amount) FILTER (WHERE sr.status IN ('pending','approved')), 0) as total_impact
+       FROM store_recommendations sr
+       JOIN recommendation_batches rb ON rb.batch_id = sr.batch_id
+       WHERE sr.business_id = $1 AND rb.status = 'active'`,
+      [businessId]
+    );
+
+    sendSuccess(res, {
+      recommendations: result.rows.map(r => ({
+        recommendationId: r.recommendation_id,
+        businessId: r.business_id,
+        storeId: r.store_id,
+        storeName: r.store_name || 'All Stores',
+        batchId: r.batch_id,
+        recommendationType: r.recommendation_type,
+        category: r.category,
+        title: r.title,
+        description: r.description,
+        impactDescription: r.impact_description,
+        estimatedImpactPercent: parseFloat(r.estimated_impact_percent) || 0,
+        estimatedImpactAmount: parseFloat(r.estimated_impact_amount) || 0,
+        priority: r.priority,
+        confidenceScore: parseFloat(r.confidence_score) || 0,
+        currentValues: r.current_values,
+        suggestedValues: r.suggested_values,
+        supportingData: r.supporting_data,
+        status: r.status,
+        approvedAt: r.approved_at,
+        appliedAt: r.applied_at,
+        appliedResult: r.applied_result,
+        rejectedReason: r.rejected_reason,
+        expiresAt: r.expires_at,
+        createdAt: r.created_at,
+        periodStart: r.analysis_period_start,
+        periodEnd: r.analysis_period_end,
+      })),
+      summary: summary.rows[0],
+    });
+  } catch (error: any) {
+    console.error('Error fetching recommendations:', error);
+    sendInternalError(res, 'Failed to fetch recommendations');
+  }
+});
+
+// Bulk approve/reject recommendations
+app.put('/api/insights/recommendations/bulk-action', async (req, res) => {
+  try {
+    const { businessId, recommendationIds, action, rejectedReason, edits } = req.body;
+    if (!businessId || !recommendationIds?.length || !['approve', 'reject'].includes(action)) {
+      return sendBadRequest(res, 'Business ID, recommendation IDs, and valid action required');
+    }
+
+    const newStatus = action === 'approve' ? 'approved' : 'rejected';
+
+    // Apply any user edits to suggested values/impact before status change
+    if (edits && typeof edits === 'object') {
+      for (const [recId, edit] of Object.entries(edits) as [string, any][]) {
+        await pool.query(
+          `UPDATE store_recommendations
+           SET suggested_values = $1, estimated_impact_amount = $2, impact_description = $3
+           WHERE recommendation_id = $4 AND business_id = $5 AND status = 'pending'`,
+          [JSON.stringify(edit.suggestedValues), edit.estimatedImpactAmount, edit.impactDescription, recId, businessId]
+        );
+      }
+    }
+
+    await pool.query(
+      `UPDATE store_recommendations
+       SET status = $1, approved_at = CASE WHEN $1 = 'approved' THEN NOW() ELSE approved_at END,
+           approved_by = CASE WHEN $1 = 'approved' THEN $2::uuid ELSE approved_by END,
+           rejected_reason = $3
+       WHERE recommendation_id = ANY($4) AND business_id = $2 AND status = 'pending'`,
+      [newStatus, businessId, rejectedReason || null, recommendationIds]
+    );
+
+    // Update batch counts
+    await pool.query(
+      `UPDATE recommendation_batches rb SET
+         approved_count = (SELECT COUNT(*) FROM store_recommendations WHERE batch_id = rb.batch_id AND status = 'approved'),
+         rejected_count = (SELECT COUNT(*) FROM store_recommendations WHERE batch_id = rb.batch_id AND status = 'rejected')
+       WHERE business_id = $1 AND status = 'active'`,
+      [businessId]
+    );
+
+    sendSuccess(res, { updated: recommendationIds.length });
+  } catch (error: any) {
+    console.error('Error updating recommendations:', error);
+    sendInternalError(res, 'Failed to update recommendations');
+  }
+});
+
+// Apply approved recommendations
+app.post('/api/insights/apply', async (req, res) => {
+  try {
+    const { businessId, recommendationIds } = req.body;
+    if (!businessId || !recommendationIds?.length) {
+      return sendBadRequest(res, 'Business ID and recommendation IDs required');
+    }
+
+    const recs = await pool.query(
+      `SELECT * FROM store_recommendations
+       WHERE recommendation_id = ANY($1) AND business_id = $2 AND status = 'approved'`,
+      [recommendationIds, businessId]
+    );
+
+    const client = await pool.connect();
+    let appliedCount = 0;
+
+    try {
+      await client.query('BEGIN');
+
+      for (const rec of recs.rows) {
+        let appliedResult: any = { previousValues: {} };
+
+        if (rec.recommendation_type === 'price_increase' || rec.recommendation_type === 'price_decrease') {
+          const serviceId = rec.current_values?.serviceId;
+          const newPrice = rec.suggested_values?.price;
+          if (serviceId && newPrice && rec.store_id) {
+            // Get current custom price
+            const existing = await client.query(
+              `SELECT custom_price FROM store_services WHERE store_id = $1 AND service_id = $2`,
+              [rec.store_id, serviceId]
+            );
+
+            if (existing.rows.length > 0) {
+              appliedResult.previousValues.customPrice = existing.rows[0].custom_price;
+              await client.query(
+                `UPDATE store_services SET custom_price = $1, updated_at = NOW() WHERE store_id = $2 AND service_id = $3`,
+                [newPrice, rec.store_id, serviceId]
+              );
+            } else {
+              appliedResult.previousValues.customPrice = null;
+              await client.query(
+                `INSERT INTO store_services (store_id, service_id, custom_price, is_available) VALUES ($1, $2, $3, true)`,
+                [rec.store_id, serviceId, newPrice]
+              );
+            }
+            appliedResult.action = 'price_updated';
+          }
+        } else if (rec.recommendation_type === 'combo_suggestion') {
+          const comboName = rec.suggested_values?.comboName;
+          const comboPrice = rec.suggested_values?.comboPrice;
+          if (comboName && comboPrice) {
+            const serviceCode = `COMBO-${Date.now()}`;
+            const newService = await client.query(
+              `INSERT INTO services (business_id, service_code, service_name, base_price, status)
+               VALUES ($1, $2, $3, $4, 'active') RETURNING service_id`,
+              [businessId, serviceCode, comboName, comboPrice]
+            );
+            if (rec.store_id) {
+              await client.query(
+                `INSERT INTO store_services (store_id, service_id, custom_price, is_available) VALUES ($1, $2, $3, true)`,
+                [rec.store_id, newService.rows[0].service_id, comboPrice]
+              );
+            }
+            appliedResult.action = 'combo_created';
+            appliedResult.serviceId = newService.rows[0].service_id;
+          }
+        } else if (rec.recommendation_type === 'discount_strategy') {
+          if (rec.suggested_values?.reminderEnabled !== undefined) {
+            const existing = await client.query(
+              `SELECT reminder_enabled FROM loyalty_settings WHERE business_id = $1`,
+              [businessId]
+            );
+            if (existing.rows.length > 0) {
+              appliedResult.previousValues.reminderEnabled = existing.rows[0].reminder_enabled;
+              await client.query(
+                `UPDATE loyalty_settings SET reminder_enabled = $1 WHERE business_id = $2`,
+                [rec.suggested_values.reminderEnabled, businessId]
+              );
+            }
+            appliedResult.action = 'loyalty_updated';
+          } else {
+            appliedResult.action = 'advisory_noted';
+          }
+        } else {
+          appliedResult.action = 'advisory_noted';
+        }
+
+        await client.query(
+          `UPDATE store_recommendations SET status = 'applied', applied_at = NOW(), applied_result = $1
+           WHERE recommendation_id = $2`,
+          [JSON.stringify(appliedResult), rec.recommendation_id]
+        );
+        appliedCount++;
+      }
+
+      // Update batch counts
+      await client.query(
+        `UPDATE recommendation_batches rb SET
+           applied_count = (SELECT COUNT(*) FROM store_recommendations WHERE batch_id = rb.batch_id AND status = 'applied')
+         WHERE business_id = $1 AND status = 'active'`,
+        [businessId]
+      );
+
+      await client.query('COMMIT');
+      sendSuccess(res, { appliedCount });
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+  } catch (error: any) {
+    console.error('Error applying recommendations:', error);
+    sendInternalError(res, 'Failed to apply recommendations');
+  }
+});
+
+// Get insights history
+app.get('/api/insights/history', async (req, res) => {
+  try {
+    const { businessId, limit = '10' } = req.query;
+    if (!businessId) return sendBadRequest(res, 'Business ID is required');
+
+    const result = await pool.query(
+      `SELECT rb.*,
+         COUNT(sr.recommendation_id) as total_recs,
+         COUNT(*) FILTER (WHERE sr.status = 'applied') as applied,
+         COUNT(*) FILTER (WHERE sr.status = 'approved') as approved,
+         COUNT(*) FILTER (WHERE sr.status = 'rejected') as rejected
+       FROM recommendation_batches rb
+       LEFT JOIN store_recommendations sr ON sr.batch_id = rb.batch_id
+       WHERE rb.business_id = $1
+       GROUP BY rb.batch_id
+       ORDER BY rb.created_at DESC
+       LIMIT $2`,
+      [businessId, parseInt(limit as string)]
+    );
+
+    sendSuccess(res, result.rows);
+  } catch (error: any) {
+    console.error('Error fetching insights history:', error);
+    sendInternalError(res, 'Failed to fetch insights history');
+  }
+});
+
+// Revert an applied recommendation
+app.post('/api/insights/revert/:recommendationId', async (req, res) => {
+  try {
+    const { recommendationId } = req.params;
+    const { businessId } = req.body;
+    if (!businessId) return sendBadRequest(res, 'Business ID is required');
+
+    const rec = await pool.query(
+      `SELECT * FROM store_recommendations WHERE recommendation_id = $1 AND business_id = $2 AND status = 'applied'`,
+      [recommendationId, businessId]
+    );
+
+    if (rec.rows.length === 0) return sendBadRequest(res, 'Recommendation not found or not applied');
+
+    const r = rec.rows[0];
+    const result = r.applied_result;
+
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+
+      if (result?.action === 'price_updated' && r.store_id && r.current_values?.serviceId) {
+        if (result.previousValues?.customPrice === null) {
+          await client.query(
+            `DELETE FROM store_services WHERE store_id = $1 AND service_id = $2`,
+            [r.store_id, r.current_values.serviceId]
+          );
+        } else {
+          await client.query(
+            `UPDATE store_services SET custom_price = $1, updated_at = NOW() WHERE store_id = $2 AND service_id = $3`,
+            [result.previousValues.customPrice, r.store_id, r.current_values.serviceId]
+          );
+        }
+      } else if (result?.action === 'combo_created' && result.serviceId) {
+        await client.query(`UPDATE services SET status = 'inactive', is_deleted = true WHERE service_id = $1`, [result.serviceId]);
+        await client.query(`DELETE FROM store_services WHERE service_id = $1`, [result.serviceId]);
+      } else if (result?.action === 'loyalty_updated' && result.previousValues?.reminderEnabled !== undefined) {
+        await client.query(
+          `UPDATE loyalty_settings SET reminder_enabled = $1 WHERE business_id = $2`,
+          [result.previousValues.reminderEnabled, businessId]
+        );
+      }
+
+      await client.query(
+        `UPDATE store_recommendations SET status = 'reverted' WHERE recommendation_id = $1`,
+        [recommendationId]
+      );
+
+      await client.query('COMMIT');
+      sendSuccess(res, { reverted: true });
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+  } catch (error: any) {
+    console.error('Error reverting recommendation:', error);
+    sendInternalError(res, 'Failed to revert recommendation');
   }
 });
 

@@ -480,6 +480,40 @@ body {
 .light-theme .bg-blue-500\/20 { background-color: rgba(59, 130, 246, 0.2) !important; }
 .light-theme .border-blue-500\/30 { border-color: rgba(59, 130, 246, 0.4) !important; }
 
+/* ========== LIGHT THEME STORE INSIGHTS ========== */
+.light-theme .bg-slate-700\/40 { background-color: rgba(226, 232, 240, 0.6) !important; }
+.light-theme .bg-slate-600\/20 { background-color: rgba(203, 213, 225, 0.3) !important; }
+.light-theme .bg-slate-600\/30 { background-color: rgba(203, 213, 225, 0.4) !important; }
+.light-theme .bg-slate-500\/20 { background-color: rgba(148, 163, 184, 0.2) !important; }
+.light-theme .border-slate-600\/30 { border-color: rgba(203, 213, 225, 0.5) !important; }
+.light-theme .hover\:border-slate-600\/80:hover { border-color: rgba(203, 213, 225, 0.9) !important; }
+/* Yellow/Insights badge backgrounds */
+.light-theme .bg-yellow-500\/20 { background-color: rgba(234, 179, 8, 0.15) !important; }
+.light-theme .border-yellow-500\/30 { border-color: rgba(234, 179, 8, 0.4) !important; }
+.light-theme .hover\:border-yellow-400\/60:hover { border-color: rgba(250, 204, 21, 0.7) !important; }
+.light-theme .ring-yellow-500\/50 { --tw-ring-color: rgba(234, 179, 8, 0.5) !important; }
+.light-theme .focus\:ring-yellow-500:focus { --tw-ring-color: var(--yellow-500) !important; }
+.light-theme .focus\:border-yellow-500:focus { border-color: var(--yellow-500) !important; }
+/* Pink backgrounds for revenue category */
+.light-theme .bg-pink-500\/20 { background-color: rgba(236, 72, 153, 0.15) !important; }
+/* Violet backgrounds for combo category */
+.light-theme .border-violet-500\/30 { border-color: rgba(139, 92, 246, 0.4) !important; }
+/* Category left borders */
+.light-theme .border-l-blue-500 { border-left-color: var(--blue-500) !important; }
+.light-theme .border-l-violet-500 { border-left-color: var(--violet-500) !important; }
+.light-theme .border-l-emerald-500 { border-left-color: var(--emerald-500) !important; }
+.light-theme .border-l-amber-500 { border-left-color: var(--amber-500) !important; }
+.light-theme .border-l-pink-500 { border-left-color: var(--pink-500) !important; }
+.light-theme .border-l-slate-500 { border-left-color: var(--slate-400) !important; }
+/* Gradient buttons keep white text */
+.light-theme .bg-gradient-to-r.from-yellow-600.to-yellow-700 { color: #ffffff !important; }
+.light-theme .bg-gradient-to-r.from-yellow-600.to-yellow-700 .text-white { color: #ffffff !important; }
+.light-theme .hover\:from-yellow-500:hover { color: #ffffff !important; }
+.light-theme .bg-green-600 .text-white,
+.light-theme .bg-green-600 { color: #ffffff !important; }
+.light-theme .hover\:bg-green-500:hover { background-color: var(--green-500) !important; color: #ffffff !important; }
+.light-theme .bg-red-600\/80 { background-color: rgba(220, 38, 38, 0.85) !important; color: #ffffff !important; }
+
 /* ========== LIGHT THEME RING COLORS ========== */
 .light-theme .ring-indigo-500 { --tw-ring-color: var(--indigo-500) !important; }
 .light-theme .ring-indigo-500\/20 { --tw-ring-color: rgba(99, 102, 241, 0.25) !important; }
