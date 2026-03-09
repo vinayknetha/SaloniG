@@ -57,18 +57,21 @@ export const StoreServicesDisplay: React.FC<StoreServicesDisplayProps> = ({ stor
     fetchBusiness();
   }, [store.businessId]);
 
-  // Fetch services
+  // Fetch services (with 1-hour background refresh that only updates on delta)
   useEffect(() => {
-    const fetchServices = async () => {
-      const cacheKey = `store-services-${storeId}`;
-      const cached = sessionStorage.getItem(cacheKey);
-      if (cached) {
-        try {
-          setServices(JSON.parse(cached));
-          setLoading(false);
-          return;
-        } catch {
-          sessionStorage.removeItem(cacheKey);
+    const cacheKey = `store-services-${storeId}`;
+
+    const fetchServices = async (isBackground = false) => {
+      if (!isBackground) {
+        const cached = sessionStorage.getItem(cacheKey);
+        if (cached) {
+          try {
+            setServices(JSON.parse(cached));
+            setLoading(false);
+            return;
+          } catch {
+            sessionStorage.removeItem(cacheKey);
+          }
         }
       }
 
@@ -77,17 +80,28 @@ export const StoreServicesDisplay: React.FC<StoreServicesDisplayProps> = ({ stor
         if (!response.ok) throw new Error('Failed to fetch services');
         const data: ServiceItem[] = await response.json();
         const enabled = data.filter(s => s.isEnabled);
-        sessionStorage.setItem(cacheKey, JSON.stringify(enabled));
-        setServices(enabled);
+        const fresh = JSON.stringify(enabled);
+        const existing = sessionStorage.getItem(cacheKey);
+
+        if (fresh !== existing) {
+          sessionStorage.setItem(cacheKey, fresh);
+          setServices(enabled);
+        }
       } catch (err) {
-        console.error('Error fetching services:', err);
-        setError('Unable to load services. Please try again.');
+        if (!isBackground) {
+          console.error('Error fetching services:', err);
+          setError('Unable to load services. Please try again.');
+        }
       } finally {
-        setLoading(false);
+        if (!isBackground) setLoading(false);
       }
     };
 
-    fetchServices();
+    fetchServices(false);
+
+    // Background refresh every 1 hour — only updates state if data changed
+    const refreshInterval = setInterval(() => fetchServices(true), 60 * 60 * 1000);
+    return () => clearInterval(refreshInterval);
   }, [storeId]);
 
   const getDisplayPrice = (svc: ServiceItem) => svc.customPrice ?? svc.price;
