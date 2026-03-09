@@ -149,7 +149,7 @@ const __dirname = path.dirname(__filename);
 
 const app = express();
 const isProduction = process.env.NODE_ENV === 'production';
-const port = parseInt(process.env.PORT || (isProduction ? '5000' : '3001'), 10);
+const port = parseInt(process.env.PORT || (isProduction ? '5000' : '7000'), 10);
 
 // Security middleware
 app.use(helmet({
@@ -9902,6 +9902,39 @@ app.post('/api/store-operations/open', async (req, res) => {
   } catch (error) {
     console.error('Error opening store:', error);
     res.status(500).json({ error: 'Failed to open store' });
+  }
+});
+
+app.put('/api/store-operations/update-opening-cash', async (req, res) => {
+  try {
+    const { storeId, openingCash, updatedBy } = req.body;
+
+    if (!storeId || !isValidUUID(storeId)) {
+      return res.status(400).json({ error: 'Invalid store ID' });
+    }
+    const cashAmount = parseFloat(openingCash);
+    if (isNaN(cashAmount) || cashAmount < 0) {
+      return res.status(400).json({ error: 'Opening cash must be a non-negative number' });
+    }
+
+    const { today } = await timezoneService.getBusinessDateAndNow(storeId);
+
+    const result = await pool.query(`
+      UPDATE store_daily_operations
+      SET opening_cash = $1, updated_at = NOW(),
+          opening_notes = COALESCE(opening_notes, '') || $4
+      WHERE store_id = $2 AND operation_date = $3 AND status = 'opened' AND closed_at IS NULL
+      RETURNING opening_cash
+    `, [cashAmount, storeId, today, ` [Opening cash updated to ${cashAmount}]`]);
+
+    if (result.rows.length === 0) {
+      return res.status(400).json({ error: 'Store is not currently open. Opening cash can only be updated while the store is open.' });
+    }
+
+    res.json({ success: true, openingCash: parseFloat(result.rows[0].opening_cash) });
+  } catch (error) {
+    console.error('Error updating opening cash:', error);
+    res.status(500).json({ error: 'Failed to update opening cash' });
   }
 });
 

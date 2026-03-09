@@ -103,6 +103,12 @@ export const CashManagement: React.FC<CashManagementProps> = ({
   const [gallaHistory, setGallaHistory] = useState<GallaHistoryRow[]>([]);
   const [gallaHistoryLoading, setGallaHistoryLoading] = useState(false);
   const [expandedGallaRow, setExpandedGallaRow] = useState<string | null>(null);
+  const [gallaRefreshKey, setGallaRefreshKey] = useState(0);
+
+  // Opening cash edit state
+  const [editingOpeningCash, setEditingOpeningCash] = useState(false);
+  const [openingCashInput, setOpeningCashInput] = useState('');
+  const [savingOpeningCash, setSavingOpeningCash] = useState(false);
 
   // Forms
   // Handle receipt view - fetch from DB API (read-only, never creates)
@@ -273,6 +279,33 @@ export const CashManagement: React.FC<CashManagementProps> = ({
     fetchAll();
   }, [showAggregate, stores, selectedDate]);
 
+  // Handle opening cash update
+  const handleUpdateOpeningCash = async () => {
+    const val = parseFloat(openingCashInput);
+    if (isNaN(val) || val < 0) {
+      toast.error('Invalid amount', 'Enter a valid non-negative amount');
+      return;
+    }
+    if (!selectedStoreId) return;
+    setSavingOpeningCash(true);
+    try {
+      const res = await fetch('/api/store-operations/update-opening-cash', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ storeId: selectedStoreId, openingCash: val }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to update');
+      toast.success('Updated', `Opening cash updated to ${formatCurrency(val)}`);
+      setEditingOpeningCash(false);
+      setGallaRefreshKey(k => k + 1);
+    } catch (err: any) {
+      toast.error('Update failed', err.message || 'Failed to update opening cash');
+    } finally {
+      setSavingOpeningCash(false);
+    }
+  };
+
   // Galla tab data fetching
   useEffect(() => {
     if (activeTab !== 'galla' || !selectedStoreId) return;
@@ -285,7 +318,7 @@ export const CashManagement: React.FC<CashManagementProps> = ({
       .then(json => setGallaData(json))
       .catch(() => setGallaData(null))
       .finally(() => setGallaLoading(false));
-  }, [activeTab, selectedStoreId, selectedDate, currentUser.businessId]);
+  }, [activeTab, selectedStoreId, selectedDate, currentUser.businessId, gallaRefreshKey]);
 
   useEffect(() => {
     if (activeTab !== 'galla' || !selectedStoreId) return;
@@ -2048,8 +2081,45 @@ export const CashManagement: React.FC<CashManagementProps> = ({
 
               {/* Cash Flow Waterfall */}
               <div className="bg-slate-900 rounded-xl border border-slate-800 overflow-hidden">
-                {/* Opening Cash */}
-                <GallaWaterfallRow label="Opening Cash" amount={gallaData.openingCash} />
+                {/* Opening Cash — editable when store is open */}
+                {editingOpeningCash ? (
+                  <div className="flex items-center gap-2 px-4 py-2.5 border-b border-slate-800/30">
+                    <span className="text-sm text-slate-300 shrink-0">Opening Cash</span>
+                    <div className="flex-1" />
+                    <input
+                      type="number"
+                      min="0"
+                      step="any"
+                      value={openingCashInput}
+                      onChange={e => setOpeningCashInput(e.target.value)}
+                      onKeyDown={e => { if (e.key === 'Enter') handleUpdateOpeningCash(); if (e.key === 'Escape') setEditingOpeningCash(false); }}
+                      autoFocus
+                      className="w-28 bg-slate-800 border border-slate-600 rounded-lg px-3 py-1.5 text-sm text-white tabular-nums text-right focus:outline-none focus:border-indigo-500"
+                    />
+                    <button onClick={handleUpdateOpeningCash} disabled={savingOpeningCash} className="p-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white transition-colors disabled:opacity-50">
+                      {savingOpeningCash ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
+                    </button>
+                    <button onClick={() => setEditingOpeningCash(false)} className="p-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-300 transition-colors">
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ) : (
+                  <div className="flex items-center justify-between px-4 py-3 border-b border-slate-800/30 group">
+                    <span className="text-sm text-slate-300">Opening Cash</span>
+                    <div className="flex items-center gap-2">
+                      <span className="tabular-nums text-slate-200">{formatCurrency(gallaData.openingCash)}</span>
+                      {gallaData.status === 'opened' && (
+                        <button
+                          onClick={() => { setOpeningCashInput(String(gallaData.openingCash || '')); setEditingOpeningCash(true); }}
+                          className="p-1 rounded-lg text-slate-500 hover:text-indigo-400 hover:bg-slate-800 transition-colors opacity-0 group-hover:opacity-100"
+                          title="Update opening cash"
+                        >
+                          <Edit2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
 
                 {/* INFLOWS header */}
                 <div className="px-4 py-2 bg-emerald-950/30 border-y border-slate-800/50">
