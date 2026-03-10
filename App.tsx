@@ -1891,7 +1891,10 @@ const App: React.FC = () => {
       });
       
       if (!response.ok) {
-        console.error('Failed to save session to database');
+        const errText = await response.text().catch(() => 'Unknown error');
+        console.error('Failed to save session to database:', errText);
+        alert('Failed to save session. Please check your connection and try again. Your session data is preserved.');
+        return;
       }
 
       // Save receipt to database on session completion
@@ -1978,20 +1981,19 @@ const App: React.FC = () => {
         await SessionPersistence.deleteFromServer(staffIdToDelete);
       }
       SessionPersistence.clearLocalStorage();
+
+      setBarber(prev => ({
+        ...prev,
+        activeSession: undefined,
+        history: [...prev.history, completedSession]
+      }));
+      setSelectedClient(null);
+      setShowCompletionMessage(true);
+      setTimeout(() => setShowCompletionMessage(false), 3000);
     } catch (error) {
       console.error('Error saving session:', error);
-      // Still clear localStorage even if server delete fails
-      SessionPersistence.clearLocalStorage();
+      alert('Failed to save session due to a network error. Please check your connection and try again. Your session data is preserved.');
     }
-
-    setBarber(prev => ({
-      ...prev,
-      activeSession: undefined,
-      history: [...prev.history, completedSession]
-    }));
-    setSelectedClient(null);
-    setShowCompletionMessage(true);
-    setTimeout(() => setShowCompletionMessage(false), 3000);
   };
 
   // --- Store & Staff Logic ---
