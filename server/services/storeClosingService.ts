@@ -141,7 +141,8 @@ export class StoreClosingService {
           AND ecr.clock_date = CURRENT_DATE
           AND ecr.clock_in_time IS NOT NULL
           AND ecr.clock_out_time IS NULL
-          AND s.is_active = TRUE
+          AND s.status = 'active'
+          AND s.is_deleted = FALSE
       `, [storeId]);
 
       return result.rows;
@@ -164,9 +165,10 @@ export class StoreClosingService {
           u.email
         FROM staff s
         JOIN users u ON s.user_id = u.user_id
-        WHERE (s.store_id = $1 OR s.store_id IS NULL)
-          AND s.role = 'Owner'
-          AND s.is_active = TRUE
+        WHERE (s.primary_store_id = $1 OR s.primary_store_id IS NULL)
+          AND s.designation = 'Owner'
+          AND s.status = 'active'
+          AND s.is_deleted = FALSE
       `, [storeId]);
 
       return result.rows;
