@@ -9855,16 +9855,50 @@ app.post('/api/store-operations/open', async (req, res) => {
     const bizResult = await pool.query('SELECT business_id FROM stores WHERE store_id = $1', [storeId]);
     const businessId = bizResult.rows[0]?.business_id;
 
-    // Clean up any stale unclosed records from previous days before opening
-    await pool.query(`
-      UPDATE store_daily_operations
-      SET closed_at = $1, status = 'closed', updated_at = $1, auto_closed = true,
-          closing_notes = COALESCE(closing_notes, '') || ' [Auto-closed: stale record cleaned up during store open]'
-      WHERE store_id = $2
-        AND operation_date < $3
+    // Check for stale unclosed records from previous days for this store
+    const staleCheck = await pool.query(`
+      SELECT operation_date, opened_at, opening_cash,
+             COALESCE(actual_closing_balance, opening_cash) as "carryForwardCash"
+      FROM store_daily_operations
+      WHERE store_id = $1
+        AND operation_date < $2
         AND status = 'opened'
         AND closed_at IS NULL
-    `, [now, storeId, today]);
+      ORDER BY operation_date DESC
+      LIMIT 1
+    `, [storeId, today]);
+
+    const { confirmStaleClose } = req.body;
+
+    if (staleCheck.rows.length > 0 && !confirmStaleClose) {
+      // Stale record found — ask user to confirm before proceeding
+      const stale = staleCheck.rows[0];
+      return res.status(409).json({
+        error: 'previous_day_not_closed',
+        message: `Store was not closed on ${new Date(stale.operation_date).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })}. Cash balance: ₹${Number(stale.carryForwardCash || 0).toLocaleString('en-IN')}`,
+        staleDate: stale.operation_date,
+        carryForwardCash: Number(stale.carryForwardCash || 0),
+        openingCashFromStale: Number(stale.opening_cash || 0)
+      });
+    }
+
+    // Close stale records if user confirmed (or if none exist)
+    if (staleCheck.rows.length > 0 && confirmStaleClose) {
+      await pool.query(`
+        UPDATE store_daily_operations
+        SET closed_at = opened_at + INTERVAL '12 hours', status = 'closed', updated_at = $1, auto_closed = true,
+            closing_notes = COALESCE(closing_notes, '') || ' [Auto-closed: previous day not closed, cleaned up during next-day open]'
+        WHERE store_id = $2
+          AND operation_date < $3
+          AND status = 'opened'
+          AND closed_at IS NULL
+      `, [now, storeId, today]);
+
+      await pool.query(`
+        UPDATE stores SET operational_status = 'closed', updated_at = $1
+        WHERE store_id = $2 AND operational_status = 'open'
+      `, [now, storeId]);
+    }
 
     // Try atomic UPDATE first (for pre-created records without opened_at)
     const updateResult = await pool.query(`

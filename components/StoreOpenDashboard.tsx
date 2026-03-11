@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { Store, Employee, GeofenceStatus } from '../types';
-import { DoorOpen, DoorClosed, Clock, CheckCircle2, AlertCircle, Loader2, IndianRupee, MapPin, Navigation, User, Calendar, ChevronLeft, ChevronRight, LogOut, Banknote } from 'lucide-react';
+import { DoorOpen, DoorClosed, Clock, CheckCircle2, AlertCircle, AlertTriangle, Loader2, IndianRupee, MapPin, Navigation, User, Calendar, ChevronLeft, ChevronRight, LogOut, Banknote } from 'lucide-react';
 import { DEFAULT_TIMEZONE } from '../utils/date';
 import { useTimezone } from '../src/hooks';
 import { StoreClosingBanner } from './StoreClosingBanner';
@@ -87,6 +87,8 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
   const [showStartingCashModal, setShowStartingCashModal] = useState<Store | null>(null);
   const [startingCashAmount, setStartingCashAmount] = useState<string>('');
   const [startingCashLoading, setStartingCashLoading] = useState(false);
+  const [staleStoreInfo, setStaleStoreInfo] = useState<{store: Store; carryForwardCash: number; staleDate: string; message: string} | null>(null);
+  const [confirmStaleClose, setConfirmStaleClose] = useState(false);
   const [showReverseCloseModal, setShowReverseCloseModal] = useState<Store | null>(null);
   const [reverseCloseReason, setReverseCloseReason] = useState<string>('');
   const [reverseCloseLoading, setReverseCloseLoading] = useState(false);
@@ -452,15 +454,16 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
     setOpeningCash(presetCash != null ? String(presetCash) : '');
     setNotes('');
     setOpeningResponsibility(false);
+    setConfirmStaleClose(false);
     setShowOpenModal(store);
   };
 
   const handleOpenStore = async (store: Store) => {
     const storeUuid = store.storeId || store.id;
     setActionLoading(storeUuid);
-    
+
     const openingCashValue = parseFloat(openingCash) || 0;
-    
+
     try {
       const res = await fetch('/api/store-operations/open', {
         method: 'POST',
@@ -471,7 +474,8 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
           openedByName: currentUser?.name,
           openingCash: openingCashValue,
           notes,
-          businessId: currentUser?.businessId
+          businessId: currentUser?.businessId,
+          confirmStaleClose
         })
       });
 
@@ -479,13 +483,25 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
         await fetchStoreStatuses();
         await fetchWeeklyOperations();
         setShowOpenModal(null);
+        setStaleStoreInfo(null);
+        setConfirmStaleClose(false);
         setOpeningCash('');
         setNotes('');
         setOpeningResponsibility(false);
       } else {
         const error = await res.json();
-        setShowOpenModal(null);
-        setErrorMessage(error.message || 'Failed to open store');
+        if (res.status === 409 && error.error === 'previous_day_not_closed') {
+          setShowOpenModal(null);
+          setStaleStoreInfo({
+            store,
+            carryForwardCash: error.carryForwardCash,
+            staleDate: error.staleDate,
+            message: error.message
+          });
+        } else {
+          setShowOpenModal(null);
+          setErrorMessage(error.message || 'Failed to open store');
+        }
       }
     } catch (error) {
       console.error('Failed to open store:', error);
@@ -493,6 +509,16 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
     } finally {
       setActionLoading(null);
     }
+  };
+
+  const handleConfirmStaleClose = (useCarryForwardCash: boolean) => {
+    if (!staleStoreInfo) return;
+    setConfirmStaleClose(true);
+    setOpeningCash(useCarryForwardCash ? String(staleStoreInfo.carryForwardCash) : '');
+    setOpeningResponsibility(false);
+    setNotes('');
+    setShowOpenModal(staleStoreInfo.store);
+    setStaleStoreInfo(null);
   };
 
   const handleSetStartingCash = async (store: Store) => {
@@ -1275,6 +1301,46 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
         })}
       </div>
 
+      {/* Stale Store Confirmation Modal */}
+      {staleStoreInfo && (
+        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+          <div className="bg-slate-800 rounded-3xl p-6 w-full max-w-md border border-amber-500/50">
+            <h3 className="text-xl font-bold text-white mb-3 flex items-center gap-2">
+              <AlertTriangle className="w-6 h-6 text-amber-400" />
+              Previous Day Not Closed
+            </h3>
+            <p className="text-slate-300 mb-4">{staleStoreInfo.message}</p>
+            <div className="bg-slate-900/50 rounded-xl p-4 mb-5 border border-slate-700">
+              <p className="text-sm text-slate-400 mb-1">Cash balance from previous day</p>
+              <p className="text-2xl font-bold text-amber-400">₹{staleStoreInfo.carryForwardCash.toLocaleString('en-IN')}</p>
+            </div>
+            <p className="text-sm text-slate-400 mb-5">
+              The previous day will be auto-closed. Would you like to carry forward this cash balance as today's opening cash?
+            </p>
+            <div className="flex flex-col gap-3">
+              <button
+                onClick={() => handleConfirmStaleClose(true)}
+                className="w-full py-3 px-4 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl transition-colors flex items-center justify-center gap-2"
+              >
+                Yes, use ₹{staleStoreInfo.carryForwardCash.toLocaleString('en-IN')} as opening cash
+              </button>
+              <button
+                onClick={() => handleConfirmStaleClose(false)}
+                className="w-full py-3 px-4 bg-slate-700 hover:bg-slate-600 text-white font-bold rounded-xl transition-colors"
+              >
+                No, I'll enter a different amount
+              </button>
+              <button
+                onClick={() => { setStaleStoreInfo(null); setConfirmStaleClose(false); }}
+                className="w-full py-2 px-4 text-slate-400 hover:text-white text-sm transition-colors"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {showOpenModal && (
         <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-4">
           <div className="bg-slate-800 rounded-3xl p-6 w-full max-w-md border border-slate-700">
@@ -1283,6 +1349,14 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
               Open Store
             </h3>
             <p className="text-slate-400 mb-4">Opening {showOpenModal.name}</p>
+
+            {/* Previous day auto-close notice */}
+            {confirmStaleClose && (
+              <div className="bg-amber-900/20 border border-amber-500/30 rounded-xl p-3 mb-4 flex items-center gap-3">
+                <AlertTriangle className="w-5 h-5 text-amber-400 flex-shrink-0" />
+                <p className="text-amber-300 text-sm">Previous day will be auto-closed when you open the store.</p>
+              </div>
+            )}
 
             {/* Location Verified Indicator */}
             {locationStatus === 'verified' && geofenceStatus && (
@@ -1346,6 +1420,7 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
                   setOpeningCash('');
                   setNotes('');
                   setOpeningResponsibility(false);
+                  setConfirmStaleClose(false);
                   setLocationStatus('idle');
                   setGeofenceStatus(null);
                 }}

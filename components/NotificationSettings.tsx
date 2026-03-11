@@ -564,30 +564,15 @@ export const NotificationSettings: React.FC<NotificationSettingsProps> = ({ onCl
                   </div>
                 )}
                 <ToggleSwitch
-                  label="Auto-Close Store"
-                  description="Automatically close store after timeout"
+                  label="Overnight Auto-Close"
+                  description="Auto-close stores at midnight if left open from previous day"
                   checked={settings.autoCloseEnabled}
                   onChange={() => toggleSetting('autoCloseEnabled')}
                 />
-                {settings.autoCloseEnabled && (
-                  <div className="py-3">
-                    <label className="block text-sm font-medium text-slate-300 mb-1">
-                      Auto-close after (minutes past closing)
-                    </label>
-                    <input
-                      type="number"
-                      min={30}
-                      max={240}
-                      value={settings.autoCloseAfterMinutes}
-                      onChange={(e) => setSettings(prev => ({ ...prev, autoCloseAfterMinutes: parseInt(e.target.value) || 120 }))}
-                      className="w-24 px-3 py-2 bg-slate-900 border border-slate-600 rounded-lg text-white focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
-                    />
-                  </div>
-                )}
               </div>
               <div className="px-4 py-3 bg-slate-900/30">
                 <p className="text-xs text-slate-500">
-                  When auto-close is triggered, cash reconciliation will be pending and the owner will need to review.
+                  Stores are never force-closed during the day — only reminders are sent. If a store is left open past midnight, the system will auto-close it overnight (if enabled). Cash reconciliation will be pending for owner review.
                 </p>
               </div>
             </div>

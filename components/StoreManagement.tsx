@@ -1148,8 +1148,8 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff,
                   <div className="bg-slate-800/50 rounded-xl p-4 border border-slate-700">
                     <div className="flex items-center justify-between">
                       <div>
-                        <p className="font-bold text-white">Auto-close Store</p>
-                        <p className="text-sm text-slate-400">Automatically close store after closing time</p>
+                        <p className="font-bold text-white">Overnight Auto-Close</p>
+                        <p className="text-sm text-slate-400">Auto-close at midnight if store is left open from previous day</p>
                       </div>
                       <button
                         onClick={() => setStoreConfig({...storeConfig, autoCloseEnabled: !storeConfig.autoCloseEnabled})}
@@ -1158,26 +1158,7 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff,
                         <div className={`w-5 h-5 rounded-full bg-white shadow transform transition-transform mt-0.5 ${storeConfig.autoCloseEnabled ? 'translate-x-6 ml-0.5' : 'translate-x-0.5'}`} />
                       </button>
                     </div>
-
-                    {storeConfig.autoCloseEnabled && (
-                      <div className="mt-4 pt-4 border-t border-slate-700">
-                        <label className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2 block">
-                          Auto-close after closing time
-                        </label>
-                        <div className="flex items-center gap-3">
-                          <input
-                            type="number"
-                            min="30"
-                            max="480"
-                            value={storeConfig.autoCloseAfterMinutes}
-                            onChange={(e) => setStoreConfig({...storeConfig, autoCloseAfterMinutes: parseInt(e.target.value) || 120})}
-                            className="w-24 bg-slate-800 border border-slate-700 rounded-xl py-2 px-3 text-white text-center focus:border-indigo-500 outline-none"
-                          />
-                          <span className="text-slate-400 text-sm">minutes</span>
-                          <span className="text-slate-500 text-xs">({Math.floor(storeConfig.autoCloseAfterMinutes / 60)}h {storeConfig.autoCloseAfterMinutes % 60}m)</span>
-                        </div>
-                      </div>
-                    )}
+                    <p className="text-xs text-slate-500 mt-2">Store will only receive closing reminders during the day. If disabled, stale records must be resolved manually during next-day opening.</p>
                   </div>
 
                   <button

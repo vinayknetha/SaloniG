@@ -444,12 +444,75 @@ export class StoreClosingService {
   }
 
   /**
-   * Close past unclosed sessions (for yesterday's forgotten close)
-   * Disabled: Stores must be closed manually by staff. System only sends reminders.
+   * Auto-close stale store operations from previous days that were never closed.
+   * Only affects stores where auto_close_enabled is true (per-store setting).
+   * This prevents stores from being stuck in "open" state indefinitely.
+   * Same-day closing always remains manual — only reminders are sent.
    */
   async closePastUnclosedSessions(): Promise<number> {
-    // No-op: stores are never auto-closed. Staff must close manually.
-    return 0;
+    try {
+      const result = await this.pool.query(`
+        UPDATE store_daily_operations sdo
+        SET status = 'closed',
+            closed_at = sdo.opened_at + INTERVAL '12 hours',
+            auto_closed = TRUE,
+            auto_closed_at = NOW(),
+            closing_notes = COALESCE(sdo.closing_notes, '') || ' [Auto-closed: store was not closed on ' || TO_CHAR(sdo.operation_date, 'YYYY-MM-DD') || ']',
+            closing_responsibility_accepted = FALSE,
+            updated_at = NOW()
+        FROM stores s
+        WHERE s.store_id = sdo.store_id
+          AND sdo.status = 'opened'
+          AND sdo.closed_at IS NULL
+          AND sdo.operation_date < CURRENT_DATE
+          AND COALESCE(s.auto_close_enabled, TRUE) = TRUE
+        RETURNING sdo.store_id, sdo.operation_date, s.store_name
+      `);
+
+      if (result.rowCount && result.rowCount > 0) {
+        const storeIds = [...new Set(result.rows.map((r: any) => r.store_id))];
+        await this.pool.query(`
+          UPDATE stores SET operational_status = 'closed', updated_at = NOW()
+          WHERE store_id = ANY($1) AND operational_status = 'open'
+        `, [storeIds]);
+
+        console.log(`[Midnight Cleanup] Auto-closed ${result.rowCount} stale store operations:`,
+          result.rows.map((r: any) => `${r.store_name} on ${r.operation_date}`).join(', '));
+
+        // Notify owners about auto-closed stores
+        for (const row of result.rows) {
+          try {
+            const owners = await this.getOwnerContacts(row.store_id);
+            for (const owner of owners) {
+              if (owner.phone) {
+                await this.notificationService.sendNotification({
+                  templateCode: 'store_auto_closed',
+                  recipientPhone: owner.phone,
+                  recipientName: owner.name,
+                  variables: {
+                    storeName: row.store_name,
+                    closingTime: 'N/A',
+                    autoCloseTime: 'Midnight',
+                    minutesPastClosing: 'overnight'
+                  },
+                  entityType: 'store_closing',
+                  entityId: row.store_id,
+                  recipientType: 'staff',
+                  skipSettingsCheck: true
+                });
+              }
+            }
+          } catch (err) {
+            console.error(`Error notifying owners about auto-close for ${row.store_name}:`, err);
+          }
+        }
+      }
+
+      return result.rowCount || 0;
+    } catch (error) {
+      console.error('Error closing past unclosed sessions:', error);
+      return 0;
+    }
   }
 
   /**
