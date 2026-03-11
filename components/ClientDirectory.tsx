@@ -22,6 +22,7 @@ import {
   Smartphone,
   Globe,
   X,
+  FileSpreadsheet,
 } from 'lucide-react';
 import type { Store, Employee } from '../types';
 
@@ -53,6 +54,8 @@ interface ClientRow {
   primary_store_id: string | null;
   created_at: string;
   preferredStaffName: string | null;
+  customer_code: string | null;
+  date_of_birth: string | null;
 }
 
 interface SummaryStats {
@@ -270,6 +273,76 @@ export const ClientDirectory: React.FC<ClientDirectoryProps> = ({
     return <IndianRupee className="w-3 h-3" />;
   };
 
+  const handleExportAll = async () => {
+    if (!businessId) return;
+    try {
+      // Fetch all clients (no pagination)
+      const params = new URLSearchParams();
+      params.set('businessId', businessId);
+      params.set('limit', '10000');
+      params.set('offset', '0');
+      if (debouncedSearch) params.set('search', debouncedSearch);
+      if (statusFilter === 'active') params.set('status', 'active');
+      if (statusFilter === 'inactive') params.set('status', 'inactive');
+      if (statusFilter === 'vip') params.set('isVip', 'true');
+      if (genderFilter !== 'all') params.set('gender', genderFilter);
+      if (visitGroup === 'new') { params.set('maxVisits', '1'); }
+      if (visitGroup === 'regular') { params.set('minVisits', '2'); params.set('maxVisits', '10'); }
+      if (visitGroup === 'loyal') { params.set('minVisits', '11'); }
+      if (lapsedFilter === '30') params.set('lapsedDays', '30');
+      if (lapsedFilter === '60') params.set('lapsedDays', '60');
+      if (lapsedFilter === '90') params.set('lapsedDays', '90');
+      if (tagFilter !== 'all') params.set('tagId', tagFilter);
+      if (storeFilter !== 'all') params.set('primaryStoreId', storeFilter);
+      params.set('sortBy', sortBy);
+
+      const res = await fetch(`/api/clients?${params.toString()}`);
+      const json = await res.json();
+      const allClients: ClientRow[] = json.data || [];
+
+      if (allClients.length === 0) return;
+
+      const headers = ['Name', 'Phone', 'Email', 'Gender', 'Date of Birth', 'Customer Code', 'Place', 'Status', 'VIP', 'Total Visits', 'Total Spent', 'Avg Ticket', 'Loyalty Points', 'Lifetime Points', 'First Visit', 'Last Visit', 'Days Since Last Visit', 'Registration Source', 'Preferred Staff', 'Member Since'];
+
+      const rows = allClients.map(c => [
+        c.client_name || '',
+        c.client_phone,
+        c.client_email || '',
+        c.gender || '',
+        c.date_of_birth ? new Date(c.date_of_birth).toLocaleDateString('en-IN') : '',
+        c.customer_code || '',
+        c.place || '',
+        c.status,
+        c.is_vip ? 'Yes' : 'No',
+        String(c.total_visits),
+        String(c.total_spent),
+        String(c.avg_ticket),
+        String(c.loyalty_points || 0),
+        String(c.lifetime_points || 0),
+        c.first_visit_date ? new Date(c.first_visit_date).toLocaleDateString('en-IN') : '',
+        c.last_visit_date ? new Date(c.last_visit_date).toLocaleDateString('en-IN') : '',
+        c.days_since_last_visit != null ? String(c.days_since_last_visit) : '',
+        c.registration_source || '',
+        c.preferredStaffName || '',
+        new Date(c.created_at).toLocaleDateString('en-IN'),
+      ]);
+
+      const csvContent = [headers, ...rows]
+        .map(row => row.map(cell => `"${String(cell).replace(/"/g, '""')}"`).join(','))
+        .join('\n');
+
+      const blob = new Blob(['\ufeff' + csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `clients_export_${new Date().toISOString().slice(0, 10)}.csv`;
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      console.error('Export failed:', err);
+    }
+  };
+
   // ─── Detail View ──────────────────────────────────────────
   if (selectedClient) {
     const c = selectedClient;
@@ -309,7 +382,6 @@ export const ClientDirectory: React.FC<ClientDirectoryProps> = ({
                   </div>
                 )}
                 <div className="flex items-center gap-3 text-slate-500 text-xs mt-1 flex-wrap">
-                  {c.gender && <span className="capitalize">{c.gender}</span>}
                   {c.place && (
                     <span className="flex items-center gap-1">
                       <MapPin className="w-3 h-3" />
@@ -327,6 +399,30 @@ export const ClientDirectory: React.FC<ClientDirectoryProps> = ({
                 </div>
               </div>
             </div>
+          </div>
+        </div>
+
+        {/* Client Details */}
+        <div className="bg-slate-800/60 rounded-xl border border-slate-700/40 px-4 py-3 flex flex-wrap gap-x-6 gap-y-1.5">
+          <div className="flex items-center gap-2">
+            <span className="text-slate-500 text-sm">Customer Code:</span>
+            <span className="text-teal-400 font-bold text-sm tracking-wider">
+              {c.customer_code ? `#${c.customer_code}` : 'Not Provided'}
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="text-slate-500 text-sm">Gender:</span>
+            <span className={`text-sm font-medium capitalize ${c.gender ? 'text-white' : 'text-slate-500'}`}>
+              {c.gender ? c.gender.charAt(0).toUpperCase() + c.gender.slice(1) : 'Not Provided'}
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="text-slate-500 text-sm">Date of Birth:</span>
+            <span className={`text-sm font-medium ${c.date_of_birth ? 'text-white' : 'text-slate-500'}`}>
+              {c.date_of_birth
+                ? new Date(c.date_of_birth).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
+                : 'Not Provided'}
+            </span>
           </div>
         </div>
 
@@ -444,11 +540,20 @@ export const ClientDirectory: React.FC<ClientDirectoryProps> = ({
         <div className="flex-1">
           <h1 className="text-2xl font-black text-white">Clients</h1>
         </div>
-        {totalCount > 0 && (
-          <span className="bg-teal-600/20 text-teal-400 text-sm font-bold px-3 py-1 rounded-full border border-teal-500/30">
-            {totalCount}
-          </span>
-        )}
+        <div className="flex items-center gap-2">
+          {totalCount > 0 && (
+            <span className="bg-teal-600/20 text-teal-400 text-sm font-bold px-3 py-1 rounded-full border border-teal-500/30">
+              {totalCount}
+            </span>
+          )}
+          <button
+            onClick={handleExportAll}
+            className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600/20 border border-emerald-500/30 text-emerald-400 hover:bg-emerald-600/30 hover:text-emerald-300 transition-all text-sm font-medium"
+          >
+            <FileSpreadsheet className="w-4 h-4" />
+            Export
+          </button>
+        </div>
       </div>
 
       {/* Summary Stats */}

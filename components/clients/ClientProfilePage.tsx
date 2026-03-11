@@ -1,12 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
-  ArrowLeft, User, Phone, Mail, Calendar, Star, AlertTriangle,
-  Edit2, Save, X, Camera, Tag, Clock, DollarSign, Heart,
-  MessageSquare, Image, History, Settings, Sparkles, Gift
+  ArrowLeft, User, Phone, Mail, Star, AlertTriangle,
+  Edit2, MessageSquare, Image, History, Settings, Gift,
+  FileSpreadsheet
 } from 'lucide-react';
 import { ClientProfile, ClientTag, ClientNote, ServicePhoto, ClientVisitHistory } from '../../types';
-import ClientHeader from './ClientHeader';
 import ClientServiceHistory from './ClientServiceHistory';
 import ClientNotesSection from './ClientNotesSection';
 import ClientPhotoGallery from './ClientPhotoGallery';
@@ -88,6 +87,15 @@ const ClientProfilePage: React.FC = () => {
         createdAt: raw.createdAt || raw.created_at,
         updatedAt: raw.updatedAt || raw.updated_at,
         tags: raw.tags || [],
+        gender: raw.gender,
+        category: raw.category,
+        place: raw.place,
+        registrationSource: raw.registrationSource || raw.registration_source,
+        referralCode: raw.referralCode || raw.referral_code,
+        referredBy: raw.referredBy || raw.referred_by,
+        allergies: raw.allergies,
+        sensitivities: raw.sensitivities,
+        medicalNotes: raw.medicalNotes || raw.medical_notes,
       });
 
       // Fetch notes, photos, history, and tags in parallel
@@ -235,6 +243,77 @@ const ClientProfilePage: React.FC = () => {
     }
   };
 
+  const handleExportToExcel = () => {
+    if (!profile || !history) return;
+
+    const formatDate = (d?: string) => d ? new Date(d).toLocaleDateString('en-IN') : '';
+    const formatCurrency = (n: number) => `₹${n.toLocaleString('en-IN')}`;
+
+    // Client info sheet
+    const clientRows = [
+      ['Client Profile Report'],
+      [],
+      ['Name', profile.clientName || 'N/A'],
+      ['Phone', profile.clientPhone],
+      ['Email', profile.clientEmail || 'N/A'],
+      ['Gender', profile.gender || 'N/A'],
+      ['Date of Birth', formatDate(profile.dateOfBirth)],
+      ['Category', profile.category || 'N/A'],
+      ['Place', profile.place || 'N/A'],
+      ['Customer Code', profile.customerCode || 'N/A'],
+      ['Registration Source', profile.registrationSource || 'N/A'],
+      ['Referral Code', profile.referralCode || 'N/A'],
+      ['Referred By', profile.referredBy || 'N/A'],
+      ['Status', profile.status],
+      ['VIP', profile.isVip ? 'Yes' : 'No'],
+      ['Member Since', formatDate(profile.createdAt)],
+      [],
+      ['Statistics'],
+      ['Total Visits', String(profile.totalVisits)],
+      ['Total Spent', formatCurrency(profile.totalSpent)],
+      ['Avg Ticket', formatCurrency(profile.avgTicket)],
+      ['First Visit', formatDate(profile.firstVisitDate)],
+      ['Last Visit', formatDate(profile.lastVisitDate)],
+      ['Loyalty Points', String(profile.loyaltyPoints || 0)],
+      ['Lifetime Points', String(profile.lifetimePoints || 0)],
+      [],
+      ['Health & Safety'],
+      ['Allergies', profile.allergies || 'None'],
+      ['Sensitivities', profile.sensitivities || 'None'],
+      ['Medical Notes', profile.medicalNotes || 'None'],
+    ];
+
+    // Visit history
+    const visitHeaders = ['Visit #', 'Date', 'Staff', 'Services', 'Amount', 'Tip'];
+    const visitRows = history.map(v => [
+      String(v.visitNumber),
+      formatDate(v.visitDate),
+      v.staffName || 'N/A',
+      v.servicesList.map((s: any) => s.name).join(', '),
+      formatCurrency(v.totalSpent),
+      formatCurrency(v.tipAmount),
+    ]);
+
+    // Build CSV
+    const allRows = [
+      ...clientRows,
+      [],
+      ['Visit History'],
+      visitHeaders,
+      ...visitRows,
+    ];
+
+    const csvContent = allRows.map(row => row.map(cell => `"${String(cell || '').replace(/"/g, '""')}"`).join(',')).join('\n');
+
+    const blob = new Blob(['\ufeff' + csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `${(profile.clientName || profile.clientPhone).replace(/\s+/g, '_')}_profile.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
   const handleTagToggle = async (tagId: string, isAdding: boolean) => {
     if (!phone) return;
 
@@ -304,12 +383,36 @@ const ClientProfilePage: React.FC = () => {
     { id: 'preferences' as TabType, label: 'Preferences', icon: Settings }
   ];
 
+  const formatDate = (dateStr?: string) => {
+    if (!dateStr) return '-';
+    return new Date(dateStr).toLocaleDateString('en-IN', {
+      day: 'numeric', month: 'short', year: 'numeric'
+    });
+  };
+
+  const formatCurrency = (amount: number) => {
+    return new Intl.NumberFormat('en-IN', {
+      style: 'currency', currency: 'INR', minimumFractionDigits: 0
+    }).format(amount);
+  };
+
+  const getAge = (dob?: string) => {
+    if (!dob) return null;
+    const today = new Date();
+    const birth = new Date(dob);
+    let age = today.getFullYear() - birth.getFullYear();
+    if (today.getMonth() < birth.getMonth() || (today.getMonth() === birth.getMonth() && today.getDate() < birth.getDate())) age--;
+    return age;
+  };
+
+  const age = getAge(profile.dateOfBirth);
+
   return (
-    <div className="min-h-screen bg-gray-50">
-      {/* Header */}
+    <div className="min-h-screen bg-slate-50">
+      {/* Top Bar */}
       <div className="bg-white border-b border-gray-200 sticky top-0 z-10">
-        <div className="max-w-7xl mx-auto px-4 py-3">
-          <div className="flex items-center gap-4">
+        <div className="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between">
+          <div className="flex items-center gap-3">
             <button
               onClick={() => navigate(-1)}
               className="p-2 hover:bg-gray-100 rounded-lg transition-colors"
@@ -317,34 +420,199 @@ const ClientProfilePage: React.FC = () => {
               <ArrowLeft className="w-5 h-5 text-gray-600" />
             </button>
             <div>
-              <h1 className="text-xl font-semibold text-gray-900">Client Profile</h1>
-              <p className="text-sm text-gray-500">{profile.clientPhone}</p>
+              <p className="text-xs text-gray-500 font-medium">Back to directory</p>
+              <h1 className="text-lg font-bold text-gray-900">{profile.clientName || 'Client Profile'}</h1>
             </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={handleExportToExcel}
+              className="flex items-center gap-2 px-4 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 transition-colors text-sm font-medium"
+            >
+              <FileSpreadsheet className="w-4 h-4" />
+              Export
+            </button>
+            {!isEditing ? (
+              <button
+                onClick={() => setIsEditing(true)}
+                className="flex items-center gap-2 px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors text-sm font-medium"
+              >
+                <Edit2 className="w-4 h-4" />
+                Edit
+              </button>
+            ) : (
+              <div className="flex gap-2">
+                <button onClick={() => setIsEditing(false)} className="px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 text-sm">Cancel</button>
+              </div>
+            )}
           </div>
         </div>
       </div>
 
-      <div className="max-w-7xl mx-auto px-4 py-6">
-        {/* Client Header Card */}
-        <ClientHeader
-          profile={profile}
-          availableTags={availableTags}
-          isEditing={isEditing}
-          onEdit={() => setIsEditing(true)}
-          onSave={handleProfileUpdate}
-          onCancel={() => setIsEditing(false)}
-          onTagToggle={handleTagToggle}
-        />
+      <div className="max-w-7xl mx-auto px-4 py-6 space-y-6">
+        {/* Profile Card */}
+        <div className="bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden">
+          <div className="bg-gradient-to-r from-indigo-600 via-purple-600 to-indigo-700 px-6 py-8">
+            <div className="flex items-center gap-6">
+              {/* Avatar */}
+              <div className="relative flex-shrink-0">
+                <div className="w-20 h-20 rounded-2xl bg-white/20 flex items-center justify-center overflow-hidden ring-4 ring-white/30">
+                  {profile.profilePhotoUrl ? (
+                    <img src={profile.profilePhotoUrl} alt={profile.clientName || ''} className="w-full h-full object-cover" />
+                  ) : (
+                    <span className="text-3xl font-bold text-white">
+                      {(profile.clientName || '?')[0].toUpperCase()}
+                    </span>
+                  )}
+                </div>
+                {profile.isVip && (
+                  <div className="absolute -top-2 -right-2 w-7 h-7 bg-yellow-400 rounded-full flex items-center justify-center shadow-lg border-2 border-white">
+                    <Star className="w-3.5 h-3.5 text-yellow-900 fill-yellow-900" />
+                  </div>
+                )}
+              </div>
+
+              {/* Name & Quick Info */}
+              <div className="flex-1 min-w-0 text-white">
+                <div className="flex items-center gap-3 flex-wrap">
+                  <h2 className="text-2xl font-bold truncate">{profile.clientName || 'Unknown'}</h2>
+                  {profile.customerCode && (
+                    <span className="bg-white/20 text-xs font-bold px-2.5 py-1 rounded-full tracking-wider">#{profile.customerCode}</span>
+                  )}
+                  <span className={`px-2.5 py-1 rounded-full text-xs font-semibold ${
+                    profile.status === 'active' ? 'bg-green-400/20 text-green-100' :
+                    profile.status === 'blocked' ? 'bg-red-400/20 text-red-100' :
+                    'bg-gray-400/20 text-gray-200'
+                  }`}>
+                    {profile.status?.charAt(0).toUpperCase()}{profile.status?.slice(1)}
+                  </span>
+                </div>
+                <div className="flex items-center gap-4 mt-2 text-white/80 text-sm flex-wrap">
+                  <span className="flex items-center gap-1.5"><Phone className="w-3.5 h-3.5" />{profile.clientPhone}</span>
+                  {profile.clientEmail && <span className="flex items-center gap-1.5"><Mail className="w-3.5 h-3.5" />{profile.clientEmail}</span>}
+                  {profile.registrationSource && (
+                    <span className="flex items-center gap-1.5 bg-white/10 px-2 py-0.5 rounded-full text-xs">via {profile.registrationSource}</span>
+                  )}
+                </div>
+                {/* Tags */}
+                {(profile.tags || []).length > 0 && (
+                  <div className="flex flex-wrap gap-1.5 mt-3">
+                    {(profile.tags || []).map(tag => (
+                      <span key={tag.tagId} className="px-2 py-0.5 rounded-full text-xs font-medium bg-white/15 text-white/90">
+                        {tag.tagName}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Stats Row */}
+          <div className="grid grid-cols-3 sm:grid-cols-6 divide-x divide-gray-100">
+            {[
+              { label: 'Visits', value: String(profile.totalVisits), color: 'text-indigo-600' },
+              { label: 'Spent', value: formatCurrency(profile.totalSpent), color: 'text-emerald-600' },
+              { label: 'Avg Ticket', value: formatCurrency(profile.avgTicket), color: 'text-blue-600' },
+              { label: 'Points', value: String(profile.loyaltyPoints || 0), color: 'text-amber-600' },
+              { label: 'Last Visit', value: formatDate(profile.lastVisitDate), color: 'text-gray-700' },
+              {
+                label: 'Days Since',
+                value: profile.daysSinceLastVisit != null ? String(profile.daysSinceLastVisit) : '-',
+                color: (profile.daysSinceLastVisit || 0) > 60 ? 'text-red-600' : (profile.daysSinceLastVisit || 0) > 30 ? 'text-amber-600' : 'text-green-600'
+              },
+            ].map((stat, i) => (
+              <div key={i} className="px-4 py-4 text-center">
+                <div className={`text-lg font-bold ${stat.color}`}>{stat.value}</div>
+                <div className="text-xs text-gray-500 mt-0.5">{stat.label}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Personal Details & Info Cards */}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+          {/* Personal Info */}
+          <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-5">
+            <h3 className="text-sm font-semibold text-gray-900 mb-4 uppercase tracking-wider">Personal Details</h3>
+            <div className="space-y-3">
+              {[
+                { label: 'Gender', value: profile.gender ? profile.gender.charAt(0).toUpperCase() + profile.gender.slice(1) : '-' },
+                { label: 'Date of Birth', value: profile.dateOfBirth ? `${formatDate(profile.dateOfBirth)}${age ? ` (${age} yrs)` : ''}` : '-' },
+                { label: 'Category', value: profile.category ? profile.category.charAt(0).toUpperCase() + profile.category.slice(1) : '-' },
+                { label: 'Place', value: profile.place || '-' },
+                { label: 'Member Since', value: formatDate(profile.createdAt) },
+              ].map((item, i) => (
+                <div key={i} className="flex justify-between items-center py-1.5 border-b border-gray-50 last:border-0">
+                  <span className="text-sm text-gray-500">{item.label}</span>
+                  <span className="text-sm font-medium text-gray-900">{item.value}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Registration & Referral */}
+          <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-5">
+            <h3 className="text-sm font-semibold text-gray-900 mb-4 uppercase tracking-wider">Registration</h3>
+            <div className="space-y-3">
+              {[
+                { label: 'Source', value: profile.registrationSource || '-' },
+                { label: 'Customer Code', value: profile.customerCode || '-' },
+                { label: 'Referral Code', value: profile.referralCode || '-' },
+                { label: 'Referred By', value: profile.referredBy || '-' },
+                { label: 'First Visit', value: formatDate(profile.firstVisitDate) },
+              ].map((item, i) => (
+                <div key={i} className="flex justify-between items-center py-1.5 border-b border-gray-50 last:border-0">
+                  <span className="text-sm text-gray-500">{item.label}</span>
+                  <span className="text-sm font-medium text-gray-900">{item.value}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Health & Preferences Quick View */}
+          <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-5">
+            <h3 className="text-sm font-semibold text-gray-900 mb-4 uppercase tracking-wider">Health & Preferences</h3>
+            <div className="space-y-3">
+              <div className="flex justify-between items-start py-1.5 border-b border-gray-50">
+                <span className="text-sm text-gray-500">Allergies</span>
+                <span className={`text-sm font-medium text-right max-w-[60%] ${profile.allergies ? 'text-red-600' : 'text-gray-400'}`}>
+                  {profile.allergies || 'None'}
+                </span>
+              </div>
+              <div className="flex justify-between items-start py-1.5 border-b border-gray-50">
+                <span className="text-sm text-gray-500">Sensitivities</span>
+                <span className={`text-sm font-medium text-right max-w-[60%] ${profile.sensitivities ? 'text-orange-600' : 'text-gray-400'}`}>
+                  {profile.sensitivities || 'None'}
+                </span>
+              </div>
+              <div className="flex justify-between items-center py-1.5 border-b border-gray-50">
+                <span className="text-sm text-gray-500">Preferred Staff</span>
+                <span className="text-sm font-medium text-gray-900">{profile.preferredStaffName || '-'}</span>
+              </div>
+              <div className="flex justify-between items-center py-1.5 border-b border-gray-50">
+                <span className="text-sm text-gray-500">Communication</span>
+                <span className="text-sm font-medium text-gray-900 capitalize">{profile.preferredCommunication || '-'}</span>
+              </div>
+              <div className="flex justify-between items-center py-1.5">
+                <span className="text-sm text-gray-500">VIP</span>
+                <span className="text-sm font-medium text-gray-900">
+                  {profile.isVip ? `Yes (since ${formatDate(profile.vipSince)})` : 'No'}
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
 
         {/* Tabs */}
-        <div className="mt-6 bg-white rounded-xl shadow-sm border border-gray-200">
+        <div className="bg-white rounded-xl shadow-sm border border-gray-200">
           <div className="border-b border-gray-200">
             <nav className="flex -mb-px overflow-x-auto">
               {tabs.map(tab => (
                 <button
                   key={tab.id}
                   onClick={() => setActiveTab(tab.id)}
-                  className={`flex items-center gap-2 px-6 py-4 border-b-2 font-medium text-sm whitespace-nowrap transition-colors ${
+                  className={`flex items-center gap-2 px-5 py-3.5 border-b-2 font-medium text-sm whitespace-nowrap transition-colors ${
                     activeTab === tab.id
                       ? 'border-indigo-600 text-indigo-600'
                       : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
@@ -354,9 +622,7 @@ const ClientProfilePage: React.FC = () => {
                   {tab.label}
                   {tab.count !== undefined && (
                     <span className={`ml-1.5 px-2 py-0.5 rounded-full text-xs ${
-                      activeTab === tab.id
-                        ? 'bg-indigo-100 text-indigo-600'
-                        : 'bg-gray-100 text-gray-600'
+                      activeTab === tab.id ? 'bg-indigo-100 text-indigo-600' : 'bg-gray-100 text-gray-600'
                     }`}>
                       {tab.count}
                     </span>
@@ -368,38 +634,19 @@ const ClientProfilePage: React.FC = () => {
 
           <div className="p-6">
             {activeTab === 'history' && (
-              <ClientServiceHistory
-                history={history}
-                clientPhone={profile.clientPhone}
-              />
+              <ClientServiceHistory history={history} clientPhone={profile.clientPhone} />
             )}
             {activeTab === 'notes' && (
-              <ClientNotesSection
-                notes={notes}
-                onAdd={handleAddNote}
-                onUpdate={handleUpdateNote}
-                onDelete={handleDeleteNote}
-              />
+              <ClientNotesSection notes={notes} onAdd={handleAddNote} onUpdate={handleUpdateNote} onDelete={handleDeleteNote} />
             )}
             {activeTab === 'photos' && (
-              <ClientPhotoGallery
-                photos={photos}
-                onAdd={handleAddPhoto}
-                onDelete={handleDeletePhoto}
-              />
+              <ClientPhotoGallery photos={photos} onAdd={handleAddPhoto} onDelete={handleDeletePhoto} />
             )}
             {activeTab === 'rewards' && (
-              <ClientRewardsTab
-                clientPhone={profile.clientPhone}
-                currentPoints={profile.loyaltyPoints || 0}
-                lifetimePoints={profile.lifetimePoints || 0}
-              />
+              <ClientRewardsTab clientPhone={profile.clientPhone} currentPoints={profile.loyaltyPoints || 0} lifetimePoints={profile.lifetimePoints || 0} />
             )}
             {activeTab === 'preferences' && (
-              <ClientPreferencesPanel
-                profile={profile}
-                onUpdate={handleProfileUpdate}
-              />
+              <ClientPreferencesPanel profile={profile} onUpdate={handleProfileUpdate} />
             )}
           </div>
         </div>

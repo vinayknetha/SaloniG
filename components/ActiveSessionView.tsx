@@ -72,6 +72,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
   const [guestName, setGuestName] = useState(client.isGuest && client.name && !client.name.startsWith('Guest_') && !client.name.startsWith('Walk-in') ? client.name : '');
   const [guestPhone, setGuestPhone] = useState(client.isGuest && client.phone ? client.phone : '');
   const [guestEmail, setGuestEmail] = useState(client.isGuest && client.email ? client.email : '');
+  const [guestGender, setGuestGender] = useState<string>(client.isGuest && client.gender ? client.gender : '');
 
   // Cancel Session State
   const [showCancelConfirm, setShowCancelConfirm] = useState(false);
@@ -134,7 +135,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
   useEffect(() => {
     if (!client.isGuest) return;
     const timer = setTimeout(() => {
-      const hasChanges = guestName.trim() || guestPhone.trim() || guestEmail.trim();
+      const hasChanges = guestName.trim() || guestPhone.trim() || guestEmail.trim() || guestGender;
       if (hasChanges) {
         const cleanPhone = guestPhone.replace(/\D/g, '');
         const updatedClient: Client = {
@@ -142,12 +143,13 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
           name: guestName.trim() || client.name,
           phone: cleanPhone || client.phone || '',
           email: guestEmail.trim() || client.email || '',
+          gender: (guestGender as Client['gender']) || client.gender,
         };
         onUpdateSession({ ...session, client: updatedClient });
       }
     }, 1500); // 1.5s debounce to avoid excessive saves
     return () => clearTimeout(timer);
-  }, [guestName, guestPhone, guestEmail]);
+  }, [guestName, guestPhone, guestEmail, guestGender]);
 
   // Auto-lookup existing client when guest phone reaches 10 digits
   useEffect(() => {
@@ -161,10 +163,13 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
         if (!res.ok) return;
         const data = await res.json();
         if (data.found && data.customer?.name) {
-          // Auto-fill name and email from existing client record
+          // Auto-fill name, email, gender from existing client record
           setGuestName(data.customer.name);
           if (data.customer.email && !guestEmail) {
             setGuestEmail(data.customer.email);
+          }
+          if (data.customer.gender && !guestGender) {
+            setGuestGender(data.customer.gender);
           }
           // Immediately update session so header reflects matched client name
           const updatedClient: Client = {
@@ -674,6 +679,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
         name: uniqueGuestName,
         phone: cleanPhone || '',
         email: guestEmail.trim() || '',
+        gender: (guestGender as Client['gender']) || client.gender,
         isGuest: !guestName.trim() && !cleanPhone  // Still guest if no info provided
       };
     }
@@ -689,6 +695,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
             clientPhone: finalClient.phone,
             clientName: finalClient.name,
             clientEmail: finalClient.email || '',
+            gender: finalClient.gender || '',
             businessId,
             primaryStoreId: storeId,
           }),
@@ -871,7 +878,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
             <h3 className="font-bold text-orange-300">{t('customerInfo.title')}</h3>
             <span className="text-xs text-orange-400/70">{t('customerInfo.optional')}</span>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div>
               <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1 block">{t('common:labels.name')}</label>
               <input
@@ -892,6 +899,25 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
                 className="w-full bg-slate-800 border border-slate-700 rounded-xl py-2.5 px-3 text-white placeholder-slate-500 focus:border-orange-500 outline-none text-sm"
                 maxLength={10}
               />
+            </div>
+            <div>
+              <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1 block">Gender</label>
+              <div className="flex gap-1.5">
+                {[{ value: 'male', label: 'Male' }, { value: 'female', label: 'Female' }].map(opt => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => setGuestGender(guestGender === opt.value ? '' : opt.value)}
+                    className={`flex-1 py-2.5 px-2 rounded-xl text-sm font-medium transition-all ${
+                      guestGender === opt.value
+                        ? 'bg-orange-500 text-white border border-orange-500'
+                        : 'bg-slate-800 border border-slate-700 text-slate-400 hover:border-orange-500/50'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
             </div>
             <div>
               <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1 block">{t('common:labels.email')} <span className="text-slate-600 font-normal">({t('common:labels.optional')})</span></label>

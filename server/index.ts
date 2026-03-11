@@ -17136,7 +17136,7 @@ app.get('/api/products/categories', async (req, res) => {
 app.post('/api/kiosk/register', async (req, res) => {
   try {
     const {
-      businessId, storeId, phone, name, place, dob, email,
+      businessId, storeId, phone, name, place, gender, dob, email,
       customerCode, registrationSource
     } = req.body;
 
@@ -17203,14 +17203,15 @@ app.post('/api/kiosk/register', async (req, res) => {
       await pool.query(`
         INSERT INTO client_profiles (
           business_id, client_phone, client_name, client_email, date_of_birth, place,
-          customer_code, registration_source, loyalty_points, total_visits
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 0, 1)
+          gender, customer_code, registration_source, loyalty_points, total_visits
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 0, 1)
         ON CONFLICT (client_phone, business_id) DO UPDATE SET
           client_name = EXCLUDED.client_name,
           place = COALESCE(EXCLUDED.place, client_profiles.place),
+          gender = COALESCE(EXCLUDED.gender, client_profiles.gender),
           client_email = COALESCE(EXCLUDED.client_email, client_profiles.client_email),
           updated_at = CURRENT_TIMESTAMP
-      `, [businessId, cleanPhone, name, email, dob, place, code, registrationSource || 'kiosk']);
+      `, [businessId, cleanPhone, name, email, dob, place, gender || null, code, registrationSource || 'kiosk']);
 
       // Award first visit bonus if loyalty is enabled
       const loyaltySettings = await pool.query(
@@ -17240,12 +17241,13 @@ app.post('/api/kiosk/register', async (req, res) => {
           client_name = COALESCE($1, client_name),
           place = COALESCE($2, place),
           client_email = COALESCE($3, client_email),
+          gender = COALESCE($7, gender),
           total_visits = COALESCE(total_visits, 0) + 1,
           last_visit_date = $6::date,
           updated_at = CURRENT_TIMESTAMP
         WHERE client_phone = $4 AND business_id = $5
         RETURNING customer_code
-      `, [name, place, email, cleanPhone, businessId, visitDate]);
+      `, [name, place, email, cleanPhone, businessId, visitDate, gender || null]);
 
       // Use existing customer code
       if (updateResult.rows.length > 0 && updateResult.rows[0].customer_code) {

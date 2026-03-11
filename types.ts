@@ -489,7 +489,11 @@ export interface ClientProfile {
     [key: string]: any;
   };
 
-  customerCode?: string;  // Unique 6-char alphanumeric registration code
+  customerCode?: string;
+  place?: string;
+  registrationSource?: 'kiosk' | 'staff' | 'online' | 'import';
+  referralCode?: string;
+  referredBy?: string;
 
   allergies?: string;
   sensitivities?: string;

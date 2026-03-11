@@ -29,12 +29,13 @@ interface CustomerKioskProps {
   onExit?: () => void;
 }
 
-type KioskStep = 'welcome' | 'phone' | 'name' | 'place' | 'dob' | 'email' | 'confirm' | 'success';
+type KioskStep = 'welcome' | 'phone' | 'name' | 'place' | 'gender' | 'dob' | 'email' | 'confirm' | 'success';
 
 interface CustomerData {
   phone: string;
   name: string;
   place: string;
+  gender: string;
   dob: string;
   email: string;
 }
@@ -56,6 +57,7 @@ export const CustomerKiosk: React.FC<CustomerKioskProps> = ({
     phone: '',
     name: '',
     place: '',
+    gender: '',
     dob: '',
     email: ''
   });
@@ -104,7 +106,7 @@ export const CustomerKiosk: React.FC<CustomerKioskProps> = ({
         if (prev <= 1) {
           // Auto-reset to welcome screen
           setStep('welcome');
-          setCustomerData({ phone: '', name: '', place: '', dob: '', email: '' });
+          setCustomerData({ phone: '', name: '', place: '', gender: '', dob: '', email: '' });
           setIsExistingCustomer(false);
           setExistingCustomerData(null);
           setError(null);
@@ -154,10 +156,12 @@ export const CustomerKiosk: React.FC<CustomerKioskProps> = ({
           const clientPlace = client.place || '';
           const clientEmail = client.client_email || client.clientEmail || '';
           const clientDob = client.date_of_birth || client.dateOfBirth || '';
+          const clientGender = client.gender || '';
           setCustomerData(prev => ({
             ...prev,
             name: clientName,
             place: clientPlace,
+            gender: clientGender,
             email: clientEmail,
             dob: clientDob
           }));
@@ -219,6 +223,7 @@ export const CustomerKiosk: React.FC<CustomerKioskProps> = ({
           phone: customerData.phone,
           name: customerData.name,
           place: customerData.place,
+          gender: customerData.gender,
           dob: customerData.dob || null,
           email: customerData.email || null,
           registrationSource: 'kiosk'
@@ -286,7 +291,7 @@ export const CustomerKiosk: React.FC<CustomerKioskProps> = ({
   // Reset everything back to welcome screen
   const resetToWelcome = () => {
     setStep('welcome');
-    setCustomerData({ phone: '', name: '', place: '', dob: '', email: '' });
+    setCustomerData({ phone: '', name: '', place: '', gender: '', dob: '', email: '' });
     setIsExistingCustomer(false);
     setExistingCustomerData(null);
     setCustomerCode('');
@@ -339,6 +344,11 @@ export const CustomerKiosk: React.FC<CustomerKioskProps> = ({
           e.preventDefault();
           goToNextStep();
         }
+      } else if (step === 'gender') {
+        if (e.key === 'Enter' && customerData.gender) {
+          e.preventDefault();
+          goToNextStep();
+        }
       } else if (step === 'dob') {
         if (e.key === 'Enter') {
           e.preventDefault();
@@ -378,7 +388,7 @@ export const CustomerKiosk: React.FC<CustomerKioskProps> = ({
   // Navigation
   const goToNextStep = () => {
     handleInteraction();
-    const steps: KioskStep[] = ['phone', 'name', 'place', 'dob', 'confirm'];
+    const steps: KioskStep[] = ['phone', 'name', 'place', 'gender', 'dob', 'confirm'];
 
     const currentIndex = steps.indexOf(step);
     if (currentIndex < steps.length - 1) {
@@ -388,7 +398,7 @@ export const CustomerKiosk: React.FC<CustomerKioskProps> = ({
 
   const goToPrevStep = () => {
     handleInteraction();
-    const steps: KioskStep[] = ['phone', 'name', 'place', 'dob', 'confirm'];
+    const steps: KioskStep[] = ['phone', 'name', 'place', 'gender', 'dob', 'confirm'];
 
     const currentIndex = steps.indexOf(step);
     if (currentIndex > 0) {
@@ -682,6 +692,69 @@ export const CustomerKiosk: React.FC<CustomerKioskProps> = ({
     );
   };
 
+  // Render Gender Selection Screen (Mandatory)
+  const renderGenderEntry = () => {
+    const genderOptions = [
+      { value: 'male', label: 'Male', emoji: '👨' },
+      { value: 'female', label: 'Female', emoji: '👩' },
+    ];
+
+    return (
+      <div className="flex flex-col items-center justify-between h-full p-8">
+        <div className="text-center mb-4">
+          <User className="w-16 h-16 text-indigo-400 mx-auto mb-4" />
+          <h2 className="text-4xl font-bold text-white mb-2">
+            Select Gender
+          </h2>
+          <p className="text-xl text-slate-400">This helps us serve you better</p>
+        </div>
+
+        <div className="w-full max-w-lg flex gap-4 justify-center">
+          {genderOptions.map(option => (
+            <button
+              key={option.value}
+              onClick={() => {
+                handleInteraction();
+                setCustomerData(prev => ({ ...prev, gender: option.value }));
+              }}
+              className={`flex-1 max-w-[200px] py-8 rounded-2xl text-center transition-all transform hover:scale-105 active:scale-95 ${
+                customerData.gender === option.value
+                  ? 'bg-indigo-600 ring-4 ring-indigo-400/50 shadow-lg shadow-indigo-500/30'
+                  : 'bg-slate-800 hover:bg-slate-700 border-2 border-slate-700'
+              }`}
+            >
+              <span className="text-5xl block mb-3">{option.emoji}</span>
+              <span className={`text-2xl font-bold ${
+                customerData.gender === option.value ? 'text-white' : 'text-slate-300'
+              }`}>
+                {option.label}
+              </span>
+            </button>
+          ))}
+        </div>
+
+        {/* Navigation */}
+        <div className="flex gap-4 w-full max-w-md mt-8">
+          <button
+            onClick={goToPrevStep}
+            className="flex-1 py-4 bg-slate-700 hover:bg-slate-600 text-white text-xl font-bold rounded-xl transition-colors flex items-center justify-center gap-2"
+          >
+            <ArrowLeft className="w-6 h-6" />
+            Back
+          </button>
+          <button
+            onClick={goToNextStep}
+            disabled={!customerData.gender}
+            className="flex-1 py-4 bg-indigo-600 hover:bg-indigo-500 disabled:bg-slate-700 disabled:opacity-50 text-white text-xl font-bold rounded-xl transition-colors flex items-center justify-center gap-2"
+          >
+            Continue
+            <ArrowRight className="w-6 h-6" />
+          </button>
+        </div>
+      </div>
+    );
+  };
+
   // Render Date of Birth Entry (Optional)
   const renderDobEntry = () => {
     return (
@@ -755,6 +828,10 @@ export const CustomerKiosk: React.FC<CustomerKioskProps> = ({
           <div className="flex justify-between items-center py-3 border-b border-slate-700">
             <span className="text-slate-400">Place</span>
             <span className="text-white text-xl font-bold">{customerData.place}</span>
+          </div>
+          <div className="flex justify-between items-center py-3 border-b border-slate-700">
+            <span className="text-slate-400">Gender</span>
+            <span className="text-white text-xl font-bold capitalize">{customerData.gender}</span>
           </div>
           {customerData.dob && (
             <div className="flex justify-between items-center py-3 border-b border-slate-700">
@@ -941,11 +1018,11 @@ export const CustomerKiosk: React.FC<CustomerKioskProps> = ({
           <div className="flex items-center gap-4">
             {/* Step indicator */}
             <div className="flex gap-2">
-              {['phone', 'name', 'place', 'confirm'].map((s, i) => (
+              {['phone', 'name', 'place', 'gender', 'dob', 'confirm'].map((s, i) => (
                 <div
                   key={s}
                   className={`w-3 h-3 rounded-full ${
-                    ['phone', 'name', 'place', 'confirm'].indexOf(step) >= i
+                    ['phone', 'name', 'place', 'gender', 'dob', 'confirm'].indexOf(step) >= i
                       ? 'bg-indigo-500'
                       : 'bg-slate-600'
                   }`}
@@ -962,6 +1039,7 @@ export const CustomerKiosk: React.FC<CustomerKioskProps> = ({
         {step === 'phone' && renderPhoneEntry()}
         {step === 'name' && renderNameEntry()}
         {step === 'place' && renderPlaceEntry()}
+        {step === 'gender' && renderGenderEntry()}
         {step === 'dob' && renderDobEntry()}
         {step === 'confirm' && renderConfirmation()}
         {step === 'success' && renderSuccess()}
