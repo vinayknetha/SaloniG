@@ -109,7 +109,7 @@ export class StoreClosingService {
           COALESCE(s.auto_close_after_minutes, 120) as "autoCloseAfterMinutes"
         FROM store_daily_operations sdo
         JOIN stores s ON s.store_id = sdo.store_id
-        WHERE sdo.operation_date = CURRENT_DATE
+        WHERE sdo.operation_date = (NOW() AT TIME ZONE COALESCE(s.timezone, 'Asia/Kolkata'))::date
           AND sdo.status = 'opened'
           AND s.is_active = TRUE
           AND s.closing_time IS NOT NULL
@@ -449,12 +449,15 @@ export class StoreClosingService {
    * This prevents stores from being stuck in "open" state indefinitely.
    * Same-day closing always remains manual — only reminders are sent.
    *
-   * ⚠️  CAUTION: Uses CURRENT_DATE which is UTC-based in PostgreSQL.
-   * operation_date is stored as the business timezone date (e.g. IST).
-   * Do NOT change the date comparison logic without testing UTC vs IST edge cases.
+   * ⚠️  CAUTION: operation_date is the business timezone date (e.g. IST).
+   * We must compare against the store's timezone-aware "today", NOT CURRENT_DATE (which is UTC).
+   * Using CURRENT_DATE here caused a bug where today's IST records (e.g. '2026-03-10')
+   * were auto-closed because UTC CURRENT_DATE was already '2026-03-11'.
    */
   async closePastUnclosedSessions(): Promise<number> {
     try {
+      // Use store's timezone to determine "today" for each store
+      // Falls back to Asia/Kolkata if no timezone is set
       const result = await this.pool.query(`
         UPDATE store_daily_operations sdo
         SET status = 'closed',
@@ -468,7 +471,7 @@ export class StoreClosingService {
         WHERE s.store_id = sdo.store_id
           AND sdo.status = 'opened'
           AND sdo.closed_at IS NULL
-          AND sdo.operation_date < CURRENT_DATE
+          AND sdo.operation_date < (NOW() AT TIME ZONE COALESCE(s.timezone, 'Asia/Kolkata'))::date
           AND COALESCE(s.auto_close_enabled, TRUE) = TRUE
         RETURNING sdo.store_id, sdo.operation_date, s.store_name
       `);
