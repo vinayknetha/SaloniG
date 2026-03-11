@@ -448,6 +448,10 @@ export class StoreClosingService {
    * Only affects stores where auto_close_enabled is true (per-store setting).
    * This prevents stores from being stuck in "open" state indefinitely.
    * Same-day closing always remains manual — only reminders are sent.
+   *
+   * ⚠️  CAUTION: Uses CURRENT_DATE which is UTC-based in PostgreSQL.
+   * operation_date is stored as the business timezone date (e.g. IST).
+   * Do NOT change the date comparison logic without testing UTC vs IST edge cases.
    */
   async closePastUnclosedSessions(): Promise<number> {
     try {

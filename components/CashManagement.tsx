@@ -2111,7 +2111,7 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                       {gallaData.status === 'opened' && (
                         <button
                           onClick={() => { setOpeningCashInput(String(gallaData.openingCash || '')); setEditingOpeningCash(true); }}
-                          className="p-1 rounded-lg text-slate-500 hover:text-indigo-400 hover:bg-slate-800 transition-colors opacity-0 group-hover:opacity-100"
+                          className="p-1 rounded-lg text-indigo-400 hover:text-indigo-300 hover:bg-slate-800 transition-colors"
                           title="Update opening cash"
                         >
                           <Edit2 className="w-3.5 h-3.5" />

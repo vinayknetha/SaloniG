@@ -3,6 +3,13 @@ import { Pool } from 'pg';
 /**
  * TimezoneService — centralized timezone handling for multi-region support.
  *
+ * ⚠️  CRITICAL: DO NOT MODIFY THIS FILE WITHOUT EXTREME CAUTION.
+ * Timezone logic is deeply coupled with store operations, clock records, cron jobs,
+ * and date comparisons across the entire app. Even small changes here (e.g. switching
+ * between UTC/local dates, changing CURRENT_DATE usage) can silently break store
+ * open/close flows, cause data mismatches, or auto-close stores incorrectly.
+ * If you must change this, test against IST (UTC+5:30) edge cases thoroughly.
+ *
  * Rules:
  *  1. All timestamps stored in DB are UTC (TIMESTAMP WITHOUT TIME ZONE = UTC).
  *  2. "Business date" (today) is derived from the store's configured timezone.
