@@ -18401,26 +18401,15 @@ app.listen(port, '0.0.0.0', () => {
     }
   });
 
-  // Run at midnight to close any past unclosed sessions and orphaned clock records
-  cron.schedule('0 0 * * *', async () => {
-    try {
-      const closedSessions = await storeClosingService.closePastUnclosedSessions();
-      const closedClocks = await storeClosingService.closeOrphanedClockRecords();
-      if (closedSessions > 0 || closedClocks > 0) {
-        console.log(`[Midnight Cleanup] Auto-closed ${closedSessions} sessions, ${closedClocks} orphaned clock records`);
-      }
-    } catch (error) {
-      console.error('[Midnight Cleanup Cron] Error:', error);
-    }
-  });
+  // Midnight auto-close cron DISABLED — stale store records are now handled
+  // during the next-day store open flow (user is prompted with cash carry-forward).
+  // Orphaned clock records are still cleaned up on startup.
+  // cron.schedule('0 0 * * *', async () => { ... });
 
-  // Also run cleanup on startup
-  Promise.all([
-    storeClosingService.closePastUnclosedSessions(),
-    storeClosingService.closeOrphanedClockRecords()
-  ]).then(([closedSessions, closedClocks]) => {
-    if (closedSessions > 0 || closedClocks > 0) {
-      console.log(`[Startup Cleanup] Auto-closed ${closedSessions} sessions, ${closedClocks} orphaned clock records`);
+  // Run orphaned clock record cleanup on startup (store auto-close only via next-day open flow)
+  storeClosingService.closeOrphanedClockRecords().then((closedClocks) => {
+    if (closedClocks > 0) {
+      console.log(`[Startup Cleanup] Auto clocked-out ${closedClocks} orphaned clock records`);
     }
   }).catch(error => {
     console.error('[Startup Cleanup] Error:', error);
@@ -18441,5 +18430,5 @@ app.listen(port, '0.0.0.0', () => {
     }
   });
 
-  console.log('Cron jobs initialized: store closing reminders, scheduled notifications, midnight cleanup, loyalty reminders');
+  console.log('Cron jobs initialized: store closing reminders, scheduled notifications, loyalty reminders');
 });
