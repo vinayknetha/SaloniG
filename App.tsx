@@ -59,12 +59,13 @@ import { StaffPerformanceReport } from './components/StaffPerformanceReport';
 import { ClientDirectory } from './components/ClientDirectory';
 import { VendorDirectory } from './components/VendorDirectory';
 import { StoreInsights } from './components/StoreInsights';
+import { StaffGlance } from './components/StaffGlance';
 import { ShiftSummaryModal } from './components/ShiftSummaryModal';
 import { getDeviceFingerprint } from './src/utils/deviceFingerprint';
 import { hasSkippedPasscodeSetup, saveRecognizedUser, getRecognizedUser, clearRecognizedUser } from './src/utils/passcodePersistence';
 import type { ImpersonationState } from './src/utils/authPersistence';
 
-type ViewMode = 'dashboard' | 'history' | 'activity' | 'work' | 'stores' | 'staff' | 'cash' | 'cashAdvances' | 'storeExpenses' | 'appointments' | 'storeOpen' | 'superadmin' | 'settings' | 'liveTracking' | 'services' | 'servicesCatalog' | 'productsCatalog' | 'products' | 'profile' | 'help' | 'staffDailySummary' | 'paymentReport' | 'ownerDailyReport' | 'expensesReport' | 'staffAdvanceReport' | 'staffPerformanceReport' | 'clientDirectory' | 'vendorDirectory' | 'storeInsights';
+type ViewMode = 'dashboard' | 'history' | 'activity' | 'work' | 'stores' | 'staff' | 'cash' | 'cashAdvances' | 'storeExpenses' | 'appointments' | 'storeOpen' | 'superadmin' | 'settings' | 'liveTracking' | 'services' | 'servicesCatalog' | 'productsCatalog' | 'products' | 'profile' | 'help' | 'staffDailySummary' | 'paymentReport' | 'ownerDailyReport' | 'expensesReport' | 'staffAdvanceReport' | 'staffPerformanceReport' | 'clientDirectory' | 'vendorDirectory' | 'storeInsights' | 'staff-glance';
 type AppMode = 'landing' | 'staff' | 'client' | 'kiosk' | 'register';
 type AuthView = 'login' | 'forgot-password' | 'reset-password' | 'accept-invite' | 'signup';
 
@@ -2830,6 +2831,12 @@ const App: React.FC = () => {
                 businessId={barber.currentUser?.businessId}
                 stores={barber.stores}
                 onBack={() => setViewMode('dashboard')}
+             />
+        ) : viewMode === 'staff-glance' && isOwner ? (
+             <StaffGlance
+                stores={barber.stores}
+                staff={barber.staff}
+                onNavigate={(view) => setViewMode(view as ViewMode)}
              />
         ) : viewMode === 'storeInsights' && isOwner ? (
              <StoreInsights

@@ -22,6 +22,7 @@ import {
   Contact,
   Truck,
   Lightbulb,
+  ScanEye,
 } from 'lucide-react';
 import { Employee, Store } from '../types';
 
@@ -272,6 +273,19 @@ export const OwnerPanel: React.FC<OwnerPanelProps> = ({
       borderColor: 'border-yellow-500/30',
       hoverBorder: 'hover:border-yellow-400/60',
       view: 'storeInsights',
+    },
+    {
+      id: 'staffGlance',
+      label: 'Staff Glance',
+      description: 'Quick staff overview',
+      stat: `Active: ${activeStaffCount}`,
+      icon: ScanEye,
+      color: 'from-teal-600 to-teal-700',
+      iconBg: 'bg-teal-500/20',
+      iconColor: 'text-teal-400',
+      borderColor: 'border-teal-500/30',
+      hoverBorder: 'hover:border-teal-400/60',
+      view: 'staff-glance',
     },
     {
       id: 'appointments',
