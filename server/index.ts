@@ -765,52 +765,23 @@ app.post('/api/auth/login', writeLimiter, validate(loginSchema), async (req, res
         canConfirmClosing = true;
         canViewAllStores = false; // Only own store
         canApproveAdvances = true;
+      } else if (userType === 'manager' || userData.isStoreManager === true) {
+        // user_type=manager OR is_manager flag in staff_store_assignments
+        role = 'Manager';
+        roles = ['Manager', 'Barber'];
+        canOpenStore = true;
+        canCloseStore = true;
+        canViewOpeningCash = true;
+        canApproveAdvances = true;
+        canViewAllStores = false;
+        canConfirmClosing = true;
+      } else if (userType === 'receptionist') {
+        role = 'Receptionist';
+        roles = ['Receptionist'];
       } else {
-        const designation = (userData.designation || '').toLowerCase();
-        const isStoreManager = userData.isStoreManager === true;
-
-        if (designation.includes('owner')) {
-          role = 'Owner';
-          roles = ['Owner', 'Manager', 'Barber'];
-          canOpenStore = true;
-          canCloseStore = true;
-          canViewOpeningCash = true;
-          canApproveAdvances = true;
-          canViewAllStores = true;
-          canConfirmClosing = true;
-        } else if (designation.includes('accountant')) {
-          role = 'Accountant';
-          roles = ['Accountant'];
-          canViewOpeningCash = true;
-          canConfirmClosing = true;
-          canViewAllStores = true;
-          canApproveAdvances = false;
-        } else if (designation.includes('shop') && designation.includes('incharge')) {
-          role = 'ShopIncharge';
-          roles = ['ShopIncharge', 'Manager', 'Barber'];
-          canOpenStore = true;
-          canCloseStore = true;
-          canViewOpeningCash = true;
-          canConfirmClosing = true;
-          canViewAllStores = false;
-          canApproveAdvances = true;
-        } else if (isStoreManager || designation.includes('manager') || designation.includes('incharge')) {
-          // Staff assigned as store manager OR with manager/incharge designation
-          role = 'Manager';
-          roles = ['Manager', 'Barber'];
-          canOpenStore = true;
-          canCloseStore = true;
-          canViewOpeningCash = true;
-          canApproveAdvances = true;
-          canViewAllStores = false;
-          canConfirmClosing = true;
-        } else if (designation.includes('barber') || designation.includes('stylist')) {
-          role = 'Barber';
-          roles = ['Barber'];
-        } else if (designation.includes('receptionist')) {
-          role = 'Receptionist';
-          roles = ['Receptionist'];
-        }
+        // Default: employee/barber
+        role = 'Barber';
+        roles = ['Barber'];
       }
 
       return sendSuccess(res, {
@@ -1081,16 +1052,15 @@ app.post('/api/auth/passcode/verify', writeLimiter, validate(verifyPasscodeSchem
 
     const user = staffResult.rows[0];
     const userType = user.userType || 'employee';
-    const designation = (user.designation || '').toLowerCase();
     const isStoreManager = user.isStoreManager === true;
 
-    // Determine role using same logic as main login
+    // Determine role from user_type + is_manager flag (no designation sniffing)
     let role = 'Barber';
     let roles: string[] = ['Barber'];
     let canOpenStore = user.canOpenStore || false;
     let canCloseStore = user.canCloseStore || false;
 
-    if (userType === 'owner' || designation.includes('owner')) {
+    if (userType === 'owner') {
       role = 'Owner';
       roles = ['Owner', 'Manager', 'Barber'];
       canOpenStore = true;
@@ -1098,25 +1068,25 @@ app.post('/api/auth/passcode/verify', writeLimiter, validate(verifyPasscodeSchem
     } else if (userType === 'superadmin') {
       role = 'SuperAdmin';
       roles = ['SuperAdmin'];
-    } else if (userType === 'accountant' || designation.includes('accountant')) {
+    } else if (userType === 'accountant') {
       role = 'Accountant';
       roles = ['Accountant'];
-    } else if (userType === 'shop_incharge' || (designation.includes('shop') && designation.includes('incharge'))) {
+    } else if (userType === 'shop_incharge') {
       role = 'ShopIncharge';
       roles = ['ShopIncharge', 'Manager', 'Barber'];
       canOpenStore = true;
       canCloseStore = true;
-    } else if (isStoreManager || designation.includes('manager') || designation.includes('incharge')) {
+    } else if (userType === 'manager' || isStoreManager) {
       role = 'Manager';
       roles = ['Manager', 'Barber'];
       canOpenStore = true;
       canCloseStore = true;
-    } else if (designation.includes('barber') || designation.includes('stylist')) {
-      role = 'Barber';
-      roles = ['Barber'];
-    } else if (designation.includes('receptionist')) {
+    } else if (userType === 'receptionist') {
       role = 'Receptionist';
       roles = ['Receptionist'];
+    } else {
+      role = 'Barber';
+      roles = ['Barber'];
     }
 
     sendSuccess(res, {
@@ -2661,6 +2631,7 @@ app.post('/api/superadmin/impersonate', writeLimiter, async (req, res) => {
         s.designation,
         COALESCE(s.can_open_store, FALSE) as "canOpenStore",
         COALESCE(s.can_close_store, FALSE) as "canCloseStore",
+        COALESCE(ssa.is_manager, FALSE) as "isStoreManager",
         COALESCE(ssa.store_id, (SELECT store_id FROM stores WHERE business_id = u.business_id LIMIT 1)) as "storeId",
         COALESCE(st.store_name, (SELECT store_name FROM stores WHERE business_id = u.business_id LIMIT 1)) as "storeName"
       FROM users u
@@ -2674,28 +2645,28 @@ app.post('/api/superadmin/impersonate', writeLimiter, async (req, res) => {
 
     const impersonatedUser = userDetails.rows[0];
 
-    // Determine role from user_type and designation
+    // Determine role from user_type + is_manager flag (no designation sniffing)
     let role = 'Barber';
     let roles = ['Barber'];
 
     if (impersonatedUser.userType === 'owner') {
       role = 'Owner';
       roles = ['Owner', 'Manager', 'Barber'];
-    } else {
-      const designation = (impersonatedUser.designation || '').toLowerCase();
-      if (designation.includes('owner')) {
-        role = 'Owner';
-        roles = ['Owner', 'Manager', 'Barber'];
-      } else if (designation.includes('manager') || designation.includes('incharge')) {
-        role = 'Manager';
-        roles = ['Manager', 'Barber'];
-      } else if (designation.includes('barber') || designation.includes('stylist')) {
-        role = 'Barber';
-        roles = ['Barber'];
-      } else if (designation.includes('receptionist')) {
-        role = 'Receptionist';
-        roles = ['Receptionist'];
-      }
+    } else if (impersonatedUser.userType === 'superadmin') {
+      role = 'SuperAdmin';
+      roles = ['SuperAdmin'];
+    } else if (impersonatedUser.userType === 'accountant') {
+      role = 'Accountant';
+      roles = ['Accountant'];
+    } else if (impersonatedUser.userType === 'shop_incharge') {
+      role = 'ShopIncharge';
+      roles = ['ShopIncharge', 'Manager', 'Barber'];
+    } else if (impersonatedUser.userType === 'manager' || impersonatedUser.isStoreManager === true) {
+      role = 'Manager';
+      roles = ['Manager', 'Barber'];
+    } else if (impersonatedUser.userType === 'receptionist') {
+      role = 'Receptionist';
+      roles = ['Receptionist'];
     }
 
     sendSuccess(res, {
@@ -7628,6 +7599,92 @@ app.put('/api/staff/:id', async (req, res) => {
   }
 });
 
+// Add a secondary/floating store assignment (does NOT deactivate existing assignments)
+app.post('/api/staff/:id/store-assignments', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { storeId, assignmentType, businessId } = req.body;
+
+    if (!id || !isValidUUID(id)) {
+      return sendBadRequest(res, 'Invalid staff ID format');
+    }
+    if (!storeId || !isValidUUID(storeId)) {
+      return sendBadRequest(res, 'storeId is required and must be a valid UUID');
+    }
+    if (!businessId || !isValidUUID(businessId)) {
+      return sendBadRequest(res, 'businessId is required');
+    }
+
+    const validTypes = ['primary', 'secondary', 'floating', 'temporary'];
+    const type = validTypes.includes(assignmentType) ? assignmentType : 'secondary';
+
+    // Verify staff belongs to business
+    const staffCheck = await pool.query(
+      'SELECT staff_id FROM staff WHERE staff_id = $1 AND business_id = $2 AND is_deleted = false',
+      [id, businessId]
+    );
+    if (staffCheck.rows.length === 0) {
+      return sendNotFound(res, 'Staff');
+    }
+
+    // Verify store belongs to same business
+    const storeCheck = await pool.query(
+      'SELECT store_id, store_name FROM stores WHERE store_id = $1 AND business_id = $2 AND is_deleted = false',
+      [storeId, businessId]
+    );
+    if (storeCheck.rows.length === 0) {
+      return sendNotFound(res, 'Store');
+    }
+
+    // Insert assignment (upsert on conflict)
+    const result = await pool.query(`
+      INSERT INTO staff_store_assignments (staff_id, store_id, assignment_type, is_primary, status, effective_from)
+      VALUES ($1, $2, $3, $4, 'active', CURRENT_DATE)
+      ON CONFLICT (staff_id, store_id, effective_from)
+      DO UPDATE SET assignment_type = $3, status = 'active', updated_at = NOW()
+      RETURNING assignment_id, staff_id, store_id, assignment_type, is_primary
+    `, [id, storeId, type, type === 'primary']);
+
+    sendCreated(res, {
+      ...result.rows[0],
+      storeName: storeCheck.rows[0].store_name
+    }, `Staff assigned to ${storeCheck.rows[0].store_name} as ${type}`);
+  } catch (error) {
+    console.error('Error adding store assignment:', error);
+    sendInternalError(res, 'Failed to add store assignment');
+  }
+});
+
+// Remove a store assignment
+app.delete('/api/staff/:id/store-assignments/:storeId', async (req, res) => {
+  try {
+    const { id, storeId } = req.params;
+
+    if (!id || !isValidUUID(id) || !storeId || !isValidUUID(storeId)) {
+      return sendBadRequest(res, 'Invalid ID format');
+    }
+
+    // Don't allow removing the last active assignment
+    const countResult = await pool.query(
+      "SELECT COUNT(*) as cnt FROM staff_store_assignments WHERE staff_id = $1 AND status = 'active'",
+      [id]
+    );
+    if (parseInt(countResult.rows[0].cnt) <= 1) {
+      return sendBadRequest(res, 'Cannot remove the last store assignment. Staff must be assigned to at least one store.');
+    }
+
+    await pool.query(
+      "UPDATE staff_store_assignments SET status = 'inactive', updated_at = NOW() WHERE staff_id = $1 AND store_id = $2 AND status = 'active'",
+      [id, storeId]
+    );
+
+    sendSuccess(res, { staffId: id, storeId }, 'Store assignment removed');
+  } catch (error) {
+    console.error('Error removing store assignment:', error);
+    sendInternalError(res, 'Failed to remove store assignment');
+  }
+});
+
 app.put('/api/staff/:id/store-assignment', async (req, res) => {
   try {
     // Validate params
@@ -7699,6 +7756,15 @@ app.put('/api/staff/:id/store-assignment', async (req, res) => {
        WHERE staff_id = $2 AND status = 'active'`,
       [storeId || null, id]
     );
+
+    // Move pending cash requests to new store so they appear under the correct store
+    if (storeId) {
+      await pool.query(
+        `UPDATE cash_requests SET store_id = $1
+         WHERE requester_id = $2 AND UPPER(status) = 'PENDING'`,
+        [storeId, id]
+      );
+    }
 
     res.json({ success: true, data: { staffId: id, storeId: storeId || null }, message: 'Store assignment updated successfully' });
   } catch (error) {

@@ -37,8 +37,10 @@ BEGIN
       AND (to_timestamp(cr.request_date / 1000) AT TIME ZONE 'UTC' AT TIME ZONE p_timezone)::date
           BETWEEN p_start_date AND p_end_date
       AND (p_store_id IS NULL
-           OR cr.store_id = p_store_id
-           OR cr.requester_id IN (SELECT staff_id FROM staff WHERE primary_store_id = p_store_id AND is_deleted = false))
+           OR cr.requester_id IN (
+             SELECT ssa.staff_id FROM staff_store_assignments ssa
+             WHERE ssa.store_id = p_store_id AND ssa.status = 'active'
+           ))
       AND cr.is_deleted = false
   ),
   totals AS (
