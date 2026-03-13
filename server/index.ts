@@ -651,6 +651,26 @@ const validateBusinessId = async (businessId: string, res: express.Response): Pr
 };
 
 // ============================================================================
+// HELPER: Resolve staff member's current assigned store
+// After a store transfer, the frontend may still send the old storeId.
+// This helper returns the staff's active primary assignment store if one exists.
+// ============================================================================
+async function resolveStaffStore(staffId: string, fallbackStoreId: string): Promise<string> {
+  try {
+    const result = await pool.query(
+      `SELECT store_id FROM staff_store_assignments
+       WHERE staff_id = $1 AND status = 'active' AND assignment_type = 'primary'
+       ORDER BY updated_at DESC LIMIT 1`,
+      [staffId]
+    );
+    if (result.rows.length > 0) {
+      return result.rows[0].store_id;
+    }
+  } catch { /* fallback */ }
+  return fallbackStoreId;
+}
+
+// ============================================================================
 // DEBUG TEST ENDPOINT
 // ============================================================================
 app.get('/api/test-db', async (req, res) => {
@@ -4503,18 +4523,10 @@ app.post('/api/service-history', async (req, res) => {
       return res.status(400).json({ error: 'businessId is required' });
     }
 
-    // Override storeId with the employee's current working store from clock record
+    // Override storeId with the employee's current assigned store (handles post-transfer stale storeId)
     let storeId = requestedStoreId;
     if (employeeId) {
-      const clockCheck = await pool.query(
-        `SELECT current_working_store_id FROM employee_clock_records
-         WHERE staff_id = $1 AND status = 'clocked_in' AND clock_out_time IS NULL
-         LIMIT 1`,
-        [employeeId]
-      );
-      if (clockCheck.rows.length > 0 && clockCheck.rows[0].current_working_store_id) {
-        storeId = clockCheck.rows[0].current_working_store_id;
-      }
+      storeId = await resolveStaffStore(employeeId, storeId);
     }
 
     // Validate storeId belongs to businessId
@@ -6465,11 +6477,14 @@ app.get('/api/cash-requests', async (req, res) => {
 
 app.post('/api/cash-requests', async (req, res) => {
   try {
-    const { requesterId, requesterName, requesterRole, storeId, amount, reason, businessId } = req.body;
+    const { requesterId, requesterName, requesterRole, storeId: requestedStoreId, amount, reason, businessId } = req.body;
 
     if (!businessId) {
       return res.status(400).json({ error: 'businessId is required' });
     }
+
+    // Resolve to staff's current assigned store (handles post-transfer stale storeId)
+    const storeId = requesterId ? await resolveStaffStore(requesterId, requestedStoreId) : requestedStoreId;
 
     // Validate storeId belongs to businessId
     if (storeId) {
@@ -6779,11 +6794,14 @@ app.get('/api/cash-ops', async (req, res) => {
 
 app.post('/api/cash-ops', async (req, res) => {
   try {
-    const { storeId, type, category, amount, description, recordedBy, businessId, categoryId, subCategoryId } = req.body;
+    const { storeId: requestedStoreId, type, category, amount, description, recordedBy, businessId, categoryId, subCategoryId } = req.body;
 
     if (!businessId) {
       return res.status(400).json({ error: 'businessId is required' });
     }
+
+    // Resolve to staff's current assigned store (handles post-transfer stale storeId)
+    const storeId = recordedBy ? await resolveStaffStore(recordedBy, requestedStoreId) : requestedStoreId;
 
     // Validate storeId belongs to businessId
     if (storeId) {
@@ -13094,11 +13112,14 @@ app.get('/api/location/session/:staffId', async (req, res) => {
 app.post('/api/location/session/start/:staffId', writeLimiter, validate(startTrackingSchema), async (req, res) => {
   try {
     const { staffId } = req.params;
-    const { storeId, reason, clockRecordId, scheduledShiftStart } = req.body;
-    
+    const { storeId: requestedStoreId, reason, clockRecordId, scheduledShiftStart } = req.body;
+
     if (!isValidUUID(staffId)) {
       return sendBadRequest(res, 'Invalid staff ID');
     }
+
+    // Resolve to staff's current assigned store
+    const storeId = await resolveStaffStore(staffId, requestedStoreId);
 
     const session = await locationTrackingService.startTrackingSession(
       staffId,
@@ -15545,7 +15566,8 @@ app.get('/api/clock/history/:staffId', async (req, res) => {
 // Clock in
 app.post('/api/clock/in', writeLimiter, async (req, res) => {
   try {
-    const { staffId, storeId, latitude, longitude, accuracy, method } = req.body;
+    const { staffId, storeId: requestedStoreId, latitude, longitude, accuracy, method } = req.body;
+    let storeId = requestedStoreId;
 
     if (!staffId || !storeId) {
       return sendBadRequest(res, 'Staff ID and Store ID are required');
@@ -15554,6 +15576,9 @@ app.post('/api/clock/in', writeLimiter, async (req, res) => {
     if (!isValidUUID(staffId) || !isValidUUID(storeId)) {
       return sendBadRequest(res, 'Invalid Staff ID or Store ID format');
     }
+
+    // Resolve to staff's current assigned store (handles post-transfer stale storeId)
+    storeId = await resolveStaffStore(staffId, storeId);
 
     // Get store timezone and business ID via timezone service
     const storeInfoResult = await pool.query(`

@@ -68,6 +68,7 @@ export const CashManagement: React.FC<CashManagementProps> = ({
   const [history, setHistory] = useState<ActiveSession[]>([]);
   const [openingBalance, setOpeningBalance] = useState<number>(0);
   const [storeOpeningBalances, setStoreOpeningBalances] = useState<Record<string, number>>({});
+  const [storeExpectedBalances, setStoreExpectedBalances] = useState<Record<string, number>>({});
 
   // Modal States
   const [isRequestModalOpen, setIsRequestModalOpen] = useState(false);
@@ -263,18 +264,20 @@ export const CashManagement: React.FC<CashManagementProps> = ({
 
   // Fetch per-store opening balances for aggregate view
   useEffect(() => {
-    if (!showAggregate) { setStoreOpeningBalances({}); return; }
+    if (!showAggregate) { setStoreOpeningBalances({}); setStoreExpectedBalances({}); return; }
     const fetchAll = async () => {
       const dateStr = `${selectedDate.getFullYear()}-${String(selectedDate.getMonth() + 1).padStart(2, '0')}-${String(selectedDate.getDate()).padStart(2, '0')}`;
       const balances: Record<string, number> = {};
+      const expected: Record<string, number> = {};
       await Promise.all(stores.filter(s => s.isActive).map(async (store) => {
         const sid = store.storeId || store.id;
         try {
           const res = await fetch(`/api/store-operations/expected-balance/${sid}?date=${dateStr}`);
-          if (res.ok) { const d = await res.json(); balances[sid] = d.openingCash || 0; }
+          if (res.ok) { const d = await res.json(); balances[sid] = d.openingCash || 0; expected[sid] = d.expectedBalance || 0; }
         } catch { /* ignore */ }
       }));
       setStoreOpeningBalances(balances);
+      setStoreExpectedBalances(expected);
     };
     fetchAll();
   }, [showAggregate, stores, selectedDate]);
@@ -985,7 +988,7 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                const storeSessions = dailyHistory.filter(h => h.storeId === storeUUID);
                // Simple totals for grid preview
                const stTotal = storeSessions.reduce((acc, s) => acc + s.totalAmount + (s.tipAmount || 0), 0);
-               const stDrawer = storeDrawerBalances[storeUUID];
+               const stDrawer = storeExpectedBalances[storeUUID] ?? storeDrawerBalances[storeUUID];
                
                return (
                   <button 
