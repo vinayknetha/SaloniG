@@ -7030,6 +7030,7 @@ app.get('/api/staff', async (req, res) => {
              u.profile_photo_url as "profileImage",
              COALESCE(s.can_open_store, FALSE) as "canOpenStore",
              COALESCE(s.can_close_store, FALSE) as "canCloseStore",
+             s.cash_advance_limit as "cashAdvanceLimit",
              eb.advance_balance as "advanceBalance", eb.commission_pending as "commissionPending",
              eb.tips_pending as "tipsPending", eb.net_balance as "netBalance",
              (SELECT json_agg(json_build_object(
@@ -7083,6 +7084,7 @@ app.get('/api/staff', async (req, res) => {
         hourlyRate: row.hourlyRate ? parseFloat(row.hourlyRate) : null,
         dailyRate: row.dailyRate ? parseFloat(row.dailyRate) : null,
         commissionPercentage: row.commissionPercentage ? parseFloat(row.commissionPercentage) : null,
+        cashAdvanceLimit: row.cashAdvanceLimit ? parseFloat(row.cashAdvanceLimit) : null,
         rating: row.rating ? parseFloat(row.rating) : null,
         advanceBalance: row.advanceBalance ? parseFloat(row.advanceBalance) : 0,
         commissionPending: row.commissionPending ? parseFloat(row.commissionPending) : 0,
@@ -7130,6 +7132,7 @@ app.get('/api/staff/:id', async (req, res) => {
              u.profile_photo_url as "profileImage",
              COALESCE(s.can_open_store, FALSE) as "canOpenStore",
              COALESCE(s.can_close_store, FALSE) as "canCloseStore",
+             s.cash_advance_limit as "cashAdvanceLimit",
              eb.advance_balance as "advanceBalance", eb.commission_pending as "commissionPending",
              eb.tips_pending as "tipsPending", eb.net_balance as "netBalance",
              (SELECT json_agg(json_build_object(
@@ -7268,7 +7271,7 @@ app.post('/api/staff', async (req, res) => {
       commissionType, commissionTarget, commissionRateAboveTarget, commissionRateBelowTarget,
       revenueSharePercentage, tipEligible, tipPoolParticipant, bankName, bankAccountNumber, bankIfscCode,
       bankAccountHolderName, resumeUrl, idProofUrl, addressProofUrl, photoUrl, status, primaryStoreId,
-      businessId, password, canOpenStore, canCloseStore
+      businessId, password, canOpenStore, canCloseStore, cashAdvanceLimit
     } = req.body;
 
     if (!firstName || !lastName) {
@@ -7371,11 +7374,11 @@ app.post('/api/staff', async (req, res) => {
         commission_rate_below_target, revenue_share_percentage,
         tip_eligible, tip_pool_participant, bank_name,
         bank_account_number, bank_ifsc_code, bank_account_holder_name, resume_url, id_proof_url,
-        address_proof_url, photo_url, status, can_open_store, can_close_store
+        address_proof_url, photo_url, status, can_open_store, can_close_store, cash_advance_limit
       ) VALUES (
         $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20,
         $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35, $36, $37, $38,
-        $39, $40, $41, $42
+        $39, $40, $41, $42, $43
       ) RETURNING staff_id as id, employee_code as "employeeCode"`,
       [
         userId, businessId, employeeCode || `SM-STF-${Date.now().toString().slice(-6)}`,
@@ -7393,7 +7396,7 @@ app.post('/api/staff', async (req, res) => {
         tipEligible ?? true, tipPoolParticipant ?? false, bankName || null,
         bankAccountNumber || null, bankIfscCode || null, bankAccountHolderName || null,
         resumeUrl || null, idProofUrl || null, addressProofUrl || null, photoUrl || null,
-        status || 'active', canOpenStore ?? true, canCloseStore ?? true
+        status || 'active', canOpenStore ?? true, canCloseStore ?? true, cashAdvanceLimit || null
       ]
     );
 
@@ -7456,7 +7459,7 @@ app.put('/api/staff/:id', async (req, res) => {
       commissionType, commissionTarget, commissionRateAboveTarget, commissionRateBelowTarget,
       revenueSharePercentage, tipEligible, tipPoolParticipant, bankName, bankAccountNumber, bankIfscCode,
       bankAccountHolderName, resumeUrl, idProofUrl, addressProofUrl, photoUrl, status, primaryStoreId,
-      canOpenStore, canCloseStore, businessId
+      canOpenStore, canCloseStore, businessId, cashAdvanceLimit
     } = req.body;
 
     if (!businessId) {
@@ -7525,8 +7528,8 @@ app.put('/api/staff/:id', async (req, res) => {
           tip_eligible = $27, tip_pool_participant = $28, bank_name = $29, bank_account_number = $30,
           bank_ifsc_code = $31, bank_account_holder_name = $32, resume_url = $33, id_proof_url = $34,
           address_proof_url = $35, photo_url = $36, status = $37, can_open_store = $38, can_close_store = $39,
-          updated_at = CURRENT_TIMESTAMP
-         WHERE staff_id = $40`,
+          cash_advance_limit = $40, updated_at = CURRENT_TIMESTAMP
+         WHERE staff_id = $41`,
         [
           designation || null, department || 'hair', employmentType || 'full_time',
           hireDate || null, confirmationDate || null, probationEndDate || null, terminationDate || null,
@@ -7541,7 +7544,7 @@ app.put('/api/staff/:id', async (req, res) => {
           tipEligible ?? true, tipPoolParticipant ?? false, bankName || null,
           bankAccountNumber || null, bankIfscCode || null, bankAccountHolderName || null,
           resumeUrl || null, idProofUrl || null, addressProofUrl || null, photoUrl || null,
-          status || 'active', canOpenStore ?? false, canCloseStore ?? false, id
+          status || 'active', canOpenStore ?? false, canCloseStore ?? false, cashAdvanceLimit || null, id
         ]
       );
     }
