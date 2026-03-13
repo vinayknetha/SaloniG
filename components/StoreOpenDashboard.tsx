@@ -1023,7 +1023,7 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
                         </span>
                       </div>
 
-                      {/* Day Details - Open/Close Times and View Button */}
+                      {/* Day Details - Open/Close Times, Cash and View Button */}
                       {!day.isFuture && day.status !== 'not_opened' && (
                         <div className="space-y-1.5 text-[10px]">
                           <div>
@@ -1031,13 +1031,22 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
                             <div className="text-white font-medium truncate">
                               {formatTimeShort(day.openedAt)}
                             </div>
+                            {day.openingCash != null && (
+                              <div className="text-emerald-400 font-bold">₹{Number(day.openingCash).toLocaleString('en-IN')}</div>
+                            )}
                           </div>
                           <div>
                             <div className="text-slate-500 uppercase tracking-wide">Close</div>
                             <div className="text-white font-medium truncate">
                               {day.status === 'closed' ? formatTimeShort(day.closedAt) : '-'}
                             </div>
+                            {day.status === 'closed' && day.closingCash != null && (
+                              <div className="text-amber-400 font-bold">₹{Number(day.closingCash).toLocaleString('en-IN')}</div>
+                            )}
                           </div>
+                          {day.autoClosed && (
+                            <div className="text-amber-500 text-[9px] font-medium">Auto-closed</div>
+                          )}
                           <button
                             onClick={() => setSelectedDayView({ storeId, day })}
                             className="w-full mt-1 py-1 bg-indigo-600 hover:bg-indigo-500 text-white text-[10px] font-bold rounded transition-colors"
