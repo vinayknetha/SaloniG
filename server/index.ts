@@ -10412,8 +10412,19 @@ app.get('/api/store-operations/expected-balance/:storeId', async (req, res) => {
     if (dateParam && /^\d{4}-\d{2}-\d{2}$/.test(dateParam)) {
       today = dateParam;
     } else {
-      const bizDate = await timezoneService.getBusinessDateAndNow(storeId);
-      today = bizDate.today;
+      // If store is currently open from a previous day, use that operation date
+      const openOp = await pool.query(
+        `SELECT operation_date FROM store_daily_operations
+         WHERE store_id = $1 AND status = 'opened' AND closed_at IS NULL
+         ORDER BY operation_date DESC LIMIT 1`,
+        [storeId]
+      );
+      if (openOp.rows.length > 0) {
+        today = openOp.rows[0].operation_date.toISOString().split('T')[0];
+      } else {
+        const bizDate = await timezoneService.getBusinessDateAndNow(storeId);
+        today = bizDate.today;
+      }
     }
     // Get business timezone for date-aware queries
     const storeRow = await pool.query('SELECT business_id FROM stores WHERE store_id = $1', [storeId]);

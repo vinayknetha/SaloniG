@@ -190,7 +190,7 @@ export const CashManagement: React.FC<CashManagementProps> = ({
     const fetchSessions = async () => {
       try {
         const dateStr = `${selectedDate.getFullYear()}-${String(selectedDate.getMonth() + 1).padStart(2, '0')}-${String(selectedDate.getDate()).padStart(2, '0')}`;
-        const params = new URLSearchParams({ limit: '100', date: dateStr });
+        const params = new URLSearchParams({ limit: '500', date: dateStr });
         if (currentUser.businessId) params.set('businessId', currentUser.businessId);
         const response = await fetch(`/api/service-history?${params}`);
         if (!response.ok) {
