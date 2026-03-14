@@ -6823,7 +6823,9 @@ app.post('/api/cash-ops', async (req, res) => {
     }
 
     const dateTimestamp = Date.now();
-    const dateForDb = new Date().toISOString().split('T')[0]; // Format as YYYY-MM-DD for DATE column
+    // Use store's business date (IST-aware) to avoid UTC/IST date mismatch near midnight
+    const bizDate = storeId ? await timezoneService.getBusinessDateAndNow(storeId) : null;
+    const dateForDb = bizDate ? bizDate.today : new Date().toISOString().split('T')[0];
 
     // Let the database auto-generate the id (SERIAL)
     // operation_type is NOT NULL, so set it same as type
