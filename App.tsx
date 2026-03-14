@@ -1950,7 +1950,9 @@ const App: React.FC = () => {
           endTime,
           totalAmount: discountData?.discountAmount ? (completedSession.totalAmount || 0) - discountData.discountAmount : (completedSession.totalAmount || 0),
           tipAmount: completedSession.tipAmount || 0,
-          paymentMethod: completedSession.paymentMethod || method,
+          paymentMethod: completedSession.splitPayments
+            ? (Object.entries(completedSession.splitPayments).filter(([_, v]) => (v as number) > 0).sort((a, b) => (b[1] as number) - (a[1] as number))[0]?.[0] || method)
+            : (completedSession.paymentMethod || method),
           sessionType: completedSession.type || 'walk-in',
           storeId: barber.currentUser?.storeId || '',
           employeeId: barber.currentUser?.id || '',
@@ -1997,8 +1999,12 @@ const App: React.FC = () => {
               staffId: barber.currentUser?.staffId || barber.currentUser?.id,
               staffName: barber.currentUser?.name || '',
               receiptNumber: `RCP-${Date.now()}`,
-              amount: completedSession.totalAmount || 0,
-              paymentMethod: completedSession.paymentMethod || method || 'CASH',
+              amount: discountData?.discountAmount
+                ? (completedSession.totalAmount || 0) - discountData.discountAmount
+                : (completedSession.totalAmount || 0),
+              paymentMethod: completedSession.splitPayments
+                ? 'SPLIT'
+                : (completedSession.paymentMethod || method || 'CASH'),
               rewardsPoints: 0,
               services: receiptServices,
               gstSkipped: gstSkipped || false,

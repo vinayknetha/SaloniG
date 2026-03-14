@@ -763,7 +763,18 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
     
     // Now complete the session
     if (pendingFinalClient) {
-      onCompleteSession(PaymentMethod.CASH, sendReview, pendingFinalClient, gstSkipped, hasActiveDiscount ? { discountPercentage: discountPercent, discountAmount, discountReason } : undefined);
+      // Determine actual payment method from split payments
+      const paidMethods = Object.entries(payments).filter(([_, amt]) => (amt as number) > 0);
+      let resolvedMethod: PaymentMethod;
+      if (paidMethods.length === 1) {
+        resolvedMethod = paidMethods[0][0] as PaymentMethod;
+      } else if (paidMethods.length > 1) {
+        // Multiple methods — pick the one with highest amount as primary; splitPayments carries the breakdown
+        resolvedMethod = paidMethods.sort((a, b) => (b[1] as number) - (a[1] as number))[0][0] as PaymentMethod;
+      } else {
+        resolvedMethod = PaymentMethod.CASH;
+      }
+      onCompleteSession(resolvedMethod, sendReview, pendingFinalClient, gstSkipped, hasActiveDiscount ? { discountPercentage: discountPercent, discountAmount, discountReason } : undefined);
       setPendingFinalClient(null);
     }
   };
