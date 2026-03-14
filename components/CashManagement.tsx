@@ -1158,6 +1158,39 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                 </div>
              </div>
 
+             {/* Staff summary bar when a specific barber is filtered */}
+             {(isOwner || isManager) && filterBarber !== 'all' && (() => {
+               const staffTxns = filteredTransactions.filter(t => t.type === 'session');
+               const staffSessions = staffTxns.length;
+               const staffTotal = staffTxns.reduce((sum, t) => sum + t.amount, 0);
+               const staffDiscount = staffTxns.reduce((sum, t) => {
+                 const s = t.originalData as ActiveSession;
+                 return sum + (s.discountAmount || 0);
+               }, 0);
+               const staffRunning = filteredTransactions.reduce((sum, t) => t.isOutflow ? sum - t.amount : sum + t.amount, 0);
+               return (
+                 <div className="px-4 sm:px-6 py-3 border-b border-slate-700/50 bg-indigo-500/5">
+                   <div className="flex flex-wrap gap-3 items-center">
+                     <span className="text-xs font-black text-indigo-400 uppercase tracking-wider">{filterBarber}</span>
+                     <span className="inline-flex items-center gap-1.5 text-[11px] font-bold bg-slate-800 text-white px-3 py-1.5 rounded-lg border border-slate-700">
+                       Sessions: <span className="text-indigo-400">{staffSessions}</span>
+                     </span>
+                     <span className="inline-flex items-center gap-1.5 text-[11px] font-bold bg-slate-800 text-white px-3 py-1.5 rounded-lg border border-slate-700">
+                       Total: <span className="text-green-400">{formatCurrency(staffTotal)}</span>
+                     </span>
+                     {staffDiscount > 0 && (
+                       <span className="inline-flex items-center gap-1.5 text-[11px] font-bold bg-slate-800 text-white px-3 py-1.5 rounded-lg border border-slate-700">
+                         Discount: <span className="text-rose-400">-{formatCurrency(staffDiscount)}</span>
+                       </span>
+                     )}
+                     <span className="inline-flex items-center gap-1.5 text-[11px] font-bold bg-slate-800 text-white px-3 py-1.5 rounded-lg border border-slate-700">
+                       Net: <span className={staffRunning >= 0 ? 'text-green-400' : 'text-red-400'}>{formatCurrency(staffRunning)}</span>
+                     </span>
+                   </div>
+                 </div>
+               );
+             })()}
+
              {/* Quick stats pills (hourly mode only) */}
              {viewMode === 'hourly' && hourlyStats && (
                <div className="px-4 sm:px-6 py-3 border-b border-slate-700/50 flex flex-col sm:flex-row gap-2">
