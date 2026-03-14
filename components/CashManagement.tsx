@@ -135,7 +135,7 @@ export const CashManagement: React.FC<CashManagementProps> = ({
     }
   };
 
-  const [requestForm, setRequestForm] = useState({ amount: '', reason: '' });
+  const [requestForm, setRequestForm] = useState({ amount: '', reason: '', storeId: '' });
   const [opForm, setOpForm] = useState({ type: 'OUT' as 'IN' | 'OUT', category: '', amount: '', description: '', categoryId: '', subCategoryId: '' });
 
   // Edit expense modal state
@@ -881,14 +881,14 @@ export const CashManagement: React.FC<CashManagementProps> = ({
       requesterId: currentUser.id,
       requesterName: currentUser.name,
       requesterRole: currentUser.role,
-      storeId: currentUser.storeId || 'st1',
+      storeId: requestForm.storeId || effectiveStoreId || currentUser.storeId || 'st1',
       amount: amount,
       reason: requestForm.reason,
       status: 'PENDING',
       requestDate: Date.now()
     });
     setIsRequestModalOpen(false);
-    setRequestForm({ amount: '', reason: '' });
+    setRequestForm({ amount: '', reason: '', storeId: '' });
   };
 
   const submitOp = (e: React.FormEvent) => {
@@ -1405,14 +1405,12 @@ export const CashManagement: React.FC<CashManagementProps> = ({
 
                   {req.status === 'PENDING' && (canApproveAdvances || isOwner) ? (
                      <div className="mt-auto pt-3 flex gap-2">
-                        {!isSelfRequest && (
-                           <button
+                        <button
                               onClick={() => onProcessRequest(req.id, 'REJECTED')}
                               className="flex-1 py-2 bg-slate-700 hover:bg-red-500/20 hover:text-red-400 text-slate-300 rounded-xl font-bold text-xs"
                            >
                               {t('advances.reject')}
                            </button>
-                        )}
                         {canApprove ? (
                            <button
                               onClick={() => onProcessRequest(req.id, 'APPROVED')}
@@ -2270,6 +2268,22 @@ export const CashManagement: React.FC<CashManagementProps> = ({
              )}
 
              <form onSubmit={submitRequest} className="space-y-4">
+                {(isOwner || canViewAllStores) && stores.filter(s => s.isActive).length > 1 && (
+                <div>
+                   <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Store</label>
+                   <select
+                     required
+                     value={requestForm.storeId}
+                     onChange={e => setRequestForm({...requestForm, storeId: e.target.value})}
+                     className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none appearance-none"
+                   >
+                     <option value="">Select store...</option>
+                     {stores.filter(s => s.isActive).map(store => (
+                       <option key={store.storeId || store.id} value={store.storeId || store.id}>{store.name}</option>
+                     ))}
+                   </select>
+                </div>
+                )}
                 <div>
                    <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">{t('advances.amountLabel')}</label>
                    <input type="number" required min="1" onKeyDown={(e) => ['-', 'e'].includes(e.key) && e.preventDefault()} value={requestForm.amount} onChange={e=>setRequestForm({...requestForm, amount: e.target.value})} className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none text-lg font-mono" placeholder="0.00" />
