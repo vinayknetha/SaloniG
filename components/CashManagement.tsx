@@ -1208,7 +1208,7 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                  </thead>
                  <tbody className="divide-y divide-slate-700/50">
                    {sortedTransactions.length === 0 ? (
-                      <tr><td colSpan={7 + (totals.tips > 0 ? 1 : 0)} className="px-6 py-12 text-center text-slate-500 italic">{t('labels.noTransactions')}</td></tr>
+                      <tr><td colSpan={8 + (totals.tips > 0 ? 1 : 0)} className="px-6 py-12 text-center text-slate-500 italic">{t('labels.noTransactions')}</td></tr>
                    ) : viewMode === 'flat' ? (
                       sortedTransactions.map(txn => {
                         const time = new Date(txn.time).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit', timeZone: tz});
@@ -1252,6 +1252,11 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                             <td className={`px-6 py-4 text-right font-mono font-bold ${txn.isOutflow ? 'text-red-400' : 'text-green-400'}`}>
                               {txn.isOutflow ? '-' : '+'}{formatCurrency(txn.amount)}
                             </td>
+                            <td className="px-6 py-4 text-right font-mono font-bold text-rose-400">
+                              {session && (session.discountAmount || 0) > 0
+                                ? <span>-{formatCurrency(session.discountAmount || 0)}</span>
+                                : <span className="text-slate-600">-</span>}
+                            </td>
                             {totals.tips > 0 && (
                               <td className="px-6 py-4 text-right font-mono font-bold text-amber-400">
                                 {session && (session.tipAmount || 0) > 0 ? formatCurrency(session.tipAmount || 0) : <span className="text-slate-600">-</span>}
@@ -1275,7 +1280,7 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                       /* Hourly grouped view */
                       hourlyGroups.map(group => {
                         const isCollapsed = collapsedHours.has(group.key);
-                        const colCount = 5 + (isOwner || isManager ? 1 : 0) + (totals.tips > 0 ? 1 : 0);
+                        const colCount = 6 + (isOwner || isManager ? 1 : 0) + (totals.tips > 0 ? 1 : 0);
                         return (
                           <React.Fragment key={`hour-${group.key}`}>
                             {/* Hour group header */}
