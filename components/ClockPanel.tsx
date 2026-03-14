@@ -34,6 +34,8 @@ export const ClockPanel: React.FC<ClockPanelProps> = ({ state, onClockIn, onCloc
   const assignedStores: StoreAssignment[] = state.currentUser?.stores || [];
   const hasMultipleStores = assignedStores.length > 1;
   const hasActiveSession = !!state.activeSession;
+  const hasParkedSessions = state.parkedSessions?.length > 0;
+  const hasAnySessions = hasActiveSession || hasParkedSessions;
 
   // Handle geofence exit
   const handleGeofenceExit = useCallback((status: GeofenceStatus) => {
@@ -137,8 +139,8 @@ export const ClockPanel: React.FC<ClockPanelProps> = ({ state, onClockIn, onCloc
   const handleBreakClick = (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    if (state.activeSession) {
-      toast.warning(t('warnings.sessionActive'), t('warnings.cannotBreakWithSession'));
+    if (hasAnySessions) {
+      toast.warning(t('warnings.sessionActive'), hasParkedSessions ? 'Complete or cancel all parked sessions first.' : t('warnings.cannotBreakWithSession'));
       return;
     }
     onToggleBreak();
@@ -147,8 +149,8 @@ export const ClockPanel: React.FC<ClockPanelProps> = ({ state, onClockIn, onCloc
   const handleClockOutClick = (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    if (state.activeSession) {
-      toast.warning(t('warnings.sessionActive'), t('warnings.cannotClockOutWithSession'));
+    if (hasAnySessions) {
+      toast.warning(t('warnings.sessionActive'), hasParkedSessions ? 'Complete or cancel all active and parked sessions first.' : t('warnings.cannotClockOutWithSession'));
       return;
     }
     onClockOut();
@@ -310,7 +312,7 @@ export const ClockPanel: React.FC<ClockPanelProps> = ({ state, onClockIn, onCloc
           onClick={handleBreakClick}
           type="button"
           className={`flex-1 md:flex-none flex items-center justify-center gap-2 px-4 sm:px-6 py-3 sm:py-4 rounded-2xl font-black transition-all text-xs sm:text-sm shadow-lg whitespace-nowrap ${
-            state.activeSession ? 'opacity-50 cursor-not-allowed' : ''
+            hasAnySessions ? 'opacity-50 cursor-not-allowed' : ''
           } ${
             state.status === BarberStatus.ON_BREAK
             ? 'bg-green-600 hover:bg-green-500 text-white shadow-green-600/20'
@@ -324,7 +326,7 @@ export const ClockPanel: React.FC<ClockPanelProps> = ({ state, onClockIn, onCloc
           onClick={handleClockOutClick}
           type="button"
           className={`flex-1 md:flex-none flex items-center justify-center gap-2 px-4 sm:px-6 py-3 sm:py-4 bg-red-600/10 hover:bg-red-600 text-red-500 hover:text-white rounded-2xl font-black transition-all text-xs sm:text-sm border border-red-500/20 whitespace-nowrap ${
-             state.activeSession ? 'opacity-50 cursor-not-allowed' : ''
+             hasAnySessions ? 'opacity-50 cursor-not-allowed' : ''
           }`}
         >
           <LogOut className="w-4 h-4" /> {t('clock.clockOut')}

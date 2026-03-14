@@ -64,7 +64,7 @@ export const CashManagement: React.FC<CashManagementProps> = ({
   const { tz } = useTimezone();
   const [activeTab, setActiveTab] = useState<'overview' | 'advances' | 'expenses' | 'galla'>(initialTab || 'overview');
   const [selectedDate, setSelectedDate] = useState(new Date());
-  const [selectedStoreId, setSelectedStoreId] = useState<string | null>(null);
+  const [selectedStoreId, setSelectedStoreId] = useState<string | null>(currentUser.storeId || null);
   const [history, setHistory] = useState<ActiveSession[]>([]);
   const [openingBalance, setOpeningBalance] = useState<number>(0);
   const [storeOpeningBalances, setStoreOpeningBalances] = useState<Record<string, number>>({});
@@ -894,7 +894,11 @@ export const CashManagement: React.FC<CashManagementProps> = ({
   const submitOp = (e: React.FormEvent) => {
     e.preventDefault();
     const hasCategory = opForm.categoryId || opForm.category;
-    if (!opForm.amount || !hasCategory || !effectiveStoreId) return;
+    if (!effectiveStoreId) {
+      toast.warning('No Store Selected', 'Please select a store before adding an expense.');
+      return;
+    }
+    if (!opForm.amount || !hasCategory) return;
 
     const amount = parseFloat(opForm.amount);
     if (amount <= 0) {

@@ -116,6 +116,7 @@ export interface ActiveSession {
   discountReason?: string;
   discountAppliedBy?: string;
   products?: SessionProduct[];
+  status?: 'active' | 'parked';
 }
 
 export type EmploymentType = 'full_time' | 'part_time' | 'contract' | 'freelance' | 'intern' | 'trainee';
@@ -319,6 +320,7 @@ export interface BarberState {
   breakStartTime?: number;
   lastShiftCompletionTime?: number;
   activeSession?: ActiveSession;
+  parkedSessions: ActiveSession[];
   incomingSessions: ActiveSession[]; // Queue for online check-ins
   history: ActiveSession[];
   stores: Store[];

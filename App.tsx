@@ -4,6 +4,7 @@ import { BarberState, BarberStatus, Client, ActiveSession, PaymentMethod, Employ
 import { ClockPanel } from './components/ClockPanel';
 import { ClientSearch } from './components/ClientSearch';
 import { ActiveSessionView } from './components/ActiveSessionView';
+import { ParkedSessionsBar } from './components/ParkedSessionsBar';
 import { HistoryView } from './components/HistoryView';
 import { LoginPage } from './components/LoginPage';
 import { StoreManagement } from './components/StoreManagement';
@@ -249,9 +250,10 @@ const App: React.FC = () => {
 
           // Restore any active session from before refresh/logout
           let restoredSession: ActiveSession | undefined;
+          let restoredParkedSessions: ActiveSession[] = [];
           try {
             console.log('Restoring active session for staffId:', storedAuth.staffId);
-            const { session, source, needsSync } = await SessionPersistence.restoreSession(storedAuth.staffId);
+            const { session, parkedSessions, source, needsSync } = await SessionPersistence.restoreSession(storedAuth.staffId);
             if (session) {
               // Check if session is from today (prevent restoring stale sessions)
               const sessionDate = new Date(session.startTime).toDateString();
@@ -274,6 +276,7 @@ const App: React.FC = () => {
                 }
               }
             }
+            restoredParkedSessions = parkedSessions || [];
           } catch (error) {
             console.error('Failed to restore active session:', error);
           }
@@ -335,7 +338,8 @@ const App: React.FC = () => {
             },
             status: restoredStatus,
             ...shiftState,
-            activeSession: restoredSession
+            activeSession: restoredSession,
+            parkedSessions: restoredParkedSessions
           }));
 
           setAppMode('staff');
@@ -430,7 +434,8 @@ const App: React.FC = () => {
     staff: [],
     cashRequests: [],
     cashOps: [],
-    incomingSessions: []
+    incomingSessions: [],
+    parkedSessions: []
   });
 
   const [selectedClient, setSelectedClient] = useState<Client | null>(null);
@@ -905,9 +910,10 @@ const App: React.FC = () => {
     // Check for any active session from before logout (server first, localStorage fallback)
     const staffId = employee.staffId || employee.id;
     let restoredSession: ActiveSession | undefined;
+    let restoredParkedSessions: ActiveSession[] = [];
     try {
       console.log('Checking for active session for staff:', staffId);
-      const { session, source, needsSync } = await SessionPersistence.restoreSession(staffId);
+      const { session, parkedSessions, source, needsSync } = await SessionPersistence.restoreSession(staffId);
 
       if (session) {
         // Check if session is from today (prevent restoring stale sessions from previous days)
@@ -936,6 +942,7 @@ const App: React.FC = () => {
           }
         }
       }
+      restoredParkedSessions = parkedSessions || [];
     } catch (error) {
       console.error('Failed to restore active session:', error);
     }
@@ -952,7 +959,8 @@ const App: React.FC = () => {
       isLoggedIn: true,
       currentUser: { ...employee, role: activeRole, storeId: assignedStoreId },
       status: BarberStatus.IDLE,
-      activeSession: restoredSession
+      activeSession: restoredSession,
+      parkedSessions: restoredParkedSessions
     }));
 
     // Save auth for session persistence (only if we have valid identifiers)
@@ -1850,6 +1858,73 @@ const App: React.FC = () => {
     }
   };
 
+  const handleParkSession = async () => {
+    if (!barber.activeSession) return;
+    const staffId = barber.currentUser?.staffId || barber.currentUser?.id;
+    if (!staffId) return;
+
+    const sessionTopark = { ...barber.activeSession, status: 'parked' as const };
+
+    // Optimistic UI update
+    setBarber(prev => ({
+      ...prev,
+      activeSession: undefined,
+      parkedSessions: [...prev.parkedSessions, sessionTopark]
+    }));
+    setSelectedClient(null);
+    SessionPersistence.clearLocalStorage();
+
+    // Sync to server
+    const result = await SessionPersistence.parkSessionOnServer(barber.activeSession.id, staffId);
+    if (!result.success) {
+      toast.error('Park Failed', result.error || 'Failed to park session');
+      // Revert
+      setBarber(prev => ({
+        ...prev,
+        activeSession: sessionTopark,
+        parkedSessions: prev.parkedSessions.filter(s => s.id !== sessionTopark.id)
+      }));
+    } else {
+      toast.success('Session Parked', `${sessionTopark.client?.name || 'Walk-in'} is parked. Timer keeps running.`);
+    }
+  };
+
+  const handleResumeSession = async (sessionId: string) => {
+    const staffId = barber.currentUser?.staffId || barber.currentUser?.id;
+    if (!staffId) return;
+
+    const sessionToResume = barber.parkedSessions.find(s => s.id === sessionId);
+    if (!sessionToResume) return;
+
+    const currentActive = barber.activeSession;
+
+    // Optimistic UI update: swap
+    setBarber(prev => ({
+      ...prev,
+      activeSession: { ...sessionToResume, status: 'active' },
+      parkedSessions: [
+        ...prev.parkedSessions.filter(s => s.id !== sessionId),
+        ...(currentActive ? [{ ...currentActive, status: 'parked' as const }] : [])
+      ]
+    }));
+    setSelectedClient(sessionToResume.client || null);
+
+    // Sync to server
+    const result = await SessionPersistence.resumeSessionOnServer(sessionId, staffId);
+    if (!result.success) {
+      toast.error('Resume Failed', result.error || 'Failed to resume session');
+      // Revert
+      setBarber(prev => ({
+        ...prev,
+        activeSession: currentActive,
+        parkedSessions: prev.parkedSessions.filter(s => s.id !== sessionId).concat(sessionToResume)
+      }));
+      setSelectedClient(currentActive?.client || null);
+    } else {
+      toast.success('Session Resumed', `Now serving ${sessionToResume.client?.name || 'Walk-in'}`);
+    }
+  };
+
   const handleCompleteSession = async (method: PaymentMethod, sendReview: boolean, updatedClient?: Client, gstSkipped?: boolean, discountData?: { discountPercentage: number; discountAmount: number; discountReason: string }) => {
     if (!barber.activeSession) return;
     const endTime = Date.now();
@@ -1977,9 +2052,10 @@ const App: React.FC = () => {
       }
 
       // Delete active session from server and clear localStorage
-      const staffIdToDelete = barber.currentUser?.staffId || barber.currentUser?.id;
-      if (staffIdToDelete) {
-        await SessionPersistence.deleteFromServer(staffIdToDelete);
+      // Use session ID so parked sessions are not affected
+      const sessionIdToDelete = barber.activeSession.id;
+      if (sessionIdToDelete) {
+        await SessionPersistence.deleteFromServer(sessionIdToDelete);
       }
       SessionPersistence.clearLocalStorage();
 
@@ -2284,9 +2360,14 @@ const App: React.FC = () => {
             ...prev,
             cashOps: [...prev.cashOps, { ...savedOp, performedBy: op.performedBy }] // Keep original name for display
           }));
+          toast.success('Expense Saved', `₹${op.amount} ${op.category || 'expense'} recorded successfully.`);
+        } else {
+          const err = await response.json().catch(() => ({ error: 'Unknown error' }));
+          toast.error('Failed to Save Expense', err.error || 'Please try again.');
         }
       } catch (error) {
         console.error('Error creating cash operation:', error);
+        toast.error('Network Error', 'Failed to save expense. Check your connection.');
       }
   };
 
@@ -3046,6 +3127,11 @@ const App: React.FC = () => {
                   }}
                 />
 
+                {/* Parked Sessions Bar */}
+                {barber.parkedSessions.length > 0 && (
+                  <ParkedSessionsBar sessions={barber.parkedSessions} onResume={handleResumeSession} />
+                )}
+
                 {/* Active Session View */}
                 {barber.activeSession && (selectedClient || barber.activeSession.client) ? (
                   <ActiveSessionView
@@ -3054,6 +3140,7 @@ const App: React.FC = () => {
                     onUpdateSession={handleUpdateSession}
                     onCompleteSession={handleCompleteSession}
                     onCancelSession={handleCancelSession}
+                    onParkSession={handleParkSession}
                     storeId={barber.currentUser?.storeId}
                     businessId={barber.currentUser?.businessId}
                     businessName={businessName || impersonation.impersonatedUser?.businessName}
@@ -3323,6 +3410,7 @@ const App: React.FC = () => {
                             onUpdateSession={handleUpdateSession}
                             onCompleteSession={handleCompleteSession}
                             onCancelSession={handleCancelSession}
+                            onParkSession={handleParkSession}
                             storeId={barber.currentUser?.storeId}
                             businessId={barber.currentUser?.businessId}
                             businessName={businessName || impersonation.impersonatedUser?.businessName}
@@ -3640,6 +3728,7 @@ const App: React.FC = () => {
                     onUpdateSession={handleUpdateSession}
                     onCompleteSession={handleCompleteSession}
                     onCancelSession={handleCancelSession}
+                    onParkSession={handleParkSession}
                     storeId={barber.currentUser?.storeId}
                     businessId={barber.currentUser?.businessId}
                     businessName={businessName || impersonation.impersonatedUser?.businessName}

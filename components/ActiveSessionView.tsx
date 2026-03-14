@@ -4,7 +4,7 @@ import { ActiveSession, Client, ServiceStatus, Service, SessionService, SessionP
 import { AVAILABLE_SERVICES, formatCurrency } from '../constants';
 import { formatDuration } from '../utils/time';
 import { useTimezone } from '../src/hooks';
-import { CheckCircle2, Circle, Clock, Plus, Minus, IndianRupee, CreditCard, Banknote, Send, Check, Heart, Coins, AlertCircle, Trash2, UserX, XCircle, StickyNote, FileText, Mail, MessageSquare, Smartphone, X, Save, Receipt, Loader2, User, Phone, Star, Percent, Search, ShoppingBag, Package } from 'lucide-react';
+import { CheckCircle2, Circle, Clock, Plus, Minus, IndianRupee, CreditCard, Banknote, Send, Check, Heart, Coins, AlertCircle, Trash2, UserX, XCircle, StickyNote, FileText, Mail, MessageSquare, Smartphone, X, Save, Receipt, Loader2, User, Phone, Star, Percent, Search, ShoppingBag, Package, PauseCircle } from 'lucide-react';
 
 interface ActiveSessionViewProps {
   session: ActiveSession;
@@ -12,6 +12,7 @@ interface ActiveSessionViewProps {
   onUpdateSession: (session: ActiveSession) => void;
   onCompleteSession: (method: PaymentMethod, sendReview: boolean, updatedClient?: Client, gstSkipped?: boolean, discountData?: { discountPercentage: number; discountAmount: number; discountReason: string }) => void;
   onCancelSession?: () => void; // Optional callback to cancel/abort the session
+  onParkSession?: () => void; // Optional callback to park the session
   storeId?: string; // Optional store ID to filter services
   businessId?: string; // Business ID for multi-tenancy
   businessName?: string; // Business display name for receipts
@@ -20,7 +21,7 @@ interface ActiveSessionViewProps {
   staffId?: string; // Staff ID for discount eligibility check
 }
 
-export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, client, onUpdateSession, onCompleteSession, onCancelSession, storeId, businessId, businessName, storeName, storeAddress, staffId }) => {
+export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, client, onUpdateSession, onCompleteSession, onCancelSession, onParkSession, storeId, businessId, businessName, storeName, storeAddress, staffId }) => {
   const { t } = useTranslation(['session', 'common']);
   const { tz } = useTimezone(storeId);
   const [totalElapsed, setTotalElapsed] = useState(0);
@@ -855,6 +856,14 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
                       className="flex items-center gap-2 px-3 py-2 bg-red-500/20 hover:bg-red-500 text-red-100 rounded-xl text-[10px] sm:text-xs font-bold transition-colors border border-red-500/20 whitespace-nowrap"
                    >
                       <UserX className="w-3 h-3 sm:w-4 sm:h-4" /> {t('services.noShow')}
+                   </button>
+               )}
+               {onParkSession && (
+                   <button
+                      onClick={onParkSession}
+                      className="flex items-center gap-2 px-3 py-2 bg-amber-500/20 hover:bg-amber-500 text-amber-100 rounded-xl text-[10px] sm:text-xs font-bold transition-colors border border-amber-500/20 whitespace-nowrap"
+                   >
+                      <PauseCircle className="w-3 h-3 sm:w-4 sm:h-4" /> Park
                    </button>
                )}
                {onCancelSession && (

@@ -9215,7 +9215,7 @@ app.get('/api/sessions', async (req, res) => {
 app.get('/api/active-session/:staffId', async (req, res) => {
   try {
     const { staffId } = req.params;
-    console.log('Fetching active session for staffId:', staffId);
+    console.log('Fetching active sessions for staffId:', staffId);
 
     const result = await pool.query(`
       SELECT
@@ -9233,55 +9233,61 @@ app.get('/api/active-session/:staffId', async (req, res) => {
         total_amount as "totalAmount",
         tip_amount as "tipAmount",
         split_payments as "splitPayments",
-        notes
+        notes,
+        COALESCE(status, 'active') as "status"
       FROM active_sessions
       WHERE staff_id = $1
+      ORDER BY CASE WHEN COALESCE(status, 'active') = 'active' THEN 0 ELSE 1 END, start_time DESC
     `, [staffId]);
+
+    const mapRow = (row: any) => ({
+      id: row.id,
+      clientId: row.clientId,
+      client: (row.clientId && !row.clientId.startsWith('guest_') && !row.clientId.startsWith('walk_')) ? {
+        id: row.clientId,
+        name: row.clientName,
+        phone: row.clientPhone,
+        email: row.clientEmail,
+        gender: row.clientGender
+      } : {
+        id: `walk_${Date.now()}`,
+        name: row.clientName || 'Walk-in',
+        phone: row.clientPhone,
+        email: row.clientEmail,
+        gender: row.clientGender,
+        isGuest: true
+      },
+      services: row.services || [],
+      startTime: new Date(row.startTime).getTime(),
+      totalAmount: parseFloat(row.totalAmount) || 0,
+      tipAmount: parseFloat(row.tipAmount) || 0,
+      splitPayments: row.splitPayments,
+      type: row.type,
+      storeId: row.storeId,
+      employeeId: row.staffId,
+      notes: row.notes,
+      status: row.status
+    });
 
     if (result.rows.length === 0) {
       console.log('No active session found for staffId:', staffId);
-      return res.json({ session: null });
+      return res.json({ session: null, parkedSessions: [] });
     }
 
-    const row = result.rows[0];
-    console.log('Active session found for staffId:', staffId, 'clientName:', row.clientName);
+    const activeRow = result.rows.find((r: any) => (r.status || 'active') === 'active');
+    const parkedRows = result.rows.filter((r: any) => r.status === 'parked');
+
     res.json({
-      session: {
-        id: row.id,
-        clientId: row.clientId,
-        client: (row.clientId && !row.clientId.startsWith('guest_') && !row.clientId.startsWith('walk_')) ? {
-          id: row.clientId,
-          name: row.clientName,
-          phone: row.clientPhone,
-          email: row.clientEmail,
-          gender: row.clientGender
-        } : {
-          id: `walk_${Date.now()}`,
-          name: row.clientName || 'Walk-in',
-          phone: row.clientPhone,
-          email: row.clientEmail,
-          gender: row.clientGender,
-          isGuest: true
-        },
-        services: row.services || [],
-        startTime: new Date(row.startTime).getTime(),
-        totalAmount: parseFloat(row.totalAmount) || 0,
-        tipAmount: parseFloat(row.tipAmount) || 0,
-        splitPayments: row.splitPayments,
-        type: row.type,
-        storeId: row.storeId,
-        employeeId: row.staffId,
-        notes: row.notes
-      }
+      session: activeRow ? mapRow(activeRow) : null,
+      parkedSessions: parkedRows.map(mapRow)
     });
   } catch (error: any) {
-    // If table doesn't exist, log a clear message
     if (error.code === '42P01') {
       console.error('Active sessions table does not exist. Run migration 021_active_sessions.sql');
     } else {
       console.error('Error fetching active session:', error.message);
     }
-    res.json({ session: null });
+    res.json({ session: null, parkedSessions: [] });
   }
 });
 
@@ -9326,33 +9332,36 @@ app.post('/api/active-session', async (req, res) => {
       return res.status(400).json({ error: 'storeId is required when not clocked in' });
     }
 
-    // Upsert - insert or update on conflict
-    await pool.query(`
-      INSERT INTO active_sessions (
-        staff_id, store_id, client_id, client_name, client_phone, client_email, client_gender,
-        session_type, services, start_time, total_amount, tip_amount, split_payments, notes
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
-      ON CONFLICT (staff_id) DO UPDATE SET
-        store_id = EXCLUDED.store_id,
-        client_id = EXCLUDED.client_id,
-        client_name = EXCLUDED.client_name,
-        client_phone = EXCLUDED.client_phone,
-        client_email = EXCLUDED.client_email,
-        client_gender = EXCLUDED.client_gender,
-        session_type = EXCLUDED.session_type,
-        services = EXCLUDED.services,
-        start_time = EXCLUDED.start_time,
-        total_amount = EXCLUDED.total_amount,
-        tip_amount = EXCLUDED.tip_amount,
-        split_payments = EXCLUDED.split_payments,
-        notes = EXCLUDED.notes,
-        updated_at = CURRENT_TIMESTAMP
-    `, [
-      staffId, effectiveStoreId, clientId || null, clientName, clientPhone, clientEmail, clientGender,
-      sessionType || 'WALK_IN', JSON.stringify(services || []),
-      startTime ? new Date(startTime).toISOString() : new Date().toISOString(),
-      totalAmount || 0, tipAmount || 0, splitPayments ? JSON.stringify(splitPayments) : null, notes
-    ]);
+    const { sessionId: existingSessionId } = req.body;
+
+    if (existingSessionId) {
+      // Update existing session
+      await pool.query(`
+        UPDATE active_sessions SET
+          store_id = $2, client_id = $3, client_name = $4, client_phone = $5, client_email = $6,
+          client_gender = $7, session_type = $8, services = $9, start_time = $10,
+          total_amount = $11, tip_amount = $12, split_payments = $13, notes = $14, updated_at = CURRENT_TIMESTAMP
+        WHERE session_id = $1
+      `, [
+        existingSessionId, effectiveStoreId, clientId || null, clientName, clientPhone, clientEmail, clientGender,
+        sessionType || 'WALK_IN', JSON.stringify(services || []),
+        startTime ? new Date(startTime).toISOString() : new Date().toISOString(),
+        totalAmount || 0, tipAmount || 0, splitPayments ? JSON.stringify(splitPayments) : null, notes
+      ]);
+    } else {
+      // Insert new session (partial unique index allows only one active per staff)
+      await pool.query(`
+        INSERT INTO active_sessions (
+          staff_id, store_id, client_id, client_name, client_phone, client_email, client_gender,
+          session_type, services, start_time, total_amount, tip_amount, split_payments, notes, status
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, 'active')
+      `, [
+        staffId, effectiveStoreId, clientId || null, clientName, clientPhone, clientEmail, clientGender,
+        sessionType || 'WALK_IN', JSON.stringify(services || []),
+        startTime ? new Date(startTime).toISOString() : new Date().toISOString(),
+        totalAmount || 0, tipAmount || 0, splitPayments ? JSON.stringify(splitPayments) : null, notes
+      ]);
+    }
 
     console.log('Active session saved successfully for staffId:', staffId, 'at store:', effectiveStoreId);
     res.json({ success: true, storeId: effectiveStoreId });
@@ -9367,12 +9376,85 @@ app.post('/api/active-session', async (req, res) => {
   }
 });
 
-// Delete active session (when completed or cancelled)
-app.delete('/api/active-session/:staffId', async (req, res) => {
+// Park active session
+app.post('/api/active-session/park', async (req, res) => {
   try {
-    const { staffId } = req.params;
+    const { sessionId, staffId } = req.body;
+    if (!sessionId && !staffId) {
+      return res.status(400).json({ error: 'sessionId or staffId is required' });
+    }
 
-    await pool.query('DELETE FROM active_sessions WHERE staff_id = $1', [staffId]);
+    // Check max 3 parked sessions
+    const countResult = await pool.query(
+      `SELECT COUNT(*) as cnt FROM active_sessions WHERE staff_id = $1 AND status = 'parked'`,
+      [staffId]
+    );
+    if (parseInt(countResult.rows[0].cnt) >= 3) {
+      return res.status(400).json({ error: 'Maximum 3 parked sessions allowed. Complete a parked session first.' });
+    }
+
+    if (sessionId) {
+      await pool.query(`UPDATE active_sessions SET status = 'parked', updated_at = CURRENT_TIMESTAMP WHERE session_id = $1`, [sessionId]);
+    } else {
+      await pool.query(`UPDATE active_sessions SET status = 'parked', updated_at = CURRENT_TIMESTAMP WHERE staff_id = $1 AND status = 'active'`, [staffId]);
+    }
+
+    res.json({ success: true });
+  } catch (error: any) {
+    console.error('Error parking session:', error.message);
+    res.status(500).json({ error: 'Failed to park session' });
+  }
+});
+
+// Resume a parked session (swap: park current active, activate target)
+app.post('/api/active-session/resume', async (req, res) => {
+  try {
+    const { sessionId, staffId } = req.body;
+    if (!sessionId || !staffId) {
+      return res.status(400).json({ error: 'sessionId and staffId are required' });
+    }
+
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+
+      // Park the currently active session (if any)
+      await client.query(
+        `UPDATE active_sessions SET status = 'parked', updated_at = CURRENT_TIMESTAMP WHERE staff_id = $1 AND status = 'active'`,
+        [staffId]
+      );
+
+      // Activate the target parked session
+      await client.query(
+        `UPDATE active_sessions SET status = 'active', updated_at = CURRENT_TIMESTAMP WHERE session_id = $1 AND staff_id = $2`,
+        [sessionId, staffId]
+      );
+
+      await client.query('COMMIT');
+      res.json({ success: true });
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+  } catch (error: any) {
+    console.error('Error resuming session:', error.message);
+    res.status(500).json({ error: 'Failed to resume session' });
+  }
+});
+
+// Delete active session by sessionId or staffId (when completed or cancelled)
+app.delete('/api/active-session/:id', async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    // Try as session_id first (UUID), then fall back to staff_id
+    const result = await pool.query('DELETE FROM active_sessions WHERE session_id = $1::uuid RETURNING session_id', [id]).catch(() => null);
+    if (!result || result.rowCount === 0) {
+      // Fall back to staff_id - delete only the active one
+      await pool.query(`DELETE FROM active_sessions WHERE staff_id = $1 AND status = 'active'`, [id]);
+    }
 
     res.json({ success: true });
   } catch (error) {

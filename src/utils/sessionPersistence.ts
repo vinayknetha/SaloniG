@@ -2,15 +2,13 @@
  * Session Persistence Utility
  *
  * Provides offline-first session storage with automatic sync to server.
- * - Saves to localStorage immediately for failsafe
- * - Attempts to sync to server
- * - Tracks sync status
- * - Auto-syncs when network resumes
+ * Supports multiple sessions (active + parked) per staff.
  */
 
 import { ActiveSession } from '../../types';
 
 const STORAGE_KEY = 'salonmate_active_session';
+const PARKED_STORAGE_KEY = 'salonmate_parked_sessions';
 const SYNC_STATUS_KEY = 'salonmate_session_sync_status';
 
 interface StoredSession {
@@ -51,6 +49,37 @@ export function saveToLocalStorage(
 }
 
 /**
+ * Save parked sessions to localStorage
+ */
+export function saveParkedToLocalStorage(
+  sessions: ActiveSession[],
+  staffId: string
+): void {
+  try {
+    localStorage.setItem(PARKED_STORAGE_KEY, JSON.stringify({ sessions, staffId, lastUpdated: Date.now() }));
+    console.log('[SessionPersistence] Saved parked sessions to localStorage:', sessions.length);
+  } catch (error) {
+    console.error('[SessionPersistence] Failed to save parked sessions:', error);
+  }
+}
+
+/**
+ * Load parked sessions from localStorage
+ */
+export function loadParkedFromLocalStorage(staffId: string): ActiveSession[] {
+  try {
+    const stored = localStorage.getItem(PARKED_STORAGE_KEY);
+    if (!stored) return [];
+    const parsed = JSON.parse(stored);
+    if (parsed.staffId !== staffId) return [];
+    return parsed.sessions || [];
+  } catch (error) {
+    console.error('[SessionPersistence] Failed to load parked sessions:', error);
+    return [];
+  }
+}
+
+/**
  * Load session from localStorage
  */
 export function loadFromLocalStorage(): StoredSession | null {
@@ -81,6 +110,20 @@ export function clearLocalStorage(): void {
 }
 
 /**
+ * Clear all sessions (active + parked) from localStorage
+ */
+export function clearAllLocalStorage(): void {
+  try {
+    localStorage.removeItem(STORAGE_KEY);
+    localStorage.removeItem(PARKED_STORAGE_KEY);
+    localStorage.removeItem(SYNC_STATUS_KEY);
+    console.log('[SessionPersistence] Cleared all session localStorage');
+  } catch (error) {
+    console.error('[SessionPersistence] Failed to clear all localStorage:', error);
+  }
+}
+
+/**
  * Check if there's a pending session that needs sync
  */
 export function hasPendingSession(): boolean {
@@ -103,6 +146,7 @@ export async function syncToServer(
       body: JSON.stringify({
         staffId,
         storeId,
+        sessionId: session.id && !session.id.startsWith('session_') ? session.id : undefined,
         clientId: (session.client?.id?.startsWith('walk_') || session.client?.id?.startsWith('guest_') || session.client?.isGuest) ? null : session.client?.id,
         clientName: session.client?.name,
         clientPhone: session.client?.phone,
@@ -118,7 +162,6 @@ export async function syncToServer(
     });
 
     if (response.ok) {
-      // Update localStorage with synced status
       saveToLocalStorage(session, staffId, storeId, 'synced');
       console.log('[SessionPersistence] Synced to server successfully');
       return { success: true };
@@ -136,11 +179,51 @@ export async function syncToServer(
 }
 
 /**
- * Delete session from server
+ * Park a session on server
  */
-export async function deleteFromServer(staffId: string): Promise<SyncResult> {
+export async function parkSessionOnServer(sessionId: string, staffId: string): Promise<SyncResult> {
   try {
-    const response = await fetch(`/api/active-session/${staffId}`, {
+    const response = await fetch('/api/active-session/park', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sessionId, staffId })
+    });
+    if (response.ok) {
+      return { success: true };
+    }
+    const error = await response.json();
+    return { success: false, error: error.error || 'Failed to park session' };
+  } catch (error: any) {
+    return { success: false, error: 'Network error' };
+  }
+}
+
+/**
+ * Resume a parked session on server
+ */
+export async function resumeSessionOnServer(sessionId: string, staffId: string): Promise<SyncResult> {
+  try {
+    const response = await fetch('/api/active-session/resume', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sessionId, staffId })
+    });
+    if (response.ok) {
+      return { success: true };
+    }
+    const error = await response.json();
+    return { success: false, error: error.error || 'Failed to resume session' };
+  } catch (error: any) {
+    return { success: false, error: 'Network error' };
+  }
+}
+
+/**
+ * Delete session from server by session ID or staff ID
+ */
+export async function deleteFromServer(id: string): Promise<SyncResult> {
+  try {
+    const response = await fetch(`/api/active-session/${id}`, {
       method: 'DELETE'
     });
 
@@ -158,22 +241,23 @@ export async function deleteFromServer(staffId: string): Promise<SyncResult> {
 }
 
 /**
- * Fetch session from server
+ * Fetch sessions from server (active + parked)
  */
-export async function fetchFromServer(staffId: string): Promise<ActiveSession | null> {
+export async function fetchFromServer(staffId: string): Promise<{ activeSession: ActiveSession | null; parkedSessions: ActiveSession[] }> {
   try {
     const response = await fetch(`/api/active-session/${staffId}`);
     if (response.ok) {
       const data = await response.json();
-      if (data.session) {
-        console.log('[SessionPersistence] Fetched from server');
-        return data.session;
-      }
+      console.log('[SessionPersistence] Fetched from server');
+      return {
+        activeSession: data.session || null,
+        parkedSessions: data.parkedSessions || []
+      };
     }
-    return null;
+    return { activeSession: null, parkedSessions: [] };
   } catch (error) {
     console.error('[SessionPersistence] Failed to fetch from server:', error);
-    return null;
+    return { activeSession: null, parkedSessions: [] };
   }
 }
 
@@ -182,26 +266,32 @@ export async function fetchFromServer(staffId: string): Promise<ActiveSession | 
  */
 export async function restoreSession(staffId: string): Promise<{
   session: ActiveSession | null;
+  parkedSessions: ActiveSession[];
   source: 'server' | 'local' | 'none';
   needsSync: boolean;
 }> {
   // Try server first
-  const serverSession = await fetchFromServer(staffId);
-  if (serverSession) {
-    // Update localStorage with server data
-    const storeId = serverSession.storeId || '';
-    saveToLocalStorage(serverSession, staffId, storeId, 'synced');
-    return { session: serverSession, source: 'server', needsSync: false };
+  const serverData = await fetchFromServer(staffId);
+  if (serverData.activeSession || serverData.parkedSessions.length > 0) {
+    if (serverData.activeSession) {
+      const storeId = serverData.activeSession.storeId || '';
+      saveToLocalStorage(serverData.activeSession, staffId, storeId, 'synced');
+    }
+    if (serverData.parkedSessions.length > 0) {
+      saveParkedToLocalStorage(serverData.parkedSessions, staffId);
+    }
+    return { session: serverData.activeSession, parkedSessions: serverData.parkedSessions, source: 'server', needsSync: false };
   }
 
   // Fall back to localStorage
   const localData = loadFromLocalStorage();
   if (localData && localData.staffId === staffId) {
     const needsSync = localData.syncStatus !== 'synced';
-    return { session: localData.session, source: 'local', needsSync };
+    const parked = loadParkedFromLocalStorage(staffId);
+    return { session: localData.session, parkedSessions: parked, source: 'local', needsSync };
   }
 
-  return { session: null, source: 'none', needsSync: false };
+  return { session: null, parkedSessions: [], source: 'none', needsSync: false };
 }
 
 /**

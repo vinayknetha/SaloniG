@@ -75,75 +75,34 @@ export const StoreClosingConfirmation: React.FC<StoreClosingConfirmationProps> =
       setLoading(true);
       setError(null);
       try {
-        // Get today's date in local timezone
-        const today = new Date().toISOString().split('T')[0];
+        // Use the galla dashboard API — it handles timezone, advances, expenses correctly
+        const gallaResponse = await fetch(`/api/galla/dashboard?storeId=${storeId}&businessId=${businessId}`);
 
-        // Fetch galla daily records
-        const gallaResponse = await fetch(`/api/galla/daily?storeId=${storeId}&date=${today}&businessId=${businessId}`);
-
-        // Fetch today's service sales
-        const salesResponse = await fetch(`/api/service-history?storeId=${storeId}&businessId=${businessId}`);
-
-        let openingBalance = 0;
-        let totalCashIn = 0;
-        let totalCashOut = 0;
-
-        if (gallaResponse.ok) {
-          const gallaData = await gallaResponse.json();
-          if (gallaData.length > 0) {
-            const todayRecord = gallaData[0];
-            openingBalance = todayRecord.openingBalance || 0;
-            totalCashIn = todayRecord.totalCashIn || 0;
-            totalCashOut = todayRecord.totalCashOut || 0;
-          }
+        if (!gallaResponse.ok) {
+          throw new Error('Failed to fetch cash summary');
         }
 
-        // Calculate sales from service history
-        let totalSalesCash = 0;
-        let totalSalesUpi = 0;
-        let totalSalesOnline = 0;
-        let totalSalesCard = 0;
-        // CREDIT intentionally excluded from closing totals — no money was actually received
+        const galla = await gallaResponse.json();
 
-        if (salesResponse.ok) {
-          const salesData = await salesResponse.json();
-          const sessions = Array.isArray(salesData) ? salesData : (salesData.data || []);
+        const openingBalance = galla.openingCash || 0;
+        const totalSalesCash = (galla.serviceCash || 0) + (galla.productCash || 0);
+        const totalCashIn = galla.cashIn || 0;
+        const totalCashOut = galla.expenses || 0;
+        const totalAdvancesPaid = galla.advances || 0;
+        const deposits = galla.deposits || 0;
 
-          // Filter today's sessions for this store
-          sessions.forEach((session: any) => {
-            const sessionDate = new Date(session.endTime).toISOString().split('T')[0];
-            if (sessionDate === today && session.storeId === storeId) {
-              if (session.splitPayments) {
-                totalSalesCash += session.splitPayments.CASH || 0;
-                totalSalesUpi += session.splitPayments.UPI || 0;
-                totalSalesOnline += session.splitPayments.ONLINE || 0;
-                totalSalesCard += session.splitPayments.CARD || 0;
-              } else if (session.paymentMethod === 'CASH') {
-                totalSalesCash += (session.totalAmount || 0) + (session.tipAmount || 0);
-              } else if (session.paymentMethod === 'UPI') {
-                totalSalesUpi += (session.totalAmount || 0) + (session.tipAmount || 0);
-              } else if (session.paymentMethod === 'ONLINE') {
-                totalSalesOnline += (session.totalAmount || 0) + (session.tipAmount || 0);
-              } else if (session.paymentMethod === 'CARD') {
-                totalSalesCard += (session.totalAmount || 0) + (session.tipAmount || 0);
-              }
-            }
-          });
-        }
-
-        // Calculate expected balance
-        // Expected = Opening + Cash Sales + Cash In - Cash Out - Advances Paid
-        const expectedBalance = openingBalance + totalSalesCash + totalCashIn - totalCashOut;
+        // Expected = Opening + Cash Sales + Cash In - Expenses - Advances - Deposits
+        const expectedBalance = openingBalance + totalSalesCash + totalCashIn - totalCashOut - totalAdvancesPaid - deposits;
 
         setSummary({
           openingBalance,
           totalCashIn,
           totalCashOut,
           totalSalesCash,
-          totalSalesUpi,
-          totalSalesOnline,
-          totalSalesCard,
-          totalAdvancesPaid: 0, // Would need separate API call
+          totalSalesUpi: 0,
+          totalSalesOnline: 0,
+          totalSalesCard: 0,
+          totalAdvancesPaid,
           expectedBalance
         });
       } catch (err) {
