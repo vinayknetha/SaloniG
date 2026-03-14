@@ -1201,6 +1201,7 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                          {sortField === 'amount' && (sortDir === 'asc' ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />)}
                        </span>
                      </th>
+                     <th className="px-6 py-4 text-right">Discount</th>
                      {totals.tips > 0 && <th className="px-6 py-4 text-right">Tip</th>}
                      <th className="px-6 py-4 text-center">{t('labels.actions', 'Actions')}</th>
                    </tr>
@@ -1340,6 +1341,11 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                                   )}
                                   <td className={`px-6 py-4 text-right font-mono font-bold ${txn.isOutflow ? 'text-red-400' : 'text-green-400'}`}>
                                     {txn.isOutflow ? '-' : '+'}{formatCurrency(txn.amount)}
+                                  </td>
+                                  <td className="px-6 py-4 text-right font-mono font-bold text-rose-400">
+                                    {session && (session.discountAmount || 0) > 0
+                                      ? <span>-{formatCurrency(session.discountAmount || 0)}</span>
+                                      : <span className="text-slate-600">-</span>}
                                   </td>
                                   {totals.tips > 0 && (
                                     <td className="px-6 py-4 text-right font-mono font-bold text-amber-400">

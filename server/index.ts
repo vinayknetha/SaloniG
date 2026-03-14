@@ -4467,7 +4467,9 @@ app.get('/api/service-history', async (req, res) => {
              sh.client_email as "clientEmail", sh.services, sh.start_time as "startTime", sh.end_time as "endTime",
              sh.total_amount as "totalAmount", sh.tip_amount as "tipAmount", sh.payment_method as "paymentMethod",
              sh.session_type as "sessionType", sh.store_id as "storeId", st.store_name as "storeName",
-             sh.employee_id as "employeeId", sh.employee_name as "employeeName", sh.split_payments as "splitPayments"
+             sh.employee_id as "employeeId", sh.employee_name as "employeeName", sh.split_payments as "splitPayments",
+             sh.discount_percentage as "discountPercentage", sh.discount_amount_checkout as "discountAmountCheckout",
+             sh.discount_adjustment as "discountAdjustment"
       FROM service_history sh
       LEFT JOIN stores st ON sh.store_id = st.store_id
       ${whereClause}
@@ -4505,7 +4507,9 @@ app.get('/api/service-history', async (req, res) => {
       storeId: row.storeId,
       storeName: row.storeName,
       employeeId: row.employeeId,
-      employeeName: row.employeeName
+      employeeName: row.employeeName,
+      discountPercentage: parseFloat(row.discountPercentage || 0),
+      discountAmount: parseFloat(row.discountAmountCheckout || 0) + parseFloat(row.discountAdjustment || 0)
     }));
 
     sendSuccess(res, sessions, undefined, { limit: pagination.limit, offset: pagination.offset, total });
