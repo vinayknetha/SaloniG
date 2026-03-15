@@ -15,6 +15,10 @@ import {
   CreditCard,
   Smartphone,
   Globe,
+  Target,
+  Lightbulb,
+  Award,
+  Zap,
 } from 'lucide-react';
 import type { Store, Employee } from '../types';
 
@@ -76,6 +80,32 @@ interface ReportData {
   dailyData: DailyItem[];
   attendanceSummary: AttendanceSummary;
   recentSessions: SessionItem[];
+}
+
+interface SalaryAnalysis {
+  payType: string;
+  baseSalary: number;
+  dailyRate: number | null;
+  hourlyRate: number | null;
+  effectiveSalaryCost: number;
+  commissionEnabled: boolean;
+  commissionType: string;
+  commissionTarget: number;
+  currentCommissionRate: number;
+  commissionRateAboveTarget: number;
+  commissionRateBelowTarget: number;
+  commissionEarned: number;
+  commissionPending: number;
+  commissionApproved: number;
+  commissionPaid: number;
+  monthToDateRevenue: number;
+  targetAchievement: number;
+  daysRemainingInMonth: number;
+  requiredDailyForTarget: number;
+  previousPeriodRevenue: number;
+  daysInRange: number;
+  daysPresent: number;
+  totalHoursWorked: number;
 }
 
 const formatINR = (n: number) => `\u20B9${n.toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
@@ -140,6 +170,7 @@ export const StaffPerformanceReport: React.FC<StaffPerformanceReportProps> = ({ 
   const [data, setData] = useState<ReportData>(emptyData);
   const [loading, setLoading] = useState(false);
   const [storeDropdownOpen, setStoreDropdownOpen] = useState(false);
+  const [salaryData, setSalaryData] = useState<SalaryAnalysis | null>(null);
 
   const selectedStaff = staff?.find(s => (s.staffId || s.id) === selectedStaffId);
 
@@ -149,12 +180,19 @@ export const StaffPerformanceReport: React.FC<StaffPerformanceReportProps> = ({ 
     try {
       const params = new URLSearchParams({ staffId: selectedStaffId, businessId, startDate, endDate });
       if (storeId) params.set('storeId', storeId);
-      const res = await fetch(`/api/reports/staff-performance?${params}`);
-      const json = await res.json();
-      if (json.success) setData(json.data);
+      const [perfRes, salaryRes] = await Promise.all([
+        fetch(`/api/reports/staff-performance?${params}`),
+        fetch(`/api/reports/staff-salary-analysis?${params}`),
+      ]);
+      const perfJson = await perfRes.json();
+      if (perfJson.success) setData(perfJson.data);
       else setData(emptyData);
+      const salaryJson = await salaryRes.json();
+      if (salaryJson.success) setSalaryData(salaryJson.data);
+      else setSalaryData(null);
     } catch {
       setData(emptyData);
+      setSalaryData(null);
     } finally {
       setLoading(false);
     }
@@ -428,6 +466,204 @@ export const StaffPerformanceReport: React.FC<StaffPerformanceReportProps> = ({ 
                       </div>
                     ))}
                   </div>
+                </div>
+              )}
+
+              {/* Salary & Earnings Analysis */}
+              {salaryData && (
+                <div className="bg-slate-800/60 rounded-2xl border border-slate-700/50 p-4 space-y-4">
+                  <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                    <IndianRupee className="w-4 h-4 text-emerald-400" />
+                    Salary & Earnings Analysis
+                    <span className="text-[10px] font-normal text-slate-500 ml-auto capitalize">{salaryData.payType} pay</span>
+                  </h3>
+
+                  {/* Row 1: Cost vs Revenue */}
+                  <div className="grid grid-cols-3 gap-2">
+                    <div className="bg-slate-900/50 rounded-xl p-2.5 text-center border border-slate-700/30">
+                      <div className="text-[10px] text-slate-400 mb-1">Salary Cost</div>
+                      <div className="text-sm font-bold text-orange-400">{formatINR(salaryData.effectiveSalaryCost)}</div>
+                    </div>
+                    <div className="bg-slate-900/50 rounded-xl p-2.5 text-center border border-slate-700/30">
+                      <div className="text-[10px] text-slate-400 mb-1">Commission</div>
+                      <div className="text-sm font-bold text-violet-400">{formatINR(salaryData.commissionEarned)}</div>
+                    </div>
+                    <div className="bg-slate-900/50 rounded-xl p-2.5 text-center border border-slate-700/30">
+                      <div className="text-[10px] text-slate-400 mb-1">Tips</div>
+                      <div className="text-sm font-bold text-amber-400">{formatINR(data.totalTips)}</div>
+                    </div>
+                    <div className="bg-slate-900/50 rounded-xl p-2.5 text-center border border-emerald-700/30">
+                      <div className="text-[10px] text-slate-400 mb-1">Total Earnings</div>
+                      <div className="text-sm font-bold text-emerald-400">{formatINR(salaryData.effectiveSalaryCost + salaryData.commissionEarned + data.totalTips)}</div>
+                    </div>
+                    <div className="bg-slate-900/50 rounded-xl p-2.5 text-center border border-slate-700/30">
+                      <div className="text-[10px] text-slate-400 mb-1">Revenue</div>
+                      <div className="text-sm font-bold text-white">{formatINR(data.totalRevenue)}</div>
+                    </div>
+                    <div className="bg-slate-900/50 rounded-xl p-2.5 text-center border border-slate-700/30">
+                      <div className="text-[10px] text-slate-400 mb-1">ROI</div>
+                      <div className={`text-sm font-bold ${salaryData.effectiveSalaryCost > 0 && data.totalRevenue > salaryData.effectiveSalaryCost ? 'text-emerald-400' : salaryData.effectiveSalaryCost > 0 ? 'text-red-400' : 'text-slate-400'}`}>
+                        {salaryData.effectiveSalaryCost > 0 ? `${Math.round(((data.totalRevenue - salaryData.effectiveSalaryCost) / salaryData.effectiveSalaryCost) * 100)}%` : 'N/A'}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Row 2: Target Progress (month-to-date) */}
+                  {salaryData.commissionTarget > 0 && (
+                    <div className="bg-slate-900/50 rounded-xl p-3 border border-slate-700/30">
+                      <div className="flex items-center justify-between mb-2">
+                        <span className="text-xs font-semibold text-white flex items-center gap-1.5">
+                          <Target className="w-3.5 h-3.5 text-blue-400" />
+                          Monthly Target
+                        </span>
+                        <span className="text-xs text-slate-400">{formatINR(salaryData.monthToDateRevenue)} / {formatINR(salaryData.commissionTarget)}</span>
+                      </div>
+                      <div className="h-2.5 bg-slate-700 rounded-full overflow-hidden mb-2">
+                        <div
+                          className={`h-full rounded-full transition-all ${salaryData.targetAchievement >= 100 ? 'bg-emerald-500' : salaryData.targetAchievement >= 70 ? 'bg-blue-500' : 'bg-orange-500'}`}
+                          style={{ width: `${Math.min(100, salaryData.targetAchievement)}%` }}
+                        />
+                      </div>
+                      <div className="flex justify-between text-[10px]">
+                        <span className={salaryData.targetAchievement >= 100 ? 'text-emerald-400 font-semibold' : 'text-slate-400'}>
+                          {salaryData.targetAchievement}% achieved
+                        </span>
+                        <span className="text-slate-500">{salaryData.daysRemainingInMonth} days left</span>
+                        {salaryData.requiredDailyForTarget > 0 && (
+                          <span className="text-orange-400">Need {formatINR(salaryData.requiredDailyForTarget)}/day</span>
+                        )}
+                      </div>
+                      {salaryData.currentCommissionRate > 0 && (
+                        <div className="mt-2 pt-2 border-t border-slate-700/50 flex items-center gap-2 text-[10px]">
+                          <span className="text-slate-400">Commission rate:</span>
+                          <span className="text-white font-medium">{salaryData.currentCommissionRate}%</span>
+                          {salaryData.commissionRateAboveTarget > 0 && (
+                            <span className="text-slate-500">
+                              ({salaryData.targetAchievement >= 100 ? (
+                                <span className="text-emerald-400">{salaryData.commissionRateAboveTarget}% above-target rate active</span>
+                              ) : (
+                                <>{salaryData.commissionRateAboveTarget}% after target</>
+                              )})
+                            </span>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Row 3: Commission Breakdown */}
+                  {salaryData.commissionEnabled && (salaryData.commissionPending > 0 || salaryData.commissionApproved > 0 || salaryData.commissionPaid > 0) && (
+                    <div className="flex gap-2">
+                      <div className="flex-1 bg-amber-500/10 rounded-lg px-3 py-2 text-center">
+                        <div className="text-[10px] text-amber-400 mb-0.5">Pending</div>
+                        <div className="text-xs font-bold text-amber-300">{formatINR(salaryData.commissionPending)}</div>
+                      </div>
+                      <div className="flex-1 bg-blue-500/10 rounded-lg px-3 py-2 text-center">
+                        <div className="text-[10px] text-blue-400 mb-0.5">Approved</div>
+                        <div className="text-xs font-bold text-blue-300">{formatINR(salaryData.commissionApproved)}</div>
+                      </div>
+                      <div className="flex-1 bg-emerald-500/10 rounded-lg px-3 py-2 text-center">
+                        <div className="text-[10px] text-emerald-400 mb-0.5">Paid</div>
+                        <div className="text-xs font-bold text-emerald-300">{formatINR(salaryData.commissionPaid)}</div>
+                      </div>
+                      <div className="flex items-center px-2">
+                        <span className="text-[9px] text-slate-500 capitalize">{salaryData.commissionType}</span>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Row 4: Insights & Suggestions */}
+                  {(() => {
+                    const insights: { text: string; color: string; icon: 'award' | 'zap' | 'lightbulb' | 'target' }[] = [];
+                    const sc = salaryData.effectiveSalaryCost;
+                    const rev = data.totalRevenue;
+                    const staffName = selectedStaff?.name?.split(' ')[0] || 'Staff';
+                    const isDaily = preset === 'today' || preset === 'yesterday';
+                    const isWeekly = preset === 'thisWeek';
+                    const prevRev = salaryData.previousPeriodRevenue;
+
+                    // Revenue vs salary cost
+                    if (sc > 0 && rev > 0) {
+                      const ratio = rev / sc;
+                      if (isDaily) {
+                        insights.push({ text: `${staffName} earned ${formatINR(rev)} ${preset === 'today' ? 'today' : 'yesterday'} against ${formatINR(sc)} daily salary cost — ${ratio.toFixed(1)}× return`, color: ratio >= 2 ? 'emerald' : 'slate', icon: ratio >= 2 ? 'award' : 'lightbulb' });
+                      } else if (ratio > 2) {
+                        insights.push({ text: `Generated ${ratio.toFixed(1)}× salary. Consider a performance bonus.`, color: 'emerald', icon: 'award' });
+                      } else if (rev < sc) {
+                        insights.push({ text: `Revenue below salary cost. Consider training or workload review.`, color: 'red', icon: 'lightbulb' });
+                      }
+                    }
+
+                    // Target insights
+                    if (salaryData.commissionTarget > 0) {
+                      if (salaryData.targetAchievement >= 120) {
+                        insights.push({ text: `Exceeded target by ${salaryData.targetAchievement - 100}%. Consider raising target or adding higher commission tier.`, color: 'emerald', icon: 'zap' });
+                      } else if (salaryData.targetAchievement < 100 && salaryData.requiredDailyForTarget > 0) {
+                        insights.push({ text: `Needs ${formatINR(salaryData.commissionTarget - salaryData.monthToDateRevenue)} more to hit target. ${salaryData.daysRemainingInMonth} working days remaining.`, color: 'amber', icon: 'target' });
+                      }
+                      if (isWeekly && salaryData.targetAchievement > 0) {
+                        const projectedMonthly = rev * 4.3;
+                        const targetDiff = Math.round(((projectedMonthly / salaryData.commissionTarget) - 1) * 100);
+                        if (targetDiff > 0) {
+                          insights.push({ text: `On track to exceed monthly target by ${targetDiff}%`, color: 'blue', icon: 'zap' });
+                        }
+                      }
+                    }
+
+                    // Trend comparison
+                    if (prevRev > 0 && rev > 0) {
+                      const trendPct = Math.round(((rev - prevRev) / prevRev) * 100);
+                      if (trendPct > 10) {
+                        insights.push({ text: `Revenue up ${trendPct}% from previous period.`, color: 'emerald', icon: 'zap' });
+                      } else if (trendPct < -10) {
+                        insights.push({ text: `Revenue down ${Math.abs(trendPct)}% from previous period.`, color: 'amber', icon: 'lightbulb' });
+                      }
+                    }
+
+                    // Tips insight
+                    if (data.totalTips > 0 && rev > 0 && (data.totalTips / rev) > 0.15) {
+                      insights.push({ text: `High tip ratio (${Math.round((data.totalTips / rev) * 100)}%) — excellent customer satisfaction.`, color: 'amber', icon: 'award' });
+                    }
+
+                    // Commission suggestion
+                    if (!salaryData.commissionEnabled) {
+                      insights.push({ text: `No commission structure set. Consider enabling commission to motivate.`, color: 'slate', icon: 'lightbulb' });
+                    }
+
+                    // Attendance insight
+                    if (data.attendanceSummary.onTimeCount > 0 && data.attendanceSummary.daysPresent > 0) {
+                      const onTimePct = (data.attendanceSummary.onTimeCount / data.attendanceSummary.daysPresent) * 100;
+                      if (onTimePct > 90 && rev > sc) {
+                        insights.push({ text: `Reliable — ${Math.round(onTimePct)}% on-time. Good candidate for senior role.`, color: 'blue', icon: 'award' });
+                      }
+                    }
+
+                    if (insights.length === 0) return null;
+                    const iconMap = { award: Award, zap: Zap, lightbulb: Lightbulb, target: Target };
+                    const colorClasses: Record<string, { bg: string; border: string; icon: string; text: string }> = {
+                      emerald: { bg: 'bg-emerald-500/10', border: 'border-emerald-500/20', icon: 'text-emerald-400', text: 'text-emerald-300' },
+                      amber: { bg: 'bg-amber-500/10', border: 'border-amber-500/20', icon: 'text-amber-400', text: 'text-amber-300' },
+                      blue: { bg: 'bg-blue-500/10', border: 'border-blue-500/20', icon: 'text-blue-400', text: 'text-blue-300' },
+                      red: { bg: 'bg-red-500/10', border: 'border-red-500/20', icon: 'text-red-400', text: 'text-red-300' },
+                      slate: { bg: 'bg-slate-500/10', border: 'border-slate-500/20', icon: 'text-slate-400', text: 'text-slate-300' },
+                    };
+
+                    return (
+                      <div className="space-y-2">
+                        <div className="text-[10px] text-slate-500 font-semibold uppercase tracking-wider">Owner Insights</div>
+                        {insights.slice(0, 4).map((ins, i) => {
+                          const Icon = iconMap[ins.icon];
+                          const c = colorClasses[ins.color] || colorClasses.slate;
+                          return (
+                            <div key={i} className={`flex items-start gap-2 ${c.bg} rounded-lg px-3 py-2 border ${c.border}`}>
+                              <Icon className={`w-3.5 h-3.5 ${c.icon} mt-0.5 shrink-0`} />
+                              <span className={`text-xs ${c.text}`}>{ins.text}</span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    );
+                  })()}
                 </div>
               )}
 

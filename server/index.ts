@@ -5182,6 +5182,146 @@ app.get('/api/reports/staff-performance', async (req, res) => {
   }
 });
 
+// Staff Salary & Earnings Analysis
+app.get('/api/reports/staff-salary-analysis', async (req, res) => {
+  try {
+    const { staffId, businessId, startDate, endDate } = req.query;
+    if (!staffId || !businessId) return sendBadRequest(res, 'staffId and businessId required');
+
+    const sd = startDate as string;
+    const ed = endDate as string;
+
+    // Get staff record
+    const staffRes = await pool.query(
+      `SELECT pay_type, base_salary, daily_rate, hourly_rate, commission_enabled, commission_percentage,
+              commission_type, commission_target, commission_rate_above_target, commission_rate_below_target
+       FROM staff WHERE staff_id = $1 AND business_id = $2`,
+      [staffId, businessId]
+    );
+    if (staffRes.rows.length === 0) return sendBadRequest(res, 'Staff not found');
+    const s = staffRes.rows[0];
+
+    // Calculate days in range
+    const rangeStart = new Date(sd);
+    const rangeEnd = new Date(ed);
+    const daysInRange = Math.max(1, Math.round((rangeEnd.getTime() - rangeStart.getTime()) / 86400000) + 1);
+
+    // Get attendance data for range
+    const attendRes = await pool.query(
+      `SELECT COUNT(DISTINCT clock_date) as days_present,
+              COALESCE(SUM(EXTRACT(EPOCH FROM (COALESCE(clock_out_time, NOW()) - clock_in_time)) / 3600), 0) as total_hours
+       FROM employee_clock_records
+       WHERE staff_id = $1 AND clock_date BETWEEN $2 AND $3 AND is_deleted = false`,
+      [staffId, sd, ed]
+    );
+    const daysPresent = parseInt(attendRes.rows[0]?.days_present || '0');
+    const totalHours = parseFloat(attendRes.rows[0]?.total_hours || '0');
+
+    // Calculate effective salary cost
+    let effectiveSalaryCost = 0;
+    const payType = s.pay_type || 'monthly';
+    const baseSalary = parseFloat(s.base_salary) || 0;
+    const dailyRate = parseFloat(s.daily_rate) || 0;
+    const hourlyRate = parseFloat(s.hourly_rate) || 0;
+
+    switch (payType) {
+      case 'monthly': effectiveSalaryCost = (baseSalary / 30) * daysInRange; break;
+      case 'daily': effectiveSalaryCost = dailyRate * daysPresent; break;
+      case 'hourly': effectiveSalaryCost = hourlyRate * totalHours; break;
+      case 'commission_only': effectiveSalaryCost = 0; break;
+    }
+
+    // Commission entries for the period
+    const commRes = await pool.query(
+      `SELECT status, COALESCE(SUM(commission_amount), 0) as total
+       FROM commission_entries
+       WHERE staff_id = $1 AND entry_date BETWEEN $2 AND $3 AND is_deleted = false
+       GROUP BY status`,
+      [staffId, sd, ed]
+    );
+    let commissionPending = 0, commissionApproved = 0, commissionPaid = 0;
+    for (const r of commRes.rows) {
+      if (r.status === 'pending') commissionPending = parseFloat(r.total);
+      else if (r.status === 'approved') commissionApproved = parseFloat(r.total);
+      else if (r.status === 'paid') commissionPaid = parseFloat(r.total);
+    }
+    const commissionEarned = commissionPending + commissionApproved + commissionPaid;
+
+    // Month-to-date revenue (always current month)
+    const now = new Date();
+    const monthStart = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
+    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+
+    let btz = 'Asia/Kolkata';
+    try { btz = await timezoneService.getBusinessTimezone(businessId as string); } catch {}
+
+    const mtdRes = await pool.query(
+      `SELECT COALESCE(SUM(final_amount), 0) as revenue
+       FROM service_history sh JOIN stores st ON sh.store_id = st.store_id
+       WHERE sh.staff_id = $1 AND st.business_id = $2 AND sh.status = 'completed'
+         AND DATE(sh.end_time AT TIME ZONE 'UTC' AT TIME ZONE $3) BETWEEN $4::date AND $5::date`,
+      [staffId, businessId, btz, monthStart, today]
+    );
+    const monthToDateRevenue = parseFloat(mtdRes.rows[0]?.revenue || '0');
+
+    // Previous equivalent period revenue for trend
+    const rangeDays = daysInRange;
+    const prevEnd = new Date(rangeStart);
+    prevEnd.setDate(prevEnd.getDate() - 1);
+    const prevStart = new Date(prevEnd);
+    prevStart.setDate(prevStart.getDate() - rangeDays + 1);
+    const prevRes = await pool.query(
+      `SELECT COALESCE(SUM(final_amount), 0) as revenue
+       FROM service_history sh JOIN stores st ON sh.store_id = st.store_id
+       WHERE sh.staff_id = $1 AND st.business_id = $2 AND sh.status = 'completed'
+         AND DATE(sh.end_time AT TIME ZONE 'UTC' AT TIME ZONE $3) BETWEEN $4::date AND $5::date`,
+      [staffId, businessId, btz, formatDate(prevStart), formatDate(prevEnd)]
+    );
+    const previousPeriodRevenue = parseFloat(prevRes.rows[0]?.revenue || '0');
+
+    // Target calculations
+    const commissionTarget = parseFloat(s.commission_target) || 0;
+    const targetAchievement = commissionTarget > 0 ? Math.round((monthToDateRevenue / commissionTarget) * 100) : 0;
+    const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+    const daysRemainingInMonth = daysInMonth - now.getDate();
+    const requiredDailyForTarget = daysRemainingInMonth > 0 && commissionTarget > monthToDateRevenue
+      ? Math.round((commissionTarget - monthToDateRevenue) / daysRemainingInMonth) : 0;
+
+    function formatDate(d: Date) {
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+
+    sendSuccess(res, {
+      payType,
+      baseSalary,
+      dailyRate: dailyRate || null,
+      hourlyRate: hourlyRate || null,
+      effectiveSalaryCost: Math.round(effectiveSalaryCost),
+      commissionEnabled: s.commission_enabled || false,
+      commissionType: s.commission_type || 'flat',
+      commissionTarget,
+      currentCommissionRate: parseFloat(s.commission_percentage) || 0,
+      commissionRateAboveTarget: parseFloat(s.commission_rate_above_target) || 0,
+      commissionRateBelowTarget: parseFloat(s.commission_rate_below_target) || 0,
+      commissionEarned: Math.round(commissionEarned),
+      commissionPending: Math.round(commissionPending),
+      commissionApproved: Math.round(commissionApproved),
+      commissionPaid: Math.round(commissionPaid),
+      monthToDateRevenue: Math.round(monthToDateRevenue),
+      targetAchievement,
+      daysRemainingInMonth,
+      requiredDailyForTarget,
+      previousPeriodRevenue: Math.round(previousPeriodRevenue),
+      daysInRange,
+      daysPresent,
+      totalHoursWorked: Math.round(totalHours * 10) / 10,
+    });
+  } catch (error) {
+    console.error('Error fetching staff salary analysis:', error);
+    sendInternalError(res, 'Failed to fetch staff salary analysis');
+  }
+});
+
 // Customer lookup by phone (for returning customer detection)
 app.get('/api/customers/lookup', async (req, res) => {
   try {
