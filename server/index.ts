@@ -15696,6 +15696,15 @@ app.post('/api/clock/in', writeLimiter, async (req, res) => {
     // Get business date and UTC now via timezone service
     const { today, now } = await timezoneService.getBusinessDateAndNow(storeId);
 
+    // Check if store is open before allowing clock-in
+    const storeStatusCheck = await pool.query(
+      'SELECT operational_status FROM stores WHERE store_id = $1',
+      [storeId]
+    );
+    if (storeStatusCheck.rows[0]?.operational_status !== 'open') {
+      return sendBadRequest(res, 'Store must be opened before clocking in. Please open the store first.');
+    }
+
     // Check if already clocked in today (single shift per day, regardless of store)
     const existingResult = await pool.query(`
       SELECT clock_id, status, clock_out_time, store_id, current_working_store_id
