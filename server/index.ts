@@ -6308,11 +6308,26 @@ app.post('/api/appointments', async (req, res) => {
       ]
     );
 
-    res.json({ 
+    res.json({
       appointmentId: result.rows[0].appointmentId,
       appointmentNumber: result.rows[0].appointmentNumber,
-      success: true 
+      success: true
     });
+
+    // Notify assigned staff about new appointment
+    if (finalAssignedStaffId && businessId) {
+      try {
+        const staffUser = await pool.query('SELECT user_id FROM staff WHERE staff_id = $1', [finalAssignedStaffId]);
+        if (staffUser.rows[0]) {
+          createInAppNotification({
+            businessId, recipientUserId: staffUser.rows[0].user_id,
+            title: 'New Appointment',
+            body: `${customerName} booked for ${appointmentDate} at ${appointmentStartTime}`,
+            type: 'appointment', entityType: 'appointment', entityId: result.rows[0].appointmentId
+          });
+        }
+      } catch (e) { /* non-critical */ }
+    }
   } catch (error: any) {
     console.error('Error creating appointment:', error);
     console.error('Error details:', {
@@ -6535,6 +6550,26 @@ app.post('/api/cash-requests', async (req, res) => {
     );
 
     res.json({ id, requesterId, requesterName, requesterRole, storeId, amount, reason, status: 'PENDING', requestDate });
+
+    // Notify managers/owners about new cash advance request
+    if (businessId && storeId) {
+      try {
+        const managers = await pool.query(
+          `SELECT s.user_id FROM staff s WHERE s.store_id = $1 AND s.status = 'active'
+           AND (s.designation ILIKE '%owner%' OR s.designation ILIKE '%manager%')
+           AND s.user_id != $2`,
+          [storeId, requesterId]
+        );
+        for (const mgr of managers.rows) {
+          createInAppNotification({
+            businessId, recipientUserId: mgr.user_id,
+            title: 'New Cash Advance Request',
+            body: `${requesterName} requested ₹${amount} advance${reason ? ': ' + reason : ''}`,
+            type: 'cash_advance', entityType: 'cash_request', entityId: id
+          });
+        }
+      } catch (e) { /* notification failure is non-critical */ }
+    }
   } catch (error) {
     console.error('Error creating cash request:', error);
     res.status(500).json({ error: 'Failed to create cash request' });
@@ -6612,9 +6647,129 @@ app.put('/api/cash-requests/:id', async (req, res) => {
       processedAt: row.processedAt ? parseInt(row.processedAt) : undefined,
       processedBy: processedBy // Return the name passed from frontend
     });
+
+    // Notify requester about approval/rejection
+    if (row.requesterId) {
+      try {
+        // Get business_id from store
+        const storeRes = await pool.query('SELECT business_id FROM stores WHERE store_id = $1', [row.storeId]);
+        const bizId = storeRes.rows[0]?.business_id;
+        if (bizId) {
+          const statusText = status === 'APPROVED' ? 'approved' : 'rejected';
+          createInAppNotification({
+            businessId: bizId, recipientUserId: row.requesterId,
+            title: `Cash Advance ${status === 'APPROVED' ? 'Approved' : 'Rejected'}`,
+            body: `Your ₹${parseFloat(row.amount)} advance request was ${statusText} by ${processedBy || 'management'}`,
+            type: 'cash_advance', entityType: 'cash_request', entityId: row.id
+          });
+        }
+      } catch (e) { /* non-critical */ }
+    }
   } catch (error) {
     console.error('Error updating cash request:', error);
     res.status(500).json({ error: 'Failed to update cash request' });
+  }
+});
+
+// ==================== In-App Notifications ====================
+
+// Helper: create an in-app notification
+async function createInAppNotification(opts: {
+  businessId: string;
+  recipientUserId: string;
+  title: string;
+  body?: string;
+  type: string;
+  entityType?: string;
+  entityId?: string;
+}) {
+  try {
+    await pool.query(
+      `INSERT INTO in_app_notifications (business_id, recipient_user_id, title, body, type, entity_type, entity_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+      [opts.businessId, opts.recipientUserId, opts.title, opts.body || null, opts.type, opts.entityType || null, opts.entityId || null]
+    );
+  } catch (err) {
+    console.error('Failed to create in-app notification:', err);
+  }
+}
+
+// Get notifications for a user
+app.get('/api/in-app-notifications', async (req, res) => {
+  try {
+    const { userId, businessId, unreadOnly, limit = '30', offset = '0' } = req.query;
+    if (!userId || !businessId) return sendBadRequest(res, 'userId and businessId required');
+
+    let query = `SELECT id, title, body, type, entity_type AS "entityType", entity_id AS "entityId",
+                        is_read AS "isRead", created_at AS "createdAt"
+                 FROM in_app_notifications
+                 WHERE recipient_user_id = $1 AND business_id = $2`;
+    const params: any[] = [userId, businessId];
+
+    if (unreadOnly === 'true') {
+      query += ` AND is_read = false`;
+    }
+    query += ` ORDER BY created_at DESC LIMIT $${params.length + 1} OFFSET $${params.length + 2}`;
+    params.push(parseInt(limit as string), parseInt(offset as string));
+
+    const result = await pool.query(query, params);
+
+    const countResult = await pool.query(
+      `SELECT COUNT(*) AS count FROM in_app_notifications WHERE recipient_user_id = $1 AND business_id = $2 AND is_read = false`,
+      [userId, businessId]
+    );
+
+    sendSuccess(res, { notifications: result.rows, unreadCount: parseInt(countResult.rows[0].count) });
+  } catch (error) {
+    console.error('Error fetching in-app notifications:', error);
+    sendInternalError(res, 'Failed to fetch notifications');
+  }
+});
+
+// Unread count only (lightweight polling)
+app.get('/api/in-app-notifications/unread-count', async (req, res) => {
+  try {
+    const { userId, businessId } = req.query;
+    if (!userId || !businessId) return sendBadRequest(res, 'userId and businessId required');
+
+    const result = await pool.query(
+      `SELECT COUNT(*) AS count FROM in_app_notifications WHERE recipient_user_id = $1 AND business_id = $2 AND is_read = false`,
+      [userId, businessId]
+    );
+    sendSuccess(res, { unreadCount: parseInt(result.rows[0].count) });
+  } catch (error) {
+    sendInternalError(res, 'Failed to fetch unread count');
+  }
+});
+
+// Mark single notification as read
+app.put('/api/in-app-notifications/:id/read', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { userId } = req.body;
+    await pool.query(
+      `UPDATE in_app_notifications SET is_read = true WHERE id = $1 AND recipient_user_id = $2`,
+      [id, userId]
+    );
+    sendSuccess(res, { success: true });
+  } catch (error) {
+    sendInternalError(res, 'Failed to mark notification as read');
+  }
+});
+
+// Mark all as read
+app.put('/api/in-app-notifications/read-all', async (req, res) => {
+  try {
+    const { userId, businessId } = req.body;
+    if (!userId || !businessId) return sendBadRequest(res, 'userId and businessId required');
+
+    await pool.query(
+      `UPDATE in_app_notifications SET is_read = true WHERE recipient_user_id = $1 AND business_id = $2 AND is_read = false`,
+      [userId, businessId]
+    );
+    sendSuccess(res, { success: true });
+  } catch (error) {
+    sendInternalError(res, 'Failed to mark all as read');
   }
 });
 

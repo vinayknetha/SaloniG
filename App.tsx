@@ -48,6 +48,7 @@ import { SecuritySettings } from './components/auth/SecuritySettings';
 import { TenantOnboarding } from './components/onboarding/TenantOnboarding';
 import { PostLoginOnboarding } from './components/onboarding/PostLoginOnboarding';
 import { UserProfile } from './components/profile/UserProfile';
+import { NotificationBell } from './components/NotificationBell';
 import { ImpersonationBanner } from './components/ImpersonationBanner';
 import { CustomerKiosk } from './components/CustomerKiosk';
 import { HelpCenter } from './components/HelpCenter';
@@ -2825,6 +2826,18 @@ const App: React.FC = () => {
             >
               {isDarkTheme ? <Lightbulb className="w-4 h-4" /> : <LightbulbOff className="w-4 h-4" />}
             </button>
+
+            {/* Notification Bell */}
+            {barber.currentUser?.userId && barber.currentUser?.businessId && (
+              <NotificationBell
+                userId={barber.currentUser.userId}
+                businessId={barber.currentUser.businessId}
+                onNavigate={(type) => {
+                  if (type === 'cash_advance') setViewMode('cash');
+                  else if (type === 'appointment') setViewMode('appointments');
+                }}
+              />
+            )}
 
             <div className="h-8 w-px bg-slate-800 mx-1 sm:mx-2" />
 
