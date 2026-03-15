@@ -1968,7 +1968,67 @@ const App: React.FC = () => {
         })
       });
       
-      if (!response.ok) {
+      // Handle duplicate detection (409 Conflict)
+      if (response.status === 409) {
+        const dupData = await response.json().catch(() => null);
+        if (dupData?.error === 'duplicate_detected') {
+          const userConfirmed = window.confirm(
+            `⚠️ Possible Duplicate Bill\n\n${dupData.message}\n\nClick OK to save anyway, or Cancel to discard.`
+          );
+          if (!userConfirmed) {
+            // User chose to discard - clear the session without saving
+            setBarber(prev => ({
+              ...prev,
+              activeSession: null,
+              completedSessions: [...prev.completedSessions, completedSession]
+            }));
+            setSelectedClient(null);
+            return;
+          }
+          // User confirmed it's not a duplicate - re-send with confirmDuplicate flag
+          const retryResponse = await fetch('/api/service-history', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              clientId: client?.id || '',
+              clientName: client?.name || 'Walk-in',
+              clientPhone: client?.phone || '',
+              clientEmail: client?.email || '',
+              services: completedSession.services,
+              startTime: completedSession.startTime,
+              endTime,
+              totalAmount: discountData?.discountAmount ? (completedSession.totalAmount || 0) - discountData.discountAmount : (completedSession.totalAmount || 0),
+              tipAmount: completedSession.tipAmount || 0,
+              paymentMethod: completedSession.splitPayments
+                ? (Object.entries(completedSession.splitPayments).filter(([_, v]) => (v as number) > 0).sort((a, b) => (b[1] as number) - (a[1] as number))[0]?.[0] || method)
+                : (completedSession.paymentMethod || method),
+              sessionType: completedSession.type || 'walk-in',
+              storeId: barber.currentUser?.storeId || '',
+              employeeId: barber.currentUser?.id || '',
+              employeeName: barber.currentUser?.name || '',
+              splitPayments: completedSession.splitPayments || null,
+              businessId: barber.currentUser?.businessId,
+              appointmentId: completedSession.appointmentId,
+              gstSkipped: gstSkipped || false,
+              discountPercentage: discountData?.discountPercentage || 0,
+              discountAmount: discountData?.discountAmount || 0,
+              discountReason: discountData?.discountReason || null,
+              discountAppliedBy: barber.currentUser?.staffId || barber.currentUser?.id || null,
+              confirmDuplicate: true,
+            })
+          });
+          if (!retryResponse.ok) {
+            const errText = await retryResponse.text().catch(() => 'Unknown error');
+            console.error('Failed to save session after duplicate confirmation:', errText);
+            alert('Failed to save session. Please check your connection and try again.');
+            return;
+          }
+          // Use retry response for the rest of the flow
+          const savedSession = await retryResponse.json();
+          // Continue with the same post-save logic below by reassigning
+          (response as any)._confirmedData = savedSession;
+        }
+      } else if (!response.ok) {
         const errText = await response.text().catch(() => 'Unknown error');
         console.error('Failed to save session to database:', errText);
         alert('Failed to save session. Please check your connection and try again. Your session data is preserved.');
@@ -1976,9 +2036,9 @@ const App: React.FC = () => {
       }
 
       // Save receipt to database on session completion
-      if (response.ok) {
+      if (response.ok || (response as any)._confirmedData) {
         try {
-          const savedSession = await response.json();
+          const savedSession = (response as any)._confirmedData || await response.json();
           const sessionId = savedSession.id || completedSession.id;
           // Build services array with name, price, start/end times for receipt
           const receiptServices = (completedSession.services || []).map(svc => ({

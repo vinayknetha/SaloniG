@@ -4521,7 +4521,7 @@ app.get('/api/service-history', async (req, res) => {
 
 app.post('/api/service-history', async (req, res) => {
   try {
-    const { clientId, clientName, clientPhone, clientEmail, services, startTime, endTime, totalAmount, tipAmount, paymentMethod, sessionType, storeId: requestedStoreId, employeeId, employeeName, splitPayments, businessId, appointmentId, gstSkipped, discountPercentage, discountAmount, discountReason, discountAppliedBy } = req.body;
+    const { clientId, clientName, clientPhone, clientEmail, services, startTime, endTime, totalAmount, tipAmount, paymentMethod, sessionType, storeId: requestedStoreId, employeeId, employeeName, splitPayments, businessId, appointmentId, gstSkipped, discountPercentage, discountAmount, discountReason, discountAppliedBy, confirmDuplicate } = req.body;
 
     if (!businessId) {
       return res.status(400).json({ error: 'businessId is required' });
@@ -4538,6 +4538,33 @@ app.post('/api/service-history', async (req, res) => {
       const storeCheck = await pool.query('SELECT store_id FROM stores WHERE store_id = $1 AND business_id = $2', [storeId, businessId]);
       if (storeCheck.rows.length === 0) {
         return res.status(400).json({ error: 'Store does not belong to this business' });
+      }
+    }
+
+    // Duplicate detection: check for similar bill within last 2 minutes
+    if (!confirmDuplicate) {
+      const duplicateCheck = await pool.query(
+        `SELECT id, client_name, employee_name, total_amount, created_at
+         FROM service_history
+         WHERE store_id = $1
+           AND employee_id = $2
+           AND client_name = $3
+           AND total_amount = $4
+           AND is_deleted = false
+           AND status != 'cancelled'
+           AND created_at >= NOW() - INTERVAL '2 minutes'
+         ORDER BY created_at DESC
+         LIMIT 1`,
+        [storeId, employeeId, clientName, totalAmount]
+      );
+      if (duplicateCheck.rows.length > 0) {
+        const dup = duplicateCheck.rows[0];
+        console.log(`[Duplicate Warning] Potential duplicate bill for ${clientName} at store ${storeId} - existing: ${dup.id}`);
+        return res.status(409).json({
+          error: 'duplicate_detected',
+          message: `A bill for ${clientName} of ₹${totalAmount} by ${dup.employee_name} was created ${Math.round((Date.now() - new Date(dup.created_at).getTime()) / 1000)}s ago. Is this a duplicate?`,
+          existingBill: { id: dup.id, clientName: dup.client_name, amount: dup.total_amount, createdAt: dup.created_at }
+        });
       }
     }
 
