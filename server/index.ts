@@ -5182,6 +5182,76 @@ app.get('/api/reports/staff-performance', async (req, res) => {
   }
 });
 
+// Staff Comparison Overview (no staff selected)
+app.get('/api/reports/staff-comparison', async (req, res) => {
+  try {
+    const { businessId, startDate, endDate, storeId } = req.query;
+    if (!businessId) return sendBadRequest(res, 'businessId required');
+
+    let btz = 'Asia/Kolkata';
+    try { btz = await timezoneService.getBusinessTimezone(businessId as string); } catch {}
+
+    const sd = startDate as string;
+    const ed = endDate as string;
+
+    let storeFilter = '';
+    const params: any[] = [businessId, btz, sd, ed];
+    if (storeId) {
+      storeFilter = 'AND st.store_id = $5';
+      params.push(storeId);
+    }
+
+    const result = await pool.query(
+      `SELECT s.staff_id, u.display_name as name, s.pay_type, s.base_salary, s.daily_rate, s.hourly_rate,
+              COALESCE(rev.total_revenue, 0) as revenue,
+              COALESCE(rev.total_tips, 0) as tips,
+              COALESCE(rev.session_count, 0) as sessions,
+              COALESCE(att.days_present, 0) as days_present
+       FROM staff s
+       LEFT JOIN (
+         SELECT sh.employee_id,
+                SUM(sh.total_amount) as total_revenue,
+                SUM(COALESCE(sh.tip_amount, 0)) as total_tips,
+                COUNT(*) as session_count
+         FROM service_history sh
+         JOIN stores st ON sh.store_id = st.store_id
+         WHERE st.business_id = $1 AND sh.status = 'completed'
+           AND DATE(sh.end_time AT TIME ZONE 'UTC' AT TIME ZONE $2) BETWEEN $3::date AND $4::date
+           ${storeFilter}
+         GROUP BY sh.employee_id
+       ) rev ON rev.employee_id = s.staff_id
+       LEFT JOIN (
+         SELECT staff_id, COUNT(DISTINCT clock_date) as days_present
+         FROM employee_clock_records
+         WHERE clock_date BETWEEN $3 AND $4 AND is_deleted = false
+         GROUP BY staff_id
+       ) att ON att.staff_id = s.staff_id
+       JOIN users u ON u.user_id = s.user_id
+       WHERE s.business_id = $1 AND s.status = 'active'
+       ORDER BY revenue DESC`,
+      params
+    );
+
+    const staffData = result.rows.map(r => ({
+      staffId: r.staff_id,
+      name: r.name,
+      revenue: parseFloat(r.revenue) || 0,
+      tips: parseFloat(r.tips) || 0,
+      sessions: parseInt(r.sessions) || 0,
+      daysPresent: parseInt(r.days_present) || 0,
+      payType: r.pay_type || 'monthly',
+      baseSalary: parseFloat(r.base_salary) || 0,
+      dailyRate: parseFloat(r.daily_rate) || 0,
+      hourlyRate: parseFloat(r.hourly_rate) || 0,
+    }));
+
+    sendSuccess(res, staffData);
+  } catch (error) {
+    console.error('Error fetching staff comparison:', error);
+    sendInternalError(res, 'Failed to fetch staff comparison');
+  }
+});
+
 // Staff Salary & Earnings Analysis
 app.get('/api/reports/staff-salary-analysis', async (req, res) => {
   try {
@@ -5224,8 +5294,15 @@ app.get('/api/reports/staff-salary-analysis', async (req, res) => {
     const dailyRate = parseFloat(s.daily_rate) || 0;
     const hourlyRate = parseFloat(s.hourly_rate) || 0;
 
+    // Check if range is a full calendar month (1st to last day or 1st to today in current month)
+    const rangeStartDate = new Date(sd);
+    const rangeEndDate = new Date(ed);
+    const isFullMonth = rangeStartDate.getDate() === 1 &&
+      rangeStartDate.getMonth() === rangeEndDate.getMonth() &&
+      rangeStartDate.getFullYear() === rangeEndDate.getFullYear();
+
     switch (payType) {
-      case 'monthly': effectiveSalaryCost = (baseSalary / 30) * daysInRange; break;
+      case 'monthly': effectiveSalaryCost = isFullMonth ? baseSalary : (baseSalary / 30) * daysInRange; break;
       case 'daily': effectiveSalaryCost = dailyRate * daysPresent; break;
       case 'hourly': effectiveSalaryCost = hourlyRate * totalHours; break;
       case 'commission_only': effectiveSalaryCost = 0; break;
@@ -5256,24 +5333,30 @@ app.get('/api/reports/staff-salary-analysis', async (req, res) => {
     try { btz = await timezoneService.getBusinessTimezone(businessId as string); } catch {}
 
     const mtdRes = await pool.query(
-      `SELECT COALESCE(SUM(final_amount), 0) as revenue
+      `SELECT COALESCE(SUM(total_amount), 0) as revenue
        FROM service_history sh JOIN stores st ON sh.store_id = st.store_id
-       WHERE sh.staff_id = $1 AND st.business_id = $2 AND sh.status = 'completed'
+       WHERE sh.employee_id = $1 AND st.business_id = $2 AND sh.status = 'completed'
          AND DATE(sh.end_time AT TIME ZONE 'UTC' AT TIME ZONE $3) BETWEEN $4::date AND $5::date`,
       [staffId, businessId, btz, monthStart, today]
     );
     const monthToDateRevenue = parseFloat(mtdRes.rows[0]?.revenue || '0');
 
     // Previous equivalent period revenue for trend
-    const rangeDays = daysInRange;
-    const prevEnd = new Date(rangeStart);
-    prevEnd.setDate(prevEnd.getDate() - 1);
-    const prevStart = new Date(prevEnd);
-    prevStart.setDate(prevStart.getDate() - rangeDays + 1);
+    // For full-month ranges, compare same dates of previous month; otherwise shift back by range length
+    const prevStart = new Date(rangeStart);
+    const prevEnd = new Date(rangeEnd);
+    if (isFullMonth) {
+      prevStart.setMonth(prevStart.getMonth() - 1);
+      prevEnd.setMonth(prevEnd.getMonth() - 1);
+    } else {
+      const shiftMs = daysInRange * 86400000;
+      prevStart.setTime(prevStart.getTime() - shiftMs);
+      prevEnd.setTime(prevEnd.getTime() - shiftMs);
+    }
     const prevRes = await pool.query(
-      `SELECT COALESCE(SUM(final_amount), 0) as revenue
+      `SELECT COALESCE(SUM(total_amount), 0) as revenue
        FROM service_history sh JOIN stores st ON sh.store_id = st.store_id
-       WHERE sh.staff_id = $1 AND st.business_id = $2 AND sh.status = 'completed'
+       WHERE sh.employee_id = $1 AND st.business_id = $2 AND sh.status = 'completed'
          AND DATE(sh.end_time AT TIME ZONE 'UTC' AT TIME ZONE $3) BETWEEN $4::date AND $5::date`,
       [staffId, businessId, btz, formatDate(prevStart), formatDate(prevEnd)]
     );

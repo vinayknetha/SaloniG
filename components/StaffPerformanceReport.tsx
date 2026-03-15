@@ -19,6 +19,8 @@ import {
   Lightbulb,
   Award,
   Zap,
+  Maximize2,
+  X,
 } from 'lucide-react';
 import type { Store, Employee } from '../types';
 
@@ -171,6 +173,9 @@ export const StaffPerformanceReport: React.FC<StaffPerformanceReportProps> = ({ 
   const [loading, setLoading] = useState(false);
   const [storeDropdownOpen, setStoreDropdownOpen] = useState(false);
   const [salaryData, setSalaryData] = useState<SalaryAnalysis | null>(null);
+  const [comparisonData, setComparisonData] = useState<{ staffId: string; name: string; revenue: number; tips: number; sessions: number; daysPresent: number; payType: string; baseSalary: number; dailyRate: number; hourlyRate: number }[]>([]);
+  const [comparisonLoading, setComparisonLoading] = useState(false);
+  const [chartFullscreen, setChartFullscreen] = useState(false);
 
   const selectedStaff = staff?.find(s => (s.staffId || s.id) === selectedStaffId);
 
@@ -199,6 +204,23 @@ export const StaffPerformanceReport: React.FC<StaffPerformanceReportProps> = ({ 
   }, [businessId, selectedStaffId, startDate, endDate, storeId]);
 
   useEffect(() => { fetchReport(); }, [fetchReport]);
+
+  // Fetch comparison data when no staff selected
+  const fetchComparison = useCallback(async () => {
+    if (!businessId || selectedStaffId) return;
+    setComparisonLoading(true);
+    try {
+      const params = new URLSearchParams({ businessId, startDate, endDate });
+      if (storeId) params.set('storeId', storeId);
+      const res = await fetch(`/api/reports/staff-comparison?${params}`);
+      const json = await res.json();
+      if (json.success) setComparisonData(json.data);
+      else setComparisonData([]);
+    } catch { setComparisonData([]); }
+    finally { setComparisonLoading(false); }
+  }, [businessId, selectedStaffId, startDate, endDate, storeId]);
+
+  useEffect(() => { fetchComparison(); }, [fetchComparison]);
 
   const handlePreset = (p: Preset) => {
     setPreset(p);
@@ -358,11 +380,185 @@ export const StaffPerformanceReport: React.FC<StaffPerformanceReportProps> = ({ 
         </div>
       )}
 
-      {/* No staff selected */}
+      {/* No staff selected — show comparison */}
       {!selectedStaffId && (
-        <div className="text-center py-16">
-          <UserCheck className="w-12 h-12 text-slate-600 mx-auto mb-3" />
-          <p className="text-slate-400 text-sm">Select a staff member above to view their performance report</p>
+        <div className="space-y-4">
+          {comparisonLoading ? (
+            <div className="flex justify-center py-16"><Loader2 className="w-8 h-8 text-violet-500 animate-spin" /></div>
+          ) : comparisonData.length === 0 ? (
+            <div className="text-center py-16">
+              <UserCheck className="w-12 h-12 text-slate-600 mx-auto mb-3" />
+              <p className="text-slate-400 text-sm">Select a staff member above to view their performance report</p>
+            </div>
+          ) : (() => {
+            const sorted = [...comparisonData].sort((a, b) => b.revenue - a.revenue);
+            const maxRevenue = sorted[0]?.revenue || 1;
+            const step = 5000;
+            const upperLimit = Math.max(step, Math.ceil(maxRevenue / step) * step);
+            const totalRevAll = sorted.reduce((s, d) => s + d.revenue, 0);
+            const avgRevAll = sorted.length > 0 ? Math.round(totalRevAll / sorted.length) : 0;
+
+            // Scatter: X = sessions, Y = revenue
+            const maxSessions = Math.max(...sorted.map(s => s.sessions), 1);
+            const sessionStep = Math.ceil(maxSessions / 5) * 5 || 5;
+            const colors = ['#10b981', '#3b82f6', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899', '#06b6d4', '#f97316', '#84cc16', '#6366f1'];
+
+            const W = 300;
+            const H = 180;
+            const padL = 5;
+            const padR = 5;
+            const padT = 10;
+            const padB = 15;
+            const chartW = W - padL - padR;
+            const chartH = H - padT - padB;
+
+            return (
+              <>
+                {/* Bar Chart: Revenue by Staff */}
+                <div className="bg-slate-800/60 rounded-2xl border border-slate-700/50 p-4">
+                  <div className="flex items-center justify-between mb-3">
+                    <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                      <TrendingUp className="w-4 h-4 text-blue-400" />
+                      Team Performance Overview
+                    </h3>
+                    <span className="text-[10px] text-slate-400">Avg {formatINR(avgRevAll)} &middot; Total {formatINR(totalRevAll)}</span>
+                  </div>
+                  <div className="space-y-2">
+                    {sorted.map((s, i) => {
+                      const pct = upperLimit > 0 ? (s.revenue / upperLimit) * 100 : 0;
+                      const isTop = i === 0 && s.revenue > 0;
+                      return (
+                        <button key={s.staffId} onClick={() => setSelectedStaffId(s.staffId)} className="w-full text-left group">
+                          <div className="flex items-center gap-2 mb-0.5">
+                            <div className="w-5 h-5 rounded-full flex items-center justify-center text-[8px] font-bold text-white" style={{ background: colors[i % colors.length] }}>
+                              {s.name.charAt(0)}
+                            </div>
+                            <span className="text-xs text-slate-200 font-medium truncate flex-1 group-hover:text-white">{s.name}</span>
+                            <span className="text-[10px] text-slate-400">{s.sessions} sessions</span>
+                            <span className="text-xs font-bold text-white">{formatINR(s.revenue)}</span>
+                            {isTop && <span className="text-[9px] bg-amber-500/20 text-amber-400 px-1.5 py-0.5 rounded">Top</span>}
+                          </div>
+                          <div className="h-2 bg-slate-700/50 rounded-full overflow-hidden">
+                            <div className="h-full rounded-full transition-all" style={{ width: `${Math.max(pct, 1)}%`, background: colors[i % colors.length] }} />
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div className="flex justify-between text-[9px] text-slate-500 mt-2">
+                    <span>{formatINR(0)}</span>
+                    <span>{formatINR(Math.round(upperLimit / 2))}</span>
+                    <span>{formatINR(upperLimit)}</span>
+                  </div>
+                </div>
+
+                {/* Dot Chart: Staff Revenue Comparison */}
+                {(() => {
+                  const n = sorted.length;
+                  const vbW = Math.max(300, n * 40 + 50);
+                  const vbH = 200;
+                  const pl = 35;
+                  const pr = 10;
+                  const pt = 15;
+                  const pb = 35;
+                  const cW = vbW - pl - pr;
+                  const cH = vbH - pt - pb;
+
+                  const renderChart = (isFs: boolean) => (
+                    <div className={isFs ? '' : 'overflow-x-auto'}>
+                    <svg viewBox={`0 0 ${vbW} ${vbH}`} style={{ height: isFs ? '80vh' : '280px', width: isFs ? '100%' : `${Math.max(100, (vbW / 300) * 100)}%`, minWidth: '100%' }} preserveAspectRatio={isFs ? 'xMidYMid meet' : 'xMinYMid meet'}>
+                      {/* Horizontal grid lines + Y labels */}
+                      {[0, 0.25, 0.5, 0.75, 1].map((f, i) => {
+                        const y = pt + cH * (1 - f);
+                        return (
+                          <g key={`h${i}`}>
+                            <line x1={pl} y1={y} x2={vbW - pr} y2={y} stroke="#334155" strokeWidth="0.4" strokeDasharray="3 3" />
+                            <text x={pl - 3} y={y + 2} textAnchor="end" fill="#64748b" fontSize="5.5" fontFamily="sans-serif">{formatINR(Math.round(upperLimit * f))}</text>
+                          </g>
+                        );
+                      })}
+                      {/* Average line */}
+                      {avgRevAll > 0 && (() => {
+                        const avgY = pt + cH - (avgRevAll / upperLimit) * cH;
+                        return (
+                          <g>
+                            <line x1={pl} y1={avgY} x2={vbW - pr} y2={avgY} stroke="#f59e0b" strokeWidth="0.7" strokeDasharray="4 3" />
+                            <text x={vbW - pr + 1} y={avgY - 2} fill="#f59e0b" fontSize="5" fontFamily="sans-serif">avg {formatINR(avgRevAll)}</text>
+                          </g>
+                        );
+                      })()}
+                      {/* Dots — evenly spaced */}
+                      {sorted.map((s, i) => {
+                        const spacing = cW / (n + 1);
+                        const x = pl + spacing * (i + 1);
+                        const y = pt + cH - (upperLimit > 0 ? (s.revenue / upperLimit) * cH : 0);
+                        const dotR = Math.max(6, Math.min(10, 80 / n));
+                        return (
+                          <g key={s.staffId} onClick={() => setSelectedStaffId(s.staffId)} className="cursor-pointer">
+                            {/* Vertical stem */}
+                            <line x1={x} y1={pt + cH} x2={x} y2={y} stroke={colors[i % colors.length]} strokeWidth="1.5" opacity="0.25" />
+                            {/* Glow */}
+                            <circle cx={x} cy={y} r={dotR + 2} fill={colors[i % colors.length]} opacity="0.12" />
+                            {/* Dot */}
+                            <circle cx={x} cy={y} r={dotR} fill={colors[i % colors.length]} stroke="#0f172a" strokeWidth="1" />
+                            {/* Revenue inside dot */}
+                            <text x={x} y={y + 2.5} textAnchor="middle" fill="white" fontSize={dotR > 7 ? '5.5' : '4.5'} fontFamily="sans-serif" fontWeight="bold">
+                              {s.revenue >= 1000 ? `${(s.revenue / 1000).toFixed(s.revenue >= 10000 ? 0 : 1)}k` : s.revenue}
+                            </text>
+                            {/* Name below X axis */}
+                            <text x={x} y={pt + cH + 10} textAnchor="middle" fill="#94a3b8" fontSize="6" fontFamily="sans-serif" fontWeight="600">
+                              {s.name.split(' ')[0]}
+                            </text>
+                            {/* Sessions label */}
+                            <text x={x} y={pt + cH + 18} textAnchor="middle" fill="#64748b" fontSize="4.5" fontFamily="sans-serif">
+                              {s.sessions}s &middot; {s.daysPresent}d
+                            </text>
+                          </g>
+                        );
+                      })}
+                    </svg>
+                    </div>
+                  );
+
+                  return (
+                    <>
+                      <div className="bg-slate-800/60 rounded-2xl border border-slate-700/50 p-4">
+                        <div className="flex items-center justify-between mb-2">
+                          <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                            <Users className="w-4 h-4 text-violet-400" />
+                            Staff Revenue Comparison
+                          </h3>
+                          <button onClick={() => setChartFullscreen(true)} className="p-1.5 rounded-lg bg-slate-700/50 hover:bg-slate-600/50 text-slate-400 hover:text-white transition-colors">
+                            <Maximize2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                        {renderChart(false)}
+                      </div>
+
+                      {/* Fullscreen overlay */}
+                      {chartFullscreen && (
+                        <div className="fixed inset-0 z-50 bg-slate-950/95 flex flex-col" onClick={() => setChartFullscreen(false)}>
+                          <div className="flex items-center justify-between p-4 border-b border-slate-800">
+                            <h3 className="text-base font-bold text-white flex items-center gap-2">
+                              <Users className="w-5 h-5 text-violet-400" />
+                              Staff Revenue Comparison
+                              <span className="text-xs font-normal text-slate-400 ml-2">Total {formatINR(totalRevAll)} &middot; Avg {formatINR(avgRevAll)}</span>
+                            </h3>
+                            <button onClick={() => setChartFullscreen(false)} className="p-2 rounded-xl bg-slate-800 border border-slate-700 hover:bg-slate-700 text-slate-400 hover:text-white transition-colors">
+                              <X className="w-5 h-5" />
+                            </button>
+                          </div>
+                          <div className="flex-1 p-4" onClick={e => e.stopPropagation()}>
+                            {renderChart(true)}
+                          </div>
+                        </div>
+                      )}
+                    </>
+                  );
+                })()}
+              </>
+            );
+          })()}
         </div>
       )}
 
@@ -572,6 +768,127 @@ export const StaffPerformanceReport: React.FC<StaffPerformanceReportProps> = ({ 
                     </div>
                   )}
 
+                  {/* Revenue Trend Chart */}
+                  {data.dailyData.length > 1 && (() => {
+                    const dailySalaryCost = salaryData.payType === 'monthly' ? Math.round(salaryData.baseSalary / 30)
+                      : salaryData.payType === 'daily' ? (salaryData.dailyRate || 0)
+                      : 0;
+                    const rawMax = Math.max(...data.dailyData.map(d => d.revenue), dailySalaryCost || 1);
+                    // Round up to nearest 5000 (e.g. 6550 → 10000, 4200 → 5000)
+                    const step = 5000;
+                    const upperLimit = Math.ceil(rawMax / step) * step;
+                    const totalRev = data.dailyData.reduce((sum, d) => sum + d.revenue, 0);
+                    const avgRev = Math.round(totalRev / data.dailyData.length);
+
+                    const W = 300;
+                    const H = 120;
+                    const padL = 0;
+                    const padR = 0;
+                    const padT = 10;
+                    const padB = 20;
+                    const chartW = W - padL - padR;
+                    const chartH = H - padT - padB;
+                    const n = data.dailyData.length;
+
+                    const points = data.dailyData.map((day, i) => ({
+                      x: padL + (n > 1 ? (i / (n - 1)) * chartW : chartW / 2),
+                      y: padT + chartH - (upperLimit > 0 ? (day.revenue / upperLimit) * chartH : 0),
+                      revenue: day.revenue,
+                      tips: day.tips,
+                      label: day.displayDate,
+                    }));
+
+                    // Build smooth curve path using cardinal spline
+                    const tension = 0.3;
+                    let linePath = `M ${points[0].x},${points[0].y}`;
+                    for (let i = 0; i < points.length - 1; i++) {
+                      const p0 = points[Math.max(0, i - 1)];
+                      const p1 = points[i];
+                      const p2 = points[i + 1];
+                      const p3 = points[Math.min(points.length - 1, i + 2)];
+                      const cp1x = p1.x + (p2.x - p0.x) * tension;
+                      const cp1y = p1.y + (p2.y - p0.y) * tension;
+                      const cp2x = p2.x - (p3.x - p1.x) * tension;
+                      const cp2y = p2.y - (p3.y - p1.y) * tension;
+                      linePath += ` C ${cp1x},${cp1y} ${cp2x},${cp2y} ${p2.x},${p2.y}`;
+                    }
+                    const areaPath = linePath + ` L ${points[n - 1].x},${padT + chartH} L ${points[0].x},${padT + chartH} Z`;
+
+                    const costY = dailySalaryCost > 0 ? padT + chartH - (dailySalaryCost / upperLimit) * chartH : -1;
+
+                    // Y-axis labels
+                    const yTicks = [0, Math.round(upperLimit / 2), upperLimit];
+
+                    return (
+                      <div className="bg-slate-900/50 rounded-xl p-3 border border-slate-700/30">
+                        <div className="flex items-center justify-between mb-2">
+                          <span className="text-xs font-semibold text-white flex items-center gap-1.5">
+                            <TrendingUp className="w-3.5 h-3.5 text-blue-400" />
+                            Revenue Trend
+                          </span>
+                          <span className="text-[10px] text-slate-400">Avg {formatINR(avgRev)}/day</span>
+                        </div>
+                        <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-32" preserveAspectRatio="none">
+                          <defs>
+                            <linearGradient id="revGrad" x1="0" y1="0" x2="0" y2="1">
+                              <stop offset="0%" stopColor="#10b981" stopOpacity="0.4" />
+                              <stop offset="100%" stopColor="#10b981" stopOpacity="0.02" />
+                            </linearGradient>
+                          </defs>
+                          {/* Grid lines */}
+                          {yTicks.map((tick, i) => {
+                            const y = padT + chartH - (tick / upperLimit) * chartH;
+                            return <line key={i} x1={padL} y1={y} x2={W - padR} y2={y} stroke="#334155" strokeWidth="0.5" strokeDasharray="4 3" />;
+                          })}
+                          {/* Area fill */}
+                          <path d={areaPath} fill="url(#revGrad)" />
+                          {/* Line */}
+                          <path d={linePath} fill="none" stroke="#10b981" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                          {/* Salary cost line */}
+                          {costY >= 0 && (
+                            <line x1={padL} y1={costY} x2={W - padR} y2={costY} stroke="#ef4444" strokeWidth="1" strokeDasharray="6 3" opacity="0.6" />
+                          )}
+                          {/* Data points */}
+                          {points.map((p, i) => (
+                            <g key={i}>
+                              <circle cx={p.x} cy={p.y} r="4" fill="#0f172a" stroke="#10b981" strokeWidth="1.5" />
+                              <circle cx={p.x} cy={p.y} r="2" fill="#10b981" />
+                            </g>
+                          ))}
+                          {/* X-axis date labels — all dates */}
+                          {points.map((p, i) => {
+                            // Show day number for all, skip if too many and overlapping
+                            const dayNum = data.dailyData[i].displayDate.match(/\d+/)?.[0] || '';
+                            const showFull = n <= 10;
+                            const label = showFull ? data.dailyData[i].displayDate.replace(/,.*/, '').replace(/\s\d{4}/, '') : dayNum;
+                            // For many days, show every Nth label to avoid overlap
+                            const showLabel = n <= 16 || i % Math.ceil(n / 16) === 0 || i === n - 1;
+                            return showLabel ? (
+                              <text key={i} x={p.x} y={H - 2} textAnchor="middle" fill="#64748b" fontSize={n <= 10 ? '7' : '6'} fontFamily="sans-serif">
+                                {label}
+                              </text>
+                            ) : null;
+                          })}
+                        </svg>
+                        {/* Y-axis + legend below */}
+                        <div className="flex justify-between text-[9px] text-slate-500 mt-1 px-0.5">
+                          <span>{formatINR(0)}</span>
+                          <div className="flex items-center gap-3">
+                            <span className="flex items-center gap-1">
+                              <span className="w-3 h-0.5 bg-emerald-500 inline-block rounded" /> Revenue
+                            </span>
+                            {dailySalaryCost > 0 && (
+                              <span className="flex items-center gap-1">
+                                <span className="w-3 h-0.5 bg-red-500/60 inline-block rounded border-t border-dashed border-red-500" /> Daily cost ({formatINR(dailySalaryCost)})
+                              </span>
+                            )}
+                          </div>
+                          <span>{formatINR(upperLimit)}</span>
+                        </div>
+                      </div>
+                    );
+                  })()}
+
                   {/* Row 4: Insights & Suggestions */}
                   {(() => {
                     const insights: { text: string; color: string; icon: 'award' | 'zap' | 'lightbulb' | 'target' }[] = [];
@@ -613,10 +930,11 @@ export const StaffPerformanceReport: React.FC<StaffPerformanceReportProps> = ({ 
                     // Trend comparison
                     if (prevRev > 0 && rev > 0) {
                       const trendPct = Math.round(((rev - prevRev) / prevRev) * 100);
+                      const periodLabel = preset === 'thisMonth' ? 'last month' : preset === 'thisWeek' ? 'last week' : preset === 'yesterday' ? 'the day before' : 'previous period';
                       if (trendPct > 10) {
-                        insights.push({ text: `Revenue up ${trendPct}% from previous period.`, color: 'emerald', icon: 'zap' });
+                        insights.push({ text: `Revenue up ${trendPct}% vs ${periodLabel}.`, color: 'emerald', icon: 'zap' });
                       } else if (trendPct < -10) {
-                        insights.push({ text: `Revenue down ${Math.abs(trendPct)}% from previous period.`, color: 'amber', icon: 'lightbulb' });
+                        insights.push({ text: `Revenue down ${Math.abs(trendPct)}% vs ${periodLabel}.`, color: 'amber', icon: 'lightbulb' });
                       }
                     }
 
