@@ -607,7 +607,7 @@ const App: React.FC = () => {
     fetchData();
   }, [barber.isLoggedIn, barber.currentUser?.businessId]);
 
-  // Fetch cash data from API when logged in
+  // Fetch cash data from API when logged in, and poll every 30s so managers see new requests
   useEffect(() => {
     const fetchCashData = async () => {
       if (!barber.isLoggedIn || !barber.currentUser?.businessId) return;
@@ -627,6 +627,9 @@ const App: React.FC = () => {
       }
     };
     fetchCashData();
+    // Poll every 30 seconds so managers/owners see new advance requests from staff
+    const interval = setInterval(fetchCashData, 30000);
+    return () => clearInterval(interval);
   }, [barber.isLoggedIn, barber.currentUser?.businessId]);
 
   // Fetch business name from API when businessId changes
@@ -3560,16 +3563,22 @@ const App: React.FC = () => {
                     <div>
                       <h2 className="text-sm font-bold uppercase tracking-widest text-slate-500 mb-3 sm:mb-4 px-1">Quick Actions</h2>
                       <div className="grid grid-cols-2 gap-2 sm:gap-3">
-                        {[
-                          { id: 'staffDailySummary', label: 'My Day', desc: 'Daily summary', icon: BarChart3, iconColor: 'text-cyan-400', iconBg: 'bg-cyan-500/20', borderColor: 'border-cyan-500/30', hoverBorder: 'hover:border-cyan-400/50' },
-                          { id: 'work', label: t('navigation.work'), desc: 'Shift & clients', icon: Briefcase, iconColor: 'text-indigo-400', iconBg: 'bg-indigo-500/20', borderColor: 'border-indigo-500/30', hoverBorder: 'hover:border-indigo-400/50' },
-                          { id: 'activity', label: t('navigation.activity'), desc: 'Session history', icon: Activity, iconColor: 'text-amber-400', iconBg: 'bg-amber-500/20', borderColor: 'border-amber-500/30', hoverBorder: 'hover:border-amber-400/50' },
-                          { id: 'cashAdvances', label: 'Cash Advance', desc: 'Request advance', icon: HandCoins, iconColor: 'text-emerald-400', iconBg: 'bg-emerald-500/20', borderColor: 'border-emerald-500/30', hoverBorder: 'hover:border-emerald-400/50' },
-                          { id: 'storeExpenses', label: 'Store Expenses', desc: 'Add & view expenses', icon: Banknote, iconColor: 'text-rose-400', iconBg: 'bg-rose-500/20', borderColor: 'border-rose-500/30', hoverBorder: 'hover:border-rose-400/50' },
-                          { id: 'appointments', label: t('navigation.appointments'), desc: 'Upcoming bookings', icon: Calendar, iconColor: 'text-cyan-400', iconBg: 'bg-cyan-500/20', borderColor: 'border-cyan-500/30', hoverBorder: 'hover:border-cyan-400/50' },
-                          { id: 'services', label: t('navigation.services'), desc: 'Service catalog', icon: Scissors, iconColor: 'text-pink-400', iconBg: 'bg-pink-500/20', borderColor: 'border-pink-500/30', hoverBorder: 'hover:border-pink-400/50' },
-                          { id: 'productsCatalog', label: 'Products', desc: 'View products', icon: Package, iconColor: 'text-violet-400', iconBg: 'bg-violet-500/20', borderColor: 'border-violet-500/30', hoverBorder: 'hover:border-violet-400/50' },
-                        ].map(item => {
+                        {(() => {
+                          // Count pending advance requests visible to this user (for badge)
+                          const pendingAdvanceCount = (barber.currentUser?.canApproveAdvances || isOwner)
+                            ? barber.cashRequests.filter(r => r.status === 'PENDING' && (isOwner || r.storeId === barber.currentUser?.storeId)).length
+                            : 0;
+                          return [
+                          { id: 'staffDailySummary', label: 'My Day', desc: 'Daily summary', icon: BarChart3, iconColor: 'text-cyan-400', iconBg: 'bg-cyan-500/20', borderColor: 'border-cyan-500/30', hoverBorder: 'hover:border-cyan-400/50', badge: 0 },
+                          { id: 'work', label: t('navigation.work'), desc: 'Shift & clients', icon: Briefcase, iconColor: 'text-indigo-400', iconBg: 'bg-indigo-500/20', borderColor: 'border-indigo-500/30', hoverBorder: 'hover:border-indigo-400/50', badge: 0 },
+                          { id: 'activity', label: t('navigation.activity'), desc: 'Session history', icon: Activity, iconColor: 'text-amber-400', iconBg: 'bg-amber-500/20', borderColor: 'border-amber-500/30', hoverBorder: 'hover:border-amber-400/50', badge: 0 },
+                          { id: 'cashAdvances', label: 'Cash Advance', desc: pendingAdvanceCount > 0 ? `${pendingAdvanceCount} pending` : 'Request advance', icon: HandCoins, iconColor: 'text-emerald-400', iconBg: 'bg-emerald-500/20', borderColor: 'border-emerald-500/30', hoverBorder: 'hover:border-emerald-400/50', badge: pendingAdvanceCount },
+                          { id: 'storeExpenses', label: 'Store Expenses', desc: 'Add & view expenses', icon: Banknote, iconColor: 'text-rose-400', iconBg: 'bg-rose-500/20', borderColor: 'border-rose-500/30', hoverBorder: 'hover:border-rose-400/50', badge: 0 },
+                          { id: 'appointments', label: t('navigation.appointments'), desc: 'Upcoming bookings', icon: Calendar, iconColor: 'text-cyan-400', iconBg: 'bg-cyan-500/20', borderColor: 'border-cyan-500/30', hoverBorder: 'hover:border-cyan-400/50', badge: 0 },
+                          { id: 'services', label: t('navigation.services'), desc: 'Service catalog', icon: Scissors, iconColor: 'text-pink-400', iconBg: 'bg-pink-500/20', borderColor: 'border-pink-500/30', hoverBorder: 'hover:border-pink-400/50', badge: 0 },
+                          { id: 'productsCatalog', label: 'Products', desc: 'View products', icon: Package, iconColor: 'text-violet-400', iconBg: 'bg-violet-500/20', borderColor: 'border-violet-500/30', hoverBorder: 'hover:border-violet-400/50', badge: 0 },
+                        ];
+                        })().map(item => {
                           const Icon = item.icon;
                           return (
                             <button
@@ -3577,6 +3586,11 @@ const App: React.FC = () => {
                               onClick={() => setViewMode(item.id as ViewMode)}
                               className={`group relative bg-slate-900/80 rounded-2xl p-3 sm:p-4 border ${item.borderColor} ${item.hoverBorder} transition-all duration-300 text-left hover:scale-[1.02] hover:shadow-xl hover:shadow-black/20 active:scale-[0.98] min-w-0`}
                             >
+                              {item.badge > 0 && (
+                                <span className="absolute -top-1.5 -right-1.5 bg-red-500 text-white text-[10px] font-bold rounded-full min-w-[20px] h-5 flex items-center justify-center px-1.5 z-20 shadow-lg animate-pulse">
+                                  {item.badge}
+                                </span>
+                              )}
                               <div className="relative z-10">
                                 <div className={`inline-flex p-2.5 sm:p-3 rounded-xl ${item.iconBg} mb-2 sm:mb-3`}>
                                   <Icon className={`w-5 h-5 sm:w-6 sm:h-6 ${item.iconColor}`} />
