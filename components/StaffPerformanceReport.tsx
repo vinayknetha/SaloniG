@@ -21,6 +21,8 @@ import {
   Zap,
   Maximize2,
   X,
+  List,
+  LayoutGrid,
 } from 'lucide-react';
 import type { Store, Employee } from '../types';
 
@@ -173,6 +175,7 @@ export const StaffPerformanceReport: React.FC<StaffPerformanceReportProps> = ({ 
   const [loading, setLoading] = useState(false);
   const [storeDropdownOpen, setStoreDropdownOpen] = useState(false);
   const [salaryData, setSalaryData] = useState<SalaryAnalysis | null>(null);
+  const [dailyView, setDailyView] = useState<'list' | 'calendar'>('calendar');
   const [comparisonData, setComparisonData] = useState<{ staffId: string; name: string; revenue: number; tips: number; sessions: number; daysPresent: number; payType: string; baseSalary: number; dailyRate: number; hourlyRate: number }[]>([]);
   const [comparisonLoading, setComparisonLoading] = useState(false);
   const [chartFullscreen, setChartFullscreen] = useState(false);
@@ -988,35 +991,141 @@ export const StaffPerformanceReport: React.FC<StaffPerformanceReportProps> = ({ 
               {/* Daily Breakdown */}
               {data.dailyData.length > 1 && (
                 <div className="bg-slate-800/60 rounded-2xl border border-slate-700/50 p-4">
-                  <h3 className="text-sm font-bold text-white mb-3">Daily Breakdown</h3>
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-xs">
-                      <thead>
-                        <tr className="text-slate-400 border-b border-slate-700">
-                          <th className="text-left py-2 pr-3 font-medium">Date</th>
-                          <th className="text-right py-2 px-2 font-medium">Sessions</th>
-                          <th className="text-right py-2 px-2 font-medium">Revenue</th>
-                          <th className="text-right py-2 pl-2 font-medium">Tips</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {data.dailyData.map((day, i) => (
-                          <tr key={i} className="border-b border-slate-700/50">
-                            <td className="py-2 pr-3 text-slate-200">{day.displayDate}</td>
-                            <td className="py-2 px-2 text-right text-slate-300">{day.sessions}</td>
-                            <td className="py-2 px-2 text-right text-white font-medium">{formatINR(day.revenue)}</td>
-                            <td className="py-2 pl-2 text-right text-amber-400">{formatINR(day.tips)}</td>
-                          </tr>
-                        ))}
-                        <tr className="font-bold">
-                          <td className="py-2 pr-3 text-violet-400">Total</td>
-                          <td className="py-2 px-2 text-right text-violet-300">{data.totalSessions}</td>
-                          <td className="py-2 px-2 text-right text-violet-300">{formatINR(data.totalRevenue)}</td>
-                          <td className="py-2 pl-2 text-right text-amber-400">{formatINR(data.totalTips)}</td>
-                        </tr>
-                      </tbody>
-                    </table>
+                  <div className="flex items-center justify-between mb-3">
+                    <h3 className="text-sm font-bold text-white">Daily Breakdown</h3>
+                    <div className="flex items-center bg-slate-700/50 rounded-lg p-0.5">
+                      <button
+                        onClick={() => setDailyView('calendar')}
+                        className={`flex items-center gap-1 px-2 py-1 rounded-md text-[10px] font-medium transition-all ${dailyView === 'calendar' ? 'bg-violet-600 text-white shadow' : 'text-slate-400 hover:text-white'}`}
+                      >
+                        <LayoutGrid className="w-3 h-3" /> Calendar
+                      </button>
+                      <button
+                        onClick={() => setDailyView('list')}
+                        className={`flex items-center gap-1 px-2 py-1 rounded-md text-[10px] font-medium transition-all ${dailyView === 'list' ? 'bg-violet-600 text-white shadow' : 'text-slate-400 hover:text-white'}`}
+                      >
+                        <List className="w-3 h-3" /> List
+                      </button>
+                    </div>
                   </div>
+
+                  {dailyView === 'calendar' ? (() => {
+                    // Build calendar grid from dailyData
+                    const dailyMap = new Map(data.dailyData.map(d => [d.date, d]));
+                    const sd = new Date(startDate + 'T00:00:00');
+                    const ed = new Date(endDate + 'T00:00:00');
+                    // Use the month of the start date for the calendar
+                    const calYear = sd.getFullYear();
+                    const calMonth = sd.getMonth();
+                    const firstDay = new Date(calYear, calMonth, 1).getDay(); // 0=Sun
+                    const daysInMonth = new Date(calYear, calMonth + 1, 0).getDate();
+                    const monthName = new Date(calYear, calMonth).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+                    const maxDayRevenue = Math.max(...data.dailyData.map(d => d.revenue), 1);
+                    const weekDays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+                    const today = new Date();
+                    const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+
+                    return (
+                      <div>
+                        <div className="text-center text-xs text-slate-300 font-semibold mb-2">{monthName}</div>
+                        <div className="grid grid-cols-7 gap-0.5 mb-1">
+                          {weekDays.map(d => (
+                            <div key={d} className="text-center text-[9px] text-slate-500 font-medium py-1">{d}</div>
+                          ))}
+                        </div>
+                        <div className="grid grid-cols-7 gap-0.5">
+                          {Array.from({ length: firstDay }).map((_, i) => (
+                            <div key={`empty-${i}`} className="py-1.5" />
+                          ))}
+                          {Array.from({ length: daysInMonth }).map((_, i) => {
+                            const day = i + 1;
+                            const dateStr = `${calYear}-${String(calMonth + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+                            const dayData = dailyMap.get(dateStr);
+                            const inRange = new Date(dateStr + 'T00:00:00') >= sd && new Date(dateStr + 'T00:00:00') <= ed;
+                            const isToday = dateStr === todayStr;
+                            const intensity = dayData ? Math.min(dayData.revenue / maxDayRevenue, 1) : 0;
+
+                            return (
+                              <div
+                                key={day}
+                                className={`rounded-lg flex flex-col items-center justify-center relative transition-all py-1.5 ${
+                                  isToday ? 'ring-1 ring-violet-500' : ''
+                                } ${
+                                  !inRange ? 'opacity-30' :
+                                  dayData && dayData.revenue > 0 ? '' : 'bg-slate-800/30'
+                                }`}
+                                style={dayData && dayData.revenue > 0 ? {
+                                  background: `rgba(139, 92, 246, ${0.1 + intensity * 0.5})`,
+                                } : undefined}
+                              >
+                                <span className={`text-xs font-semibold ${isToday ? 'text-violet-300' : inRange ? 'text-slate-200' : 'text-slate-600'}`}>
+                                  {day}
+                                </span>
+                                {dayData && dayData.sessions > 0 && (
+                                  <>
+                                    <span className="text-[10px] font-bold text-white leading-tight">{formatINR(dayData.revenue)}</span>
+                                    <span className="text-[9px] text-slate-400 leading-tight">{dayData.sessions} ses</span>
+                                  </>
+                                )}
+                                {dayData && dayData.sessions === 0 && inRange && (
+                                  <span className="text-[9px] text-slate-600">Off</span>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                        {/* Legend + totals */}
+                        <div className="flex items-center justify-between mt-3 pt-2 border-t border-slate-700/50">
+                          <div className="flex items-center gap-1.5">
+                            <div className="flex items-center gap-0.5">
+                              <div className="w-2.5 h-2.5 rounded bg-slate-800/30 border border-slate-700/50" />
+                              <span className="text-[8px] text-slate-500">No data</span>
+                            </div>
+                            <div className="flex items-center gap-0.5">
+                              <div className="w-2.5 h-2.5 rounded" style={{ background: 'rgba(139,92,246,0.2)' }} />
+                              <span className="text-[8px] text-slate-500">Low</span>
+                            </div>
+                            <div className="flex items-center gap-0.5">
+                              <div className="w-2.5 h-2.5 rounded" style={{ background: 'rgba(139,92,246,0.6)' }} />
+                              <span className="text-[8px] text-slate-500">High</span>
+                            </div>
+                          </div>
+                          <div className="text-[10px] text-slate-400">
+                            Total: <span className="text-white font-bold">{formatINR(data.totalRevenue)}</span> &middot; {data.totalSessions} sessions
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })() : (
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-xs">
+                        <thead>
+                          <tr className="text-slate-400 border-b border-slate-700">
+                            <th className="text-left py-2 pr-3 font-medium">Date</th>
+                            <th className="text-right py-2 px-2 font-medium">Sessions</th>
+                            <th className="text-right py-2 px-2 font-medium">Revenue</th>
+                            <th className="text-right py-2 pl-2 font-medium">Tips</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {data.dailyData.map((day, i) => (
+                            <tr key={i} className="border-b border-slate-700/50">
+                              <td className="py-2 pr-3 text-slate-200">{day.displayDate}</td>
+                              <td className="py-2 px-2 text-right text-slate-300">{day.sessions}</td>
+                              <td className="py-2 px-2 text-right text-white font-medium">{formatINR(day.revenue)}</td>
+                              <td className="py-2 pl-2 text-right text-amber-400">{formatINR(day.tips)}</td>
+                            </tr>
+                          ))}
+                          <tr className="font-bold">
+                            <td className="py-2 pr-3 text-violet-400">Total</td>
+                            <td className="py-2 px-2 text-right text-violet-300">{data.totalSessions}</td>
+                            <td className="py-2 px-2 text-right text-violet-300">{formatINR(data.totalRevenue)}</td>
+                            <td className="py-2 pl-2 text-right text-amber-400">{formatINR(data.totalTips)}</td>
+                          </tr>
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
                 </div>
               )}
 
