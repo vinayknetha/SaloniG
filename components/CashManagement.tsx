@@ -1433,16 +1433,18 @@ export const CashManagement: React.FC<CashManagementProps> = ({
               (s.isManager || s.role === 'Manager' || s.role === 'ShopIncharge' || s.roles?.includes('Manager') || s.roles?.includes('ShopIncharge'))
             );
             const storeManagerName = reqStoreManagers.length > 0 ? reqStoreManagers[0].name : 'Manager';
+            // Check if requester is the store manager (even if their designation says "Barber" etc.)
+            const isRequesterTheManager = reqStoreManagers.some(m => m.id === req.requesterId || m.staffId === req.requesterId);
             // Get the requester's cash advance limit (default 2000)
             const requesterStaff = staff.find(s => s.id === req.requesterId || s.staffId === req.requesterId);
             const advanceLimit = requesterStaff?.cashAdvanceLimit || 2000;
             const isUnderLimit = isOwnerRequest ? true : req.amount < advanceLimit;
 
             // Under limit: manager approves, owner sees "Pending with Manager"
-            // Over limit or high value or manager request: owner approves
-            const canApproveRole = isUnderLimit && !isManagerRequest
+            // Over limit or high value or manager/requester-is-manager request: owner approves
+            const canApproveRole = isUnderLimit && !isManagerRequest && !isRequesterTheManager
               ? (canApproveAdvances && !isOwner) || (isOwner && reqStoreManagers.length === 0) // manager approves; owner only if no manager exists
-              : isOwner || (canApproveAdvances && !isHighValue && !isManagerRequest); // owner approves high-value
+              : isOwner || (canApproveAdvances && !isHighValue && !isManagerRequest && !isRequesterTheManager); // owner approves
             const canApprove = canApproveRole && (!isSelfRequest || isOnlyApprover);
 
             return (
@@ -1488,7 +1490,7 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                            <div className="flex-1 py-2 bg-yellow-500/10 border border-yellow-500/20 text-yellow-500 rounded-xl font-bold text-[10px] flex items-center justify-center gap-1 cursor-not-allowed">
                               <AlertCircle className="w-3 h-3" /> {t('advances.cannotSelfApprove')}
                            </div>
-                        ) : isOwner && isUnderLimit && !isManagerRequest ? (
+                        ) : isOwner && isUnderLimit && !isManagerRequest && !isRequesterTheManager ? (
                            <div className="flex-1 py-2 bg-blue-500/10 border border-blue-500/20 text-blue-400 rounded-xl font-bold text-[10px] flex items-center justify-center gap-1 cursor-not-allowed">
                               <AlertCircle className="w-3 h-3" /> Pending with {storeManagerName}
                            </div>
@@ -1500,7 +1502,7 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                      </div>
                   ) : req.status === 'PENDING' ? (
                      <div className="mt-auto pt-2 text-xs text-slate-500 text-right">
-                        {t('advances.pendingWith', { role: (isHighValue || isManagerRequest || !isUnderLimit) && !isOwnerRequest ? 'Owner' : storeManagerName })}
+                        {t('advances.pendingWith', { role: (isHighValue || isManagerRequest || !isUnderLimit || (isSelfRequest && reqStoreManagers.some(m => m.id === req.requesterId || m.staffId === req.requesterId))) && !isOwnerRequest ? 'Owner' : storeManagerName })}
                      </div>
                   ) : (
                      <div className="mt-auto pt-2 text-xs text-slate-500 text-right">
