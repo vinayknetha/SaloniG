@@ -185,6 +185,12 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ appointment, store, 
         {/* Receipt Body */}
         <div className="p-4 bg-white overflow-y-auto flex-1">
           <div className="border-b border-dashed border-slate-300 pb-2 mb-3">
+            {receiptData?.receipt_number && (
+              <div className="flex justify-between text-xs mb-1">
+                <span className="text-slate-500">Receipt #</span>
+                <span className="text-slate-800 font-bold">{receiptData.receipt_number}</span>
+              </div>
+            )}
             <div className="flex justify-between text-xs mb-1">
               <span className="text-slate-500">Date</span>
               <span className="text-slate-800 font-medium">{dateStr}</span>
