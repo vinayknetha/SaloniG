@@ -862,8 +862,8 @@ export const CashManagement: React.FC<CashManagementProps> = ({
         return;
     }
 
-    // Check Limits
-    if (currentUser.cashAdvanceLimit) {
+    // Check Limits (skip for owners — limit applies to employees only)
+    if (currentUser.cashAdvanceLimit && !isOwner) {
         // Calculate current outstanding (Approved + Pending)
         const myRequests = requests.filter(r => r.requesterId === currentUser.id);
         const currentExposure = myRequests
@@ -1420,6 +1420,7 @@ export const CashManagement: React.FC<CashManagementProps> = ({
          // Helper to render a single advance card (reused in grid and hierarchy views)
          const renderAdvanceCard = (req: CashRequest, compact?: boolean) => {
             const isHighValue = req.amount > highValueAdvanceThreshold;
+            const isOwnerRequest = req.requesterRole?.toUpperCase() === 'OWNER';
             const isManagerRequest = req.requesterRole?.toUpperCase() === 'MANAGER' || req.requesterRole?.toUpperCase() === 'SHOPINCHARGE';
             const isSelfRequest = req.requesterId === currentUser.id ||
                                  req.requesterId === currentUser.staffId ||
@@ -1435,7 +1436,7 @@ export const CashManagement: React.FC<CashManagementProps> = ({
             // Get the requester's cash advance limit (default 2000)
             const requesterStaff = staff.find(s => s.id === req.requesterId || s.staffId === req.requesterId);
             const advanceLimit = requesterStaff?.cashAdvanceLimit || 2000;
-            const isUnderLimit = req.amount < advanceLimit;
+            const isUnderLimit = isOwnerRequest ? true : req.amount < advanceLimit;
 
             // Under limit: manager approves, owner sees "Pending with Manager"
             // Over limit or high value or manager request: owner approves
@@ -1499,7 +1500,7 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                      </div>
                   ) : req.status === 'PENDING' ? (
                      <div className="mt-auto pt-2 text-xs text-slate-500 text-right">
-                        {t('advances.pendingWith', { role: isHighValue || isManagerRequest || !isUnderLimit ? 'Owner' : storeManagerName })}
+                        {t('advances.pendingWith', { role: (isHighValue || isManagerRequest || !isUnderLimit) && !isOwnerRequest ? 'Owner' : storeManagerName })}
                      </div>
                   ) : (
                      <div className="mt-auto pt-2 text-xs text-slate-500 text-right">
