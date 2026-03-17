@@ -31,12 +31,22 @@ interface SubscriptionData {
   effectivePrice: number | null;
 }
 
-const planOrder: Record<string, number> = { starter: 1, professional: 2, enterprise: 3 };
+const planOrder: Record<string, number> = { start: 1, starter: 1, grow: 2, professional: 2, expand: 3, enterprise: 4 };
 const planIcons: Record<string, React.ReactNode> = {
+  start: <Zap className="w-6 h-6" />,
   starter: <Zap className="w-6 h-6" />,
+  grow: <Star className="w-6 h-6" />,
   professional: <Star className="w-6 h-6" />,
+  expand: <Building2 className="w-6 h-6" />,
   enterprise: <Crown className="w-6 h-6" />,
 };
+
+const FALLBACK_PLANS: PlanInfo[] = [
+  { name: 'Start', slug: 'start', monthlyPrice: 749, staffLimit: 'Unlimited Users', description: 'Individuals and small teams', features: ['1 Branch', 'Unlimited Users', 'Inventory Management', 'Sales Management', 'Customer Management', 'Reports and Dashboards', 'GST Reports', 'Pocket Mobile App'], isHighlighted: false },
+  { name: 'Grow', slug: 'grow', monthlyPrice: 1499, staffLimit: 'Unlimited Users', description: 'Growing businesses', features: ['Everything in Start', 'Appointments & Scheduling', 'Membership Management', 'Offer Management', 'WhatsApp Marketing', 'Feedback Management', 'Priority Support'], isHighlighted: true },
+  { name: 'Expand', slug: 'expand', monthlyPrice: 2499, staffLimit: 'Unlimited Users', description: 'Advanced companies', features: ['Everything in Start and Grow', 'Loyalty Program', 'Online Booking', 'Multi-Store Inventory', 'Gift Card Management', 'Dedicated Account Manager'], isHighlighted: false },
+  { name: 'Enterprise', slug: 'enterprise', monthlyPrice: 0, staffLimit: 'Unlimited Users', description: 'For large volume and growing business', features: ['Everything in Start, Grow, and Expand', 'Customized Solution', 'White Label', 'ERP Integrations'], isHighlighted: false },
+];
 
 const formatPrice = (price: number) => '₹' + price.toLocaleString('en-IN');
 
@@ -70,13 +80,9 @@ export const SubscriptionPage: React.FC<SubscriptionPageProps> = ({ businessId, 
           trialStartedAt: null,
           trialEndsAt: null,
           planChangedAt: null,
-          planDetails: { name: 'Starter', slug: 'starter', monthlyPrice: 2999, staffLimit: 'Up to 4 staff', description: 'Everything you need to get your salon online', features: ['Calendar & scheduling', 'Point of sale', 'Client profiles', 'Basic reporting', 'Email support', 'Automated reminders'], isHighlighted: false },
-          allPlans: [
-            { name: 'Starter', slug: 'starter', monthlyPrice: 2999, staffLimit: 'Up to 4 staff', description: 'Everything you need to get your salon online', features: ['Calendar & scheduling', 'Point of sale', 'Client profiles', 'Basic reporting', 'Email support', 'Automated reminders'], isHighlighted: false },
-            { name: 'Professional', slug: 'professional', monthlyPrice: 5999, staffLimit: 'Up to 10 staff', description: 'Advanced tools to grow your business', features: ['Everything in Starter', 'Online booking', 'Memberships & packages', 'Marketing campaigns', 'Forms & charting', 'Gift cards', 'Priority support'], isHighlighted: true },
-            { name: 'Enterprise', slug: 'enterprise', monthlyPrice: 7999, staffLimit: 'Unlimited staff per store', description: 'Full power for multi-location businesses', features: ['Everything in Professional', 'Multi-location management', 'Payroll processing', 'API access', 'Dedicated account manager', 'Custom integrations', 'Advanced analytics'], isHighlighted: false },
-          ],
-          effectivePrice: 2999,
+          planDetails: FALLBACK_PLANS[0],
+          allPlans: FALLBACK_PLANS,
+          effectivePrice: 749,
         });
       }
     } catch (error) {
@@ -256,7 +262,7 @@ export const SubscriptionPage: React.FC<SubscriptionPageProps> = ({ businessId, 
         <h2 className="text-sm font-bold uppercase tracking-wider text-slate-500 mb-4">
           {currentPlanLevel < 3 ? 'Upgrade Your Plan' : 'All Plans'}
         </h2>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
           {(sub.allPlans || []).map(plan => {
             const level = planOrder[plan.slug] || 0;
             const isCurrent = plan.slug === sub.plan;
@@ -298,7 +304,7 @@ export const SubscriptionPage: React.FC<SubscriptionPageProps> = ({ businessId, 
                 </div>
 
                 <p className="text-2xl font-black text-white mb-1">
-                  {formatPrice(plan.monthlyPrice)}<span className="text-sm font-normal text-slate-500">/mo</span>
+                  {plan.monthlyPrice > 0 ? (<>{formatPrice(plan.monthlyPrice)}<span className="text-sm font-normal text-slate-500">/mo</span></>) : 'Custom Pricing'}
                 </p>
                 <p className="text-slate-400 text-sm mb-4">{plan.description}</p>
 

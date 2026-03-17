@@ -42,9 +42,10 @@ interface FaqData {
 
 // Fallback data used when API is unavailable
 const defaultPlans: PlanData[] = [
-  { id: '1', name: 'Starter', slug: 'starter', monthlyPrice: 2999, staffLimit: 'Up to 4 staff', description: 'Everything you need to get your salon online', features: ['Calendar & scheduling', 'Point of sale', 'Client profiles', 'Basic reporting', 'Email support', 'Automated reminders'], isHighlighted: false, sortOrder: 1 },
-  { id: '2', name: 'Professional', slug: 'professional', monthlyPrice: 5999, staffLimit: 'Up to 10 staff', description: 'Advanced tools to grow your business', features: ['Everything in Starter', 'Online booking', 'Memberships & packages', 'Marketing campaigns', 'Forms & charting', 'Gift cards', 'Priority support'], isHighlighted: true, sortOrder: 2 },
-  { id: '3', name: 'Enterprise', slug: 'enterprise', monthlyPrice: 7999, staffLimit: 'Unlimited staff per store', description: 'Full power for multi-location businesses', features: ['Everything in Professional', 'Multi-location management', 'Payroll processing', 'API access', 'Dedicated account manager', 'Custom integrations', 'Advanced analytics'], isHighlighted: false, sortOrder: 3 },
+  { id: '1', name: 'Start', slug: 'start', monthlyPrice: 749, staffLimit: 'Unlimited Users', description: 'Individuals and small teams', features: ['1 Branch', 'Unlimited Users', 'Unlimited POS Transactions', 'Inventory Management', 'Sales Management', 'Customer Management', 'Reports and Dashboards', 'GST Reports and Filing', 'Pocket Mobile App'], isHighlighted: false, sortOrder: 1 },
+  { id: '2', name: 'Grow', slug: 'grow', monthlyPrice: 1499, staffLimit: 'Unlimited Users', description: 'Growing businesses', features: ['Everything in Start', 'Appointments & Scheduling', 'Membership Management', 'Offer Management', 'Attendance Management', 'WhatsApp Marketing', 'Feedback Management', 'Priority Support'], isHighlighted: true, sortOrder: 2 },
+  { id: '3', name: 'Expand', slug: 'expand', monthlyPrice: 2499, staffLimit: 'Unlimited Users', description: 'Advanced companies', features: ['Everything in Start and Grow', 'Loyalty Program', 'Online Booking', 'Multi-Store Inventory', 'Gift Card Management', 'Lead Management', 'Dedicated Account Manager'], isHighlighted: false, sortOrder: 3 },
+  { id: '4', name: 'Enterprise', slug: 'enterprise', monthlyPrice: 0, staffLimit: 'Unlimited Users', description: 'For large volume and growing business', features: ['Everything in Start, Grow, and Expand', 'Customized Solution', 'White Label', 'ERP Integrations', 'Order Management'], isHighlighted: false, sortOrder: 4 },
 ];
 
 const defaultFaqs: FaqData[] = [
@@ -187,7 +188,7 @@ export const PricingPage: React.FC<PricingPageProps> = ({ onBack, onRegister }) 
 
       {/* Pricing Cards */}
       <section className="max-w-6xl mx-auto px-4 pb-20">
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
           {plans.map(plan => (
             <div
               key={plan.id}
@@ -205,10 +206,16 @@ export const PricingPage: React.FC<PricingPageProps> = ({ onBack, onRegister }) 
               <h3 className="text-xl font-bold text-white mb-1">{plan.name}</h3>
               <p className="text-slate-500 text-sm mb-4">{plan.staffLimit}</p>
               <div className="mb-4">
-                <span className="text-4xl font-black text-white">{formatPrice(getPrice(plan.monthlyPrice))}</span>
-                <span className="text-slate-500 text-sm">/mo</span>
+                {plan.monthlyPrice > 0 ? (
+                  <>
+                    <span className="text-4xl font-black text-white">{formatPrice(getPrice(plan.monthlyPrice))}</span>
+                    <span className="text-slate-500 text-sm">/mo</span>
+                  </>
+                ) : (
+                  <span className="text-2xl font-black text-white">Custom Pricing</span>
+                )}
               </div>
-              {isAnnual && (
+              {isAnnual && plan.monthlyPrice > 0 && (
                 <p className="text-emerald-400 text-xs mb-4">
                   Billed {formatPrice(getPrice(plan.monthlyPrice) * 12)}/year
                 </p>
@@ -222,7 +229,7 @@ export const PricingPage: React.FC<PricingPageProps> = ({ onBack, onRegister }) 
                     : 'bg-slate-800 hover:bg-slate-700 text-white border border-slate-700 hover:border-indigo-500'
                 }`}
               >
-                Start Free Trial
+                {plan.monthlyPrice > 0 ? 'Start Free Trial' : 'Request Quote'}
               </button>
               <ul className="space-y-3">
                 {(plan.features || []).map((f, i) => (

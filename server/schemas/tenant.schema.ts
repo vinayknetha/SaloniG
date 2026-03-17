@@ -42,7 +42,7 @@ export const createTenantSchema = z.object({
   storePhone: optionalPhoneSchema,
 
   // Subscription
-  subscriptionPlan: z.enum(['basic', 'pro', 'enterprise']).default('basic'),
+  subscriptionPlan: z.enum(['basic', 'pro', 'enterprise', 'start', 'grow', 'expand', 'starter', 'professional']).default('basic'),
   status: z.enum(['active', 'inactive', 'suspended', 'trial']).default('active')
 });
 
@@ -65,7 +65,7 @@ export const updateTenantSchema = z.object({
   registeredState: z.string().max(100).optional(),
   registeredPincode: z.string().max(10).optional(),
 
-  subscriptionPlan: z.enum(['basic', 'pro', 'enterprise']).optional(),
+  subscriptionPlan: z.enum(['basic', 'pro', 'enterprise', 'start', 'grow', 'expand', 'starter', 'professional']).optional(),
   status: z.enum(['active', 'inactive', 'suspended', 'trial']).optional(),
   suspensionReason: z.string().max(500, 'Suspension reason must be less than 500 characters').optional()
 });
@@ -73,7 +73,7 @@ export const updateTenantSchema = z.object({
 // Tenant query schema
 export const tenantQuerySchema = paginationSchema.extend({
   status: z.enum(['active', 'inactive', 'suspended', 'trial']).optional(),
-  subscriptionPlan: z.enum(['basic', 'pro', 'enterprise']).optional(),
+  subscriptionPlan: z.enum(['basic', 'pro', 'enterprise', 'start', 'grow', 'expand', 'starter', 'professional']).optional(),
   search: z.string().optional()
 });
 

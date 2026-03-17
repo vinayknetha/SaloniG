@@ -436,7 +436,7 @@ export const TenantManagement: React.FC = () => {
     return badges[plan || 'starter'] || badges.starter;
   };
 
-  const PLAN_PRICES: Record<string, number> = { starter: 2999, professional: 5999, enterprise: 7999 };
+  const PLAN_PRICES: Record<string, number> = { start: 749, starter: 749, grow: 1499, professional: 1499, expand: 2499, enterprise: 0 };
 
   const getTrialStatus = (tenant: Tenant) => {
     if (tenant.subscriptionType !== 'free_trial' || !tenant.trialEndsAt) return null;
@@ -1399,9 +1399,10 @@ export const TenantManagement: React.FC = () => {
                               onChange={e => setPlanForm(prev => ({ ...prev, plan: e.target.value }))}
                               className="w-full bg-slate-800 border border-slate-600 focus:border-indigo-500 rounded-xl py-2 px-3 outline-none text-white text-sm"
                             >
-                              <option value="starter">Starter (₹2,999/mo)</option>
-                              <option value="professional">Professional (₹5,999/mo)</option>
-                              <option value="enterprise">Enterprise (₹7,999/mo)</option>
+                              <option value="start">Start (₹749/mo)</option>
+                              <option value="grow">Grow (₹1,499/mo)</option>
+                              <option value="expand">Expand (₹2,499/mo)</option>
+                              <option value="enterprise">Enterprise (Custom)</option>
                             </select>
                           </div>
                           <div>

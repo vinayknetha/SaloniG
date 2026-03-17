@@ -682,9 +682,10 @@ pool.query('SELECT 1').then(async () => {
       console.log('⚠ No website pricing plans found. Seeding...');
       await pool.query(`
         INSERT INTO website_pricing_plans (name, slug, monthly_price, staff_limit, description, features, is_highlighted, sort_order) VALUES
-        ('Starter', 'starter', 2999, 'Up to 4 staff', 'Everything you need to get your salon online', '["Calendar & scheduling", "Point of sale", "Client profiles", "Basic reporting", "Email support", "Automated reminders"]', false, 1),
-        ('Professional', 'professional', 5999, 'Up to 10 staff', 'Advanced tools to grow your business', '["Everything in Starter", "Online booking", "Memberships & packages", "Marketing campaigns", "Forms & charting", "Gift cards", "Priority support"]', true, 2),
-        ('Enterprise', 'enterprise', 7999, 'Unlimited staff per store', 'Full power for multi-location businesses', '["Everything in Professional", "Multi-location management", "Payroll processing", "API access", "Dedicated account manager", "Custom integrations", "Advanced analytics"]', false, 3)
+        ('Start', 'start', 749, 'Unlimited Users', 'Individuals and small teams', '["1 Register SimplePOS", "1 Branch", "Unlimited Users", "Unlimited POS Transactions", "Inventory Management", "Sales Management", "Customer Management", "Vendor Management", "Reports and Dashboards", "SMS and WhatsApp Support", "Counter Billing Apps: Windows, iOS, Android", "Offline Billing and Data Sync", "Track Expenses", "GST Reports and Filing", "Cloud-Based Data Backup & Recovery", "Till Opening and Closing Management", "Pocket Mobile App for Owners and Managers", "Item/SKU Up to 2000", "Email and WhatsApp Chat Support"]', false, 1),
+        ('Grow', 'grow', 1499, 'Unlimited Users', 'Growing businesses', '["Everything in Start", "Appointments & Scheduling", "eBill on SMS and WhatsApp", "Wallet / Prepaid Card and Advances", "Job Card and KOT", "Offer Management", "Notifications Day Summary on WhatsApp", "Attendance Management", "Services Package Management", "Membership Management", "Membership Wallet Management", "Track Employee Sales and Incentives", "Stock Management", "Coupon Management", "Birthday/Anniversary Notifications", "Customer Document and Photo Management", "Services and Product Reminder Notifications", "Text SMS and WhatsApp Marketing", "Feedback and Review Management", "Customer Behavior Marketing", "Item/SKU Up to 7000", "Barcode Printing", "Users Rights Management", "Telephone and Priority Support"]', true, 2),
+        ('Expand', 'expand', 2499, 'Unlimited Users', 'Advanced companies', '["Everything in Start and Grow", "Loyalty Point Program Management", "Control Negative Feedback", "Manage Google 5-Star Ratings Review", "Customer Refer-a-Friend Management", "Online Booking Management", "Lead Management", "Digital Catalog and QR", "Centralized Custom Dashboard", "Centralized Customer Database", "Centralized Package and Membership Wallet", "Multi-Store Inventory", "Multi-Store Transfer Employee", "Bill of Materials - Consumption", "Gift Card Management", "Employee Payout Management", "Item/SKU Up to 10,000", "Centralized Item Price Management", "Export for Tally", "Dedicated Account Manager Support"]', false, 3),
+        ('Enterprise', 'enterprise', 0, 'Unlimited Users', 'For large volume and growing business', '["Everything in Start, Grow, and Expand", "Item/SKU Up to 20,000", "Customized Solution", "White Label", "Automated Tally Integration", "ZohoBooks Integration", "SAP ECC Integration", "SAP Business One Integration", "SAP S/4 HANA Integration", "Microsoft Dynamics AX Integration", "Microsoft Dynamics NAV Integration", "E-Invoicing Integration", "ClearTax Integration", "Order Management"]', false, 4)
         ON CONFLICT (slug) DO NOTHING
       `);
       await pool.query(`
@@ -769,6 +770,20 @@ pool.query('SELECT 1').then(async () => {
     }
   } catch (wcErr: any) {
     console.error('Website Content schema check error:', wcErr.message);
+  }
+
+  // Self-healing: 4-tier pricing expand_value column (migration 080)
+  try {
+    const evCheck = await pool.query(`
+      SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'website_pricing_comparison' AND column_name = 'expand_value') as exists
+    `);
+    if (!evCheck.rows[0].exists) {
+      console.log('⚠ Missing expand_value column. Adding...');
+      await pool.query(`ALTER TABLE website_pricing_comparison ADD COLUMN IF NOT EXISTS expand_value VARCHAR(50) NOT NULL DEFAULT 'false'`);
+      console.log('✓ expand_value column added');
+    }
+  } catch (evErr: any) {
+    console.error('expand_value column check error:', evErr.message);
   }
 
   // Self-healing: Subscription plan columns (migration 079)
@@ -2803,7 +2818,7 @@ app.get('/api/website/pricing', async (req, res) => {
   try {
     const [plans, comparison, addons, faqs, settings] = await Promise.all([
       pool.query(`SELECT id, name, slug, monthly_price as "monthlyPrice", staff_limit as "staffLimit", description, features, is_highlighted as "isHighlighted", sort_order as "sortOrder" FROM website_pricing_plans WHERE is_active = true ORDER BY sort_order`),
-      pool.query(`SELECT id, category, feature_name as "featureName", starter_value as "starterValue", professional_value as "professionalValue", enterprise_value as "enterpriseValue", sort_order as "sortOrder" FROM website_pricing_comparison WHERE is_active = true ORDER BY sort_order`),
+      pool.query(`SELECT id, category, feature_name as "featureName", starter_value as "startValue", professional_value as "growValue", enterprise_value as "enterpriseValue", expand_value as "expandValue", sort_order as "sortOrder" FROM website_pricing_comparison WHERE is_active = true ORDER BY sort_order`),
       pool.query(`SELECT id, name, price_label as "priceLabel", description, sort_order as "sortOrder" FROM website_addons WHERE is_active = true ORDER BY sort_order`),
       pool.query(`SELECT id, question, answer, sort_order as "sortOrder" FROM website_faqs WHERE is_active = true AND page = 'pricing' ORDER BY sort_order`),
       pool.query(`SELECT setting_key as "key", setting_value as "value" FROM website_settings`),
@@ -2904,7 +2919,7 @@ app.delete('/api/superadmin/website/plans/:id', writeLimiter, async (req, res) =
 // --- Comparison ---
 app.get('/api/superadmin/website/comparison', async (req, res) => {
   try {
-    const result = await pool.query(`SELECT id, category, feature_name as "featureName", starter_value as "starterValue", professional_value as "professionalValue", enterprise_value as "enterpriseValue", sort_order as "sortOrder", is_active as "isActive" FROM website_pricing_comparison ORDER BY sort_order`);
+    const result = await pool.query(`SELECT id, category, feature_name as "featureName", starter_value as "startValue", professional_value as "growValue", enterprise_value as "enterpriseValue", expand_value as "expandValue", sort_order as "sortOrder", is_active as "isActive" FROM website_pricing_comparison ORDER BY sort_order`);
     res.json(result.rows);
   } catch (error) {
     console.error('Error fetching comparison:', error);
@@ -2914,11 +2929,11 @@ app.get('/api/superadmin/website/comparison', async (req, res) => {
 
 app.post('/api/superadmin/website/comparison', writeLimiter, async (req, res) => {
   try {
-    const { category, featureName, starterValue, professionalValue, enterpriseValue, sortOrder } = req.body;
+    const { category, featureName, startValue, growValue, expandValue, enterpriseValue, sortOrder } = req.body;
     if (!category || !featureName) return sendBadRequest(res, 'category and featureName are required');
     const result = await pool.query(
-      `INSERT INTO website_pricing_comparison (category, feature_name, starter_value, professional_value, enterprise_value, sort_order) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
-      [category, featureName, starterValue || 'false', professionalValue || 'false', enterpriseValue || 'false', sortOrder || 0]
+      `INSERT INTO website_pricing_comparison (category, feature_name, starter_value, professional_value, expand_value, enterprise_value, sort_order) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
+      [category, featureName, startValue || 'false', growValue || 'false', expandValue || 'false', enterpriseValue || 'false', sortOrder || 0]
     );
     res.json({ success: true, id: result.rows[0].id });
   } catch (error) {
@@ -2930,10 +2945,10 @@ app.post('/api/superadmin/website/comparison', writeLimiter, async (req, res) =>
 app.put('/api/superadmin/website/comparison/:id', writeLimiter, async (req, res) => {
   try {
     const { id } = req.params;
-    const { category, featureName, starterValue, professionalValue, enterpriseValue, sortOrder, isActive } = req.body;
+    const { category, featureName, startValue, growValue, expandValue, enterpriseValue, sortOrder, isActive } = req.body;
     await pool.query(
-      `UPDATE website_pricing_comparison SET category = COALESCE($1, category), feature_name = COALESCE($2, feature_name), starter_value = COALESCE($3, starter_value), professional_value = COALESCE($4, professional_value), enterprise_value = COALESCE($5, enterprise_value), sort_order = COALESCE($6, sort_order), is_active = COALESCE($7, is_active), updated_at = CURRENT_TIMESTAMP WHERE id = $8`,
-      [category, featureName, starterValue, professionalValue, enterpriseValue, sortOrder, isActive, id]
+      `UPDATE website_pricing_comparison SET category = COALESCE($1, category), feature_name = COALESCE($2, feature_name), starter_value = COALESCE($3, starter_value), professional_value = COALESCE($4, professional_value), expand_value = COALESCE($5, expand_value), enterprise_value = COALESCE($6, enterprise_value), sort_order = COALESCE($7, sort_order), is_active = COALESCE($8, is_active), updated_at = CURRENT_TIMESTAMP WHERE id = $9`,
+      [category, featureName, startValue, growValue, expandValue, enterpriseValue, sortOrder, isActive, id]
     );
     res.json({ success: true });
   } catch (error) {
@@ -3149,7 +3164,7 @@ app.put('/api/superadmin/tenants/:id/plan', writeLimiter, async (req, res) => {
     if (!isValidUUID(id)) return sendBadRequest(res, 'Invalid tenant ID');
 
     const { plan, customPrice, reason, expiresAt, changedBy } = req.body;
-    if (!plan || !['starter', 'professional', 'enterprise'].includes(plan)) {
+    if (!plan || !['start', 'starter', 'grow', 'professional', 'expand', 'enterprise'].includes(plan)) {
       return sendBadRequest(res, 'Valid plan required: starter, professional, enterprise');
     }
 
@@ -3317,9 +3332,10 @@ app.get('/api/account/subscription', async (req, res) => {
     } catch (e) {
       // Table may not exist yet - use defaults
       allPlansRows = [
-        { name: 'Starter', slug: 'starter', monthlyPrice: 2999, staffLimit: 'Up to 4 staff', description: 'Everything you need to get your salon online', features: ['Calendar & scheduling', 'Point of sale', 'Client profiles', 'Basic reporting', 'Email support', 'Automated reminders'], isHighlighted: false },
-        { name: 'Professional', slug: 'professional', monthlyPrice: 5999, staffLimit: 'Up to 10 staff', description: 'Advanced tools to grow your business', features: ['Everything in Starter', 'Online booking', 'Memberships & packages', 'Marketing campaigns', 'Forms & charting', 'Gift cards', 'Priority support'], isHighlighted: true },
-        { name: 'Enterprise', slug: 'enterprise', monthlyPrice: 7999, staffLimit: 'Unlimited staff per store', description: 'Full power for multi-location businesses', features: ['Everything in Professional', 'Multi-location management', 'Payroll processing', 'API access', 'Dedicated account manager', 'Custom integrations', 'Advanced analytics'], isHighlighted: false },
+        { name: 'Start', slug: 'start', monthlyPrice: 749, staffLimit: 'Unlimited Users', description: 'Individuals and small teams', features: ['1 Branch', 'Unlimited Users', 'Unlimited POS Transactions', 'Inventory Management', 'Sales Management', 'Customer Management', 'Reports and Dashboards', 'GST Reports and Filing', 'Pocket Mobile App'], isHighlighted: false },
+        { name: 'Grow', slug: 'grow', monthlyPrice: 1499, staffLimit: 'Unlimited Users', description: 'Growing businesses', features: ['Everything in Start', 'Appointments & Scheduling', 'Membership Management', 'Offer Management', 'Attendance Management', 'WhatsApp Marketing', 'Feedback Management', 'Priority Support'], isHighlighted: true },
+        { name: 'Expand', slug: 'expand', monthlyPrice: 2499, staffLimit: 'Unlimited Users', description: 'Advanced companies', features: ['Everything in Start and Grow', 'Loyalty Program', 'Online Booking', 'Multi-Store Inventory', 'Gift Card Management', 'Lead Management', 'Dedicated Account Manager'], isHighlighted: false },
+        { name: 'Enterprise', slug: 'enterprise', monthlyPrice: 0, staffLimit: 'Unlimited Users', description: 'For large volume and growing business', features: ['Everything in Start, Grow, and Expand', 'Customized Solution', 'White Label', 'ERP Integrations', 'Order Management'], isHighlighted: false },
       ];
       planDetails = allPlansRows.find(p => p.slug === (sub.plan || 'starter')) || allPlansRows[0];
     }
@@ -3341,11 +3357,11 @@ app.put('/api/account/upgrade', writeLimiter, async (req, res) => {
   try {
     const { businessId, newPlan, userId } = req.body;
     if (!businessId || !isValidUUID(businessId)) return sendBadRequest(res, 'businessId required');
-    if (!newPlan || !['starter', 'professional', 'enterprise'].includes(newPlan)) {
+    if (!newPlan || !['start', 'starter', 'grow', 'professional', 'expand', 'enterprise'].includes(newPlan)) {
       return sendBadRequest(res, 'Valid plan required: starter, professional, enterprise');
     }
 
-    const planOrder = { starter: 1, professional: 2, enterprise: 3 };
+    const planOrder: Record<string, number> = { start: 1, starter: 1, grow: 2, professional: 2, expand: 3, enterprise: 4 };
 
     // Get current plan
     const current = await pool.query(
