@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Building2, Plus, Search, Users, MapPin, Loader2, X, Eye, EyeOff, CheckCircle, AlertCircle, Clock, XCircle, Check, Calendar, CreditCard, Gift, Mail, Phone, User, Store, Briefcase } from 'lucide-react';
+import { Building2, Plus, Search, Users, MapPin, Loader2, X, Eye, EyeOff, CheckCircle, AlertCircle, Clock, XCircle, Check, Calendar, CreditCard, Gift, Mail, Phone, User, Store, Briefcase, Pencil, Save } from 'lucide-react';
 
 interface Tenant {
   id: string;
@@ -130,6 +130,18 @@ export const TenantManagement: React.FC = () => {
   const [showDetailModal, setShowDetailModal] = useState(false);
   const [selectedTenant, setSelectedTenant] = useState<TenantDetail | null>(null);
   const [loadingDetail, setLoadingDetail] = useState(false);
+
+  // Tenant edit state
+  const [isEditing, setIsEditing] = useState(false);
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [editForm, setEditForm] = useState({
+    businessName: '',
+    tradingName: '',
+    industryType: '',
+    businessType: '',
+    primaryEmail: '',
+    primaryPhone: '',
+  });
 
   useEffect(() => {
     fetchTenants();
@@ -319,6 +331,41 @@ export const TenantManagement: React.FC = () => {
   const closeDetailModal = () => {
     setShowDetailModal(false);
     setSelectedTenant(null);
+    setIsEditing(false);
+  };
+
+  const startEditing = () => {
+    if (!selectedTenant) return;
+    setEditForm({
+      businessName: selectedTenant.name || '',
+      tradingName: selectedTenant.tradingName || '',
+      industryType: selectedTenant.industryType || '',
+      businessType: selectedTenant.businessType || '',
+      primaryEmail: selectedTenant.ownerEmail || selectedTenant.contactEmail || '',
+      primaryPhone: selectedTenant.ownerPhone || selectedTenant.contactPhone || '',
+    });
+    setIsEditing(true);
+  };
+
+  const saveEdit = async () => {
+    if (!selectedTenant) return;
+    setSavingEdit(true);
+    try {
+      const res = await fetch(`/api/tenants/${selectedTenant.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(editForm),
+      });
+      if (res.ok) {
+        setIsEditing(false);
+        await fetchTenantDetail(selectedTenant.id);
+        await fetchTenants();
+      }
+    } catch (error) {
+      console.error('Failed to update tenant:', error);
+    } finally {
+      setSavingEdit(false);
+    }
   };
 
   const getTrialStatus = (tenant: Tenant) => {
@@ -979,10 +1026,96 @@ export const TenantManagement: React.FC = () => {
 
                   {/* Business & Owner Information */}
                   <div className="bg-slate-800/50 rounded-2xl p-5 border border-slate-700">
-                    <h5 className="text-sm font-bold text-slate-400 uppercase tracking-wider mb-4 flex items-center gap-2">
-                      <Briefcase className="w-4 h-4" />
-                      Business & Owner Information
-                    </h5>
+                    <div className="flex items-center justify-between mb-4">
+                      <h5 className="text-sm font-bold text-slate-400 uppercase tracking-wider flex items-center gap-2">
+                        <Briefcase className="w-4 h-4" />
+                        Business & Owner Information
+                      </h5>
+                      {!isEditing ? (
+                        <button
+                          onClick={startEditing}
+                          className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold rounded-lg transition-colors"
+                        >
+                          <Pencil className="w-3 h-3" />
+                          Edit
+                        </button>
+                      ) : (
+                        <div className="flex items-center gap-2">
+                          <button
+                            onClick={() => setIsEditing(false)}
+                            className="px-3 py-1.5 bg-slate-700 hover:bg-slate-600 text-white text-xs font-bold rounded-lg transition-colors"
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            onClick={saveEdit}
+                            disabled={savingEdit}
+                            className="flex items-center gap-1.5 px-3 py-1.5 bg-green-600 hover:bg-green-500 disabled:bg-slate-700 text-white text-xs font-bold rounded-lg transition-colors"
+                          >
+                            {savingEdit ? <Loader2 className="w-3 h-3 animate-spin" /> : <Save className="w-3 h-3" />}
+                            Save
+                          </button>
+                        </div>
+                      )}
+                    </div>
+
+                    {isEditing ? (
+                      <div className="grid grid-cols-2 gap-4">
+                        <div>
+                          <label className="text-xs text-slate-500 uppercase font-bold block mb-1">Business Name</label>
+                          <input
+                            value={editForm.businessName}
+                            onChange={(e) => setEditForm(prev => ({ ...prev, businessName: e.target.value }))}
+                            className="w-full bg-slate-900 border border-slate-600 focus:border-indigo-500 rounded-xl py-2 px-3 outline-none text-white text-sm transition-all"
+                          />
+                        </div>
+                        <div>
+                          <label className="text-xs text-slate-500 uppercase font-bold block mb-1">Trading Name</label>
+                          <input
+                            value={editForm.tradingName}
+                            onChange={(e) => setEditForm(prev => ({ ...prev, tradingName: e.target.value }))}
+                            className="w-full bg-slate-900 border border-slate-600 focus:border-indigo-500 rounded-xl py-2 px-3 outline-none text-white text-sm transition-all"
+                          />
+                        </div>
+                        <div>
+                          <label className="text-xs text-slate-500 uppercase font-bold block mb-1">Industry Type</label>
+                          <select
+                            value={editForm.industryType}
+                            onChange={(e) => setEditForm(prev => ({ ...prev, industryType: e.target.value }))}
+                            className="w-full bg-slate-900 border border-slate-600 focus:border-indigo-500 rounded-xl py-2 px-3 outline-none text-white text-sm transition-all"
+                          >
+                            {INDUSTRY_OPTIONS.map(opt => (
+                              <option key={opt.value} value={opt.value}>{opt.label}</option>
+                            ))}
+                          </select>
+                        </div>
+                        <div>
+                          <label className="text-xs text-slate-500 uppercase font-bold block mb-1">Business Type</label>
+                          <input
+                            value={editForm.businessType}
+                            onChange={(e) => setEditForm(prev => ({ ...prev, businessType: e.target.value }))}
+                            className="w-full bg-slate-900 border border-slate-600 focus:border-indigo-500 rounded-xl py-2 px-3 outline-none text-white text-sm transition-all"
+                          />
+                        </div>
+                        <div>
+                          <label className="text-xs text-slate-500 uppercase font-bold block mb-1">Email</label>
+                          <input
+                            type="email"
+                            value={editForm.primaryEmail}
+                            onChange={(e) => setEditForm(prev => ({ ...prev, primaryEmail: e.target.value }))}
+                            className="w-full bg-slate-900 border border-slate-600 focus:border-indigo-500 rounded-xl py-2 px-3 outline-none text-white text-sm transition-all"
+                          />
+                        </div>
+                        <div>
+                          <label className="text-xs text-slate-500 uppercase font-bold block mb-1">Phone</label>
+                          <input
+                            value={editForm.primaryPhone}
+                            onChange={(e) => setEditForm(prev => ({ ...prev, primaryPhone: e.target.value.replace(/\D/g, '').slice(0, 10) }))}
+                            className="w-full bg-slate-900 border border-slate-600 focus:border-indigo-500 rounded-xl py-2 px-3 outline-none text-white text-sm transition-all"
+                          />
+                        </div>
+                      </div>
+                    ) : (
                     <div className="grid grid-cols-2 gap-4">
                       <div>
                         <p className="text-xs text-slate-500 uppercase font-bold">Business Name</p>
@@ -1049,6 +1182,7 @@ export const TenantManagement: React.FC = () => {
                         </div>
                       )}
                     </div>
+                    )}
                   </div>
 
                   {/* Registration Selections - What Customer Entered */}
