@@ -458,7 +458,7 @@ export const TenantOnboarding: React.FC<TenantOnboardingProps> = ({ onSuccess, o
 
               {/* Pricing Card */}
               {parseInt(formData.numberOfEmployees) > 0 && (
-                <div className="mt-6 bg-gradient-to-br from-indigo-900/50 to-purple-900/30 border border-indigo-500/30 rounded-2xl p-5">
+                <div className="mt-6 bg-gradient-to-br from-indigo-950 to-purple-950 border border-indigo-500/30 rounded-2xl p-5">
                   <div className="flex items-center justify-between mb-4">
                     <h3 className="text-white font-bold">Estimated Monthly Cost</h3>
                     {pricing.trialDays > 0 && (
