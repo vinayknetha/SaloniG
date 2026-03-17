@@ -458,11 +458,11 @@ export const TenantOnboarding: React.FC<TenantOnboardingProps> = ({ onSuccess, o
 
               {/* Pricing Card */}
               {parseInt(formData.numberOfEmployees) > 0 && (
-                <div className="mt-6 bg-gradient-to-br from-indigo-950 to-purple-950 border border-indigo-500/30 rounded-2xl p-5">
+                <div className="mt-6 bg-indigo-600 border border-indigo-500 rounded-2xl p-5">
                   <div className="flex items-center justify-between mb-4">
                     <h3 className="text-white font-bold">Estimated Monthly Cost</h3>
                     {pricing.trialDays > 0 && (
-                      <span className="px-3 py-1 bg-green-500/20 text-green-400 text-xs font-bold rounded-full border border-green-500/30">
+                      <span className="px-3 py-1 bg-green-500/20 text-green-300 text-xs font-bold rounded-full border border-green-500/30">
                         {pricing.trialDays} Days Free Trial
                       </span>
                     )}
@@ -470,41 +470,41 @@ export const TenantOnboarding: React.FC<TenantOnboardingProps> = ({ onSuccess, o
 
                   <div className="space-y-3">
                     <div className="flex justify-between items-center text-sm">
-                      <span className="text-slate-400">
+                      <span className="text-indigo-200">
                         {formData.numberOfStores} {parseInt(formData.numberOfStores) > 1 ? 'Stores' : 'Store'} × {formatCurrency(pricing.pricePerStore)}
                       </span>
                       <span className="text-white font-medium">{formatCurrency(calculatePrice().storePrice)}</span>
                     </div>
 
                     <div className="flex justify-between items-center text-sm">
-                      <span className="text-slate-400">
+                      <span className="text-indigo-200">
                         Your employees: {formData.numberOfEmployees}
                       </span>
-                      <span className="text-slate-300 font-medium">{formData.numberOfEmployees} total</span>
+                      <span className="text-indigo-100 font-medium">{formData.numberOfEmployees} total</span>
                     </div>
 
                     <div className="flex justify-between items-center text-sm">
-                      <span className="text-slate-400">
+                      <span className="text-indigo-200">
                         Included free: {Math.min(parseInt(formData.numberOfEmployees) || 0, calculatePrice().includedEmployees)} of {calculatePrice().includedEmployees}
                       </span>
-                      <span className="text-green-400 font-medium">Free</span>
+                      <span className="text-green-300 font-medium">Free</span>
                     </div>
 
                     {calculatePrice().extraEmployees > 0 && (
                       <div className="flex justify-between items-center text-sm">
-                        <span className="text-slate-400">
+                        <span className="text-indigo-200">
                           {calculatePrice().extraEmployees} extra employees × {formatCurrency(pricing.pricePerExtraEmployee)}
                         </span>
                         <span className="text-white font-medium">{formatCurrency(calculatePrice().extraEmployeePrice)}</span>
                       </div>
                     )}
 
-                    <div className="border-t border-indigo-500/30 pt-3 mt-3">
+                    <div className="border-t border-indigo-400/40 pt-3 mt-3">
                       <div className="flex justify-between items-center">
                         <span className="text-white font-bold">Total per month</span>
                         <span className="text-2xl font-black text-white">{formatCurrency(calculatePrice().total)}</span>
                       </div>
-                      <p className="text-xs text-slate-500 mt-1">* GST extra as applicable</p>
+                      <p className="text-xs text-indigo-200 mt-1">* GST extra as applicable</p>
                     </div>
                   </div>
                 </div>
