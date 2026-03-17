@@ -682,9 +682,9 @@ pool.query('SELECT 1').then(async () => {
       console.log('⚠ No website pricing plans found. Seeding...');
       await pool.query(`
         INSERT INTO website_pricing_plans (name, slug, monthly_price, staff_limit, description, features, is_highlighted, sort_order) VALUES
-        ('Starter', 'starter', 2999, 'Up to 5 staff', 'Everything you need to get your salon online', '["Calendar & scheduling", "Point of sale", "Client profiles", "Basic reporting", "Email support", "Automated reminders"]', false, 1),
-        ('Professional', 'professional', 5999, 'Up to 15 staff', 'Advanced tools to grow your business', '["Everything in Starter", "Online booking", "Memberships & packages", "Marketing campaigns", "Forms & charting", "Gift cards", "Priority support"]', true, 2),
-        ('Enterprise', 'enterprise', 9999, 'Unlimited staff', 'Full power for multi-location businesses', '["Everything in Professional", "Multi-location management", "Payroll processing", "API access", "Dedicated account manager", "Custom integrations", "Advanced analytics"]', false, 3)
+        ('Starter', 'starter', 2999, 'Up to 4 staff', 'Everything you need to get your salon online', '["Calendar & scheduling", "Point of sale", "Client profiles", "Basic reporting", "Email support", "Automated reminders"]', false, 1),
+        ('Professional', 'professional', 5999, 'Up to 10 staff', 'Advanced tools to grow your business', '["Everything in Starter", "Online booking", "Memberships & packages", "Marketing campaigns", "Forms & charting", "Gift cards", "Priority support"]', true, 2),
+        ('Enterprise', 'enterprise', 7999, 'Unlimited staff per store', 'Full power for multi-location businesses', '["Everything in Professional", "Multi-location management", "Payroll processing", "API access", "Dedicated account manager", "Custom integrations", "Advanced analytics"]', false, 3)
         ON CONFLICT (slug) DO NOTHING
       `);
       await pool.query(`
@@ -706,7 +706,7 @@ pool.query('SELECT 1').then(async () => {
         ('Marketing', 'Automated Flows', 'false', 'true', 'true', 15),
         ('Marketing', 'Offers & Discounts', 'true', 'true', 'true', 16),
         ('Marketing', 'Virtual Waiting Room', 'false', 'true', 'true', 17),
-        ('Management', 'Staff Management', 'Up to 5', 'Up to 15', 'Unlimited', 18),
+        ('Management', 'Staff Management', 'Up to 4', 'Up to 10', 'Unlimited', 18),
         ('Management', 'Reporting', 'Basic', 'Advanced', 'Advanced', 19),
         ('Management', 'Inventory Management', 'false', 'true', 'true', 20),
         ('Management', 'Multi-Location', 'false', 'false', 'true', 21),
@@ -3317,9 +3317,9 @@ app.get('/api/account/subscription', async (req, res) => {
     } catch (e) {
       // Table may not exist yet - use defaults
       allPlansRows = [
-        { name: 'Starter', slug: 'starter', monthlyPrice: 2999, staffLimit: 'Up to 5 staff', description: 'Everything you need to get your salon online', features: ['Calendar & scheduling', 'Point of sale', 'Client profiles', 'Basic reporting', 'Email support', 'Automated reminders'], isHighlighted: false },
-        { name: 'Professional', slug: 'professional', monthlyPrice: 5999, staffLimit: 'Up to 15 staff', description: 'Advanced tools to grow your business', features: ['Everything in Starter', 'Online booking', 'Memberships & packages', 'Marketing campaigns', 'Forms & charting', 'Gift cards', 'Priority support'], isHighlighted: true },
-        { name: 'Enterprise', slug: 'enterprise', monthlyPrice: 9999, staffLimit: 'Unlimited staff', description: 'Full power for multi-location businesses', features: ['Everything in Professional', 'Multi-location management', 'Payroll processing', 'API access', 'Dedicated account manager', 'Custom integrations', 'Advanced analytics'], isHighlighted: false },
+        { name: 'Starter', slug: 'starter', monthlyPrice: 2999, staffLimit: 'Up to 4 staff', description: 'Everything you need to get your salon online', features: ['Calendar & scheduling', 'Point of sale', 'Client profiles', 'Basic reporting', 'Email support', 'Automated reminders'], isHighlighted: false },
+        { name: 'Professional', slug: 'professional', monthlyPrice: 5999, staffLimit: 'Up to 10 staff', description: 'Advanced tools to grow your business', features: ['Everything in Starter', 'Online booking', 'Memberships & packages', 'Marketing campaigns', 'Forms & charting', 'Gift cards', 'Priority support'], isHighlighted: true },
+        { name: 'Enterprise', slug: 'enterprise', monthlyPrice: 7999, staffLimit: 'Unlimited staff per store', description: 'Full power for multi-location businesses', features: ['Everything in Professional', 'Multi-location management', 'Payroll processing', 'API access', 'Dedicated account manager', 'Custom integrations', 'Advanced analytics'], isHighlighted: false },
       ];
       planDetails = allPlansRows.find(p => p.slug === (sub.plan || 'starter')) || allPlansRows[0];
     }

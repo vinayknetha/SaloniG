@@ -84,9 +84,9 @@ CREATE TABLE IF NOT EXISTS website_settings (
 
 -- Seed: Pricing Plans
 INSERT INTO website_pricing_plans (name, slug, monthly_price, staff_limit, description, features, is_highlighted, sort_order) VALUES
-('Starter', 'starter', 2999, 'Up to 5 staff', 'Everything you need to get your salon online', '["Calendar & scheduling", "Point of sale", "Client profiles", "Basic reporting", "Email support", "Automated reminders"]', false, 1),
-('Professional', 'professional', 5999, 'Up to 15 staff', 'Advanced tools to grow your business', '["Everything in Starter", "Online booking", "Memberships & packages", "Marketing campaigns", "Forms & charting", "Gift cards", "Priority support"]', true, 2),
-('Enterprise', 'enterprise', 9999, 'Unlimited staff', 'Full power for multi-location businesses', '["Everything in Professional", "Multi-location management", "Payroll processing", "API access", "Dedicated account manager", "Custom integrations", "Advanced analytics"]', false, 3)
+('Starter', 'starter', 2999, 'Up to 4 staff', 'Everything you need to get your salon online', '["Calendar & scheduling", "Point of sale", "Client profiles", "Basic reporting", "Email support", "Automated reminders"]', false, 1),
+('Professional', 'professional', 5999, 'Up to 10 staff', 'Advanced tools to grow your business', '["Everything in Starter", "Online booking", "Memberships & packages", "Marketing campaigns", "Forms & charting", "Gift cards", "Priority support"]', true, 2),
+('Enterprise', 'enterprise', 7999, 'Unlimited staff per store', 'Full power for multi-location businesses', '["Everything in Professional", "Multi-location management", "Payroll processing", "API access", "Dedicated account manager", "Custom integrations", "Advanced analytics"]', false, 3)
 ON CONFLICT (slug) DO NOTHING;
 
 -- Seed: Comparison
@@ -108,7 +108,7 @@ INSERT INTO website_pricing_comparison (category, feature_name, starter_value, p
 ('Marketing', 'Automated Flows', 'false', 'true', 'true', 15),
 ('Marketing', 'Offers & Discounts', 'true', 'true', 'true', 16),
 ('Marketing', 'Virtual Waiting Room', 'false', 'true', 'true', 17),
-('Management', 'Staff Management', 'Up to 5', 'Up to 15', 'Unlimited', 18),
+('Management', 'Staff Management', 'Up to 4', 'Up to 10', 'Unlimited', 18),
 ('Management', 'Reporting', 'Basic', 'Advanced', 'Advanced', 19),
 ('Management', 'Inventory Management', 'false', 'true', 'true', 20),
 ('Management', 'Multi-Location', 'false', 'false', 'true', 21),

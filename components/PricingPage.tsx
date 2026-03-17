@@ -42,9 +42,9 @@ interface FaqData {
 
 // Fallback data used when API is unavailable
 const defaultPlans: PlanData[] = [
-  { id: '1', name: 'Starter', slug: 'starter', monthlyPrice: 2999, staffLimit: 'Up to 5 staff', description: 'Everything you need to get your salon online', features: ['Calendar & scheduling', 'Point of sale', 'Client profiles', 'Basic reporting', 'Email support', 'Automated reminders'], isHighlighted: false, sortOrder: 1 },
-  { id: '2', name: 'Professional', slug: 'professional', monthlyPrice: 5999, staffLimit: 'Up to 15 staff', description: 'Advanced tools to grow your business', features: ['Everything in Starter', 'Online booking', 'Memberships & packages', 'Marketing campaigns', 'Forms & charting', 'Gift cards', 'Priority support'], isHighlighted: true, sortOrder: 2 },
-  { id: '3', name: 'Enterprise', slug: 'enterprise', monthlyPrice: 9999, staffLimit: 'Unlimited staff', description: 'Full power for multi-location businesses', features: ['Everything in Professional', 'Multi-location management', 'Payroll processing', 'API access', 'Dedicated account manager', 'Custom integrations', 'Advanced analytics'], isHighlighted: false, sortOrder: 3 },
+  { id: '1', name: 'Starter', slug: 'starter', monthlyPrice: 2999, staffLimit: 'Up to 4 staff', description: 'Everything you need to get your salon online', features: ['Calendar & scheduling', 'Point of sale', 'Client profiles', 'Basic reporting', 'Email support', 'Automated reminders'], isHighlighted: false, sortOrder: 1 },
+  { id: '2', name: 'Professional', slug: 'professional', monthlyPrice: 5999, staffLimit: 'Up to 10 staff', description: 'Advanced tools to grow your business', features: ['Everything in Starter', 'Online booking', 'Memberships & packages', 'Marketing campaigns', 'Forms & charting', 'Gift cards', 'Priority support'], isHighlighted: true, sortOrder: 2 },
+  { id: '3', name: 'Enterprise', slug: 'enterprise', monthlyPrice: 7999, staffLimit: 'Unlimited staff per store', description: 'Full power for multi-location businesses', features: ['Everything in Professional', 'Multi-location management', 'Payroll processing', 'API access', 'Dedicated account manager', 'Custom integrations', 'Advanced analytics'], isHighlighted: false, sortOrder: 3 },
 ];
 
 const defaultFaqs: FaqData[] = [

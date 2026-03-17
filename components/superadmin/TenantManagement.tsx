@@ -436,7 +436,7 @@ export const TenantManagement: React.FC = () => {
     return badges[plan || 'starter'] || badges.starter;
   };
 
-  const PLAN_PRICES: Record<string, number> = { starter: 2999, professional: 5999, enterprise: 9999 };
+  const PLAN_PRICES: Record<string, number> = { starter: 2999, professional: 5999, enterprise: 7999 };
 
   const getTrialStatus = (tenant: Tenant) => {
     if (tenant.subscriptionType !== 'free_trial' || !tenant.trialEndsAt) return null;
@@ -1401,7 +1401,7 @@ export const TenantManagement: React.FC = () => {
                             >
                               <option value="starter">Starter (₹2,999/mo)</option>
                               <option value="professional">Professional (₹5,999/mo)</option>
-                              <option value="enterprise">Enterprise (₹9,999/mo)</option>
+                              <option value="enterprise">Enterprise (₹7,999/mo)</option>
                             </select>
                           </div>
                           <div>
