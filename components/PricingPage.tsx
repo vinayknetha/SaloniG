@@ -3,6 +3,7 @@ import { Scissors, ArrowLeft, Check, X, ChevronDown, ChevronUp, Plus, Loader2 } 
 
 interface PricingPageProps {
   onBack: () => void;
+  onRegister: () => void;
 }
 
 interface PlanData {
@@ -59,7 +60,7 @@ const formatPrice = (price: number) => {
   return '₹' + price.toLocaleString('en-IN');
 };
 
-export const PricingPage: React.FC<PricingPageProps> = ({ onBack }) => {
+export const PricingPage: React.FC<PricingPageProps> = ({ onBack, onRegister }) => {
   const [isAnnual, setIsAnnual] = useState(false);
   const [expandedCategories, setExpandedCategories] = useState<Set<string>>(new Set());
   const [expandedFaq, setExpandedFaq] = useState<Set<number>>(new Set());
@@ -214,6 +215,7 @@ export const PricingPage: React.FC<PricingPageProps> = ({ onBack }) => {
               )}
               <p className="text-slate-400 text-sm mb-6">{plan.description}</p>
               <button
+                onClick={onRegister}
                 className={`w-full py-3 rounded-xl font-bold text-sm transition-all mb-8 ${
                   plan.isHighlighted
                     ? 'bg-indigo-600 hover:bg-indigo-500 text-white shadow-lg shadow-indigo-600/20'
@@ -340,7 +342,7 @@ export const PricingPage: React.FC<PricingPageProps> = ({ onBack }) => {
         <div className="bg-gradient-to-r from-indigo-600 to-indigo-500 rounded-2xl p-10 text-center">
           <h2 className="text-3xl font-black text-white mb-3">{ctaTitle}</h2>
           <p className="text-indigo-100 mb-6">{ctaSubtitle}</p>
-          <button className="bg-white text-indigo-600 font-bold px-8 py-3 rounded-xl hover:bg-indigo-50 transition-colors">
+          <button onClick={onRegister} className="bg-white text-indigo-600 font-bold px-8 py-3 rounded-xl hover:bg-indigo-50 transition-colors">
             Get Started Free
           </button>
         </div>

@@ -2496,7 +2496,7 @@ const App: React.FC = () => {
   // RENDER: Pricing Page
   if (appMode === 'pricing') {
     return (
-      <PricingPage onBack={() => setAppMode('landing')} />
+      <PricingPage onBack={() => setAppMode('landing')} onRegister={() => setAppMode('register')} />
     );
   }
 
