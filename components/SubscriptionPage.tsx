@@ -48,11 +48,57 @@ export const SubscriptionPage: React.FC<SubscriptionPageProps> = ({ businessId, 
   const [upgradeSuccess, setUpgradeSuccess] = useState(false);
 
   const fetchSubscription = async () => {
+    if (!businessId) {
+      setLoading(false);
+      return;
+    }
     try {
       const res = await fetch(`/api/account/subscription?businessId=${businessId}`);
-      if (res.ok) setSub(await res.json());
+      if (res.ok) {
+        const data = await res.json();
+        setSub(data);
+      } else {
+        const errData = await res.json().catch(() => null);
+        console.error('Subscription API error:', res.status, errData);
+        // Provide fallback data so page still renders
+        setSub({
+          plan: 'starter',
+          subscriptionType: 'free_trial',
+          customPrice: null,
+          customPriceReason: null,
+          customPriceExpiresAt: null,
+          trialStartedAt: null,
+          trialEndsAt: null,
+          planChangedAt: null,
+          planDetails: { name: 'Starter', slug: 'starter', monthlyPrice: 2999, staffLimit: 'Up to 5 staff', description: 'Everything you need to get your salon online', features: ['Calendar & scheduling', 'Point of sale', 'Client profiles', 'Basic reporting', 'Email support', 'Automated reminders'], isHighlighted: false },
+          allPlans: [
+            { name: 'Starter', slug: 'starter', monthlyPrice: 2999, staffLimit: 'Up to 5 staff', description: 'Everything you need to get your salon online', features: ['Calendar & scheduling', 'Point of sale', 'Client profiles', 'Basic reporting', 'Email support', 'Automated reminders'], isHighlighted: false },
+            { name: 'Professional', slug: 'professional', monthlyPrice: 5999, staffLimit: 'Up to 15 staff', description: 'Advanced tools to grow your business', features: ['Everything in Starter', 'Online booking', 'Memberships & packages', 'Marketing campaigns', 'Forms & charting', 'Gift cards', 'Priority support'], isHighlighted: true },
+            { name: 'Enterprise', slug: 'enterprise', monthlyPrice: 9999, staffLimit: 'Unlimited staff', description: 'Full power for multi-location businesses', features: ['Everything in Professional', 'Multi-location management', 'Payroll processing', 'API access', 'Dedicated account manager', 'Custom integrations', 'Advanced analytics'], isHighlighted: false },
+          ],
+          effectivePrice: 2999,
+        });
+      }
     } catch (error) {
       console.error('Failed to fetch subscription:', error);
+      // Provide fallback on network error too
+      setSub({
+        plan: 'starter',
+        subscriptionType: 'free_trial',
+        customPrice: null,
+        customPriceReason: null,
+        customPriceExpiresAt: null,
+        trialStartedAt: null,
+        trialEndsAt: null,
+        planChangedAt: null,
+        planDetails: { name: 'Starter', slug: 'starter', monthlyPrice: 2999, staffLimit: 'Up to 5 staff', description: 'Everything you need to get your salon online', features: ['Calendar & scheduling', 'Point of sale', 'Client profiles', 'Basic reporting', 'Email support', 'Automated reminders'], isHighlighted: false },
+        allPlans: [
+          { name: 'Starter', slug: 'starter', monthlyPrice: 2999, staffLimit: 'Up to 5 staff', description: 'Everything you need to get your salon online', features: ['Calendar & scheduling', 'Point of sale', 'Client profiles', 'Basic reporting', 'Email support', 'Automated reminders'], isHighlighted: false },
+          { name: 'Professional', slug: 'professional', monthlyPrice: 5999, staffLimit: 'Up to 15 staff', description: 'Advanced tools to grow your business', features: ['Everything in Starter', 'Online booking', 'Memberships & packages', 'Marketing campaigns', 'Forms & charting', 'Gift cards', 'Priority support'], isHighlighted: true },
+          { name: 'Enterprise', slug: 'enterprise', monthlyPrice: 9999, staffLimit: 'Unlimited staff', description: 'Full power for multi-location businesses', features: ['Everything in Professional', 'Multi-location management', 'Payroll processing', 'API access', 'Dedicated account manager', 'Custom integrations', 'Advanced analytics'], isHighlighted: false },
+        ],
+        effectivePrice: 2999,
+      });
     } finally {
       setLoading(false);
     }
