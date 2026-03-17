@@ -40,6 +40,11 @@ interface TenantDetail extends Tenant {
   suspensionReason?: string;
   suspendedAt?: string;
   plannedSeatCapacity?: number;
+  subscriptionPlan?: string;
+  customMonthlyPrice?: number;
+  customPriceReason?: string;
+  customPriceExpiresAt?: string;
+  planChangedAt?: string;
   pricing?: {
     pricePerStore: number;
     includedEmployeesPerStore: number;
@@ -142,6 +147,12 @@ export const TenantManagement: React.FC = () => {
     primaryEmail: '',
     primaryPhone: '',
   });
+
+  // Plan change state
+  const [showPlanEditor, setShowPlanEditor] = useState(false);
+  const [planForm, setPlanForm] = useState({ plan: 'starter', customPrice: '', reason: '', expiresAt: '', hasCustomPrice: false });
+  const [savingPlan, setSavingPlan] = useState(false);
+  const [planHistory, setPlanHistory] = useState<any[]>([]);
 
   useEffect(() => {
     fetchTenants();
@@ -367,6 +378,65 @@ export const TenantManagement: React.FC = () => {
       setSavingEdit(false);
     }
   };
+
+  const openPlanEditor = () => {
+    if (!selectedTenant) return;
+    setPlanForm({
+      plan: selectedTenant.subscriptionPlan || 'starter',
+      customPrice: selectedTenant.customMonthlyPrice?.toString() || '',
+      reason: selectedTenant.customPriceReason || '',
+      expiresAt: selectedTenant.customPriceExpiresAt ? selectedTenant.customPriceExpiresAt.split('T')[0] : '',
+      hasCustomPrice: !!selectedTenant.customMonthlyPrice,
+    });
+    setShowPlanEditor(true);
+    fetchPlanHistory(selectedTenant.id);
+  };
+
+  const fetchPlanHistory = async (tenantId: string) => {
+    try {
+      const res = await fetch(`/api/superadmin/tenants/${tenantId}/plan-history`);
+      if (res.ok) setPlanHistory(await res.json());
+    } catch (error) {
+      console.error('Failed to fetch plan history:', error);
+    }
+  };
+
+  const savePlanChange = async () => {
+    if (!selectedTenant) return;
+    setSavingPlan(true);
+    try {
+      const res = await fetch(`/api/superadmin/tenants/${selectedTenant.id}/plan`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          plan: planForm.plan,
+          customPrice: planForm.hasCustomPrice && planForm.customPrice ? parseInt(planForm.customPrice) : null,
+          reason: planForm.reason || null,
+          expiresAt: planForm.expiresAt || null,
+        }),
+      });
+      if (res.ok) {
+        setShowPlanEditor(false);
+        await fetchTenantDetail(selectedTenant.id);
+        await fetchTenants();
+      }
+    } catch (error) {
+      console.error('Failed to change plan:', error);
+    } finally {
+      setSavingPlan(false);
+    }
+  };
+
+  const getPlanBadge = (plan?: string) => {
+    const badges: Record<string, string> = {
+      starter: 'bg-slate-500/10 text-slate-400 border-slate-500/20',
+      professional: 'bg-indigo-500/10 text-indigo-400 border-indigo-500/20',
+      enterprise: 'bg-purple-500/10 text-purple-400 border-purple-500/20',
+    };
+    return badges[plan || 'starter'] || badges.starter;
+  };
+
+  const PLAN_PRICES: Record<string, number> = { starter: 2999, professional: 5999, enterprise: 9999 };
 
   const getTrialStatus = (tenant: Tenant) => {
     if (tenant.subscriptionType !== 'free_trial' || !tenant.trialEndsAt) return null;
@@ -1253,67 +1323,170 @@ export const TenantManagement: React.FC = () => {
                     )}
                   </div>
 
-                  {/* Subscription Choice */}
+                  {/* Subscription & Plan Management */}
                   <div className="bg-slate-800/50 rounded-2xl p-5 border border-slate-700">
-                    <h5 className="text-sm font-bold text-slate-400 uppercase tracking-wider mb-4 flex items-center gap-2">
-                      <CreditCard className="w-4 h-4" />
-                      Subscription Choice
-                    </h5>
-                    <div className="grid grid-cols-2 gap-4">
-                      <div className="col-span-2">
-                        <p className="text-xs text-slate-500 uppercase font-bold">Selected Plan</p>
-                        <div className="mt-2">
-                          {selectedTenant.subscriptionType === 'free_trial' ? (
-                            <div className="flex items-center gap-3 bg-green-500/10 border border-green-500/20 rounded-xl p-3">
-                              <Gift className="w-8 h-8 text-green-400" />
-                              <div>
-                                <p className="text-green-400 font-bold text-lg">Free Trial</p>
-                                <p className="text-green-400/60 text-sm">14-day trial period</p>
-                              </div>
+                    <div className="flex items-center justify-between mb-4">
+                      <h5 className="text-sm font-bold text-slate-400 uppercase tracking-wider flex items-center gap-2">
+                        <CreditCard className="w-4 h-4" />
+                        Subscription & Plan
+                      </h5>
+                      <button
+                        onClick={openPlanEditor}
+                        className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold rounded-lg transition-colors"
+                      >
+                        <Pencil className="w-3 h-3" />
+                        Change Plan
+                      </button>
+                    </div>
+
+                    {/* Current Plan Display */}
+                    <div className="grid grid-cols-2 gap-4 mb-4">
+                      <div>
+                        <p className="text-xs text-slate-500 uppercase font-bold mb-2">Current Plan</p>
+                        <span className={`px-3 py-1.5 rounded-lg text-xs font-black uppercase tracking-wider border ${getPlanBadge(selectedTenant.subscriptionPlan)}`}>
+                          {selectedTenant.subscriptionPlan || 'Starter'}
+                        </span>
+                      </div>
+                      <div>
+                        <p className="text-xs text-slate-500 uppercase font-bold mb-2">Effective Price</p>
+                        {selectedTenant.customMonthlyPrice ? (
+                          <div>
+                            <span className="text-green-400 font-bold text-lg">₹{selectedTenant.customMonthlyPrice.toLocaleString()}/mo</span>
+                            <span className="text-slate-600 line-through text-sm ml-2">₹{(PLAN_PRICES[selectedTenant.subscriptionPlan || 'starter'] || 2999).toLocaleString()}</span>
+                            <p className="text-green-400/60 text-xs mt-1">Offer: {selectedTenant.customPriceReason || 'Custom pricing'}</p>
+                            {selectedTenant.customPriceExpiresAt && (
+                              <p className="text-amber-400 text-xs">Expires: {new Date(selectedTenant.customPriceExpiresAt).toLocaleDateString()}</p>
+                            )}
+                          </div>
+                        ) : (
+                          <span className="text-white font-bold text-lg">₹{(PLAN_PRICES[selectedTenant.subscriptionPlan || 'starter'] || 2999).toLocaleString()}/mo</span>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Trial Info */}
+                    {selectedTenant.subscriptionType === 'free_trial' && (
+                      <div className="bg-green-500/10 border border-green-500/20 rounded-xl p-3 mb-4">
+                        <div className="flex items-center gap-3">
+                          <Gift className="w-6 h-6 text-green-400" />
+                          <div className="flex-1">
+                            <p className="text-green-400 font-bold text-sm">Free Trial</p>
+                            <div className="flex gap-4 text-xs text-green-400/60">
+                              <span>Started: {selectedTenant.trialStartedAt ? new Date(selectedTenant.trialStartedAt).toLocaleDateString() : '-'}</span>
+                              <span className={selectedTenant.trialEndsAt && new Date(selectedTenant.trialEndsAt) < new Date() ? 'text-red-400 font-bold' : ''}>
+                                Ends: {selectedTenant.trialEndsAt ? new Date(selectedTenant.trialEndsAt).toLocaleDateString() : '-'}
+                                {selectedTenant.trialEndsAt && getTrialStatus(selectedTenant as Tenant) && (
+                                  <span className={`ml-1 ${getTrialStatus(selectedTenant as Tenant)?.color}`}>
+                                    ({getTrialStatus(selectedTenant as Tenant)?.text})
+                                  </span>
+                                )}
+                              </span>
                             </div>
-                          ) : selectedTenant.subscriptionType === 'paid_subscription' ? (
-                            <div className="flex items-center gap-3 bg-indigo-500/10 border border-indigo-500/20 rounded-xl p-3">
-                              <CreditCard className="w-8 h-8 text-indigo-400" />
-                              <div>
-                                <p className="text-indigo-400 font-bold text-lg">Paid Subscription</p>
-                                <p className="text-indigo-400/60 text-sm">Payment setup required</p>
-                              </div>
-                            </div>
-                          ) : (
-                            <span className="text-slate-400">-</span>
-                          )}
+                          </div>
                         </div>
                       </div>
-                      {selectedTenant.subscriptionType === 'free_trial' && (
-                        <>
+                    )}
+
+                    {/* Plan Editor Modal */}
+                    {showPlanEditor && (
+                      <div className="bg-slate-900 border border-indigo-500/30 rounded-xl p-4 mb-4">
+                        <h6 className="text-white font-bold text-sm mb-3">Change Plan & Pricing</h6>
+                        <div className="grid grid-cols-2 gap-3 mb-3">
                           <div>
-                            <p className="text-xs text-slate-500 uppercase font-bold">Trial Started</p>
-                            <p className="text-white">
-                              {selectedTenant.trialStartedAt
-                                ? new Date(selectedTenant.trialStartedAt).toLocaleDateString()
-                                : '-'}
-                            </p>
+                            <label className="text-xs text-slate-500 uppercase font-bold block mb-1">Plan</label>
+                            <select
+                              value={planForm.plan}
+                              onChange={e => setPlanForm(prev => ({ ...prev, plan: e.target.value }))}
+                              className="w-full bg-slate-800 border border-slate-600 focus:border-indigo-500 rounded-xl py-2 px-3 outline-none text-white text-sm"
+                            >
+                              <option value="starter">Starter (₹2,999/mo)</option>
+                              <option value="professional">Professional (₹5,999/mo)</option>
+                              <option value="enterprise">Enterprise (₹9,999/mo)</option>
+                            </select>
                           </div>
                           <div>
-                            <p className="text-xs text-slate-500 uppercase font-bold">Trial Ends</p>
-                            <p className={`font-bold ${
-                              selectedTenant.trialEndsAt && new Date(selectedTenant.trialEndsAt) < new Date()
-                                ? 'text-red-400'
-                                : 'text-white'
-                            }`}>
-                              {selectedTenant.trialEndsAt
-                                ? new Date(selectedTenant.trialEndsAt).toLocaleDateString()
-                                : '-'}
-                              {selectedTenant.trialEndsAt && getTrialStatus(selectedTenant as Tenant) && (
-                                <span className={`ml-2 text-xs ${getTrialStatus(selectedTenant as Tenant)?.color}`}>
-                                  ({getTrialStatus(selectedTenant as Tenant)?.text})
+                            <label className="text-xs text-slate-500 uppercase font-bold block mb-1">
+                              <label className="flex items-center gap-2 cursor-pointer">
+                                <input
+                                  type="checkbox"
+                                  checked={planForm.hasCustomPrice}
+                                  onChange={e => setPlanForm(prev => ({ ...prev, hasCustomPrice: e.target.checked, customPrice: e.target.checked ? prev.customPrice : '' }))}
+                                  className="rounded"
+                                />
+                                Custom Offer Price (₹)
+                              </label>
+                            </label>
+                            <input
+                              type="number"
+                              value={planForm.customPrice}
+                              onChange={e => setPlanForm(prev => ({ ...prev, customPrice: e.target.value }))}
+                              disabled={!planForm.hasCustomPrice}
+                              placeholder={`Standard: ₹${(PLAN_PRICES[planForm.plan] || 2999).toLocaleString()}`}
+                              className="w-full bg-slate-800 border border-slate-600 focus:border-indigo-500 rounded-xl py-2 px-3 outline-none text-white text-sm disabled:opacity-40"
+                            />
+                          </div>
+                          <div>
+                            <label className="text-xs text-slate-500 uppercase font-bold block mb-1">Reason / Offer Name</label>
+                            <input
+                              value={planForm.reason}
+                              onChange={e => setPlanForm(prev => ({ ...prev, reason: e.target.value }))}
+                              placeholder="e.g., Early adopter 40% off"
+                              className="w-full bg-slate-800 border border-slate-600 focus:border-indigo-500 rounded-xl py-2 px-3 outline-none text-white text-sm"
+                            />
+                          </div>
+                          <div>
+                            <label className="text-xs text-slate-500 uppercase font-bold block mb-1">Offer Expires (optional)</label>
+                            <input
+                              type="date"
+                              value={planForm.expiresAt}
+                              onChange={e => setPlanForm(prev => ({ ...prev, expiresAt: e.target.value }))}
+                              className="w-full bg-slate-800 border border-slate-600 focus:border-indigo-500 rounded-xl py-2 px-3 outline-none text-white text-sm"
+                            />
+                          </div>
+                        </div>
+                        {planForm.hasCustomPrice && planForm.customPrice && (
+                          <div className="bg-green-500/10 border border-green-500/20 rounded-lg p-2 mb-3 text-sm">
+                            <span className="text-green-400 font-bold">Offer: ₹{parseInt(planForm.customPrice).toLocaleString()}/mo</span>
+                            <span className="text-slate-500 ml-2">
+                              (Save {Math.round((1 - parseInt(planForm.customPrice) / (PLAN_PRICES[planForm.plan] || 2999)) * 100)}% off ₹{(PLAN_PRICES[planForm.plan] || 2999).toLocaleString()})
+                            </span>
+                          </div>
+                        )}
+                        <div className="flex gap-2">
+                          <button onClick={() => setShowPlanEditor(false)} className="px-3 py-1.5 bg-slate-700 hover:bg-slate-600 text-white text-xs font-bold rounded-lg">Cancel</button>
+                          <button
+                            onClick={savePlanChange}
+                            disabled={savingPlan}
+                            className="flex items-center gap-1.5 px-3 py-1.5 bg-green-600 hover:bg-green-500 disabled:bg-slate-700 text-white text-xs font-bold rounded-lg"
+                          >
+                            {savingPlan ? <Loader2 className="w-3 h-3 animate-spin" /> : <Save className="w-3 h-3" />}
+                            Save Plan Change
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Plan Change History */}
+                    {planHistory.length > 0 && showPlanEditor && (
+                      <div className="mt-4">
+                        <p className="text-xs text-slate-500 uppercase font-bold mb-2">Plan Change History</p>
+                        <div className="space-y-2 max-h-40 overflow-y-auto">
+                          {planHistory.map((h: any) => (
+                            <div key={h.id} className="bg-slate-900/50 rounded-lg p-2 text-xs border border-slate-700/50">
+                              <div className="flex justify-between">
+                                <span className="text-white">
+                                  <span className="text-slate-500">{h.oldPlan}</span> → <span className="font-bold">{h.newPlan}</span>
+                                  {h.customPrice && <span className="text-green-400 ml-1">(₹{h.customPrice.toLocaleString()} offer)</span>}
                                 </span>
-                              )}
-                            </p>
-                          </div>
-                        </>
-                      )}
-                    </div>
+                                <span className="text-slate-600">{new Date(h.changedAt).toLocaleDateString()}</span>
+                              </div>
+                              {h.reason && <p className="text-slate-500 mt-0.5">{h.reason}</p>}
+                              {h.changedByName && <p className="text-slate-600">by {h.changedByName} ({h.changedByRole})</p>}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                   </div>
 
                   {/* Statistics */}

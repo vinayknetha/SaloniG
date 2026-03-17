@@ -770,6 +770,44 @@ pool.query('SELECT 1').then(async () => {
   } catch (wcErr: any) {
     console.error('Website Content schema check error:', wcErr.message);
   }
+
+  // Self-healing: Subscription plan columns (migration 079)
+  try {
+    const spCheck = await pool.query(`
+      SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'business_entities' AND column_name = 'subscription_plan') as exists
+    `);
+    if (!spCheck.rows[0].exists) {
+      console.log('⚠ Missing subscription_plan columns. Adding...');
+      await pool.query(`
+        ALTER TABLE business_entities
+        ADD COLUMN IF NOT EXISTS subscription_plan VARCHAR(50) DEFAULT 'starter',
+        ADD COLUMN IF NOT EXISTS custom_monthly_price INTEGER,
+        ADD COLUMN IF NOT EXISTS custom_price_reason TEXT,
+        ADD COLUMN IF NOT EXISTS custom_price_set_by UUID,
+        ADD COLUMN IF NOT EXISTS custom_price_expires_at TIMESTAMP,
+        ADD COLUMN IF NOT EXISTS plan_changed_at TIMESTAMP
+      `);
+      await pool.query(`
+        CREATE TABLE IF NOT EXISTS plan_change_history (
+          id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+          business_id UUID NOT NULL REFERENCES business_entities(business_id),
+          old_plan VARCHAR(50),
+          new_plan VARCHAR(50),
+          old_price INTEGER,
+          new_price INTEGER,
+          custom_price INTEGER,
+          changed_by UUID,
+          changed_by_role VARCHAR(20) NOT NULL DEFAULT 'superadmin',
+          reason TEXT,
+          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+      `);
+      await pool.query(`CREATE INDEX IF NOT EXISTS idx_plan_change_history_business ON plan_change_history(business_id, created_at DESC)`);
+      console.log('✓ Subscription plan columns and history table created');
+    }
+  } catch (spErr: any) {
+    console.error('Subscription plan schema check error:', spErr.message);
+  }
 }).catch((err) => {
   console.error('✗ Database connection failed:', err.message);
 });
@@ -2008,6 +2046,11 @@ app.get('/api/tenants/:id', async (req, res) => {
         be.planned_employees as "plannedEmployees",
         be.planned_seat_capacity as "plannedSeatCapacity",
         be.registration_pricing as "registrationPricing",
+        be.subscription_plan as "subscriptionPlan",
+        be.custom_monthly_price as "customMonthlyPrice",
+        be.custom_price_reason as "customPriceReason",
+        be.custom_price_expires_at as "customPriceExpiresAt",
+        be.plan_changed_at as "planChangedAt",
         be.approved_at as "approvedAt",
         be.rejected_at as "rejectedAt",
         be.rejection_reason as "rejectionReason",
@@ -2265,6 +2308,12 @@ app.put('/api/tenants/:id', writeLimiter, validate(updateTenantSchema), async (r
       paramCount++;
       updates.push(`primary_phone = $${paramCount}`);
       values.push(data.primaryPhone);
+    }
+    if (data.subscriptionPlan !== undefined) {
+      paramCount++;
+      updates.push(`subscription_plan = $${paramCount}`);
+      values.push(data.subscriptionPlan);
+      updates.push(`plan_changed_at = CURRENT_TIMESTAMP`);
     }
     if (data.status !== undefined) {
       paramCount++;
@@ -3086,6 +3135,221 @@ app.put('/api/superadmin/website/settings/:key', writeLimiter, async (req, res) 
   } catch (error) {
     console.error('Error updating website setting:', error);
     sendInternalError(res, 'Failed to update website setting');
+  }
+});
+
+// ============================================
+// SUBSCRIPTION PLAN & CUSTOM PRICING
+// ============================================
+
+// Change plan + set custom pricing (SuperAdmin)
+app.put('/api/superadmin/tenants/:id/plan', writeLimiter, async (req, res) => {
+  try {
+    const { id } = req.params;
+    if (!isValidUUID(id)) return sendBadRequest(res, 'Invalid tenant ID');
+
+    const { plan, customPrice, reason, expiresAt, changedBy } = req.body;
+    if (!plan || !['starter', 'professional', 'enterprise'].includes(plan)) {
+      return sendBadRequest(res, 'Valid plan required: starter, professional, enterprise');
+    }
+
+    // Get current plan info
+    const current = await pool.query(
+      `SELECT subscription_plan, custom_monthly_price FROM business_entities WHERE business_id = $1`,
+      [id]
+    );
+    if (current.rows.length === 0) return sendNotFound(res, 'Tenant not found');
+
+    const oldPlan = current.rows[0].subscription_plan || 'starter';
+    const oldPrice = current.rows[0].custom_monthly_price;
+
+    // Get standard price for the new plan
+    const planPriceResult = await pool.query(
+      `SELECT monthly_price FROM website_pricing_plans WHERE slug = $1 AND is_active = true`,
+      [plan]
+    );
+    const standardPrice = planPriceResult.rows[0]?.monthly_price || null;
+
+    // Update business entity
+    const updateFields: string[] = [
+      'subscription_plan = $1',
+      'plan_changed_at = CURRENT_TIMESTAMP',
+    ];
+    const updateValues: any[] = [plan];
+    let paramIdx = 1;
+
+    if (customPrice !== undefined) {
+      paramIdx++;
+      updateFields.push(`custom_monthly_price = $${paramIdx}`);
+      updateValues.push(customPrice || null);
+    }
+    if (reason !== undefined) {
+      paramIdx++;
+      updateFields.push(`custom_price_reason = $${paramIdx}`);
+      updateValues.push(reason || null);
+    }
+    if (changedBy) {
+      paramIdx++;
+      updateFields.push(`custom_price_set_by = $${paramIdx}`);
+      updateValues.push(changedBy);
+    }
+    if (expiresAt !== undefined) {
+      paramIdx++;
+      updateFields.push(`custom_price_expires_at = $${paramIdx}`);
+      updateValues.push(expiresAt || null);
+    }
+
+    paramIdx++;
+    updateValues.push(id);
+
+    await pool.query(
+      `UPDATE business_entities SET ${updateFields.join(', ')}, updated_at = CURRENT_TIMESTAMP WHERE business_id = $${paramIdx}`,
+      updateValues
+    );
+
+    // Log to history
+    await pool.query(
+      `INSERT INTO plan_change_history (business_id, old_plan, new_plan, old_price, new_price, custom_price, changed_by, changed_by_role, reason) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+      [id, oldPlan, plan, oldPrice, standardPrice, customPrice || null, changedBy || null, 'superadmin', reason || null]
+    );
+
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Error changing plan:', error);
+    sendInternalError(res, 'Failed to change plan');
+  }
+});
+
+// Get plan change history (SuperAdmin)
+app.get('/api/superadmin/tenants/:id/plan-history', async (req, res) => {
+  try {
+    const { id } = req.params;
+    if (!isValidUUID(id)) return sendBadRequest(res, 'Invalid tenant ID');
+
+    const result = await pool.query(`
+      SELECT
+        pch.id, pch.old_plan as "oldPlan", pch.new_plan as "newPlan",
+        pch.old_price as "oldPrice", pch.new_price as "newPrice",
+        pch.custom_price as "customPrice",
+        pch.changed_by_role as "changedByRole", pch.reason,
+        pch.created_at as "changedAt",
+        u.display_name as "changedByName"
+      FROM plan_change_history pch
+      LEFT JOIN users u ON pch.changed_by = u.user_id
+      WHERE pch.business_id = $1
+      ORDER BY pch.created_at DESC
+      LIMIT 50
+    `, [id]);
+
+    res.json(result.rows);
+  } catch (error) {
+    console.error('Error fetching plan history:', error);
+    sendInternalError(res, 'Failed to fetch plan history');
+  }
+});
+
+// Get subscription info for owner
+app.get('/api/account/subscription', async (req, res) => {
+  try {
+    const { businessId } = req.query;
+    if (!businessId || !isValidUUID(businessId as string)) return sendBadRequest(res, 'businessId required');
+
+    const result = await pool.query(`
+      SELECT
+        be.subscription_plan as "plan",
+        be.subscription_type as "subscriptionType",
+        be.custom_monthly_price as "customPrice",
+        be.custom_price_reason as "customPriceReason",
+        be.custom_price_expires_at as "customPriceExpiresAt",
+        be.trial_started_at as "trialStartedAt",
+        be.trial_ends_at as "trialEndsAt",
+        be.plan_changed_at as "planChangedAt"
+      FROM business_entities be
+      WHERE be.business_id = $1 AND be.is_deleted = false
+    `, [businessId]);
+
+    if (result.rows.length === 0) return sendNotFound(res, 'Business not found');
+
+    const sub = result.rows[0];
+
+    // Check if custom price has expired
+    if (sub.customPriceExpiresAt && new Date(sub.customPriceExpiresAt) < new Date()) {
+      sub.customPrice = null;
+      sub.customPriceReason = null;
+    }
+
+    // Get plan details from website_pricing_plans
+    const planResult = await pool.query(
+      `SELECT name, slug, monthly_price as "monthlyPrice", staff_limit as "staffLimit", description, features FROM website_pricing_plans WHERE slug = $1 AND is_active = true`,
+      [sub.plan || 'starter']
+    );
+
+    // Get all plans for comparison
+    const allPlans = await pool.query(
+      `SELECT name, slug, monthly_price as "monthlyPrice", staff_limit as "staffLimit", description, features, is_highlighted as "isHighlighted" FROM website_pricing_plans WHERE is_active = true ORDER BY sort_order`
+    );
+
+    res.json({
+      ...sub,
+      planDetails: planResult.rows[0] || null,
+      allPlans: allPlans.rows,
+      effectivePrice: sub.customPrice || planResult.rows[0]?.monthlyPrice || null,
+    });
+  } catch (error) {
+    console.error('Error fetching subscription:', error);
+    sendInternalError(res, 'Failed to fetch subscription');
+  }
+});
+
+// Owner self-serve upgrade
+app.put('/api/account/upgrade', writeLimiter, async (req, res) => {
+  try {
+    const { businessId, newPlan, userId } = req.body;
+    if (!businessId || !isValidUUID(businessId)) return sendBadRequest(res, 'businessId required');
+    if (!newPlan || !['starter', 'professional', 'enterprise'].includes(newPlan)) {
+      return sendBadRequest(res, 'Valid plan required: starter, professional, enterprise');
+    }
+
+    const planOrder = { starter: 1, professional: 2, enterprise: 3 };
+
+    // Get current plan
+    const current = await pool.query(
+      `SELECT subscription_plan, custom_monthly_price FROM business_entities WHERE business_id = $1 AND is_deleted = false`,
+      [businessId]
+    );
+    if (current.rows.length === 0) return sendNotFound(res, 'Business not found');
+
+    const oldPlan = current.rows[0].subscription_plan || 'starter';
+    const oldPrice = current.rows[0].custom_monthly_price;
+
+    // Only allow upgrades
+    if ((planOrder[newPlan as keyof typeof planOrder] || 0) <= (planOrder[oldPlan as keyof typeof planOrder] || 0)) {
+      return sendBadRequest(res, 'Can only upgrade to a higher plan. Contact support for downgrades.');
+    }
+
+    // Get new plan price
+    const planResult = await pool.query(
+      `SELECT monthly_price FROM website_pricing_plans WHERE slug = $1 AND is_active = true`,
+      [newPlan]
+    );
+    const newPrice = planResult.rows[0]?.monthly_price || null;
+
+    // Update plan (clear custom price on upgrade - gets standard price)
+    await pool.query(
+      `UPDATE business_entities SET subscription_plan = $1, custom_monthly_price = NULL, custom_price_reason = NULL, custom_price_expires_at = NULL, plan_changed_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE business_id = $2`,
+      [newPlan, businessId]
+    );
+
+    // Log history
+    await pool.query(
+      `INSERT INTO plan_change_history (business_id, old_plan, new_plan, old_price, new_price, changed_by, changed_by_role, reason) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+      [businessId, oldPlan, newPlan, oldPrice, newPrice, userId || null, 'owner', 'Self-serve upgrade']
+    );
+
+    res.json({ success: true, plan: newPlan });
+  } catch (error) {
+    console.error('Error upgrading plan:', error);
+    sendInternalError(res, 'Failed to upgrade plan');
   }
 });
 
