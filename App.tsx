@@ -14,6 +14,7 @@ import { ClientPortal } from './components/ClientPortal';
 import { PublicLandingPage } from './components/PublicLandingPage';
 import { FeaturesPage } from './components/FeaturesPage';
 import { PricingPage } from './components/PricingPage';
+import { SubscriptionPage } from './components/SubscriptionPage';
 import { StoreServicesDisplay } from './components/StoreServicesDisplay';
 import { AppointmentsDashboard } from './components/AppointmentsDashboard';
 import { StoreOpenDashboard } from './components/StoreOpenDashboard';
@@ -69,7 +70,7 @@ import { getDeviceFingerprint } from './src/utils/deviceFingerprint';
 import { hasSkippedPasscodeSetup, saveRecognizedUser, getRecognizedUser, clearRecognizedUser } from './src/utils/passcodePersistence';
 import type { ImpersonationState } from './src/utils/authPersistence';
 
-type ViewMode = 'dashboard' | 'history' | 'activity' | 'work' | 'stores' | 'staff' | 'cash' | 'cashAdvances' | 'storeExpenses' | 'appointments' | 'storeOpen' | 'superadmin' | 'settings' | 'liveTracking' | 'services' | 'servicesCatalog' | 'productsCatalog' | 'products' | 'profile' | 'help' | 'staffDailySummary' | 'paymentReport' | 'ownerDailyReport' | 'expensesReport' | 'staffAdvanceReport' | 'staffPerformanceReport' | 'clientDirectory' | 'vendorDirectory' | 'storeInsights' | 'staff-glance';
+type ViewMode = 'dashboard' | 'history' | 'activity' | 'work' | 'stores' | 'staff' | 'cash' | 'cashAdvances' | 'storeExpenses' | 'appointments' | 'storeOpen' | 'superadmin' | 'settings' | 'liveTracking' | 'services' | 'servicesCatalog' | 'productsCatalog' | 'products' | 'profile' | 'help' | 'staffDailySummary' | 'paymentReport' | 'ownerDailyReport' | 'expensesReport' | 'staffAdvanceReport' | 'staffPerformanceReport' | 'clientDirectory' | 'vendorDirectory' | 'storeInsights' | 'staff-glance' | 'subscription';
 type AppMode = 'landing' | 'staff' | 'client' | 'kiosk' | 'register' | 'features' | 'pricing';
 type AuthView = 'login' | 'forgot-password' | 'reset-password' | 'accept-invite' | 'signup';
 
@@ -2928,6 +2929,18 @@ const App: React.FC = () => {
                       >
                         <User className="w-4 h-4 text-slate-500 group-hover:text-indigo-400" /> My Profile
                       </button>
+                      {isOwner && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setViewMode('subscription');
+                            setIsProfileMenuOpen(false);
+                          }}
+                          className="w-full flex items-center gap-3 px-4 py-2 rounded-xl text-slate-300 hover:bg-slate-700 font-bold text-sm transition-colors group"
+                        >
+                          <IndianRupee className="w-4 h-4 text-slate-500 group-hover:text-indigo-400" /> Subscription
+                        </button>
+                      )}
                     </div>
 
                     <div className="border-t border-slate-700/50 mt-1 pt-1">
@@ -3167,6 +3180,12 @@ const App: React.FC = () => {
                </div>
                {settingsTab === 'notifications' ? <NotificationSettings /> : settingsTab === 'rewards' ? <RewardsSettings /> : settingsTab === 'discounts' ? <DiscountSettings stores={barber.stores} staff={barber.staff} /> : settingsTab === 'expenses' ? <ExpenseCategorySettings businessId={barber.currentUser?.businessId} /> : settingsTab === 'support' ? <SupportSettings businessId={barber.currentUser?.businessId} userId={barber.currentUser?.id} /> : <SystemSettings stores={barber.stores} businessId={barber.currentUser?.businessId} />}
              </div>
+        ) : viewMode === 'subscription' && isOwner ? (
+             <SubscriptionPage
+               businessId={barber.currentUser?.businessId || ''}
+               userId={barber.currentUser?.id || ''}
+               onBack={() => setViewMode('dashboard')}
+             />
         ) : viewMode === 'liveTracking' && isOwner ? (
              <LiveTrackingMap
                 stores={barber.stores}
@@ -3608,6 +3627,7 @@ const App: React.FC = () => {
                           { id: 'appointments', label: t('navigation.appointments'), desc: 'Upcoming bookings', icon: Calendar, iconColor: 'text-cyan-400', iconBg: 'bg-cyan-500/20', borderColor: 'border-cyan-500/30', hoverBorder: 'hover:border-cyan-400/50', badge: 0 },
                           { id: 'services', label: t('navigation.services'), desc: 'Service catalog', icon: Scissors, iconColor: 'text-pink-400', iconBg: 'bg-pink-500/20', borderColor: 'border-pink-500/30', hoverBorder: 'hover:border-pink-400/50', badge: 0 },
                           { id: 'productsCatalog', label: 'Products', desc: 'View products', icon: Package, iconColor: 'text-violet-400', iconBg: 'bg-violet-500/20', borderColor: 'border-violet-500/30', hoverBorder: 'hover:border-violet-400/50', badge: 0 },
+                          ...(isOwner ? [{ id: 'subscription', label: 'Subscription', desc: 'Plan & billing', icon: IndianRupee, iconColor: 'text-yellow-400', iconBg: 'bg-yellow-500/20', borderColor: 'border-yellow-500/30', hoverBorder: 'hover:border-yellow-400/50', badge: 0 }] : []),
                         ];
                         })().map(item => {
                           const Icon = item.icon;
