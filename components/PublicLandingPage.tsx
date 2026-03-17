@@ -123,19 +123,19 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, o
   const [searchQuery, setSearchQuery] = useState('');
   const [locationLoading, setLocationLoading] = useState(true);
   const [viewMode, setViewMode] = useState<'list' | 'map'>('list');
-  const [showBusinesses, setShowBusinesses] = useState(false);
-  const businessesRef = useRef<HTMLDivElement>(null);
+  const [activeNav, setActiveNav] = useState<string | null>(null);
+  const megaMenuRef = useRef<HTMLDivElement>(null);
 
-  // Close businesses dropdown on outside click
+  // Close mega menu on outside click
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
-      if (businessesRef.current && !businessesRef.current.contains(e.target as Node)) {
-        setShowBusinesses(false);
+      if (megaMenuRef.current && !megaMenuRef.current.contains(e.target as Node)) {
+        setActiveNav(null);
       }
     };
-    if (showBusinesses) document.addEventListener('mousedown', handleClickOutside);
+    if (activeNav) document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, [showBusinesses]);
+  }, [activeNav]);
 
   // Theme state (synced with localStorage)
   const [isDarkTheme, setIsDarkTheme] = useState(() => {
@@ -259,66 +259,195 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, o
               {isDarkTheme ? <Lightbulb className="w-4 h-4" /> : <LightbulbOff className="w-4 h-4" />}
             </button>
 
-            <button
-              onClick={onFeatures}
-              className="flex items-center gap-2 bg-slate-800 hover:bg-slate-700 text-slate-300 px-4 py-2 rounded-xl font-bold text-sm border border-slate-700 transition-all hover:border-indigo-500"
-            >
-              <Zap className="w-4 h-4" />
-              <span className="hidden sm:inline">Features</span>
-            </button>
+            {/* Mega Menu Nav Tabs */}
+            <div className="relative" ref={megaMenuRef}>
+              <div className="flex items-center gap-1">
+                {[
+                  { id: 'product', label: 'Product' },
+                  { id: 'businesses', label: 'Businesses' },
+                  { id: 'resources', label: 'Resources' },
+                ].map(tab => (
+                  <button
+                    key={tab.id}
+                    onClick={() => setActiveNav(activeNav === tab.id ? null : tab.id)}
+                    className={`hidden sm:flex items-center gap-1.5 px-3 py-2 rounded-xl font-bold text-sm transition-all ${
+                      activeNav === tab.id
+                        ? 'bg-indigo-600 text-white'
+                        : 'text-slate-300 hover:text-white hover:bg-slate-800'
+                    }`}
+                  >
+                    {tab.label}
+                    <ChevronDown className={`w-3 h-3 transition-transform ${activeNav === tab.id ? 'rotate-180' : ''}`} />
+                  </button>
+                ))}
+              </div>
 
-            <div className="relative" ref={businessesRef}>
-              <button
-                onClick={() => setShowBusinesses(!showBusinesses)}
-                className="flex items-center gap-2 bg-slate-800 hover:bg-slate-700 text-slate-300 px-4 py-2 rounded-xl font-bold text-sm border border-slate-700 transition-all hover:border-indigo-500"
-              >
-                <Building2 className="w-4 h-4" />
-                <span className="hidden sm:inline">Businesses</span>
-                <ChevronDown className={`w-3 h-3 transition-transform ${showBusinesses ? 'rotate-180' : ''}`} />
-              </button>
-              {showBusinesses && (
-                <div className="absolute top-full mt-2 right-0 w-64 bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl shadow-black/40 z-50 overflow-hidden">
-                  <div className="px-4 py-3 border-b border-slate-800">
-                    <p className="text-xs font-bold uppercase tracking-widest text-slate-500">Solutions for…</p>
-                  </div>
-                  <div className="py-2 max-h-80 overflow-y-auto">
-                    {[
-                      { name: 'Hair Salons', icon: '💇' },
-                      { name: 'Med Spas', icon: '🏥' },
-                      { name: 'IV Therapy', icon: '💉' },
-                      { name: 'Skincare Studios', icon: '✨' },
-                      { name: 'Beauty Studios', icon: '💄' },
-                      { name: 'Massage Studios', icon: '💆' },
-                      { name: 'Hair Removal', icon: '🪒' },
-                      { name: 'Tattoo & Piercing', icon: '🎨' },
-                      { name: 'Nail Salons', icon: '💅' },
-                      { name: 'Barbershops', icon: '✂️' },
-                      { name: 'Wellness Centers', icon: '🧘' },
-                      { name: 'Spas', icon: '🧖' },
-                    ].map(biz => (
-                      <button
-                        key={biz.name}
-                        onClick={() => {
-                          setShowBusinesses(false);
-                          onRegister?.();
-                        }}
-                        className="w-full flex items-center gap-3 px-4 py-2.5 text-left hover:bg-slate-800 transition-colors group"
-                      >
-                        <span className="text-lg">{biz.icon}</span>
-                        <span className="text-sm font-medium text-slate-300 group-hover:text-white">{biz.name}</span>
-                        <ChevronRight className="w-3.5 h-3.5 text-slate-600 group-hover:text-slate-400 ml-auto" />
-                      </button>
-                    ))}
-                  </div>
+              {/* Mega Menu Panels */}
+              {activeNav && (
+                <div className="absolute top-full mt-2 left-1/2 -translate-x-1/2 w-[700px] bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl shadow-black/50 z-50 overflow-hidden">
+                  {activeNav === 'product' && (
+                    <div className="p-6">
+                      <div className="grid grid-cols-2 gap-6">
+                        <div>
+                          <p className="text-xs font-bold uppercase tracking-widest text-slate-500 mb-3">Platform</p>
+                          <div className="space-y-1">
+                            {[
+                              { name: 'All Features', desc: 'Everything SalonMate offers', icon: '⚡' },
+                              { name: 'Online Booking', desc: 'Let clients book 24/7', icon: '📅' },
+                              { name: 'POS & Payments', desc: 'Seamless checkout experience', icon: '💳' },
+                              { name: 'Client Management', desc: 'Profiles, notes & history', icon: '👥' },
+                              { name: 'Staff Management', desc: 'Scheduling & performance', icon: '👤' },
+                            ].map(item => (
+                              <button
+                                key={item.name}
+                                onClick={() => { setActiveNav(null); onFeatures?.(); }}
+                                className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-slate-800 transition-colors group text-left"
+                              >
+                                <span className="text-lg">{item.icon}</span>
+                                <div>
+                                  <p className="text-sm font-semibold text-white">{item.name}</p>
+                                  <p className="text-xs text-slate-500">{item.desc}</p>
+                                </div>
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                        <div>
+                          <p className="text-xs font-bold uppercase tracking-widest text-slate-500 mb-3">Growth Tools</p>
+                          <div className="space-y-1">
+                            {[
+                              { name: 'Marketing & Campaigns', desc: 'Grow your client base', icon: '📣' },
+                              { name: 'Memberships & Packages', desc: 'Recurring revenue', icon: '🎁' },
+                              { name: 'Reporting & Analytics', desc: 'Data-driven decisions', icon: '📊' },
+                              { name: 'Multi-Location', desc: 'Scale your business', icon: '🏢' },
+                              { name: 'Inventory', desc: 'Track products & retail', icon: '📦' },
+                            ].map(item => (
+                              <button
+                                key={item.name}
+                                onClick={() => { setActiveNav(null); onFeatures?.(); }}
+                                className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-slate-800 transition-colors group text-left"
+                              >
+                                <span className="text-lg">{item.icon}</span>
+                                <div>
+                                  <p className="text-sm font-semibold text-white">{item.name}</p>
+                                  <p className="text-xs text-slate-500">{item.desc}</p>
+                                </div>
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+                      <div className="mt-4 pt-4 border-t border-slate-800">
+                        <button
+                          onClick={() => { setActiveNav(null); onPricing?.(); }}
+                          className="flex items-center gap-2 text-indigo-400 hover:text-indigo-300 text-sm font-bold transition-colors"
+                        >
+                          View Pricing <ChevronRight className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {activeNav === 'businesses' && (
+                    <div className="p-6">
+                      <p className="text-xs font-bold uppercase tracking-widest text-slate-500 mb-4">Solutions for…</p>
+                      <div className="grid grid-cols-3 gap-1">
+                        {[
+                          { name: 'Hair Salons', icon: '💇' },
+                          { name: 'Med Spas', icon: '🏥' },
+                          { name: 'IV Therapy', icon: '💉' },
+                          { name: 'Skincare Studios', icon: '✨' },
+                          { name: 'Beauty Studios', icon: '💄' },
+                          { name: 'Massage Studios', icon: '💆' },
+                          { name: 'Hair Removal', icon: '🪒' },
+                          { name: 'Tattoo & Piercing', icon: '🎨' },
+                          { name: 'Nail Salons', icon: '💅' },
+                          { name: 'Barbershops', icon: '✂️' },
+                          { name: 'Wellness Centers', icon: '🧘' },
+                          { name: 'Spas', icon: '🧖' },
+                        ].map(biz => (
+                          <button
+                            key={biz.name}
+                            onClick={() => { setActiveNav(null); onRegister?.(); }}
+                            className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl hover:bg-slate-800 transition-colors group text-left"
+                          >
+                            <span className="text-lg">{biz.icon}</span>
+                            <span className="text-sm font-medium text-slate-300 group-hover:text-white">{biz.name}</span>
+                          </button>
+                        ))}
+                      </div>
+                      <div className="mt-4 pt-4 border-t border-slate-800">
+                        <button
+                          onClick={() => { setActiveNav(null); onRegister?.(); }}
+                          className="flex items-center gap-2 text-indigo-400 hover:text-indigo-300 text-sm font-bold transition-colors"
+                        >
+                          Start Your Free Trial <ChevronRight className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {activeNav === 'resources' && (
+                    <div className="p-6">
+                      <div className="grid grid-cols-2 gap-6">
+                        <div>
+                          <p className="text-xs font-bold uppercase tracking-widest text-slate-500 mb-3">Learn</p>
+                          <div className="space-y-1">
+                            {[
+                              { name: 'Blog', desc: 'Tips & industry insights', icon: '📝' },
+                              { name: 'Help Center', desc: 'Guides & documentation', icon: '📖' },
+                              { name: 'Webinars', desc: 'Live demos & training', icon: '🎥' },
+                              { name: 'Success Stories', desc: 'How salons grow with us', icon: '🌟' },
+                            ].map(item => (
+                              <button
+                                key={item.name}
+                                onClick={() => setActiveNav(null)}
+                                className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-slate-800 transition-colors group text-left"
+                              >
+                                <span className="text-lg">{item.icon}</span>
+                                <div>
+                                  <p className="text-sm font-semibold text-white">{item.name}</p>
+                                  <p className="text-xs text-slate-500">{item.desc}</p>
+                                </div>
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                        <div>
+                          <p className="text-xs font-bold uppercase tracking-widest text-slate-500 mb-3">Company</p>
+                          <div className="space-y-1">
+                            {[
+                              { name: 'About Us', desc: 'Our mission & team', icon: '💜' },
+                              { name: 'Contact', desc: 'Get in touch', icon: '📧' },
+                              { name: 'Careers', desc: 'Join our team', icon: '🚀' },
+                              { name: 'Partners', desc: 'Integration partners', icon: '🤝' },
+                            ].map(item => (
+                              <button
+                                key={item.name}
+                                onClick={() => setActiveNav(null)}
+                                className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-slate-800 transition-colors group text-left"
+                              >
+                                <span className="text-lg">{item.icon}</span>
+                                <div>
+                                  <p className="text-sm font-semibold text-white">{item.name}</p>
+                                  <p className="text-xs text-slate-500">{item.desc}</p>
+                                </div>
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
             </div>
 
             <button
               onClick={onPricing}
-              className="flex items-center gap-2 bg-slate-800 hover:bg-slate-700 text-slate-300 px-4 py-2 rounded-xl font-bold text-sm border border-slate-700 transition-all hover:border-indigo-500"
+              className="hidden sm:flex items-center gap-2 text-slate-300 hover:text-white px-3 py-2 rounded-xl font-bold text-sm transition-all hover:bg-slate-800"
             >
-              <span className="hidden sm:inline">Pricing</span>
+              Pricing
             </button>
 
             <button
