@@ -1,6 +1,6 @@
-import React, { useState, useEffect, lazy, Suspense } from 'react';
+import React, { useState, useEffect, lazy, Suspense, useRef } from 'react';
 import { Store } from '../types';
-import { MapPin, Phone, Clock, Navigation, Search, ChevronRight, Scissors, Star, LogIn, Loader2, X, List, Map as MapIcon, Lightbulb, LightbulbOff, ClipboardList, Zap } from 'lucide-react';
+import { MapPin, Phone, Clock, Navigation, Search, ChevronRight, Scissors, Star, LogIn, Loader2, X, List, Map as MapIcon, Lightbulb, LightbulbOff, ClipboardList, Zap, Building2, ChevronDown } from 'lucide-react';
 
 // Lazy load the map component to reduce initial bundle size
 const StoreMap = lazy(() => import('./StoreMap'));
@@ -123,6 +123,19 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, o
   const [searchQuery, setSearchQuery] = useState('');
   const [locationLoading, setLocationLoading] = useState(true);
   const [viewMode, setViewMode] = useState<'list' | 'map'>('list');
+  const [showBusinesses, setShowBusinesses] = useState(false);
+  const businessesRef = useRef<HTMLDivElement>(null);
+
+  // Close businesses dropdown on outside click
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (businessesRef.current && !businessesRef.current.contains(e.target as Node)) {
+        setShowBusinesses(false);
+      }
+    };
+    if (showBusinesses) document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [showBusinesses]);
 
   // Theme state (synced with localStorage)
   const [isDarkTheme, setIsDarkTheme] = useState(() => {
@@ -253,6 +266,53 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, o
               <Zap className="w-4 h-4" />
               <span className="hidden sm:inline">Features</span>
             </button>
+
+            <div className="relative" ref={businessesRef}>
+              <button
+                onClick={() => setShowBusinesses(!showBusinesses)}
+                className="flex items-center gap-2 bg-slate-800 hover:bg-slate-700 text-slate-300 px-4 py-2 rounded-xl font-bold text-sm border border-slate-700 transition-all hover:border-indigo-500"
+              >
+                <Building2 className="w-4 h-4" />
+                <span className="hidden sm:inline">Businesses</span>
+                <ChevronDown className={`w-3 h-3 transition-transform ${showBusinesses ? 'rotate-180' : ''}`} />
+              </button>
+              {showBusinesses && (
+                <div className="absolute top-full mt-2 right-0 w-64 bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl shadow-black/40 z-50 overflow-hidden">
+                  <div className="px-4 py-3 border-b border-slate-800">
+                    <p className="text-xs font-bold uppercase tracking-widest text-slate-500">Solutions for…</p>
+                  </div>
+                  <div className="py-2 max-h-80 overflow-y-auto">
+                    {[
+                      { name: 'Hair Salons', icon: '💇' },
+                      { name: 'Med Spas', icon: '🏥' },
+                      { name: 'IV Therapy', icon: '💉' },
+                      { name: 'Skincare Studios', icon: '✨' },
+                      { name: 'Beauty Studios', icon: '💄' },
+                      { name: 'Massage Studios', icon: '💆' },
+                      { name: 'Hair Removal', icon: '🪒' },
+                      { name: 'Tattoo & Piercing', icon: '🎨' },
+                      { name: 'Nail Salons', icon: '💅' },
+                      { name: 'Barbershops', icon: '✂️' },
+                      { name: 'Wellness Centers', icon: '🧘' },
+                      { name: 'Spas', icon: '🧖' },
+                    ].map(biz => (
+                      <button
+                        key={biz.name}
+                        onClick={() => {
+                          setShowBusinesses(false);
+                          onRegister?.();
+                        }}
+                        className="w-full flex items-center gap-3 px-4 py-2.5 text-left hover:bg-slate-800 transition-colors group"
+                      >
+                        <span className="text-lg">{biz.icon}</span>
+                        <span className="text-sm font-medium text-slate-300 group-hover:text-white">{biz.name}</span>
+                        <ChevronRight className="w-3.5 h-3.5 text-slate-600 group-hover:text-slate-400 ml-auto" />
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
 
             <button
               onClick={onPricing}
