@@ -1,11 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { Tenant, Employee, Store, ActiveSession } from '../types';
 import { formatCurrency } from '../constants';
-import { Building2, Users, IndianRupee, MapPin, Search, LayoutDashboard, Settings, UserCog, Save, Loader2, MessageSquare, BookOpen } from 'lucide-react';
+import { Building2, Users, IndianRupee, MapPin, Search, LayoutDashboard, Settings, UserCog, Save, Loader2, MessageSquare, BookOpen, Globe } from 'lucide-react';
 import { TenantManagement } from './superadmin/TenantManagement';
 import { UserBrowser } from './superadmin/UserBrowser';
 import { TicketManagement } from './superadmin/TicketManagement';
 import { KnowledgeBaseAdmin } from './superadmin/KnowledgeBaseAdmin';
+import { WebsiteContentAdmin } from './superadmin/WebsiteContentAdmin';
 
 interface PricingConfigItem {
   configId: string;
@@ -25,7 +26,7 @@ interface SuperAdminDashboardProps {
   currentUserId?: string;
 }
 
-type TabType = 'overview' | 'tenants' | 'users' | 'tickets' | 'kb' | 'settings';
+type TabType = 'overview' | 'tenants' | 'users' | 'tickets' | 'kb' | 'website' | 'settings';
 
 export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
   tenants, allStaff, allStores, globalHistory, onImpersonate, currentUserId
@@ -163,6 +164,17 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
           KB
         </button>
         <button
+          onClick={() => setActiveTab('website')}
+          className={`px-4 py-2 rounded-lg font-bold text-sm flex items-center gap-2 transition-all ${
+            activeTab === 'website'
+              ? 'bg-indigo-600 text-white'
+              : 'text-slate-400 hover:text-white hover:bg-slate-800'
+          }`}
+        >
+          <Globe className="w-4 h-4" />
+          Website
+        </button>
+        <button
           onClick={() => setActiveTab('settings')}
           className={`px-4 py-2 rounded-lg font-bold text-sm flex items-center gap-2 transition-all ${
             activeTab === 'settings'
@@ -186,6 +198,8 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
         <TicketManagement userId={currentUserId} />
       ) : activeTab === 'kb' ? (
         <KnowledgeBaseAdmin />
+      ) : activeTab === 'website' ? (
+        <WebsiteContentAdmin />
       ) : activeTab === 'settings' ? (
         <div className="space-y-6">
           {/* Pricing Configuration */}

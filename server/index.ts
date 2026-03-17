@@ -2559,6 +2559,350 @@ app.patch('/api/superadmin/pricing/:key', writeLimiter, async (req, res) => {
   }
 });
 
+// ============================================
+// PUBLIC WEBSITE CONTENT ENDPOINTS
+// ============================================
+
+// Get all pricing page content (public, no auth)
+app.get('/api/website/pricing', async (req, res) => {
+  try {
+    const [plans, comparison, addons, faqs, settings] = await Promise.all([
+      pool.query(`SELECT id, name, slug, monthly_price as "monthlyPrice", staff_limit as "staffLimit", description, features, is_highlighted as "isHighlighted", sort_order as "sortOrder" FROM website_pricing_plans WHERE is_active = true ORDER BY sort_order`),
+      pool.query(`SELECT id, category, feature_name as "featureName", starter_value as "starterValue", professional_value as "professionalValue", enterprise_value as "enterpriseValue", sort_order as "sortOrder" FROM website_pricing_comparison WHERE is_active = true ORDER BY sort_order`),
+      pool.query(`SELECT id, name, price_label as "priceLabel", description, sort_order as "sortOrder" FROM website_addons WHERE is_active = true ORDER BY sort_order`),
+      pool.query(`SELECT id, question, answer, sort_order as "sortOrder" FROM website_faqs WHERE is_active = true AND page = 'pricing' ORDER BY sort_order`),
+      pool.query(`SELECT setting_key as "key", setting_value as "value" FROM website_settings`),
+    ]);
+
+    const settingsMap: Record<string, any> = {};
+    settings.rows.forEach((r: any) => { settingsMap[r.key] = r.value; });
+
+    res.json({
+      plans: plans.rows,
+      comparison: comparison.rows,
+      addons: addons.rows,
+      faqs: faqs.rows,
+      settings: settingsMap,
+    });
+  } catch (error) {
+    console.error('Error fetching website pricing:', error);
+    sendInternalError(res, 'Failed to fetch pricing content');
+  }
+});
+
+// Get all features page content (public, no auth)
+app.get('/api/website/features', async (req, res) => {
+  try {
+    const [features, settings] = await Promise.all([
+      pool.query(`SELECT id, feature_id as "featureId", label, icon, category, short_desc as "shortDesc", headline, description, highlights, sort_order as "sortOrder" FROM website_features WHERE is_active = true ORDER BY sort_order`),
+      pool.query(`SELECT setting_key as "key", setting_value as "value" FROM website_settings`),
+    ]);
+
+    const settingsMap: Record<string, any> = {};
+    settings.rows.forEach((r: any) => { settingsMap[r.key] = r.value; });
+
+    res.json({
+      features: features.rows,
+      settings: settingsMap,
+    });
+  } catch (error) {
+    console.error('Error fetching website features:', error);
+    sendInternalError(res, 'Failed to fetch features content');
+  }
+});
+
+// ============================================
+// SUPERADMIN WEBSITE CONTENT MANAGEMENT
+// ============================================
+
+// --- Plans ---
+app.get('/api/superadmin/website/plans', async (req, res) => {
+  try {
+    const result = await pool.query(`SELECT id, name, slug, monthly_price as "monthlyPrice", staff_limit as "staffLimit", description, features, is_highlighted as "isHighlighted", sort_order as "sortOrder", is_active as "isActive" FROM website_pricing_plans ORDER BY sort_order`);
+    res.json(result.rows);
+  } catch (error) {
+    console.error('Error fetching plans:', error);
+    sendInternalError(res, 'Failed to fetch plans');
+  }
+});
+
+app.post('/api/superadmin/website/plans', writeLimiter, async (req, res) => {
+  try {
+    const { name, slug, monthlyPrice, staffLimit, description, features, isHighlighted, sortOrder } = req.body;
+    if (!name || !slug || monthlyPrice === undefined) return sendBadRequest(res, 'name, slug, and monthlyPrice are required');
+    const result = await pool.query(
+      `INSERT INTO website_pricing_plans (name, slug, monthly_price, staff_limit, description, features, is_highlighted, sort_order) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
+      [name, slug, monthlyPrice, staffLimit || '', description || '', JSON.stringify(features || []), isHighlighted || false, sortOrder || 0]
+    );
+    res.json({ success: true, id: result.rows[0].id });
+  } catch (error) {
+    console.error('Error creating plan:', error);
+    sendInternalError(res, 'Failed to create plan');
+  }
+});
+
+app.put('/api/superadmin/website/plans/:id', writeLimiter, async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { name, slug, monthlyPrice, staffLimit, description, features, isHighlighted, sortOrder, isActive } = req.body;
+    await pool.query(
+      `UPDATE website_pricing_plans SET name = COALESCE($1, name), slug = COALESCE($2, slug), monthly_price = COALESCE($3, monthly_price), staff_limit = COALESCE($4, staff_limit), description = COALESCE($5, description), features = COALESCE($6, features), is_highlighted = COALESCE($7, is_highlighted), sort_order = COALESCE($8, sort_order), is_active = COALESCE($9, is_active), updated_at = CURRENT_TIMESTAMP WHERE id = $10`,
+      [name, slug, monthlyPrice, staffLimit, description, features ? JSON.stringify(features) : null, isHighlighted, sortOrder, isActive, id]
+    );
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Error updating plan:', error);
+    sendInternalError(res, 'Failed to update plan');
+  }
+});
+
+app.delete('/api/superadmin/website/plans/:id', writeLimiter, async (req, res) => {
+  try {
+    await pool.query(`UPDATE website_pricing_plans SET is_active = false, updated_at = CURRENT_TIMESTAMP WHERE id = $1`, [req.params.id]);
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Error deleting plan:', error);
+    sendInternalError(res, 'Failed to delete plan');
+  }
+});
+
+// --- Comparison ---
+app.get('/api/superadmin/website/comparison', async (req, res) => {
+  try {
+    const result = await pool.query(`SELECT id, category, feature_name as "featureName", starter_value as "starterValue", professional_value as "professionalValue", enterprise_value as "enterpriseValue", sort_order as "sortOrder", is_active as "isActive" FROM website_pricing_comparison ORDER BY sort_order`);
+    res.json(result.rows);
+  } catch (error) {
+    console.error('Error fetching comparison:', error);
+    sendInternalError(res, 'Failed to fetch comparison');
+  }
+});
+
+app.post('/api/superadmin/website/comparison', writeLimiter, async (req, res) => {
+  try {
+    const { category, featureName, starterValue, professionalValue, enterpriseValue, sortOrder } = req.body;
+    if (!category || !featureName) return sendBadRequest(res, 'category and featureName are required');
+    const result = await pool.query(
+      `INSERT INTO website_pricing_comparison (category, feature_name, starter_value, professional_value, enterprise_value, sort_order) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
+      [category, featureName, starterValue || 'false', professionalValue || 'false', enterpriseValue || 'false', sortOrder || 0]
+    );
+    res.json({ success: true, id: result.rows[0].id });
+  } catch (error) {
+    console.error('Error creating comparison:', error);
+    sendInternalError(res, 'Failed to create comparison row');
+  }
+});
+
+app.put('/api/superadmin/website/comparison/:id', writeLimiter, async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { category, featureName, starterValue, professionalValue, enterpriseValue, sortOrder, isActive } = req.body;
+    await pool.query(
+      `UPDATE website_pricing_comparison SET category = COALESCE($1, category), feature_name = COALESCE($2, feature_name), starter_value = COALESCE($3, starter_value), professional_value = COALESCE($4, professional_value), enterprise_value = COALESCE($5, enterprise_value), sort_order = COALESCE($6, sort_order), is_active = COALESCE($7, is_active), updated_at = CURRENT_TIMESTAMP WHERE id = $8`,
+      [category, featureName, starterValue, professionalValue, enterpriseValue, sortOrder, isActive, id]
+    );
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Error updating comparison:', error);
+    sendInternalError(res, 'Failed to update comparison');
+  }
+});
+
+app.delete('/api/superadmin/website/comparison/:id', writeLimiter, async (req, res) => {
+  try {
+    await pool.query(`UPDATE website_pricing_comparison SET is_active = false, updated_at = CURRENT_TIMESTAMP WHERE id = $1`, [req.params.id]);
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Error deleting comparison:', error);
+    sendInternalError(res, 'Failed to delete comparison');
+  }
+});
+
+// --- Add-ons ---
+app.get('/api/superadmin/website/addons', async (req, res) => {
+  try {
+    const result = await pool.query(`SELECT id, name, price_label as "priceLabel", description, sort_order as "sortOrder", is_active as "isActive" FROM website_addons ORDER BY sort_order`);
+    res.json(result.rows);
+  } catch (error) {
+    console.error('Error fetching addons:', error);
+    sendInternalError(res, 'Failed to fetch addons');
+  }
+});
+
+app.post('/api/superadmin/website/addons', writeLimiter, async (req, res) => {
+  try {
+    const { name, priceLabel, description, sortOrder } = req.body;
+    if (!name || !priceLabel) return sendBadRequest(res, 'name and priceLabel are required');
+    const result = await pool.query(
+      `INSERT INTO website_addons (name, price_label, description, sort_order) VALUES ($1, $2, $3, $4) RETURNING id`,
+      [name, priceLabel, description || '', sortOrder || 0]
+    );
+    res.json({ success: true, id: result.rows[0].id });
+  } catch (error) {
+    console.error('Error creating addon:', error);
+    sendInternalError(res, 'Failed to create addon');
+  }
+});
+
+app.put('/api/superadmin/website/addons/:id', writeLimiter, async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { name, priceLabel, description, sortOrder, isActive } = req.body;
+    await pool.query(
+      `UPDATE website_addons SET name = COALESCE($1, name), price_label = COALESCE($2, price_label), description = COALESCE($3, description), sort_order = COALESCE($4, sort_order), is_active = COALESCE($5, is_active), updated_at = CURRENT_TIMESTAMP WHERE id = $6`,
+      [name, priceLabel, description, sortOrder, isActive, id]
+    );
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Error updating addon:', error);
+    sendInternalError(res, 'Failed to update addon');
+  }
+});
+
+app.delete('/api/superadmin/website/addons/:id', writeLimiter, async (req, res) => {
+  try {
+    await pool.query(`UPDATE website_addons SET is_active = false, updated_at = CURRENT_TIMESTAMP WHERE id = $1`, [req.params.id]);
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Error deleting addon:', error);
+    sendInternalError(res, 'Failed to delete addon');
+  }
+});
+
+// --- FAQs ---
+app.get('/api/superadmin/website/faqs', async (req, res) => {
+  try {
+    const result = await pool.query(`SELECT id, page, question, answer, sort_order as "sortOrder", is_active as "isActive" FROM website_faqs ORDER BY page, sort_order`);
+    res.json(result.rows);
+  } catch (error) {
+    console.error('Error fetching faqs:', error);
+    sendInternalError(res, 'Failed to fetch faqs');
+  }
+});
+
+app.post('/api/superadmin/website/faqs', writeLimiter, async (req, res) => {
+  try {
+    const { page, question, answer, sortOrder } = req.body;
+    if (!question || !answer) return sendBadRequest(res, 'question and answer are required');
+    const result = await pool.query(
+      `INSERT INTO website_faqs (page, question, answer, sort_order) VALUES ($1, $2, $3, $4) RETURNING id`,
+      [page || 'pricing', question, answer, sortOrder || 0]
+    );
+    res.json({ success: true, id: result.rows[0].id });
+  } catch (error) {
+    console.error('Error creating faq:', error);
+    sendInternalError(res, 'Failed to create faq');
+  }
+});
+
+app.put('/api/superadmin/website/faqs/:id', writeLimiter, async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { page, question, answer, sortOrder, isActive } = req.body;
+    await pool.query(
+      `UPDATE website_faqs SET page = COALESCE($1, page), question = COALESCE($2, question), answer = COALESCE($3, answer), sort_order = COALESCE($4, sort_order), is_active = COALESCE($5, is_active), updated_at = CURRENT_TIMESTAMP WHERE id = $6`,
+      [page, question, answer, sortOrder, isActive, id]
+    );
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Error updating faq:', error);
+    sendInternalError(res, 'Failed to update faq');
+  }
+});
+
+app.delete('/api/superadmin/website/faqs/:id', writeLimiter, async (req, res) => {
+  try {
+    await pool.query(`UPDATE website_faqs SET is_active = false, updated_at = CURRENT_TIMESTAMP WHERE id = $1`, [req.params.id]);
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Error deleting faq:', error);
+    sendInternalError(res, 'Failed to delete faq');
+  }
+});
+
+// --- Features ---
+app.get('/api/superadmin/website/features', async (req, res) => {
+  try {
+    const result = await pool.query(`SELECT id, feature_id as "featureId", label, icon, category, short_desc as "shortDesc", headline, description, highlights, sort_order as "sortOrder", is_active as "isActive" FROM website_features ORDER BY sort_order`);
+    res.json(result.rows);
+  } catch (error) {
+    console.error('Error fetching features:', error);
+    sendInternalError(res, 'Failed to fetch features');
+  }
+});
+
+app.post('/api/superadmin/website/features', writeLimiter, async (req, res) => {
+  try {
+    const { featureId, label, icon, category, shortDesc, headline, description, highlights, sortOrder } = req.body;
+    if (!featureId || !label || !icon || !category) return sendBadRequest(res, 'featureId, label, icon, and category are required');
+    const result = await pool.query(
+      `INSERT INTO website_features (feature_id, label, icon, category, short_desc, headline, description, highlights, sort_order) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
+      [featureId, label, icon, category, shortDesc || '', headline || '', description || '', JSON.stringify(highlights || []), sortOrder || 0]
+    );
+    res.json({ success: true, id: result.rows[0].id });
+  } catch (error) {
+    console.error('Error creating feature:', error);
+    sendInternalError(res, 'Failed to create feature');
+  }
+});
+
+app.put('/api/superadmin/website/features/:id', writeLimiter, async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { featureId, label, icon, category, shortDesc, headline, description, highlights, sortOrder, isActive } = req.body;
+    await pool.query(
+      `UPDATE website_features SET feature_id = COALESCE($1, feature_id), label = COALESCE($2, label), icon = COALESCE($3, icon), category = COALESCE($4, category), short_desc = COALESCE($5, short_desc), headline = COALESCE($6, headline), description = COALESCE($7, description), highlights = COALESCE($8, highlights), sort_order = COALESCE($9, sort_order), is_active = COALESCE($10, is_active), updated_at = CURRENT_TIMESTAMP WHERE id = $11`,
+      [featureId, label, icon, category, shortDesc, headline, description, highlights ? JSON.stringify(highlights) : null, sortOrder, isActive, id]
+    );
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Error updating feature:', error);
+    sendInternalError(res, 'Failed to update feature');
+  }
+});
+
+app.delete('/api/superadmin/website/features/:id', writeLimiter, async (req, res) => {
+  try {
+    await pool.query(`UPDATE website_features SET is_active = false, updated_at = CURRENT_TIMESTAMP WHERE id = $1`, [req.params.id]);
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Error deleting feature:', error);
+    sendInternalError(res, 'Failed to delete feature');
+  }
+});
+
+// --- Website Settings ---
+app.get('/api/superadmin/website/settings', async (req, res) => {
+  try {
+    const result = await pool.query(`SELECT id, setting_key as "key", setting_value as "value", description FROM website_settings ORDER BY setting_key`);
+    res.json(result.rows);
+  } catch (error) {
+    console.error('Error fetching website settings:', error);
+    sendInternalError(res, 'Failed to fetch website settings');
+  }
+});
+
+app.put('/api/superadmin/website/settings/:key', writeLimiter, async (req, res) => {
+  try {
+    const { key } = req.params;
+    const { value } = req.body;
+    if (value === undefined) return sendBadRequest(res, 'value is required');
+    const result = await pool.query(
+      `UPDATE website_settings SET setting_value = $1, updated_at = CURRENT_TIMESTAMP WHERE setting_key = $2 RETURNING id`,
+      [JSON.stringify(value), key]
+    );
+    if (result.rows.length === 0) {
+      await pool.query(
+        `INSERT INTO website_settings (setting_key, setting_value) VALUES ($1, $2)`,
+        [key, JSON.stringify(value)]
+      );
+    }
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Error updating website setting:', error);
+    sendInternalError(res, 'Failed to update website setting');
+  }
+});
+
 // Start impersonation session
 app.post('/api/superadmin/impersonate', writeLimiter, async (req, res) => {
   try {
