@@ -301,6 +301,18 @@ export const OwnerPanel: React.FC<OwnerPanelProps> = ({
       view: 'appointments',
     },
     {
+      id: 'subscription',
+      label: 'Subscription',
+      description: 'Plan & billing',
+      icon: IndianRupee,
+      color: 'from-yellow-600 to-yellow-700',
+      iconBg: 'bg-yellow-500/20',
+      iconColor: 'text-yellow-400',
+      borderColor: 'border-yellow-500/30',
+      hoverBorder: 'hover:border-yellow-400/60',
+      view: 'subscription',
+    },
+    {
       id: 'settings',
       label: t('navigation.settings'),
       description: 'Business config',
