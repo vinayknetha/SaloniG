@@ -3254,19 +3254,41 @@ app.get('/api/account/subscription', async (req, res) => {
     const { businessId } = req.query;
     if (!businessId || !isValidUUID(businessId as string)) return sendBadRequest(res, 'businessId required');
 
-    const result = await pool.query(`
-      SELECT
-        be.subscription_plan as "plan",
-        be.subscription_type as "subscriptionType",
-        be.custom_monthly_price as "customPrice",
-        be.custom_price_reason as "customPriceReason",
-        be.custom_price_expires_at as "customPriceExpiresAt",
-        be.trial_started_at as "trialStartedAt",
-        be.trial_ends_at as "trialEndsAt",
-        be.plan_changed_at as "planChangedAt"
-      FROM business_entities be
-      WHERE be.business_id = $1 AND be.is_deleted = false
-    `, [businessId]);
+    // Check if subscription_plan column exists
+    const colCheck = await pool.query(`
+      SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'business_entities' AND column_name = 'subscription_plan') as exists
+    `);
+
+    let result;
+    if (colCheck.rows[0].exists) {
+      result = await pool.query(`
+        SELECT
+          be.subscription_plan as "plan",
+          be.subscription_type as "subscriptionType",
+          be.custom_monthly_price as "customPrice",
+          be.custom_price_reason as "customPriceReason",
+          be.custom_price_expires_at as "customPriceExpiresAt",
+          be.trial_started_at as "trialStartedAt",
+          be.trial_ends_at as "trialEndsAt",
+          be.plan_changed_at as "planChangedAt"
+        FROM business_entities be
+        WHERE be.business_id = $1 AND be.is_deleted = false
+      `, [businessId]);
+    } else {
+      result = await pool.query(`
+        SELECT
+          'starter' as "plan",
+          be.subscription_type as "subscriptionType",
+          NULL::integer as "customPrice",
+          NULL::text as "customPriceReason",
+          NULL::timestamp as "customPriceExpiresAt",
+          be.trial_started_at as "trialStartedAt",
+          be.trial_ends_at as "trialEndsAt",
+          NULL::timestamp as "planChangedAt"
+        FROM business_entities be
+        WHERE be.business_id = $1 AND be.is_deleted = false
+      `, [businessId]);
+    }
 
     if (result.rows.length === 0) return sendNotFound(res, 'Business not found');
 
@@ -3278,22 +3300,35 @@ app.get('/api/account/subscription', async (req, res) => {
       sub.customPriceReason = null;
     }
 
-    // Get plan details from website_pricing_plans
-    const planResult = await pool.query(
-      `SELECT name, slug, monthly_price as "monthlyPrice", staff_limit as "staffLimit", description, features FROM website_pricing_plans WHERE slug = $1 AND is_active = true`,
-      [sub.plan || 'starter']
-    );
+    // Get plan details from website_pricing_plans (if table exists)
+    let planDetails = null;
+    let allPlansRows: any[] = [];
+    try {
+      const planResult = await pool.query(
+        `SELECT name, slug, monthly_price as "monthlyPrice", staff_limit as "staffLimit", description, features FROM website_pricing_plans WHERE slug = $1 AND is_active = true`,
+        [sub.plan || 'starter']
+      );
+      planDetails = planResult.rows[0] || null;
 
-    // Get all plans for comparison
-    const allPlans = await pool.query(
-      `SELECT name, slug, monthly_price as "monthlyPrice", staff_limit as "staffLimit", description, features, is_highlighted as "isHighlighted" FROM website_pricing_plans WHERE is_active = true ORDER BY sort_order`
-    );
+      const allPlans = await pool.query(
+        `SELECT name, slug, monthly_price as "monthlyPrice", staff_limit as "staffLimit", description, features, is_highlighted as "isHighlighted" FROM website_pricing_plans WHERE is_active = true ORDER BY sort_order`
+      );
+      allPlansRows = allPlans.rows;
+    } catch (e) {
+      // Table may not exist yet - use defaults
+      allPlansRows = [
+        { name: 'Starter', slug: 'starter', monthlyPrice: 2999, staffLimit: 'Up to 5 staff', description: 'Everything you need to get your salon online', features: ['Calendar & scheduling', 'Point of sale', 'Client profiles', 'Basic reporting', 'Email support', 'Automated reminders'], isHighlighted: false },
+        { name: 'Professional', slug: 'professional', monthlyPrice: 5999, staffLimit: 'Up to 15 staff', description: 'Advanced tools to grow your business', features: ['Everything in Starter', 'Online booking', 'Memberships & packages', 'Marketing campaigns', 'Forms & charting', 'Gift cards', 'Priority support'], isHighlighted: true },
+        { name: 'Enterprise', slug: 'enterprise', monthlyPrice: 9999, staffLimit: 'Unlimited staff', description: 'Full power for multi-location businesses', features: ['Everything in Professional', 'Multi-location management', 'Payroll processing', 'API access', 'Dedicated account manager', 'Custom integrations', 'Advanced analytics'], isHighlighted: false },
+      ];
+      planDetails = allPlansRows.find(p => p.slug === (sub.plan || 'starter')) || allPlansRows[0];
+    }
 
     res.json({
       ...sub,
-      planDetails: planResult.rows[0] || null,
-      allPlans: allPlans.rows,
-      effectivePrice: sub.customPrice || planResult.rows[0]?.monthlyPrice || null,
+      planDetails,
+      allPlans: allPlansRows,
+      effectivePrice: sub.customPrice || planDetails?.monthlyPrice || null,
     });
   } catch (error) {
     console.error('Error fetching subscription:', error);
