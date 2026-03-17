@@ -12,6 +12,8 @@ import { StaffManagement } from './components/StaffManagement';
 import { CashManagement } from './components/CashManagement';
 import { ClientPortal } from './components/ClientPortal';
 import { PublicLandingPage } from './components/PublicLandingPage';
+import { FeaturesPage } from './components/FeaturesPage';
+import { PricingPage } from './components/PricingPage';
 import { StoreServicesDisplay } from './components/StoreServicesDisplay';
 import { AppointmentsDashboard } from './components/AppointmentsDashboard';
 import { StoreOpenDashboard } from './components/StoreOpenDashboard';
@@ -68,7 +70,7 @@ import { hasSkippedPasscodeSetup, saveRecognizedUser, getRecognizedUser, clearRe
 import type { ImpersonationState } from './src/utils/authPersistence';
 
 type ViewMode = 'dashboard' | 'history' | 'activity' | 'work' | 'stores' | 'staff' | 'cash' | 'cashAdvances' | 'storeExpenses' | 'appointments' | 'storeOpen' | 'superadmin' | 'settings' | 'liveTracking' | 'services' | 'servicesCatalog' | 'productsCatalog' | 'products' | 'profile' | 'help' | 'staffDailySummary' | 'paymentReport' | 'ownerDailyReport' | 'expensesReport' | 'staffAdvanceReport' | 'staffPerformanceReport' | 'clientDirectory' | 'vendorDirectory' | 'storeInsights' | 'staff-glance';
-type AppMode = 'landing' | 'staff' | 'client' | 'kiosk' | 'register';
+type AppMode = 'landing' | 'staff' | 'client' | 'kiosk' | 'register' | 'features' | 'pricing';
 type AuthView = 'login' | 'forgot-password' | 'reset-password' | 'accept-invite' | 'signup';
 
 // Error Boundary to catch render errors and prevent blank screens
@@ -2478,7 +2480,23 @@ const App: React.FC = () => {
           setAppMode('client');
         }}
         onViewServices={(store) => setServicesDisplayStore(store)}
+        onFeatures={() => setAppMode('features')}
+        onPricing={() => setAppMode('pricing')}
       />
+    );
+  }
+
+  // RENDER: Features Page
+  if (appMode === 'features') {
+    return (
+      <FeaturesPage onBack={() => setAppMode('landing')} />
+    );
+  }
+
+  // RENDER: Pricing Page
+  if (appMode === 'pricing') {
+    return (
+      <PricingPage onBack={() => setAppMode('landing')} />
     );
   }
 

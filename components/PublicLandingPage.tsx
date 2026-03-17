@@ -1,6 +1,6 @@
 import React, { useState, useEffect, lazy, Suspense } from 'react';
 import { Store } from '../types';
-import { MapPin, Phone, Clock, Navigation, Search, ChevronRight, Scissors, Star, LogIn, Loader2, X, List, Map as MapIcon, Lightbulb, LightbulbOff, ClipboardList } from 'lucide-react';
+import { MapPin, Phone, Clock, Navigation, Search, ChevronRight, Scissors, Star, LogIn, Loader2, X, List, Map as MapIcon, Lightbulb, LightbulbOff, ClipboardList, Zap } from 'lucide-react';
 
 // Lazy load the map component to reduce initial bundle size
 const StoreMap = lazy(() => import('./StoreMap'));
@@ -10,6 +10,8 @@ interface PublicLandingPageProps {
   onRegister: () => void;
   onSelectStore: (store: Store) => void;
   onViewServices?: (store: Store) => void;
+  onFeatures?: () => void;
+  onPricing?: () => void;
 }
 
 interface DayOperatingHours {
@@ -113,7 +115,7 @@ const isStoreOpenNow = (store: any): boolean => {
   return currentTime >= openTime && currentTime < closeTime;
 };
 
-export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, onRegister, onSelectStore, onViewServices }) => {
+export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, onRegister, onSelectStore, onViewServices, onFeatures, onPricing }) => {
   const [stores, setStores] = useState<DisplayStore[]>([]);
   const [loading, setLoading] = useState(true);
   const [userLocation, setUserLocation] = useState<{lat: number, lng: number} | null>(null);
@@ -242,6 +244,21 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, o
               title={isDarkTheme ? 'Switch to light mode' : 'Switch to dark mode'}
             >
               {isDarkTheme ? <Lightbulb className="w-4 h-4" /> : <LightbulbOff className="w-4 h-4" />}
+            </button>
+
+            <button
+              onClick={onFeatures}
+              className="flex items-center gap-2 bg-slate-800 hover:bg-slate-700 text-slate-300 px-4 py-2 rounded-xl font-bold text-sm border border-slate-700 transition-all hover:border-indigo-500"
+            >
+              <Zap className="w-4 h-4" />
+              <span className="hidden sm:inline">Features</span>
+            </button>
+
+            <button
+              onClick={onPricing}
+              className="flex items-center gap-2 bg-slate-800 hover:bg-slate-700 text-slate-300 px-4 py-2 rounded-xl font-bold text-sm border border-slate-700 transition-all hover:border-indigo-500"
+            >
+              <span className="hidden sm:inline">Pricing</span>
             </button>
 
             <button
