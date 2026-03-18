@@ -3472,54 +3472,8 @@ app.post('/api/superadmin/store-ops/fix', writeLimiter, async (req, res) => {
       `, [storeId]);
       const store = await pool.query(`SELECT store_name, operational_status FROM stores WHERE store_id = $1`, [storeId]);
       res.json({ store: store.rows[0], operations: ops.rows });
-    } else if (action === 'fix-all-stale') {
-      // Find ALL stores with unclosed operations from previous days and fix them
-      const todayResult = await pool.query(`SELECT (NOW() AT TIME ZONE 'Asia/Kolkata')::date as today`);
-      const today = todayResult.rows[0].today;
-
-      // Find all stale unclosed operations (operation_date < today)
-      const staleOps = await pool.query(`
-        SELECT sdo.store_id, s.store_name, sdo.operation_date, sdo.opened_at, sdo.opening_cash
-        FROM store_daily_operations sdo
-        JOIN stores s ON s.store_id = sdo.store_id
-        WHERE sdo.status = 'opened' AND sdo.closed_at IS NULL AND sdo.operation_date < $1
-        ORDER BY s.store_name, sdo.operation_date
-      `, [today]);
-
-      if (staleOps.rows.length === 0) {
-        return res.json({ success: true, message: 'No stale operations found across any store', fixed: [] });
-      }
-
-      // Close all stale operations
-      const closeResult = await pool.query(`
-        UPDATE store_daily_operations sdo
-        SET status = 'closed', closed_at = NOW(), closing_cash = opening_cash, auto_closed = true,
-            closing_notes = 'Admin fix: bulk force closed stale operation'
-        FROM stores s
-        WHERE s.store_id = sdo.store_id
-          AND sdo.status = 'opened' AND sdo.closed_at IS NULL AND sdo.operation_date < $1
-        RETURNING sdo.store_id, s.store_name, sdo.operation_date
-      `, [today]);
-
-      // Update operational_status for affected stores that don't have a today operation open
-      const affectedStoreIds = [...new Set(closeResult.rows.map((r: any) => r.store_id))];
-      for (const sid of affectedStoreIds) {
-        const todayOp = await pool.query(`
-          SELECT status FROM store_daily_operations WHERE store_id = $1 AND operation_date = $2 AND status = 'opened'
-        `, [sid, today]);
-        if (todayOp.rows.length === 0) {
-          await pool.query(`UPDATE stores SET operational_status = 'closed', updated_at = NOW() WHERE store_id = $1`, [sid]);
-        }
-      }
-
-      res.json({
-        success: true,
-        message: `Fixed ${closeResult.rows.length} stale operation(s) across ${affectedStoreIds.length} store(s)`,
-        today: today,
-        fixed: closeResult.rows,
-      });
     } else {
-      return sendBadRequest(res, 'action must be: close-stale, open-today, status, or fix-all-stale');
+      return sendBadRequest(res, 'action must be: close-stale, open-today, or status');
     }
   } catch (error) {
     console.error('Error in store-ops fix:', error);
