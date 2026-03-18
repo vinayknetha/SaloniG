@@ -3404,6 +3404,83 @@ app.put('/api/account/upgrade', writeLimiter, async (req, res) => {
   }
 });
 
+// SuperAdmin: Force close a stale store operation and optionally open new day
+app.post('/api/superadmin/store-ops/fix', writeLimiter, async (req, res) => {
+  try {
+    const { storeId, action, closingCash, openingCash } = req.body;
+    if (!storeId) return sendBadRequest(res, 'storeId required');
+
+    if (action === 'close-stale') {
+      // Find any unclosed operations for this store
+      const unclosed = await pool.query(`
+        SELECT operation_date, opened_at, opening_cash FROM store_daily_operations
+        WHERE store_id = $1 AND status = 'opened' AND closed_at IS NULL
+        ORDER BY operation_date DESC
+      `, [storeId]);
+
+      if (unclosed.rows.length === 0) {
+        return sendBadRequest(res, 'No unclosed operations found');
+      }
+
+      // Close all unclosed operations
+      const result = await pool.query(`
+        UPDATE store_daily_operations
+        SET status = 'closed', closed_at = NOW(), closing_cash = COALESCE($2, opening_cash), auto_closed = true,
+            closing_notes = 'Admin fix: force closed stale operation'
+        WHERE store_id = $1 AND status = 'opened' AND closed_at IS NULL
+        RETURNING operation_date, opened_at
+      `, [storeId, closingCash || null]);
+
+      // Update store status
+      await pool.query(`UPDATE stores SET operational_status = 'closed', updated_at = NOW() WHERE store_id = $1`, [storeId]);
+
+      res.json({ success: true, message: `Closed ${result.rows.length} stale operation(s)`, closed: result.rows });
+    } else if (action === 'open-today') {
+      // Get today's IST date
+      const dateResult = await pool.query(`SELECT (NOW() AT TIME ZONE 'Asia/Kolkata')::date as today`);
+      const today = dateResult.rows[0].today;
+
+      // Check if already has today's record
+      const existing = await pool.query(`
+        SELECT operation_date, status FROM store_daily_operations WHERE store_id = $1 AND operation_date = $2
+      `, [storeId, today]);
+
+      if (existing.rows.length > 0 && existing.rows[0].status === 'opened') {
+        return sendBadRequest(res, 'Store already has an open operation for today');
+      }
+
+      if (existing.rows.length > 0) {
+        await pool.query(`
+          UPDATE store_daily_operations SET status = 'opened', opened_at = NOW(), opening_cash = $2, closed_at = NULL, closing_cash = NULL
+          WHERE store_id = $1 AND operation_date = $3
+        `, [storeId, openingCash || 0, today]);
+      } else {
+        await pool.query(`
+          INSERT INTO store_daily_operations (store_id, operation_date, status, opened_at, opening_cash)
+          VALUES ($1, $2, 'opened', NOW(), $3)
+        `, [storeId, today, openingCash || 0]);
+      }
+
+      await pool.query(`UPDATE stores SET operational_status = 'open', last_opened_at = NOW(), updated_at = NOW() WHERE store_id = $1`, [storeId]);
+
+      res.json({ success: true, message: `Opened store for ${today}`, operationDate: today });
+    } else if (action === 'status') {
+      const ops = await pool.query(`
+        SELECT operation_date, status, opened_at, closed_at, opening_cash, closing_cash, auto_closed
+        FROM store_daily_operations WHERE store_id = $1
+        ORDER BY operation_date DESC LIMIT 7
+      `, [storeId]);
+      const store = await pool.query(`SELECT store_name, operational_status FROM stores WHERE store_id = $1`, [storeId]);
+      res.json({ store: store.rows[0], operations: ops.rows });
+    } else {
+      return sendBadRequest(res, 'action must be: close-stale, open-today, or status');
+    }
+  } catch (error) {
+    console.error('Error in store-ops fix:', error);
+    sendInternalError(res, 'Failed to fix store operation');
+  }
+});
+
 // Start impersonation session
 app.post('/api/superadmin/impersonate', writeLimiter, async (req, res) => {
   try {
