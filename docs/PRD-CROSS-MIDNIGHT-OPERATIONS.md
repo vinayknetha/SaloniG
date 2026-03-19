@@ -262,78 +262,118 @@ Open 8:53 AM              Close 1:00 AM
 
 ---
 
-## 7. Complete Affected Systems Audit
+## 7. Complete Affected Systems Audit (Verified)
 
-### 7.1 CRITICAL — Revenue & Dashboard (wrong date attribution)
+> Audit date: 2026-03-19. Every line number verified against actual code.
 
-| # | Location | File | Lines | Date Pattern | Status |
-|---|----------|------|-------|-------------|--------|
-| C1 | Dashboard Today Summary | server/index.ts | 5706, 5749, 5754 | `DATE(end_time AT TIME ZONE)` on service_history | AFFECTED |
-| C2 | Owner Daily Report | server/index.ts + migration 062, 067 | 5910 | `DATE(sh.end_time AT TIME ZONE) = p_date` | AFFECTED |
-| C3 | Payment Breakdown Report | server/index.ts + migration 061, 067 | 5859 | `DATE(sh.end_time AT TIME ZONE) BETWEEN` | AFFECTED |
-| C4 | Galla Dashboard (Cash Mgmt) | server/index.ts | 10939-10990 | `DATE(end_time AT TIME ZONE)` on services + products | AFFECTED |
-| C5 | Service History List (Activity) | server/index.ts | 5370-5378 | `DATE(sh.end_time AT TIME ZONE) = date` | AFFECTED |
+### 7.1 CATEGORY A — `DATE(end_time)` Filtering (Cross-midnight revenue attribution)
 
-### 7.2 HIGH — Staff & Performance (wrong date attribution)
+These all filter `service_history` by converting `end_time` (UTC) to local date. A session completed at 12:30 AM IST (during previous day's business session) gets attributed to the WRONG day.
 
-| # | Location | File | Lines | Date Pattern | Status |
-|---|----------|------|-------|-------------|--------|
-| H1 | Staff Daily Summary | server/index.ts | 5812 | `DATE()` on end_time | AFFECTED |
-| H2 | Staff Performance Report | server/index.ts | 6051 | `DATE(sh.end_time AT TIME ZONE) BETWEEN` | AFFECTED |
-| H3 | Staff Comparison Report | server/index.ts | 6141 | `DATE(sh.end_time AT TIME ZONE) BETWEEN` | AFFECTED |
-| H4 | Commission Service | commissionService.ts | 183-184, 229-230 | `DATE(end_time AT TIME ZONE) BETWEEN` | AFFECTED |
-| H5 | Employee Clock-Out | server/index.ts | 17162-17192 | `clock_date = today` lookup fails | BUG |
+**server/index.ts:**
 
-### 7.3 MEDIUM — Other Systems
+| # | Line | Endpoint | Exact Pattern | Fix Phase |
+|---|------|----------|--------------|-----------|
+| A1 | 5378 | `GET /api/service-history` (Activity) | `DATE(sh.end_time AT TIME ZONE 'UTC' AT TIME ZONE $tz) = $date::date` | Phase 5 |
+| A2 | 5706 | `GET /api/dashboard/today-summary` | `DATE(end_time AT TIME ZONE 'UTC' AT TIME ZONE $3) = $2::date` | Phase 5 |
+| A3 | 5749 | `GET /api/dashboard/today-summary` (per-store cash) | `DATE(sh.end_time AT TIME ZONE 'UTC' AT TIME ZONE $3) = $2::date` | Phase 5 |
+| A4 | 6141 | Staff Comparison inline query | `DATE(sh.end_time AT TIME ZONE 'UTC' AT TIME ZONE $2) BETWEEN $3::date AND $4::date` | Phase 5 |
+| A5 | 6261 | Staff Salary Analysis | `DATE(sh.end_time AT TIME ZONE 'UTC' AT TIME ZONE $3) BETWEEN $4::date AND $5::date` | Phase 5 |
+| A6 | 6282 | Staff Salary Analysis (tips) | `DATE(sh.end_time AT TIME ZONE 'UTC' AT TIME ZONE $3) BETWEEN $4::date AND $5::date` | Phase 5 |
+| A7 | 10952 | `GET /api/galla/dashboard` (service cash) | `DATE(end_time AT TIME ZONE 'UTC' AT TIME ZONE $3) = $2::date` | Phase 5 |
+| A8 | 11868 | Store reconciliation | `DATE(end_time AT TIME ZONE 'UTC' AT TIME ZONE $3) = $2::date` | Phase 5 |
 
-| # | Location | File | Lines | Date Pattern | Status |
-|---|----------|------|-------|-------------|--------|
-| M1 | Staff Advance Report | server/index.ts + migration 064 | 5999 | `to_timestamp(request_date)::date BETWEEN` | AFFECTED |
-| M2 | Product Sales List | server/index.ts | 18640-18650 | `DATE(ps.sale_date)` — no TZ conversion! | AFFECTED |
-| M3 | Closing Reminders | storeClosingService.ts | 184-189 | `getClosingDateTime()` wrong TZ math | BUG |
-| M4 | Store Closing — Clock Check | storeClosingService.ts | 141 | `ecr.clock_date = CURRENT_DATE` (UTC!) | AFFECTED |
-| M5 | Location Tracking | locationTrackingService.ts | 180, 219-220 | `ecr.clock_date = CURRENT_DATE` (UTC!) | AFFECTED |
-| M6 | Commission Rules | commissionService.ts | 87-88 | `effective_from <= CURRENT_DATE` (UTC!) | AFFECTED |
-| M7 | Insights Engine | InsightsEngine.ts | 76 | `sh.start_time >= $2` (timestamp, not date) | MINOR |
+**Database functions (migrations):**
 
-### 7.4 OK — Not Affected
+| # | Function | Migration | Line | Exact Pattern | Fix Phase |
+|---|----------|-----------|------|--------------|-----------|
+| A9 | `get_staff_daily_summary()` | 060 | 33 | `DATE(sh.end_time AT TIME ZONE 'UTC' AT TIME ZONE p_timezone) = p_date` | Phase 5 |
+| A10 | `get_payment_report()` | 067 (latest) | 38, 73 | `DATE(sh.end_time AT TIME ZONE 'UTC' AT TIME ZONE p_timezone) BETWEEN` | Phase 5 |
+| A11 | `get_owner_daily_report()` | 067 (latest) | 253 | `DATE(sh.end_time AT TIME ZONE 'UTC' AT TIME ZONE p_timezone) = p_date` | Phase 5 |
+| A12 | `get_staff_performance_report()` | 065 | 39 | `DATE(sh.end_time AT TIME ZONE 'UTC' AT TIME ZONE p_timezone) BETWEEN` | Phase 5 |
+| A13 | `update_daily_store_stats()` | 011 | 272 | `DATE(end_time) = p_date` (no TZ conversion!) | Phase 5 |
+| A14 | `calculate_retention_rate()` | 011 | 322, 326, 329 | `DATE(end_time) BETWEEN` (no TZ conversion!) | Phase 5 |
 
-| # | Location | File | Lines | Why OK |
-|---|----------|------|-------|--------|
-| OK1 | Expenses Report | server/index.ts + migration 063 | 5959 | Uses `co.date` (DATE field), not timestamp |
-| OK2 | Store Open/Close Flow | server/index.ts | 11340-11494 | Uses `operation_date`, not `end_time` |
-| OK3 | Past Unclosed Cleanup | storeClosingService.ts | 457-523 | Uses `(NOW() AT TIME ZONE tz)::date` — correct |
-| OK4 | Open Store Check | storeClosingService.ts | 112 | Uses `(NOW() AT TIME ZONE tz)::date` — correct |
+**server/services:**
 
-### 7.5 Frontend Components (depend on backend fix)
+| # | File | Lines | Exact Pattern | Fix Phase |
+|---|------|-------|--------------|-----------|
+| A15 | commissionService.ts | 183-184 | `DATE(end_time AT TIME ZONE 'UTC' AT TIME ZONE $5) >= $3::date` | Phase 5 |
+| A16 | commissionService.ts | 229-230 | `DATE(sh.end_time AT TIME ZONE 'UTC' AT TIME ZONE $4) >= $2::date` | Phase 5 |
 
-| # | Component | API Called | Status |
-|---|-----------|-----------|--------|
-| F1 | OwnerDailyReport.tsx | `/api/reports/owner-daily-report` | DEPENDENT — sends date correctly, backend filters wrong |
-| F2 | PaymentReport.tsx | `/api/reports/payment-breakdown` | DEPENDENT |
-| F3 | StaffPerformanceReport.tsx | `/api/reports/staff-performance` | DEPENDENT |
-| F4 | HistoryView.tsx (Activity) | `/api/service-history` | DEPENDENT |
-| F5 | StaffDailySummary.tsx | `/api/reports/staff-daily-summary` | DEPENDENT |
-| F6 | CashManagement.tsx (Galla) | `/api/galla/dashboard` | DEPENDENT |
-| F7 | StoreOpenDashboard.tsx | `/api/store-operations/history` | NEEDS UI REDESIGN (Phase 6) |
+**Total Category A: 16 locations**
 
-### 7.6 Database Functions to Update
+---
 
-| # | Function | Migration File | Lines | Fix |
-|---|----------|---------------|-------|-----|
-| DB1 | `get_owner_daily_report()` | 062 + 067 | 33 | Add `COALESCE(sh.business_date, DATE(...))` |
-| DB2 | `get_payment_report()` | 061 + 067 | 62, 100 | Add `COALESCE(sh.business_date, DATE(...))` |
-| DB3 | `get_staff_daily_summary()` | (inline) | — | Add `COALESCE(sh.business_date, DATE(...))` |
-| DB4 | `get_staff_advance_report()` | 064 | 32 | Review — uses request_date, may be OK |
-| DB5 | `get_staff_performance_report()` | (inline) | — | Add `COALESCE(sh.business_date, DATE(...))` |
+### 7.2 CATEGORY B — `CURRENT_DATE` Usage (UTC instead of IST)
 
-### 7.7 `CURRENT_DATE` Usage (UTC — should be timezone-aware)
+`CURRENT_DATE` in PostgreSQL returns the UTC date. Near midnight IST (18:30 UTC to 00:00 UTC), this is a different date than IST.
 
-| # | File | Line | Current | Should Be |
-|---|------|------|---------|-----------|
-| CD1 | storeClosingService.ts | 141 | `ecr.clock_date = CURRENT_DATE` | `ecr.clock_date = (NOW() AT TIME ZONE tz)::date` |
-| CD2 | locationTrackingService.ts | 180 | `ecr.clock_date = CURRENT_DATE` | `ecr.clock_date = (NOW() AT TIME ZONE tz)::date` |
-| CD3 | commissionService.ts | 87-88 | `effective_from <= CURRENT_DATE` | `effective_from <= (NOW() AT TIME ZONE tz)::date` |
+| # | File | Line | Exact Code | Impact | Fix Phase |
+|---|------|------|-----------|--------|-----------|
+| B1 | storeClosingService.ts | 141 | `AND ecr.clock_date = CURRENT_DATE` | Closing reminders miss clocked-in staff near midnight | Phase 3 |
+| B2 | locationTrackingService.ts | 180 | `AND ecr.clock_date = CURRENT_DATE` | Location tracking fails near midnight | Phase 5 |
+| B3 | locationTrackingService.ts | 219-220 | `effective_until >= CURRENT_DATE` / `effective_from <= CURRENT_DATE` | Schedule effective dates off by 1 day near midnight | Phase 5 |
+| B4 | commissionService.ts | 87-88 | `effective_from <= CURRENT_DATE AND (effective_to IS NULL OR effective_to >= CURRENT_DATE)` | Commission rules may be wrong near midnight | Phase 5 |
+| B5 | loyaltyReminderService.ts | 78 | `last_visit_date < CURRENT_DATE - $2::INTEGER` | Loyalty reminder date slightly off | LOW |
+| B6 | recurringAppointmentService.ts | 346, 781 | `appointment_date >= CURRENT_DATE` / `last_generated_date < CURRENT_DATE + ...` | Recurring appointment generation slightly off | LOW |
+| B7 | server/index.ts | 6449-6450 | `last_visit_date >= CURRENT_DATE - INTERVAL '30 days'` / `created_at >= date_trunc('month', CURRENT_DATE)` | Client summary active/new counts slightly off | LOW |
+| B8 | authService.ts | 377, 768 | `CURRENT_DATE` for hire_date default | Acceptable — historical date, not operational | OK |
+| B9 | server/index.ts | 8996 | `CURRENT_DATE` for hire_date | Acceptable — same as B8 | OK |
+
+**Total Category B: 7 that need fixing, 2 acceptable**
+
+---
+
+### 7.3 CATEGORY C — Bugs (broken functionality)
+
+| # | Location | File | Lines | Bug | Fix Phase |
+|---|----------|------|-------|-----|-----------|
+| C1 | Clock-out after midnight | server/index.ts | 17178-17187 | Lookup uses `clock_date = today` — record has yesterday's date | Phase 2 |
+| C2 | Closing reminders timing | storeClosingService.ts | 184-189 | `getClosingDateTime()` wrong UTC/IST math | Phase 3 |
+| C3 | Product sales date filter | server/index.ts | 18642, 18647 | `DATE(ps.sale_date)` — NO timezone conversion at all | Phase 5 |
+
+---
+
+### 7.4 CATEGORY D — Product Sales (missing timezone)
+
+| # | File | Line | Exact Code | Fix |
+|---|------|------|-----------|-----|
+| D1 | server/index.ts | 18642 | `DATE(ps.sale_date) >= $N` | Should be `DATE(ps.sale_date AT TIME ZONE 'UTC' AT TIME ZONE $tz)` |
+| D2 | server/index.ts | 18647 | `DATE(ps.sale_date) <= $N` | Same |
+| D3 | migration 067 | 82 | `DATE(ps.sale_date AT TIME ZONE 'UTC' AT TIME ZONE p_timezone)` | Already correct in DB function |
+| D4 | server/index.ts | 10965 | `DATE(sale_date AT TIME ZONE 'UTC' AT TIME ZONE $3) = $2::date` | Already correct in galla dashboard |
+
+---
+
+### 7.5 NOT AFFECTED (Verified OK)
+
+| # | Location | Why OK |
+|---|----------|--------|
+| OK1 | Store open/close endpoints | Uses `operation_date` (DATE column), not timestamps |
+| OK2 | Cash operations (cash_ops) | Uses `co.date` (DATE column set from timezone service) |
+| OK3 | Galla daily records | Uses `gdr.record_date` (DATE column) |
+| OK4 | Store operations history | Uses `operation_date` directly |
+| OK5 | Past unclosed cleanup | Uses `(NOW() AT TIME ZONE tz)::date` — correct |
+| OK6 | getOpenStores() | Uses `(NOW() AT TIME ZONE tz)::date` — correct |
+| OK7 | Cash advance requests | Uses `cr.processed_at` converted with `AT TIME ZONE` — correct |
+| OK8 | Expenses report function | Uses `co.date BETWEEN` (DATE column) — correct |
+| OK9 | Clock-in endpoint | Uses `clock_date` from timezone service — correct |
+| OK10 | Clock record store switches | Uses `clock_date` from timezone service — correct |
+
+### 7.6 Frontend Components (all depend on backend fix — no frontend changes needed)
+
+| # | Component | API Called |
+|---|-----------|-----------|
+| F1 | HistoryView.tsx | `GET /api/service-history?date=` |
+| F2 | OwnerDailyReport.tsx | `GET /api/reports/owner-daily-report?date=` |
+| F3 | PaymentReport.tsx | `GET /api/reports/payment-breakdown?startDate=&endDate=` |
+| F4 | StaffDailySummary.tsx | `GET /api/reports/staff-daily-summary?date=` |
+| F5 | StaffPerformanceReport.tsx | `GET /api/reports/staff-performance?startDate=&endDate=` |
+| F6 | CashManagement.tsx | `GET /api/galla/dashboard?date=` |
+| F7 | StoreOpenDashboard.tsx | `GET /api/store-operations/history` — NEEDS UI REDESIGN |
+
+All frontends send dates correctly as `YYYY-MM-DD`. No frontend code changes needed except StoreOpenDashboard (Phase 6).
 
 ---
 
@@ -351,14 +391,16 @@ WHERE COALESCE(sh.business_date, DATE(sh.end_time AT TIME ZONE 'UTC' AT TIME ZON
 - Old sessions (NULL `business_date`) fall back to current `end_time` logic
 - Zero breaking changes for existing data
 
-### Total Changes Required
-- **5 CRITICAL** endpoints/functions
-- **5 HIGH** endpoints/services
-- **7 MEDIUM** services/queries
-- **5 DB functions** to update via new migration
-- **3 CURRENT_DATE** fixes
-- **1 UI redesign** (Weekly Store Status)
-- **Total: ~26 code locations**
+### Total Changes Required (Verified Count)
+- **16** locations with `DATE(end_time)` filtering (Category A)
+- **7** locations with `CURRENT_DATE` needing fix (Category B)
+- **3** bugs — clock-out, reminders, product sales TZ (Category C)
+- **2** product sales missing timezone (Category D)
+- **6** DB functions to update via new migration
+- **1** UI redesign (Weekly Store Status)
+- **10** verified OK locations (no change needed)
+- **7** frontend components (depend on backend, no code change)
+- **Total: ~28 code locations to fix**
 
 ---
 
@@ -411,8 +453,9 @@ FUTURE (plan but don't implement yet)
 | | Identified 2 critical bugs (clock-out, reminders) | |
 | | Mapped all affected systems (7 core + 4 future) | |
 | | Designed 8-phase implementation plan | |
-| 2026-03-19 | Full codebase audit: found 26 affected code locations | Claude |
-| | 5 CRITICAL, 5 HIGH, 7 MEDIUM endpoints/services | |
-| | 5 DB functions need updating, 3 CURRENT_DATE fixes | |
-| | 7 frontend components dependent on backend fix | |
-| | Added complete line-by-line audit to PRD | |
+| 2026-03-19 | Full codebase audit v1: found 26 affected locations | Claude |
+| 2026-03-19 | Re-audit v2: verified every line number, corrected counts | Claude |
+| | 16 DATE(end_time) locations, 7 CURRENT_DATE fixes, 3 bugs | |
+| | 6 DB functions, 2 product sales TZ missing, 10 verified OK | |
+| | 7 frontend components (no code change needed) | |
+| | Total: 28 code locations to fix | |
