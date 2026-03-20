@@ -40,7 +40,7 @@ interface ReportData {
   dailyTrend: { date: string; cash: number; upi: number; online: number; card: number; credit: number; total: number }[];
 }
 
-const formatINR = (n: number) => `₹${n.toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
+const formatINR = (n: number | undefined | null) => `₹${(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
 
 const formatDate = (d: Date) => {
   const yyyy = d.getFullYear();
@@ -105,8 +105,33 @@ export const PaymentReport: React.FC<PaymentReportProps> = ({ businessId, stores
       if (storeId) params.set('storeId', storeId);
       const res = await fetch(`/api/reports/payment-breakdown?${params}`);
       const json = await res.json();
-      if (json.success) setData(json.data);
-      else setData(emptyData);
+      if (json.success) {
+        const d = json.data;
+        // Normalize dailyTrend: DB returns 'revenue', frontend expects 'total'
+        if (d.dailyTrend) {
+          d.dailyTrend = d.dailyTrend.map((day: any) => ({
+            ...day,
+            cash: day.cash || 0,
+            upi: day.upi || 0,
+            online: day.online || 0,
+            card: day.card || 0,
+            credit: day.credit || 0,
+            total: day.total || day.revenue || 0,
+          }));
+        }
+        // Normalize storeBreakdown
+        if (d.storeBreakdown) {
+          d.storeBreakdown = d.storeBreakdown.map((s: any) => ({
+            ...s,
+            cash: s.cash || 0,
+            upi: s.upi || 0,
+            online: s.online || 0,
+            card: s.card || 0,
+            credit: s.credit || 0,
+          }));
+        }
+        setData(d);
+      } else setData(emptyData);
     } catch {
       setData(emptyData);
     } finally {
