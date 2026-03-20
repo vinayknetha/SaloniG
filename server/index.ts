@@ -8192,8 +8192,23 @@ app.post('/api/cash-ops', async (req, res) => {
 
     const dateTimestamp = Date.now();
     // Use store's business date (IST-aware) to avoid UTC/IST date mismatch near midnight
-    const bizDate = storeId ? await timezoneService.getBusinessDateAndNow(storeId) : null;
-    const dateForDb = bizDate ? bizDate.today : new Date().toISOString().split('T')[0];
+    // Cross-midnight: use active store session's operation_date if available
+    let dateForDb: string;
+    if (storeId) {
+      const activeOpRes = await pool.query(`
+        SELECT operation_date FROM store_daily_operations
+        WHERE store_id = $1 AND status = 'opened' AND opened_at IS NOT NULL AND closed_at IS NULL
+        ORDER BY operation_date DESC LIMIT 1
+      `, [storeId]);
+      if (activeOpRes.rows.length > 0) {
+        dateForDb = activeOpRes.rows[0].operation_date;
+      } else {
+        const bizDate = await timezoneService.getBusinessDateAndNow(storeId);
+        dateForDb = bizDate.today;
+      }
+    } else {
+      dateForDb = new Date().toISOString().split('T')[0];
+    }
 
     // Let the database auto-generate the id (SERIAL)
     // operation_type is NOT NULL, so set it same as type
