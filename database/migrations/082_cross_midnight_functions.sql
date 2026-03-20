@@ -185,15 +185,18 @@ RETURNS TABLE (
   total_revenue NUMERIC,
   total_sessions INT,
   total_tips NUMERIC,
-  cash_amount NUMERIC,
-  upi_amount NUMERIC,
-  online_amount NUMERIC,
-  card_amount NUMERIC,
-  credit_amount NUMERIC,
-  daily_trend JSONB,
+  svc_cash NUMERIC,
+  svc_upi NUMERIC,
+  svc_online NUMERIC,
+  svc_card NUMERIC,
+  svc_credit NUMERIC,
+  prod_cash NUMERIC,
+  prod_upi NUMERIC,
+  prod_online NUMERIC,
+  prod_card NUMERIC,
+  prod_credit NUMERIC,
   store_breakdown JSONB,
-  product_revenue NUMERIC,
-  product_sessions INT
+  daily_trend JSONB
 ) AS $$
 BEGIN
   RETURN QUERY
@@ -215,9 +218,21 @@ BEGIN
   totals AS (SELECT COALESCE(SUM(total_amount),0)::NUMERIC AS tr, COUNT(*)::INT AS ts, COALESCE(SUM(tip_amount),0)::NUMERIC AS tt, COALESCE(SUM(cash_amt),0)::NUMERIC AS ca, COALESCE(SUM(upi_amt),0)::NUMERIC AS ua, COALESCE(SUM(online_amt),0)::NUMERIC AS oa, COALESCE(SUM(card_amt),0)::NUMERIC AS cda, COALESCE(SUM(credit_amt),0)::NUMERIC AS cra FROM filtered),
   daily AS (SELECT COALESCE(jsonb_agg(jsonb_build_object('date',d.txn_date,'revenue',d.rev,'sessions',d.sess,'cash',d.c,'upi',d.u,'online',d.o,'card',d.cd,'credit',d.cr) ORDER BY d.txn_date),'[]'::jsonb) AS daily_trend FROM (SELECT f.txn_date, SUM(f.total_amount)::NUMERIC AS rev, COUNT(*)::INT AS sess, SUM(f.cash_amt)::NUMERIC AS c, SUM(f.upi_amt)::NUMERIC AS u, SUM(f.online_amt)::NUMERIC AS o, SUM(f.card_amt)::NUMERIC AS cd, SUM(f.credit_amt)::NUMERIC AS cr FROM filtered f GROUP BY f.txn_date) d),
   by_store AS (SELECT COALESCE(jsonb_agg(jsonb_build_object('storeId',sd.store_id,'storeName',sn.store_name,'revenue',sd.rev,'sessions',sd.sess,'cash',sd.c,'upi',sd.u,'online',sd.o,'card',sd.cd,'credit',sd.cr) ORDER BY sd.rev DESC),'[]'::jsonb) AS store_breakdown FROM (SELECT f.store_id, SUM(f.total_amount)::NUMERIC AS rev, COUNT(*)::INT AS sess, SUM(f.cash_amt)::NUMERIC AS c, SUM(f.upi_amt)::NUMERIC AS u, SUM(f.online_amt)::NUMERIC AS o, SUM(f.card_amt)::NUMERIC AS cd, SUM(f.credit_amt)::NUMERIC AS cr FROM filtered f GROUP BY f.store_id) sd JOIN stores sn ON sn.store_id = sd.store_id),
-  products AS (SELECT COALESCE(SUM(ps.total_amount),0)::NUMERIC AS product_revenue, COUNT(*)::INT AS product_sessions FROM product_sales ps JOIN stores s ON s.store_id = ps.store_id WHERE s.business_id = p_business_id AND DATE(ps.sale_date AT TIME ZONE 'UTC' AT TIME ZONE p_timezone) BETWEEN p_start_date AND p_end_date AND (p_store_id IS NULL OR ps.store_id = p_store_id))
-  SELECT t.tr, t.ts, t.tt, t.ca, t.ua, t.oa, t.cda, t.cra, d.daily_trend, bs.store_breakdown, pr.product_revenue, pr.product_sessions
-  FROM totals t, daily d, by_store bs, products pr;
+  prod_totals AS (
+    SELECT
+      COALESCE(SUM(CASE WHEN ps.payment_method = 'CASH' OR (ps.split_payments->>'CASH')::numeric > 0 THEN COALESCE((ps.split_payments->>'CASH')::numeric, ps.total_amount) ELSE 0 END), 0)::NUMERIC AS pc,
+      COALESCE(SUM(CASE WHEN ps.payment_method = 'UPI' OR (ps.split_payments->>'UPI')::numeric > 0 THEN COALESCE((ps.split_payments->>'UPI')::numeric, ps.total_amount) ELSE 0 END), 0)::NUMERIC AS pu,
+      COALESCE(SUM(CASE WHEN ps.payment_method = 'ONLINE' OR (ps.split_payments->>'ONLINE')::numeric > 0 THEN COALESCE((ps.split_payments->>'ONLINE')::numeric, ps.total_amount) ELSE 0 END), 0)::NUMERIC AS po,
+      COALESCE(SUM(CASE WHEN ps.payment_method = 'CARD' OR (ps.split_payments->>'CARD')::numeric > 0 THEN COALESCE((ps.split_payments->>'CARD')::numeric, ps.total_amount) ELSE 0 END), 0)::NUMERIC AS pcd,
+      COALESCE(SUM(CASE WHEN ps.payment_method = 'CREDIT' OR (ps.split_payments->>'CREDIT')::numeric > 0 THEN COALESCE((ps.split_payments->>'CREDIT')::numeric, ps.total_amount) ELSE 0 END), 0)::NUMERIC AS pcr
+    FROM product_sales ps
+    JOIN stores s ON s.store_id = ps.store_id
+    WHERE s.business_id = p_business_id
+      AND DATE(ps.sale_date AT TIME ZONE 'UTC' AT TIME ZONE p_timezone) BETWEEN p_start_date AND p_end_date
+      AND (p_store_id IS NULL OR ps.store_id = p_store_id)
+  )
+  SELECT t.tr, t.ts, t.tt, t.ca, t.ua, t.oa, t.cda, t.cra, pt.pc, pt.pu, pt.po, pt.pcd, pt.pcr, bs.store_breakdown, d.daily_trend
+  FROM totals t, daily d, by_store bs, prod_totals pt;
 END;
 $$ LANGUAGE plpgsql;
 
