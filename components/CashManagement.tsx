@@ -372,14 +372,15 @@ export const CashManagement: React.FC<CashManagementProps> = ({
 
   // 2. Cash Requests (Advances) — filtered by selected date
   const viewRequests = useMemo(() => {
-    // PENDING requests show on any date; APPROVED/REJECTED filter by date
-    // Use requestDate converted to IST date for matching
+    // PENDING requests show on any date; APPROVED/REJECTED use hybrid date matching
+    // Hybrid: use server businessDate (from store session JOIN) if available, fallback to IST request_date
     let filtered = requests.filter((r: any) => {
       if (r.status === 'PENDING') return true;
-      // Convert requestDate (unix ms) to IST date for proper day matching
-      const reqDate = new Date(r.requestDate);
-      // Shift to IST: add 5:30 to get IST from UTC
-      const istDate = new Date(reqDate.getTime() + (5.5 * 60 * 60 * 1000));
+      if (r.businessDate) {
+        return isSameDay(new Date(r.businessDate), selectedDate);
+      }
+      // Fallback: convert requestDate (unix ms) to IST date
+      const istDate = new Date(new Date(r.requestDate).getTime() + (5.5 * 60 * 60 * 1000));
       const istDay = new Date(istDate.getFullYear(), istDate.getMonth(), istDate.getDate());
       const selDay = new Date(selectedDate.getFullYear(), selectedDate.getMonth(), selectedDate.getDate());
       return istDay.getTime() === selDay.getTime();
@@ -591,9 +592,9 @@ export const CashManagement: React.FC<CashManagementProps> = ({
     viewRequests
       .filter((r: any) => {
         if (r.status !== 'APPROVED') return false;
-        // Use requestDate in IST for matching (business session date)
-        const reqDate = new Date(r.requestDate);
-        const istDate = new Date(reqDate.getTime() + (5.5 * 60 * 60 * 1000));
+        // Hybrid: session business date or fallback to IST request_date
+        if (r.businessDate) return isSameDay(new Date(r.businessDate), selectedDate);
+        const istDate = new Date(new Date(r.requestDate).getTime() + (5.5 * 60 * 60 * 1000));
         const istDay = new Date(istDate.getFullYear(), istDate.getMonth(), istDate.getDate());
         const selDay = new Date(selectedDate.getFullYear(), selectedDate.getMonth(), selectedDate.getDate());
         return istDay.getTime() === selDay.getTime();
