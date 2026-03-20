@@ -5806,7 +5806,7 @@ app.get('/api/dashboard/today-summary', async (req, res) => {
           COALESCE((
             SELECT SUM(cr.amount) FROM cash_requests cr
             WHERE cr.store_id = s.store_id AND cr.status = 'APPROVED'
-              AND DATE(to_timestamp(cr.processed_at / 1000) AT TIME ZONE 'UTC' AT TIME ZONE $3) = $2::date
+              AND DATE(to_timestamp(cr.request_date / 1000) AT TIME ZONE 'UTC' AT TIME ZONE $3) = $2::date
           ), 0)::numeric as "advances",
           COALESCE((
             SELECT SUM(co.amount) FROM cash_ops co
@@ -11057,8 +11057,8 @@ app.get('/api/galla/dashboard', async (req, res) => {
         SELECT requester_name, amount, reason
         FROM cash_requests
         WHERE store_id = $1 AND status = 'APPROVED'
-          AND DATE(to_timestamp(processed_at / 1000) AT TIME ZONE 'UTC' AT TIME ZONE $3) = $2::date
-        ORDER BY processed_at
+          AND DATE(to_timestamp(request_date / 1000) AT TIME ZONE 'UTC' AT TIME ZONE $3) = $2::date
+        ORDER BY request_date
       `, [storeId, today, btz]),
     ]);
 
@@ -11987,7 +11987,7 @@ app.get('/api/store-operations/expected-balance/:storeId', async (req, res) => {
       SELECT COALESCE(SUM(amount), 0) as total_advances
       FROM cash_requests
       WHERE store_id = $1 AND status = 'APPROVED'
-        AND DATE(to_timestamp(processed_at / 1000) AT TIME ZONE 'UTC' AT TIME ZONE $3) = $2::date
+        AND DATE(to_timestamp(request_date / 1000) AT TIME ZONE 'UTC' AT TIME ZONE $3) = $2::date
     `, [storeId, today, btz]);
 
     const totalAdvances = parseFloat(advancesResult.rows[0]?.total_advances || 0);
