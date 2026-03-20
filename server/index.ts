@@ -840,7 +840,21 @@ pool.query('SELECT 1').then(async () => {
       await pool.query(`CREATE INDEX IF NOT EXISTS idx_clock_records_session_op_date ON employee_clock_records(session_operation_date)`);
       console.log('✓ Cross-midnight columns added');
       // Backfill in background (non-blocking)
-      pool.query(`UPDATE service_history SET business_date = DATE(end_time AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata') WHERE business_date IS NULL AND end_time IS NOT NULL`).then(() => console.log('✓ Backfilled service_history.business_date')).catch(() => {});
+      // Step 1: Set business_date from matching store session (cross-midnight aware)
+      pool.query(`
+        UPDATE service_history sh
+        SET business_date = sdo.operation_date
+        FROM store_daily_operations sdo
+        WHERE sh.store_id = sdo.store_id
+          AND sh.business_date IS NULL
+          AND sh.end_time IS NOT NULL
+          AND sdo.opened_at IS NOT NULL
+          AND sh.end_time >= sdo.opened_at
+          AND (sdo.closed_at IS NULL OR sh.end_time <= sdo.closed_at)
+      `).then(() => {
+        // Step 2: Fallback for records with no matching session
+        return pool.query(`UPDATE service_history SET business_date = DATE(end_time AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata') WHERE business_date IS NULL AND end_time IS NOT NULL`);
+      }).then(() => console.log('✓ Backfilled service_history.business_date')).catch(() => {});
       pool.query(`UPDATE employee_clock_records SET session_operation_date = clock_date WHERE session_operation_date IS NULL AND clock_date IS NOT NULL`).then(() => console.log('✓ Backfilled clock_records.session_operation_date')).catch(() => {});
     }
   } catch (cmErr: any) {

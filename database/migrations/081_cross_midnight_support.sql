@@ -17,8 +17,19 @@ ALTER TABLE store_daily_operations ADD COLUMN IF NOT EXISTS scheduled_close_at T
 -- 1.5 Add closes_next_day flag to store_daily_operations
 ALTER TABLE store_daily_operations ADD COLUMN IF NOT EXISTS closes_next_day BOOLEAN DEFAULT FALSE;
 
--- 1.6 Backfill business_date on existing service_history from end_time
--- Uses Asia/Kolkata as default timezone for existing records
+-- 1.6 Backfill business_date on existing service_history
+-- Step 1: Use store session's operation_date where possible (cross-midnight aware)
+UPDATE service_history sh
+SET business_date = sdo.operation_date
+FROM store_daily_operations sdo
+WHERE sh.store_id = sdo.store_id
+  AND sh.business_date IS NULL
+  AND sh.end_time IS NOT NULL
+  AND sdo.opened_at IS NOT NULL
+  AND sh.end_time >= sdo.opened_at
+  AND (sdo.closed_at IS NULL OR sh.end_time <= sdo.closed_at);
+
+-- Step 2: Fallback for records with no matching session (use end_time date)
 UPDATE service_history
 SET business_date = DATE(end_time AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')
 WHERE business_date IS NULL AND end_time IS NOT NULL;
