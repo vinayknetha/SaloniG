@@ -128,6 +128,7 @@ export const PaymentReport: React.FC<PaymentReportProps> = ({ businessId, stores
             online: s.online || 0,
             card: s.card || 0,
             credit: s.credit || 0,
+            total: s.total || s.revenue || ((s.cash || 0) + (s.upi || 0) + (s.online || 0) + (s.card || 0) + (s.credit || 0)),
           }));
         }
         setData(d);
