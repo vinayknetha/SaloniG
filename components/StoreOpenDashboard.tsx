@@ -53,6 +53,10 @@ interface DayOperation {
   closingCash: number | null;
   status: 'open' | 'closed' | 'not_opened' | 'future';
   autoClosed: boolean;
+  crossesMidnight?: boolean;      // This session closes on the next calendar day
+  continuedFromPrev?: boolean;     // This day shows the close of a previous day's session
+  prevDayClosingCash?: number | null;
+  prevDayClosedAt?: string | null;
 }
 
 export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, staff, currentUser, initialStoreId }) => {
@@ -400,6 +404,35 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
             status,
             autoClosed: useHistoryData ? (operation.autoClosed || false) : (useLiveData ? (liveStatus.autoClosed || false) : (operation?.autoClosed || false))
           });
+        }
+
+        // Detect cross-midnight sessions: if closedAt is on a different date than openedAt
+        for (let j = 0; j < days.length; j++) {
+          const day = days[j];
+          if (day.openedAt && day.closedAt) {
+            const openDate = new Date(day.openedAt).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+            const closeDate = new Date(day.closedAt).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+            if (openDate !== closeDate) {
+              // This session crosses midnight
+              day.crossesMidnight = true;
+              // Mark the next day as continued
+              if (j + 1 < days.length && !days[j + 1].isFuture) {
+                days[j + 1].continuedFromPrev = true;
+                days[j + 1].prevDayClosingCash = day.closingCash;
+                days[j + 1].prevDayClosedAt = day.closedAt;
+              }
+            }
+          } else if (day.openedAt && !day.closedAt && day.status === 'open') {
+            // Currently open — check if we're past midnight from opening date
+            const openDate = new Date(day.openedAt).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+            const nowDate = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+            if (openDate !== nowDate) {
+              day.crossesMidnight = true;
+              if (j + 1 < days.length && !days[j + 1].isFuture) {
+                days[j + 1].continuedFromPrev = true;
+              }
+            }
+          }
         }
 
         weekOps[storeId] = days;
@@ -1009,8 +1042,14 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
                     >
                       {/* Status Badge */}
                       <div className="mb-2">
+                        {day.continuedFromPrev && !day.openedAt ? (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/20 text-indigo-400">
+                            ← {day.prevDayClosedAt ? 'Closed' : 'Open'}
+                          </span>
+                        ) : (
                         <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold ${
                           day.status === 'closed' ? 'bg-emerald-500/20 text-emerald-400' :
+                          day.status === 'open' && day.crossesMidnight ? 'bg-indigo-500/20 text-indigo-400' :
                           day.status === 'open' ? 'bg-orange-500/20 text-orange-400' :
                           day.status === 'future' ? 'bg-slate-700 text-slate-500' :
                           'bg-red-500/20 text-red-400'
@@ -1018,13 +1057,30 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
                           {day.status === 'closed' && <CheckCircle2 className="w-3 h-3" />}
                           {day.status === 'open' && <DoorOpen className="w-3 h-3" />}
                           {day.status === 'closed' ? 'Closed' :
+                           day.status === 'open' && day.crossesMidnight ? 'Open →' :
                            day.status === 'open' ? 'Opened' :
                            day.status === 'future' ? '-' : 'Not Open'}
                         </span>
+                        )}
                       </div>
 
+                      {/* Continued from previous day (cross-midnight close) */}
+                      {day.continuedFromPrev && !day.openedAt && (
+                        <div className="space-y-1.5 text-[10px]">
+                          <div>
+                            <div className="text-indigo-400 uppercase tracking-wide">← Prev Day Close</div>
+                            <div className="text-white font-medium truncate">
+                              {day.prevDayClosedAt ? formatTimeShort(day.prevDayClosedAt) : 'Still open'}
+                            </div>
+                            {day.prevDayClosingCash != null && (
+                              <div className="text-amber-400 font-bold">₹{Number(day.prevDayClosingCash).toLocaleString('en-IN')}</div>
+                            )}
+                          </div>
+                        </div>
+                      )}
+
                       {/* Day Details - Open/Close Times, Cash and View Button */}
-                      {!day.isFuture && day.status !== 'not_opened' && (
+                      {!day.isFuture && day.status !== 'not_opened' && !(day.continuedFromPrev && !day.openedAt) && (
                         <div className="space-y-1.5 text-[10px]">
                           <div>
                             <div className="text-slate-500 uppercase tracking-wide">Open</div>
@@ -1038,7 +1094,12 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
                           <div>
                             <div className="text-slate-500 uppercase tracking-wide">Close</div>
                             <div className="text-white font-medium truncate">
-                              {day.status === 'closed' ? formatTimeShort(day.closedAt) : '-'}
+                              {day.status === 'closed' ? (
+                                <>
+                                  {formatTimeShort(day.closedAt)}
+                                  {day.crossesMidnight && <span className="text-indigo-400 ml-0.5">+1d</span>}
+                                </>
+                              ) : '-'}
                             </div>
                             {day.status === 'closed' && day.closingCash != null && (
                               <div className="text-amber-400 font-bold">₹{Number(day.closingCash).toLocaleString('en-IN')}</div>
@@ -1046,6 +1107,9 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
                           </div>
                           {day.autoClosed && (
                             <div className="text-amber-500 text-[9px] font-medium">Auto-closed</div>
+                          )}
+                          {day.crossesMidnight && day.status === 'open' && (
+                            <div className="text-indigo-400 text-[9px] font-medium animate-pulse">→ Next day</div>
                           )}
                           <button
                             onClick={() => setSelectedDayView({ storeId, day })}

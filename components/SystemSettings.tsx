@@ -424,7 +424,11 @@ export const SystemSettings: React.FC<SystemSettingsProps> = ({ stores, business
                     <div className="text-left">
                       <span className="text-sm font-medium text-white">{store.storeName}</span>
                       <p className="text-xs text-slate-400">
-                        {store.openingTime?.slice(0, 5) || '09:00'} - {store.closingTime?.slice(0, 5) || '21:00'} • {store.totalChairs} chair{store.totalChairs !== 1 ? 's' : ''}
+                        {store.openingTime?.slice(0, 5) || '09:00'} - {store.closingTime?.slice(0, 5) || '21:00'}
+                        {store.closingTime && store.openingTime && store.closingTime.slice(0,5) < store.openingTime.slice(0,5) && (
+                          <span className="text-indigo-400 ml-1">(+1d)</span>
+                        )}
+                        {' '}• {store.totalChairs} chair{store.totalChairs !== 1 ? 's' : ''}
                       </p>
                     </div>
                   </div>
