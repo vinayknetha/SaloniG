@@ -176,8 +176,8 @@ export class LocationTrackingService {
       SELECT ecr.clock_id, ecr.store_id, ecr.clock_in_time, s.operational_status
       FROM employee_clock_records ecr
       JOIN stores s ON s.store_id = ecr.store_id
-      WHERE ecr.staff_id = $1 
-        AND ecr.clock_date = CURRENT_DATE
+      WHERE ecr.staff_id = $1
+        AND ecr.status = 'clocked_in'
         AND ecr.clock_in_time IS NOT NULL
         AND ecr.clock_out_time IS NULL
     `, [staffId]);
@@ -216,8 +216,8 @@ export class LocationTrackingService {
       WHERE sod.staff_id = $1 
         AND sod.day_of_week = $2
         AND sod.is_active = TRUE
-        AND (sod.effective_until IS NULL OR sod.effective_until >= CURRENT_DATE)
-        AND sod.effective_from <= CURRENT_DATE
+        AND (sod.effective_until IS NULL OR sod.effective_until >= (NOW() AT TIME ZONE 'Asia/Kolkata')::date)
+        AND sod.effective_from <= (NOW() AT TIME ZONE 'Asia/Kolkata')::date
     `, [staffId, dayOfWeek]);
 
     if (openingDutyResult.rows.length > 0) {

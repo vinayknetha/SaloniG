@@ -823,6 +823,29 @@ pool.query('SELECT 1').then(async () => {
   } catch (spErr: any) {
     console.error('Subscription plan schema check error:', spErr.message);
   }
+
+  // Self-healing: Cross-midnight support columns (migration 081)
+  try {
+    const cmCheck = await pool.query(`
+      SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'service_history' AND column_name = 'business_date') as exists
+    `);
+    if (!cmCheck.rows[0].exists) {
+      console.log('⚠ Missing cross-midnight columns. Adding...');
+      await pool.query(`ALTER TABLE stores ADD COLUMN IF NOT EXISTS close_day_offset INTEGER DEFAULT 0`);
+      await pool.query(`ALTER TABLE service_history ADD COLUMN IF NOT EXISTS business_date DATE`);
+      await pool.query(`ALTER TABLE employee_clock_records ADD COLUMN IF NOT EXISTS session_operation_date DATE`);
+      await pool.query(`ALTER TABLE store_daily_operations ADD COLUMN IF NOT EXISTS scheduled_close_at TIMESTAMPTZ`);
+      await pool.query(`ALTER TABLE store_daily_operations ADD COLUMN IF NOT EXISTS closes_next_day BOOLEAN DEFAULT FALSE`);
+      await pool.query(`CREATE INDEX IF NOT EXISTS idx_service_history_business_date ON service_history(business_date)`);
+      await pool.query(`CREATE INDEX IF NOT EXISTS idx_clock_records_session_op_date ON employee_clock_records(session_operation_date)`);
+      console.log('✓ Cross-midnight columns added');
+      // Backfill in background (non-blocking)
+      pool.query(`UPDATE service_history SET business_date = DATE(end_time AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata') WHERE business_date IS NULL AND end_time IS NOT NULL`).then(() => console.log('✓ Backfilled service_history.business_date')).catch(() => {});
+      pool.query(`UPDATE employee_clock_records SET session_operation_date = clock_date WHERE session_operation_date IS NULL AND clock_date IS NOT NULL`).then(() => console.log('✓ Backfilled clock_records.session_operation_date')).catch(() => {});
+    }
+  } catch (cmErr: any) {
+    console.error('Cross-midnight schema check error:', cmErr.message);
+  }
 }).catch((err) => {
   console.error('✗ Database connection failed:', err.message);
 });
@@ -5375,7 +5398,7 @@ app.get('/api/service-history', async (req, res) => {
       }
       params.push(date);
       params.push(btz);
-      conditions.push(`DATE(sh.end_time AT TIME ZONE 'UTC' AT TIME ZONE $${params.length}) = $${params.length - 1}::date`);
+      conditions.push(`COALESCE(sh.business_date, DATE(sh.end_time AT TIME ZONE 'UTC' AT TIME ZONE $${params.length})) = $${params.length - 1}::date`);
     }
 
     if (conditions.length > 0) {
@@ -5491,11 +5514,29 @@ app.post('/api/service-history', async (req, res) => {
     }
 
     const sessionId = `sess_${Date.now()}`;
+
+    // Get business_date from the active store session (cross-midnight support)
+    let businessDate = null;
+    try {
+      const activeOpRes = await pool.query(`
+        SELECT operation_date FROM store_daily_operations
+        WHERE store_id = $1 AND status = 'opened' AND opened_at IS NOT NULL AND closed_at IS NULL
+        ORDER BY operation_date DESC LIMIT 1
+      `, [storeId]);
+      if (activeOpRes.rows.length > 0) {
+        businessDate = activeOpRes.rows[0].operation_date;
+      } else {
+        // Fallback: use timezone-aware today
+        const btz = await timezoneService.getBusinessTimezone(storeId);
+        businessDate = await timezoneService.getBusinessDateForTimezone(btz);
+      }
+    } catch { /* fallback handled below */ }
+
     const result = await pool.query(
-      `INSERT INTO service_history (id, client_id, client_name, client_phone, client_email, services, start_time, end_time, total_amount, tip_amount, payment_method, session_type, store_id, employee_id, employee_name, split_payments, gst_skipped, discount_percentage, discount_amount_checkout, discount_reason_checkout, discount_applied_by, original_amount)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22)
+      `INSERT INTO service_history (id, client_id, client_name, client_phone, client_email, services, start_time, end_time, total_amount, tip_amount, payment_method, session_type, store_id, employee_id, employee_name, split_payments, gst_skipped, discount_percentage, discount_amount_checkout, discount_reason_checkout, discount_applied_by, original_amount, business_date)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23)
        RETURNING id`,
-      [sessionId, clientId, clientName, clientPhone, clientEmail, JSON.stringify(services), new Date(startTime), endTime ? new Date(endTime) : null, totalAmount, tipAmount || 0, paymentMethod, sessionType, storeId, employeeId, employeeName, splitPayments ? JSON.stringify(splitPayments) : null, gstSkipped || false, discountPercentage || 0, discountAmount || 0, discountReason || null, discountAppliedBy || null, discountAmount ? (totalAmount + discountAmount) : null]
+      [sessionId, clientId, clientName, clientPhone, clientEmail, JSON.stringify(services), new Date(startTime), endTime ? new Date(endTime) : null, totalAmount, tipAmount || 0, paymentMethod, sessionType, storeId, employeeId, employeeName, splitPayments ? JSON.stringify(splitPayments) : null, gstSkipped || false, discountPercentage || 0, discountAmount || 0, discountReason || null, discountAppliedBy || null, discountAmount ? (totalAmount + discountAmount) : null, businessDate]
     );
 
     // If appointmentId is provided, update the appointment status to completed
@@ -5703,7 +5744,7 @@ app.get('/api/dashboard/today-summary', async (req, res) => {
         ), 0)::numeric as online
       FROM service_history
       WHERE store_id IN (SELECT store_id FROM stores WHERE business_id = $1)
-        AND DATE(end_time AT TIME ZONE 'UTC' AT TIME ZONE $3) = $2::date
+        AND COALESCE(business_date, DATE(end_time AT TIME ZONE 'UTC' AT TIME ZONE $3)) = $2::date
         AND is_deleted = false
     `, [businessId, today, btz]);
 
@@ -5746,7 +5787,7 @@ app.get('/api/dashboard/today-summary', async (req, res) => {
                 ELSE 0
               END
             ) FROM service_history sh
-            WHERE sh.store_id = s.store_id AND DATE(sh.end_time AT TIME ZONE 'UTC' AT TIME ZONE $3) = $2::date AND sh.is_deleted = false
+            WHERE sh.store_id = s.store_id AND COALESCE(sh.business_date, DATE(sh.end_time AT TIME ZONE 'UTC' AT TIME ZONE $3)) = $2::date AND sh.is_deleted = false
           ), 0)::numeric as "cashSales",
           COALESCE((
             SELECT SUM(cr.amount) FROM cash_requests cr
@@ -6138,7 +6179,7 @@ app.get('/api/reports/staff-comparison', async (req, res) => {
          FROM service_history sh
          JOIN stores st ON sh.store_id = st.store_id
          WHERE st.business_id = $1 AND sh.status = 'completed'
-           AND DATE(sh.end_time AT TIME ZONE 'UTC' AT TIME ZONE $2) BETWEEN $3::date AND $4::date
+           AND COALESCE(sh.business_date, DATE(sh.end_time AT TIME ZONE 'UTC' AT TIME ZONE $2)) BETWEEN $3::date AND $4::date
            ${storeFilter}
          GROUP BY sh.employee_id
        ) rev ON rev.employee_id = s.staff_id
@@ -6258,7 +6299,7 @@ app.get('/api/reports/staff-salary-analysis', async (req, res) => {
       `SELECT COALESCE(SUM(total_amount), 0) as revenue
        FROM service_history sh JOIN stores st ON sh.store_id = st.store_id
        WHERE sh.employee_id = $1 AND st.business_id = $2 AND sh.status = 'completed'
-         AND DATE(sh.end_time AT TIME ZONE 'UTC' AT TIME ZONE $3) BETWEEN $4::date AND $5::date`,
+         AND COALESCE(sh.business_date, DATE(sh.end_time AT TIME ZONE 'UTC' AT TIME ZONE $3)) BETWEEN $4::date AND $5::date`,
       [staffId, businessId, btz, monthStart, today]
     );
     const monthToDateRevenue = parseFloat(mtdRes.rows[0]?.revenue || '0');
@@ -6279,7 +6320,7 @@ app.get('/api/reports/staff-salary-analysis', async (req, res) => {
       `SELECT COALESCE(SUM(total_amount), 0) as revenue
        FROM service_history sh JOIN stores st ON sh.store_id = st.store_id
        WHERE sh.employee_id = $1 AND st.business_id = $2 AND sh.status = 'completed'
-         AND DATE(sh.end_time AT TIME ZONE 'UTC' AT TIME ZONE $3) BETWEEN $4::date AND $5::date`,
+         AND COALESCE(sh.business_date, DATE(sh.end_time AT TIME ZONE 'UTC' AT TIME ZONE $3)) BETWEEN $4::date AND $5::date`,
       [staffId, businessId, btz, formatDate(prevStart), formatDate(prevEnd)]
     );
     const previousPeriodRevenue = parseFloat(prevRes.rows[0]?.revenue || '0');
@@ -10949,7 +10990,7 @@ app.get('/api/galla/dashboard', async (req, res) => {
           END
         ), 0) as total_cash
         FROM service_history
-        WHERE store_id = $1 AND DATE(end_time AT TIME ZONE 'UTC' AT TIME ZONE $3) = $2::date AND is_deleted = false
+        WHERE store_id = $1 AND COALESCE(business_date, DATE(end_time AT TIME ZONE 'UTC' AT TIME ZONE $3)) = $2::date AND is_deleted = false
       `, [storeId, today, btz]),
 
       // 3. Product sales cash
@@ -11358,14 +11399,20 @@ app.post('/api/store-operations/open', async (req, res) => {
     const businessId = bizResult.rows[0]?.business_id;
 
     // Check for stale unclosed records from previous days for this store
+    // Cross-midnight aware: a session is stale only if:
+    //   - operation_date < today AND no scheduled_close_at (old records), OR
+    //   - scheduled_close_at has passed (including grace period for cross-midnight)
     const staleCheck = await pool.query(`
-      SELECT operation_date, opened_at, opening_cash,
+      SELECT operation_date, opened_at, opening_cash, scheduled_close_at,
              COALESCE(actual_closing_balance, opening_cash) as "carryForwardCash"
       FROM store_daily_operations
       WHERE store_id = $1
-        AND operation_date < $2
         AND status = 'opened'
         AND closed_at IS NULL
+        AND (
+          (scheduled_close_at IS NULL AND operation_date < $2)
+          OR (scheduled_close_at IS NOT NULL AND scheduled_close_at < NOW() - INTERVAL '30 minutes')
+        )
       ORDER BY operation_date DESC
       LIMIT 1
     `, [storeId, today]);
@@ -11433,6 +11480,42 @@ app.post('/api/store-operations/open', async (req, res) => {
       'UPDATE stores SET last_opened_at = $1, last_opened_by = $2, operational_status = $3, updated_at = $1 WHERE store_id = $4',
       [now, openedByStaffId, 'open', storeId]
     );
+
+    // Phase 4: Set scheduled_close_at and closes_next_day for cross-midnight support
+    try {
+      const storeHoursResult = await pool.query(
+        'SELECT opening_time, closing_time, close_day_offset FROM stores WHERE store_id = $1',
+        [storeId]
+      );
+      const storeHours = storeHoursResult.rows[0];
+      if (storeHours?.closing_time) {
+        const [openH] = (storeHours.opening_time || '09:00:00').split(':').map(Number);
+        const [closeH, closeM] = storeHours.closing_time.split(':').map(Number);
+        // Auto-detect cross-midnight: closing_time < opening_time (e.g., 01:00 < 09:00)
+        const crossesMidnight = storeHours.close_day_offset === 1 || closeH < openH;
+
+        // Calculate scheduled close in IST, then store as UTC
+        const todayParts = today.split('-').map(Number);
+        let closeYear = todayParts[0], closeMonth = todayParts[1], closeDay = todayParts[2];
+        if (crossesMidnight) {
+          const nextDate = new Date(closeYear, closeMonth - 1, closeDay + 1);
+          closeYear = nextDate.getFullYear();
+          closeMonth = nextDate.getMonth() + 1;
+          closeDay = nextDate.getDate();
+        }
+        const scheduledCloseIST = `${closeYear}-${String(closeMonth).padStart(2, '0')}-${String(closeDay).padStart(2, '0')}T${String(closeH).padStart(2, '0')}:${String(closeM).padStart(2, '0')}:00+05:30`;
+        const scheduledCloseUTC = new Date(scheduledCloseIST);
+
+        await pool.query(`
+          UPDATE store_daily_operations
+          SET scheduled_close_at = $1, closes_next_day = $2
+          WHERE store_id = $3 AND operation_date = $4
+        `, [scheduledCloseUTC, crossesMidnight, storeId, today]);
+      }
+    } catch (schedErr) {
+      // Non-critical — don't fail the store open if this errors
+      console.error('Error setting scheduled_close_at:', schedErr);
+    }
 
     res.json({ success: true, message: 'Store opened successfully' });
   } catch (error) {
@@ -11865,7 +11948,7 @@ app.get('/api/store-operations/expected-balance/:storeId', async (req, res) => {
         END
       ), 0) as total_cash
       FROM service_history
-      WHERE store_id = $1 AND DATE(end_time AT TIME ZONE 'UTC' AT TIME ZONE $3) = $2::date AND is_deleted = false
+      WHERE store_id = $1 AND COALESCE(business_date, DATE(end_time AT TIME ZONE 'UTC' AT TIME ZONE $3)) = $2::date AND is_deleted = false
     `, [storeId, today, btz]);
 
     const todayCash = parseFloat(cashResult.rows[0]?.total_cash || 0);
@@ -17050,6 +17133,14 @@ app.post('/api/clock/in', writeLimiter, async (req, res) => {
       }
 
       // User already clocked out today, reset the record for a new shift
+      // Get active store session's operation_date for cross-midnight tracking
+      const activeSessionRes2 = await pool.query(`
+        SELECT operation_date FROM store_daily_operations
+        WHERE store_id = $1 AND status = 'opened' AND opened_at IS NOT NULL AND closed_at IS NULL
+        ORDER BY operation_date DESC LIMIT 1
+      `, [storeId]);
+      const sessionOpDate2 = activeSessionRes2.rows[0]?.operation_date || today;
+
       result = await pool.query(`
         UPDATE employee_clock_records
         SET
@@ -17068,7 +17159,8 @@ app.post('/api/clock/in', writeLimiter, async (req, res) => {
           status = 'clocked_in',
           actual_hours = NULL,
           break_hours = 0,
-          updated_at = $2
+          updated_at = $2,
+          session_operation_date = $8
         WHERE clock_id = $7
         RETURNING
           clock_id as "clockId",
@@ -17083,16 +17175,25 @@ app.post('/api/clock/in', writeLimiter, async (req, res) => {
         now,
         latitude || null, longitude || null, accuracy || null,
         method || 'app',
-        existing.clock_id
+        existing.clock_id,
+        sessionOpDate2
       ]);
     } else {
-      // Create new clock-in record
+      // Create new clock-in record (with session_operation_date from active store session)
+      // Get the active store session's operation_date for cross-midnight tracking
+      const activeSessionRes = await pool.query(`
+        SELECT operation_date FROM store_daily_operations
+        WHERE store_id = $1 AND status = 'opened' AND opened_at IS NOT NULL AND closed_at IS NULL
+        ORDER BY operation_date DESC LIMIT 1
+      `, [storeId]);
+      const sessionOpDate = activeSessionRes.rows[0]?.operation_date || today;
+
       result = await pool.query(`
         INSERT INTO employee_clock_records (
           staff_id, store_id, current_working_store_id, business_id, clock_date, clock_in_time,
           clock_in_gps_lat, clock_in_gps_lng, clock_in_gps_accuracy,
-          clock_in_method, status
-        ) VALUES ($1, $2, $2, $3, $4, $5, $6, $7, $8, $9, 'clocked_in')
+          clock_in_method, status, session_operation_date
+        ) VALUES ($1, $2, $2, $3, $4, $5, $6, $7, $8, $9, 'clocked_in', $10)
         RETURNING
           clock_id as "clockId",
           staff_id as "staffId",
@@ -17104,7 +17205,7 @@ app.post('/api/clock/in', writeLimiter, async (req, res) => {
       `, [
         staffId, storeId, businessId, today, now,
         latitude || null, longitude || null, accuracy || null,
-        method || 'app'
+        method || 'app', sessionOpDate
       ]);
     }
 
@@ -17175,8 +17276,10 @@ app.post('/api/clock/out', writeLimiter, async (req, res) => {
       : { today: new Date().toISOString().split('T')[0], now: new Date() };
 
     // Find active clock-in record
-    let whereClause = 'staff_id = $1 AND clock_date = $2 AND status = \'clocked_in\' AND clock_out_time IS NULL AND is_deleted = false';
-    let params: any[] = [staffId, today];
+    // Cross-midnight fix: don't filter by clock_date — employee may have clocked in
+    // on a previous date and still be working (e.g., clocked in Mar 18, clocking out 1 AM Mar 19)
+    let whereClause = 'staff_id = $1 AND status = \'clocked_in\' AND clock_out_time IS NULL AND is_deleted = false';
+    let params: any[] = [staffId];
 
     if (clockId && isValidUUID(clockId)) {
       whereClause = 'clock_id = $1 AND status = \'clocked_in\' AND clock_out_time IS NULL AND is_deleted = false';
@@ -17374,14 +17477,15 @@ app.post('/api/clock/switch-store', writeLimiter, async (req, res) => {
     const now = new Date().toISOString();
 
     // 1. Find active clock-in record
+    // Cross-midnight fix: don't filter by clock_date
     const clockResult = await pool.query(`
       SELECT clock_id, store_id, current_working_store_id, business_id, status
       FROM employee_clock_records
-      WHERE staff_id = $1 AND clock_date = $2 AND status = 'clocked_in' 
+      WHERE staff_id = $1 AND status = 'clocked_in'
         AND clock_out_time IS NULL AND is_deleted = false
       ORDER BY clock_in_time DESC
       LIMIT 1
-    `, [staffId, today]);
+    `, [staffId]);
 
     if (clockResult.rows.length === 0) {
       return sendBadRequest(res, 'No active clock-in record found. Please clock in first.');
@@ -17616,8 +17720,9 @@ app.patch('/api/clock/break', writeLimiter, async (req, res) => {
     const today = new Date().toISOString().split('T')[0];
 
     // Find active clock-in record
-    let whereClause = 'staff_id = $1 AND clock_date = $2 AND status = \'clocked_in\' AND clock_out_time IS NULL AND is_deleted = false';
-    let params: any[] = [staffId, today];
+    // Cross-midnight fix: don't filter by clock_date
+    let whereClause = 'staff_id = $1 AND status = \'clocked_in\' AND clock_out_time IS NULL AND is_deleted = false';
+    let params: any[] = [staffId];
 
     if (clockId && isValidUUID(clockId)) {
       whereClause = 'clock_id = $1 AND status = \'clocked_in\' AND clock_out_time IS NULL AND is_deleted = false';
@@ -18639,12 +18744,12 @@ app.get('/api/product-sales', async (req, res) => {
 
     if (startDate) {
       params.push(startDate);
-      query += ` AND DATE(ps.sale_date) >= $${params.length}`;
+      query += ` AND DATE(ps.sale_date AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata') >= $${params.length}::date`;
     }
 
     if (endDate) {
       params.push(endDate);
-      query += ` AND DATE(ps.sale_date) <= $${params.length}`;
+      query += ` AND DATE(ps.sale_date AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata') <= $${params.length}::date`;
     }
 
     query += ' ORDER BY ps.sale_date DESC';

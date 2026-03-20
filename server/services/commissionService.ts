@@ -84,8 +84,8 @@ export class CommissionService {
         AND is_deleted = false
         AND (staff_id = $1 OR staff_id IS NULL)
         AND (store_id = $2 OR store_id IS NULL)
-        AND effective_from <= CURRENT_DATE
-        AND (effective_to IS NULL OR effective_to >= CURRENT_DATE)
+        AND effective_from <= (NOW() AT TIME ZONE 'Asia/Kolkata')::date
+        AND (effective_to IS NULL OR effective_to >= (NOW() AT TIME ZONE 'Asia/Kolkata')::date)
       ORDER BY
         CASE WHEN staff_id = $1 THEN 1 ELSE 2 END,
         CASE WHEN store_id = $2 THEN 1 ELSE 2 END,
@@ -180,8 +180,8 @@ export class CommissionService {
       FROM service_history
       WHERE employee_id = $1
         AND store_id = $2
-        AND DATE(end_time AT TIME ZONE 'UTC' AT TIME ZONE $5) >= $3::date
-        AND DATE(end_time AT TIME ZONE 'UTC' AT TIME ZONE $5) <= $4::date
+        AND COALESCE(business_date, DATE(end_time AT TIME ZONE 'UTC' AT TIME ZONE $5)) >= $3::date
+        AND COALESCE(business_date, DATE(end_time AT TIME ZONE 'UTC' AT TIME ZONE $5)) <= $4::date
     `, [staffId, storeId, dateFrom, dateTo, timezone]);
     return parseFloat(result.rows[0]?.total) || 0;
   }
@@ -226,8 +226,8 @@ export class CommissionService {
       FROM service_history sh
       LEFT JOIN commission_entries ce ON ce.source_id = sh.id AND ce.source_type = 'service_history'
       WHERE sh.store_id = $1
-        AND DATE(sh.end_time AT TIME ZONE 'UTC' AT TIME ZONE $4) >= $2::date
-        AND DATE(sh.end_time AT TIME ZONE 'UTC' AT TIME ZONE $4) <= $3::date
+        AND COALESCE(sh.business_date, DATE(sh.end_time AT TIME ZONE 'UTC' AT TIME ZONE $4)) >= $2::date
+        AND COALESCE(sh.business_date, DATE(sh.end_time AT TIME ZONE 'UTC' AT TIME ZONE $4)) <= $3::date
         AND sh.employee_id IS NOT NULL
         AND ce.entry_id IS NULL
     `;

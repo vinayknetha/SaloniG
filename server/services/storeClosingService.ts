@@ -14,6 +14,7 @@ interface OpenStore {
   storeId: string;
   storeName: string;
   closingTime: string;
+  openingTime?: string;
   operationId: string;
   operationDate: string;
   closingReminderSentAt: Date | null;
@@ -95,11 +96,14 @@ export class StoreClosingService {
    */
   async getOpenStores(): Promise<OpenStore[]> {
     try {
+      // Find all currently open stores — includes today's sessions AND
+      // previous-day sessions that may still be open (cross-midnight)
       const result = await this.pool.query(`
         SELECT
           s.store_id as "storeId",
           s.store_name as "storeName",
           s.closing_time as "closingTime",
+          s.opening_time as "openingTime",
           sdo.operation_id as "operationId",
           sdo.operation_date as "operationDate",
           sdo.closing_reminder_sent_at as "closingReminderSentAt",
@@ -109,8 +113,9 @@ export class StoreClosingService {
           COALESCE(s.auto_close_after_minutes, 120) as "autoCloseAfterMinutes"
         FROM store_daily_operations sdo
         JOIN stores s ON s.store_id = sdo.store_id
-        WHERE sdo.operation_date = (NOW() AT TIME ZONE COALESCE(s.timezone, 'Asia/Kolkata'))::date
-          AND sdo.status = 'opened'
+        WHERE sdo.status = 'opened'
+          AND sdo.opened_at IS NOT NULL
+          AND sdo.closed_at IS NULL
           AND s.is_active = TRUE
           AND s.closing_time IS NOT NULL
       `);
@@ -138,7 +143,7 @@ export class StoreClosingService {
         JOIN staff s ON s.staff_id = ecr.staff_id
         JOIN users u ON s.user_id = u.user_id
         WHERE (ecr.store_id = $1 OR ecr.current_working_store_id = $1)
-          AND ecr.clock_date = CURRENT_DATE
+          AND ecr.status = 'clocked_in'
           AND ecr.clock_in_time IS NOT NULL
           AND ecr.clock_out_time IS NULL
           AND s.status = 'active'
@@ -179,13 +184,37 @@ export class StoreClosingService {
   }
 
   /**
-   * Parse time string to today's date object
+   * Calculate the closing datetime in UTC for a given operation date and closing time.
+   * Handles cross-midnight closes (e.g., closing_time = "01:00" means 1 AM next day).
+   * Always calculates in IST (Asia/Kolkata) and converts to UTC for comparison.
    */
-  private getClosingDateTime(operationDate: string, closingTime: string): Date {
-    const [hours, minutes] = closingTime.split(':').map(Number);
-    const date = new Date(operationDate);
-    date.setHours(hours, minutes, 0, 0);
-    return date;
+  private getClosingDateTime(operationDate: string, closingTime: string, openingTime?: string): Date {
+    const [closeHours, closeMinutes] = closingTime.split(':').map(Number);
+    const [openHours] = (openingTime || '09:00').split(':').map(Number);
+
+    // Detect cross-midnight: closing time is less than opening time (e.g., 01:00 < 09:00)
+    const crossesMidnight = closeHours < openHours;
+
+    // Parse operation_date as a date string (YYYY-MM-DD)
+    const dateStr = operationDate.split('T')[0]; // Handle both "2026-03-18" and "2026-03-18T..." formats
+    const [year, month, day] = dateStr.split('-').map(Number);
+
+    // Target date: same day if not crossing midnight, next day if crossing
+    let targetDay = day;
+    let targetMonth = month;
+    let targetYear = year;
+    if (crossesMidnight) {
+      // Move to next calendar day
+      const nextDate = new Date(year, month - 1, day + 1);
+      targetDay = nextDate.getDate();
+      targetMonth = nextDate.getMonth() + 1;
+      targetYear = nextDate.getFullYear();
+    }
+
+    // Build IST datetime string and convert to UTC
+    // IST = UTC + 5:30
+    const istDateStr = `${targetYear}-${String(targetMonth).padStart(2, '0')}-${String(targetDay).padStart(2, '0')}T${String(closeHours).padStart(2, '0')}:${String(closeMinutes).padStart(2, '0')}:00+05:30`;
+    return new Date(istDateStr);
   }
 
   /**
@@ -397,7 +426,7 @@ export class StoreClosingService {
 
       for (const store of openStores) {
         try {
-          const closingDateTime = this.getClosingDateTime(store.operationDate, store.closingTime);
+          const closingDateTime = this.getClosingDateTime(store.operationDate, store.closingTime, store.openingTime);
           const minutesToClose = (closingDateTime.getTime() - now.getTime()) / (1000 * 60);
           const minutesPastClose = -minutesToClose;
 
