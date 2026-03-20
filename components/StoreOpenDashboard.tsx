@@ -367,17 +367,22 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
           const liveStatus = storeStatuses[storeId];
           const useLiveData = isToday && liveStatus;
 
+          // Check if live status operation_date matches this day
+          // Prevents stale Mar 19 session from showing as Mar 20's data
+          const liveOpDate = liveStatus?.operationDate?.split('T')[0];
+          const liveMatchesThisDay = liveOpDate === dateStr;
+
           let status: 'open' | 'closed' | 'not_opened' | 'future' = 'not_opened';
           if (isFuture) {
             status = 'future';
-          } else if (useLiveData && liveStatus.isOpen) {
-            // Store is currently open - use live status (most accurate)
+          } else if (useLiveData && liveStatus.isOpen && liveMatchesThisDay) {
+            // Store is currently open AND the live session belongs to this day
             status = 'open';
           } else if (operation) {
             // Use history data (handles timezone mismatches between server and browser)
             status = operation.status === 'closed' ? 'closed' : 'open';
-          } else if (useLiveData) {
-            // No history record - fall back to live status
+          } else if (useLiveData && liveMatchesThisDay) {
+            // No history record - fall back to live status only if it matches this day
             if (liveStatus.alreadyClosedToday) {
               status = 'closed';
             } else {
@@ -385,8 +390,8 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
             }
           }
 
-          // Use live data only when store is currently open and no history record, otherwise prefer history
-          const useHistoryData = !!operation && !(useLiveData && liveStatus.isOpen);
+          // Use live data only when store is currently open for THIS day and no history record
+          const useHistoryData = !!operation && !(useLiveData && liveStatus.isOpen && liveMatchesThisDay);
 
           days.push({
             date: dateStr,
