@@ -372,18 +372,17 @@ export const CashManagement: React.FC<CashManagementProps> = ({
 
   // 2. Cash Requests (Advances) — filtered by selected date
   const viewRequests = useMemo(() => {
-    // PENDING requests show on any date; APPROVED/REJECTED filter by business date
-    // businessDate = operation_date of the store session when advance was processed
-    // Falls back to requestDate if no session match
+    // PENDING requests show on any date; APPROVED/REJECTED filter by date
+    // Use requestDate converted to IST date for matching
     let filtered = requests.filter((r: any) => {
       if (r.status === 'PENDING') return true;
-      if (r.businessDate) {
-        // Use server-provided business date (store session date when cash left drawer)
-        const bd = new Date(r.businessDate);
-        return isSameDay(bd, selectedDate);
-      }
-      // Fallback: use requestDate
-      return isSameDay(new Date(r.requestDate), selectedDate);
+      // Convert requestDate (unix ms) to IST date for proper day matching
+      const reqDate = new Date(r.requestDate);
+      // Shift to IST: add 5:30 to get IST from UTC
+      const istDate = new Date(reqDate.getTime() + (5.5 * 60 * 60 * 1000));
+      const istDay = new Date(istDate.getFullYear(), istDate.getMonth(), istDate.getDate());
+      const selDay = new Date(selectedDate.getFullYear(), selectedDate.getMonth(), selectedDate.getDate());
+      return istDay.getTime() === selDay.getTime();
     });
     if (showAggregate) return filtered.sort((a,b) => b.requestDate - a.requestDate);
 
@@ -592,8 +591,12 @@ export const CashManagement: React.FC<CashManagementProps> = ({
     viewRequests
       .filter((r: any) => {
         if (r.status !== 'APPROVED') return false;
-        if (r.businessDate) return isSameDay(new Date(r.businessDate), selectedDate);
-        return isSameDay(new Date(r.requestDate), selectedDate);
+        // Use requestDate in IST for matching (business session date)
+        const reqDate = new Date(r.requestDate);
+        const istDate = new Date(reqDate.getTime() + (5.5 * 60 * 60 * 1000));
+        const istDay = new Date(istDate.getFullYear(), istDate.getMonth(), istDate.getDate());
+        const selDay = new Date(selectedDate.getFullYear(), selectedDate.getMonth(), selectedDate.getDate());
+        return istDay.getTime() === selDay.getTime();
       })
       .forEach(req => {
         transactions.push({
