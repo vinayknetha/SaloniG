@@ -5805,8 +5805,12 @@ app.get('/api/dashboard/today-summary', async (req, res) => {
           ), 0)::numeric as "cashSales",
           COALESCE((
             SELECT SUM(cr.amount) FROM cash_requests cr
-            WHERE cr.store_id = s.store_id AND cr.status = 'APPROVED'
-              AND DATE(to_timestamp(cr.request_date / 1000) AT TIME ZONE 'UTC' AT TIME ZONE $3) = $2::date
+            LEFT JOIN store_daily_operations sdo2 ON sdo2.store_id = cr.store_id
+              AND sdo2.opened_at IS NOT NULL
+              AND to_timestamp(cr.processed_at / 1000) >= sdo2.opened_at
+              AND (sdo2.closed_at IS NULL OR to_timestamp(cr.processed_at / 1000) <= sdo2.closed_at)
+            WHERE cr.store_id = s.store_id AND cr.status = 'APPROVED' AND cr.processed_at IS NOT NULL
+              AND COALESCE(sdo2.operation_date, DATE(to_timestamp(cr.processed_at / 1000) AT TIME ZONE 'UTC' AT TIME ZONE $3)) = $2::date
           ), 0)::numeric as "advances",
           COALESCE((
             SELECT SUM(co.amount) FROM cash_ops co
@@ -7675,10 +7679,15 @@ app.get('/api/cash-requests', async (req, res) => {
                         cr.requester_role as "requesterRole", cr.store_id as "storeId", cr.amount, cr.reason,
                         cr.status, cr.request_date as "requestDate", cr.processed_at as "processedAt",
                         cr.processed_by as "processedBy",
-                        COALESCE(u1.display_name, u2.display_name) as "processedByName"
+                        COALESCE(u1.display_name, u2.display_name) as "processedByName",
+                        sdo.operation_date as "businessDate"
                  FROM cash_requests cr
                  LEFT JOIN users u1 ON cr.processed_by = u1.user_id
                  LEFT JOIN staff s ON cr.processed_by = s.staff_id
+                 LEFT JOIN store_daily_operations sdo ON sdo.store_id = cr.store_id
+                   AND sdo.opened_at IS NOT NULL
+                   AND to_timestamp(COALESCE(cr.processed_at, cr.request_date) / 1000) >= sdo.opened_at
+                   AND (sdo.closed_at IS NULL OR to_timestamp(COALESCE(cr.processed_at, cr.request_date) / 1000) <= sdo.closed_at)
                  LEFT JOIN users u2 ON s.user_id = u2.user_id`;
     const params: string[] = [];
     const conditions: string[] = [];
@@ -11052,13 +11061,17 @@ app.get('/api/galla/dashboard', async (req, res) => {
         ORDER BY created_at
       `, [storeId, today]),
 
-      // 6. Approved cash advances (timezone-aware)
+      // 6. Approved cash advances — use business date of session when approved
       pool.query(`
-        SELECT requester_name, amount, reason
-        FROM cash_requests
-        WHERE store_id = $1 AND status = 'APPROVED'
-          AND DATE(to_timestamp(request_date / 1000) AT TIME ZONE 'UTC' AT TIME ZONE $3) = $2::date
-        ORDER BY request_date
+        SELECT cr.requester_name, cr.amount, cr.reason
+        FROM cash_requests cr
+        LEFT JOIN store_daily_operations sdo ON sdo.store_id = cr.store_id
+          AND sdo.opened_at IS NOT NULL
+          AND to_timestamp(cr.processed_at / 1000) >= sdo.opened_at
+          AND (sdo.closed_at IS NULL OR to_timestamp(cr.processed_at / 1000) <= sdo.closed_at)
+        WHERE cr.store_id = $1 AND cr.status = 'APPROVED' AND cr.processed_at IS NOT NULL
+          AND COALESCE(sdo.operation_date, DATE(to_timestamp(cr.processed_at / 1000) AT TIME ZONE 'UTC' AT TIME ZONE $3)) = $2::date
+        ORDER BY cr.processed_at
       `, [storeId, today, btz]),
     ]);
 
@@ -11982,12 +11995,18 @@ app.get('/api/store-operations/expected-balance/:storeId', async (req, res) => {
 
     const todayCash = parseFloat(cashResult.rows[0]?.total_cash || 0);
 
-    // Get approved cash advances (outflow) — use processed_at (when cash left the drawer)
+    // Get approved cash advances (outflow)
+    // Use the business date of the store session when the advance was approved
+    // (cash left the drawer during that session, not when requested)
     const advancesResult = await pool.query(`
-      SELECT COALESCE(SUM(amount), 0) as total_advances
-      FROM cash_requests
-      WHERE store_id = $1 AND status = 'APPROVED'
-        AND DATE(to_timestamp(request_date / 1000) AT TIME ZONE 'UTC' AT TIME ZONE $3) = $2::date
+      SELECT COALESCE(SUM(cr.amount), 0) as total_advances
+      FROM cash_requests cr
+      LEFT JOIN store_daily_operations sdo ON sdo.store_id = cr.store_id
+        AND sdo.opened_at IS NOT NULL
+        AND to_timestamp(cr.processed_at / 1000) >= sdo.opened_at
+        AND (sdo.closed_at IS NULL OR to_timestamp(cr.processed_at / 1000) <= sdo.closed_at)
+      WHERE cr.store_id = $1 AND cr.status = 'APPROVED' AND cr.processed_at IS NOT NULL
+        AND COALESCE(sdo.operation_date, DATE(to_timestamp(cr.processed_at / 1000) AT TIME ZONE 'UTC' AT TIME ZONE $3)) = $2::date
     `, [storeId, today, btz]);
 
     const totalAdvances = parseFloat(advancesResult.rows[0]?.total_advances || 0);

@@ -372,11 +372,17 @@ export const CashManagement: React.FC<CashManagementProps> = ({
 
   // 2. Cash Requests (Advances) — filtered by selected date
   const viewRequests = useMemo(() => {
-    // PENDING requests show on any date; APPROVED/REJECTED filter by requestDate
-    // For cross-midnight: use requestDate (when advance was requested during the business session)
-    let filtered = requests.filter(r => {
+    // PENDING requests show on any date; APPROVED/REJECTED filter by business date
+    // businessDate = operation_date of the store session when advance was processed
+    // Falls back to requestDate if no session match
+    let filtered = requests.filter((r: any) => {
       if (r.status === 'PENDING') return true;
-      // Use requestDate for date matching (business session date)
+      if (r.businessDate) {
+        // Use server-provided business date (store session date when cash left drawer)
+        const bd = new Date(r.businessDate);
+        return isSameDay(bd, selectedDate);
+      }
+      // Fallback: use requestDate
       return isSameDay(new Date(r.requestDate), selectedDate);
     });
     if (showAggregate) return filtered.sort((a,b) => b.requestDate - a.requestDate);
@@ -584,7 +590,11 @@ export const CashManagement: React.FC<CashManagementProps> = ({
     
     // Add approved advances (outflow - money given to employee)
     viewRequests
-      .filter(r => r.status === 'APPROVED' && isSameDay(new Date(r.requestDate), selectedDate))
+      .filter((r: any) => {
+        if (r.status !== 'APPROVED') return false;
+        if (r.businessDate) return isSameDay(new Date(r.businessDate), selectedDate);
+        return isSameDay(new Date(r.requestDate), selectedDate);
+      })
       .forEach(req => {
         transactions.push({
           type: 'advance',
