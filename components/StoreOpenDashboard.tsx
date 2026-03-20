@@ -406,24 +406,31 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
           });
         }
 
-        // Detect cross-midnight sessions: if closedAt is on a different date than openedAt
+        // Detect cross-midnight sessions: only when closedAt is on a DIFFERENT date than openedAt
+        // AND the session was legitimately configured to cross midnight (not just left open/stale)
+        // Check store's configured hours to determine if cross-midnight is intentional
+        const liveStatusForCross = storeStatuses[storeId];
+        const storeClosingTime = (store.closingTime || liveStatusForCross?.closingTime || '')?.slice(0, 5) || '';
+        const storeOpeningTime = (store.openingTime || liveStatusForCross?.openingTime || '09:00')?.slice(0, 5) || '09:00';
+        const isConfiguredCrossMidnight = storeClosingTime && storeOpeningTime && storeClosingTime < storeOpeningTime;
+
         for (let j = 0; j < days.length; j++) {
           const day = days[j];
           if (day.openedAt && day.closedAt) {
             const openDate = new Date(day.openedAt).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
             const closeDate = new Date(day.closedAt).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
             if (openDate !== closeDate) {
-              // This session crosses midnight
+              // Closed on a different day — this is a genuine cross-midnight session
               day.crossesMidnight = true;
-              // Mark the next day as continued
               if (j + 1 < days.length && !days[j + 1].isFuture) {
                 days[j + 1].continuedFromPrev = true;
                 days[j + 1].prevDayClosingCash = day.closingCash;
                 days[j + 1].prevDayClosedAt = day.closedAt;
               }
             }
-          } else if (day.openedAt && !day.closedAt && day.status === 'open') {
-            // Currently open — check if we're past midnight from opening date
+          } else if (day.openedAt && !day.closedAt && day.status === 'open' && isConfiguredCrossMidnight) {
+            // Currently open AND store is configured to close after midnight
+            // Only show cross-midnight indicator if within the expected window
             const openDate = new Date(day.openedAt).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
             const nowDate = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
             if (openDate !== nowDate) {
@@ -433,6 +440,8 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
               }
             }
           }
+          // Note: unclosed sessions from previous days that are NOT configured for cross-midnight
+          // are simply shown as "Opened" (stale) — the normal stale handling applies
         }
 
         weekOps[storeId] = days;
