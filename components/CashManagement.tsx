@@ -579,7 +579,7 @@ export const CashManagement: React.FC<CashManagementProps> = ({
     
     // Add approved advances (outflow - money given to employee)
     viewRequests
-      .filter(r => r.status === 'APPROVED' && isSameDay(new Date(r.requestDate), selectedDate))
+      .filter(r => r.status === 'APPROVED' && isSameDay(new Date(r.processedAt || r.requestDate), selectedDate))
       .forEach(req => {
         transactions.push({
           type: 'advance',
