@@ -64,7 +64,15 @@ export const CashManagement: React.FC<CashManagementProps> = ({
   const { tz } = useTimezone();
   const [activeTab, setActiveTab] = useState<'overview' | 'advances' | 'expenses' | 'galla'>(initialTab || 'overview');
   const [selectedDate, setSelectedDate] = useState(new Date());
-  const [selectedStoreId, setSelectedStoreId] = useState<string | null>(initialTab ? (currentUser.storeId || null) : null);
+  const [selectedStoreId, setSelectedStoreId] = useState<string | null>(() => {
+    // Managers/ShopIncharge: always default to their assigned store
+    // Owners: default to store only if initialTab is set (otherwise show aggregate)
+    const role = currentUser.role?.toLowerCase() || '';
+    const roles = (currentUser.roles || []).map((r: string) => r.toLowerCase());
+    const isOwnerRole = role === 'owner' || roles.includes('owner');
+    if (!isOwnerRole && currentUser.storeId) return currentUser.storeId;
+    return initialTab ? (currentUser.storeId || null) : null;
+  });
   const [history, setHistory] = useState<ActiveSession[]>([]);
   const [openingBalance, setOpeningBalance] = useState<number>(0);
   const [storeOpeningBalances, setStoreOpeningBalances] = useState<Record<string, number>>({});
