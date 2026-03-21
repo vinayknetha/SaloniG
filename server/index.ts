@@ -6153,7 +6153,10 @@ app.get('/api/reports/staff-performance', async (req, res) => {
       walkInCount: row.walk_in_count || 0,
       bookingCount: row.booking_count || 0,
       servicesBreakdown: row.services_breakdown || [],
-      dailyData: row.daily_data || [],
+      dailyData: (row.daily_data || []).map((d: any) => ({
+        ...d,
+        displayDate: d.displayDate || (d.date ? new Date(d.date + 'T00:00:00').toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }) : ''),
+      })),
       attendanceSummary: row.attendance_summary || { daysPresent: 0, totalHours: 0, avgHoursPerDay: 0, lateCount: 0, onTimeCount: 0, earlyDepartureCount: 0 },
       recentSessions: row.recent_sessions || [],
     });
