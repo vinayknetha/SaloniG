@@ -3518,6 +3518,259 @@ app.post('/api/superadmin/store-ops/fix', writeLimiter, async (req, res) => {
   }
 });
 
+// Check for stale store session before clock-in
+app.get('/api/clock/pre-check', async (req, res) => {
+  try {
+    const { storeId } = req.query;
+    if (!storeId || !isValidUUID(storeId as string)) return sendBadRequest(res, 'storeId required');
+
+    const { today } = await timezoneService.getBusinessDateAndNow(storeId as string);
+
+    // Find stale unclosed sessions
+    const stale = await pool.query(`
+      SELECT sdo.operation_date, sdo.opened_at, sdo.opening_cash,
+             COALESCE(sdo.actual_closing_balance, sdo.opening_cash) as "carryForwardCash",
+             sdo.scheduled_close_at
+      FROM store_daily_operations sdo
+      WHERE sdo.store_id = $1
+        AND sdo.status = 'opened' AND sdo.closed_at IS NULL
+        AND sdo.operation_date < $2
+      ORDER BY sdo.operation_date DESC LIMIT 1
+    `, [storeId, today]);
+
+    if (stale.rows.length > 0) {
+      const s = stale.rows[0];
+      return res.json({
+        hasStaleSession: true,
+        staleDate: s.operation_date,
+        openedAt: s.opened_at,
+        carryForwardCash: Number(s.carryForwardCash || 0),
+        message: `Store was not closed on ${new Date(s.operation_date).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })}. Cash balance: ₹${Number(s.carryForwardCash || 0).toLocaleString('en-IN')}`
+      });
+    }
+
+    res.json({ hasStaleSession: false });
+  } catch (error) {
+    console.error('Error in clock pre-check:', error);
+    res.json({ hasStaleSession: false });
+  }
+});
+
+// Close stale session + open new one + clock in (combined flow)
+app.post('/api/clock/close-and-clockin', writeLimiter, async (req, res) => {
+  try {
+    const { staffId, storeId, closingCash, latitude, longitude, accuracy, method } = req.body;
+    if (!staffId || !storeId) return sendBadRequest(res, 'staffId and storeId required');
+
+    const { today, now } = await timezoneService.getBusinessDateAndNow(storeId);
+    const bizResult = await pool.query('SELECT business_id FROM stores WHERE store_id = $1', [storeId]);
+    const businessId = bizResult.rows[0]?.business_id;
+
+    // 1. Close all stale sessions
+    await pool.query(`
+      UPDATE store_daily_operations
+      SET status = 'closed',
+          closed_at = NOW(),
+          closing_cash = COALESCE($2, actual_closing_balance, opening_cash),
+          actual_closing_balance = COALESCE($2, actual_closing_balance, opening_cash),
+          auto_closed = true,
+          closing_notes = 'Closed by employee during next-day clock-in'
+      WHERE store_id = $1 AND status = 'opened' AND closed_at IS NULL AND operation_date < $3
+    `, [storeId, closingCash || null, today]);
+
+    // 2. Open new session for today (if not already open)
+    const existingToday = await pool.query(
+      'SELECT operation_date FROM store_daily_operations WHERE store_id = $1 AND operation_date = $2',
+      [storeId, today]
+    );
+    const openingCashAmount = closingCash || 0;
+
+    if (existingToday.rows.length === 0) {
+      await pool.query(`
+        INSERT INTO store_daily_operations (store_id, business_id, operation_date, opened_at, opening_cash, status, opening_responsibility_accepted)
+        VALUES ($1, $2, $3, $4, $5, 'opened', true)
+      `, [storeId, businessId, today, now, openingCashAmount]);
+    } else {
+      await pool.query(`
+        UPDATE store_daily_operations SET status = 'opened', opened_at = $1, opening_cash = $2, closed_at = NULL
+        WHERE store_id = $3 AND operation_date = $4
+      `, [now, openingCashAmount, storeId, today]);
+    }
+
+    // Update store status
+    await pool.query(`UPDATE stores SET operational_status = 'open', last_opened_at = $1 WHERE store_id = $2`, [now, storeId]);
+
+    // 3. Set scheduled_close_at for cross-midnight support
+    try {
+      const storeHours = await pool.query('SELECT opening_time, closing_time FROM stores WHERE store_id = $1', [storeId]);
+      const hours = storeHours.rows[0];
+      if (hours?.closing_time) {
+        const [openH] = (hours.opening_time || '09:00:00').split(':').map(Number);
+        const [closeH, closeM] = hours.closing_time.split(':').map(Number);
+        const crossesMidnight = closeH < openH;
+        const todayParts = today.split('-').map(Number);
+        let cY = todayParts[0], cM = todayParts[1], cD = todayParts[2];
+        if (crossesMidnight) { const nd = new Date(cY, cM-1, cD+1); cY = nd.getFullYear(); cM = nd.getMonth()+1; cD = nd.getDate(); }
+        const sclose = new Date(`${cY}-${String(cM).padStart(2,'0')}-${String(cD).padStart(2,'0')}T${String(closeH).padStart(2,'0')}:${String(closeM).padStart(2,'0')}:00+05:30`);
+        await pool.query('UPDATE store_daily_operations SET scheduled_close_at = $1, closes_next_day = $2 WHERE store_id = $3 AND operation_date = $4', [sclose, crossesMidnight, storeId, today]);
+      }
+    } catch {}
+
+    // 4. Now clock in the employee
+    const resolvedStoreId = await resolveStaffStore(staffId, storeId);
+    const openedByStaffId = await resolveStaffId(staffId);
+
+    // Get active session's operation_date
+    const sessionOpDate = today;
+
+    const clockResult = await pool.query(`
+      INSERT INTO employee_clock_records (
+        staff_id, store_id, current_working_store_id, business_id, clock_date, clock_in_time,
+        clock_in_gps_lat, clock_in_gps_lng, clock_in_gps_accuracy,
+        clock_in_method, status, session_operation_date
+      ) VALUES ($1, $2, $2, $3, $4, $5, $6, $7, $8, $9, 'clocked_in', $10)
+      ON CONFLICT (staff_id, clock_date, store_id) DO UPDATE SET
+        clock_in_time = $5, status = 'clocked_in', clock_out_time = NULL,
+        actual_hours = NULL, break_hours = 0, session_operation_date = $10
+      RETURNING clock_id as "clockId", staff_id as "staffId", store_id as "storeId",
+                clock_date as "clockDate", clock_in_time as "clockInTime", status
+    `, [staffId, resolvedStoreId, businessId, today, now,
+        latitude || null, longitude || null, accuracy || null,
+        method || 'app', sessionOpDate]);
+
+    sendSuccess(res, {
+      ...clockResult.rows[0],
+      storeOpened: true,
+      staleClosed: true,
+      message: 'Previous day closed, store opened, and clocked in successfully'
+    });
+  } catch (error) {
+    console.error('Error in close-and-clockin:', error);
+    sendInternalError(res, 'Failed to process clock-in');
+  }
+});
+
+// Owner Fix Tool: List stale stores + fix operations + reassign transactions
+app.get('/api/owner/stale-stores', async (req, res) => {
+  try {
+    const { businessId } = req.query;
+    if (!businessId) return sendBadRequest(res, 'businessId required');
+
+    const btz = await timezoneService.getBusinessTimezone(businessId as string);
+    const today = await timezoneService.getBusinessDateForTimezone(btz);
+
+    const staleStores = await pool.query(`
+      SELECT s.store_id as "storeId", s.store_name as "storeName",
+             sdo.operation_date as "operationDate",
+             sdo.opened_at as "openedAt",
+             sdo.opening_cash as "openingCash",
+             COALESCE(sdo.actual_closing_balance, sdo.opening_cash) as "carryForwardCash",
+             (SELECT COUNT(*) FROM service_history sh WHERE sh.store_id = s.store_id
+              AND sh.end_time >= sdo.opened_at AND sh.is_deleted = false) as "totalTransactions",
+             (SELECT COUNT(*) FROM service_history sh WHERE sh.store_id = s.store_id
+              AND DATE(sh.end_time AT TIME ZONE 'UTC' AT TIME ZONE $3) > sdo.operation_date::date
+              AND sh.end_time >= sdo.opened_at AND sh.is_deleted = false) as "transactionsOnWrongDate",
+             (SELECT COALESCE(SUM(sh.total_amount), 0) FROM service_history sh WHERE sh.store_id = s.store_id
+              AND sh.end_time >= sdo.opened_at AND sh.is_deleted = false) as "totalRevenue"
+      FROM store_daily_operations sdo
+      JOIN stores s ON s.store_id = sdo.store_id
+      WHERE s.business_id = $1
+        AND sdo.status = 'opened' AND sdo.closed_at IS NULL
+        AND sdo.operation_date < $2::date
+      ORDER BY sdo.operation_date
+    `, [businessId, today, btz]);
+
+    res.json({ staleStores: staleStores.rows, today });
+  } catch (error) {
+    console.error('Error fetching stale stores:', error);
+    sendInternalError(res, 'Failed to fetch stale stores');
+  }
+});
+
+// Owner Fix Tool: Close stale session + open new + reassign transactions
+app.post('/api/owner/fix-store-session', writeLimiter, async (req, res) => {
+  try {
+    const { storeId, closingTime, closingCash, openToday, openingCash, reassignTransactions } = req.body;
+    if (!storeId) return sendBadRequest(res, 'storeId required');
+
+    const btz = await timezoneService.getBusinessTimezone(storeId);
+    const today = await timezoneService.getBusinessDateForTimezone(btz);
+    const bizResult = await pool.query('SELECT business_id FROM stores WHERE store_id = $1', [storeId]);
+    const businessId = bizResult.rows[0]?.business_id;
+
+    const results: string[] = [];
+
+    // 1. Close stale sessions
+    const staleOps = await pool.query(`
+      SELECT operation_date, opening_cash FROM store_daily_operations
+      WHERE store_id = $1 AND status = 'opened' AND closed_at IS NULL AND operation_date < $2
+    `, [storeId, today]);
+
+    for (const op of staleOps.rows) {
+      const closeAt = closingTime ? new Date(closingTime) : new Date();
+      await pool.query(`
+        UPDATE store_daily_operations
+        SET status = 'closed', closed_at = $1, closing_cash = $2,
+            actual_closing_balance = $2, closing_notes = 'Owner fix: manually closed'
+        WHERE store_id = $3 AND operation_date = $4
+      `, [closeAt, closingCash || op.opening_cash, storeId, op.operation_date]);
+      results.push(`Closed ${new Date(op.operation_date).toISOString().split('T')[0]}`);
+    }
+
+    // 2. Reassign transactions if requested
+    if (reassignTransactions) {
+      // Move transactions from today (by IST end_time) to today's business_date
+      const moved = await pool.query(`
+        UPDATE service_history
+        SET business_date = DATE(end_time AT TIME ZONE 'UTC' AT TIME ZONE $3)
+        FROM stores s
+        WHERE service_history.store_id = $1
+          AND s.store_id = service_history.store_id
+          AND DATE(service_history.end_time AT TIME ZONE 'UTC' AT TIME ZONE $3) = $2::date
+          AND service_history.business_date != $2::date
+          AND service_history.is_deleted = false
+        RETURNING service_history.id
+      `, [storeId, today, btz]);
+      results.push(`Reassigned ${moved.rows.length} transactions to ${today}`);
+
+      // Also fix cash_ops
+      await pool.query(`
+        UPDATE cash_ops co SET date = $2::date
+        FROM store_daily_operations sdo
+        WHERE co.store_id = $1 AND sdo.store_id = co.store_id
+          AND sdo.opened_at IS NOT NULL
+          AND co.created_at >= sdo.opened_at AND (sdo.closed_at IS NULL OR co.created_at <= sdo.closed_at)
+          AND co.date != sdo.operation_date
+      `, [storeId, today]);
+    }
+
+    // 3. Open today if requested
+    if (openToday) {
+      const existing = await pool.query('SELECT operation_date FROM store_daily_operations WHERE store_id = $1 AND operation_date = $2', [storeId, today]);
+      if (existing.rows.length === 0) {
+        await pool.query(`
+          INSERT INTO store_daily_operations (store_id, business_id, operation_date, status, opened_at, opening_cash)
+          VALUES ($1, $2, $3, 'opened', NOW(), $4)
+        `, [storeId, businessId, today, openingCash || closingCash || 0]);
+      } else {
+        await pool.query(`
+          UPDATE store_daily_operations SET status = 'opened', opened_at = NOW(), opening_cash = $1, closed_at = NULL
+          WHERE store_id = $2 AND operation_date = $3
+        `, [openingCash || closingCash || 0, storeId, today]);
+      }
+      await pool.query(`UPDATE stores SET operational_status = 'open', last_opened_at = NOW() WHERE store_id = $1`, [storeId]);
+      results.push(`Opened ${today} with cash ₹${openingCash || closingCash || 0}`);
+    } else {
+      await pool.query(`UPDATE stores SET operational_status = 'closed' WHERE store_id = $1`, [storeId]);
+    }
+
+    res.json({ success: true, actions: results });
+  } catch (error) {
+    console.error('Error fixing store session:', error);
+    sendInternalError(res, 'Failed to fix store session');
+  }
+});
+
 // Start impersonation session
 app.post('/api/superadmin/impersonate', writeLimiter, async (req, res) => {
   try {
@@ -17403,7 +17656,20 @@ app.post('/api/clock/out', writeLimiter, async (req, res) => {
       // Don't fail the clock-out if tracking session update fails
     }
 
+    // Check if this was the last employee clocked in at this store
+    let isLastEmployee = false;
+    try {
+      const activeStoreId = row.currentWorkingStoreId || row.storeId;
+      const remainingStaff = await pool.query(`
+        SELECT COUNT(*) as remaining FROM employee_clock_records
+        WHERE (store_id = $1 OR current_working_store_id = $1)
+          AND status = 'clocked_in' AND clock_out_time IS NULL AND is_deleted = false
+      `, [activeStoreId]);
+      isLastEmployee = parseInt(remainingStaff.rows[0]?.remaining || '0') === 0;
+    } catch (e) { /* non-fatal */ }
+
     sendSuccess(res, {
+      isLastEmployee,
       clockId: row.clockId,
       staffId: row.staffId,
       storeId: row.storeId,

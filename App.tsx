@@ -15,6 +15,7 @@ import { PublicLandingPage } from './components/PublicLandingPage';
 import { FeaturesPage } from './components/FeaturesPage';
 import { PricingPage } from './components/PricingPage';
 import { SubscriptionPage } from './components/SubscriptionPage';
+import { StoreSessionFixer } from './components/StoreSessionFixer';
 import { StoreServicesDisplay } from './components/StoreServicesDisplay';
 import { AppointmentsDashboard } from './components/AppointmentsDashboard';
 import { StoreOpenDashboard } from './components/StoreOpenDashboard';
@@ -70,7 +71,7 @@ import { getDeviceFingerprint } from './src/utils/deviceFingerprint';
 import { hasSkippedPasscodeSetup, saveRecognizedUser, getRecognizedUser, clearRecognizedUser } from './src/utils/passcodePersistence';
 import type { ImpersonationState } from './src/utils/authPersistence';
 
-type ViewMode = 'dashboard' | 'history' | 'activity' | 'work' | 'stores' | 'staff' | 'cash' | 'cashAdvances' | 'storeExpenses' | 'appointments' | 'storeOpen' | 'superadmin' | 'settings' | 'liveTracking' | 'services' | 'servicesCatalog' | 'productsCatalog' | 'products' | 'profile' | 'help' | 'staffDailySummary' | 'paymentReport' | 'ownerDailyReport' | 'expensesReport' | 'staffAdvanceReport' | 'staffPerformanceReport' | 'clientDirectory' | 'vendorDirectory' | 'storeInsights' | 'staff-glance' | 'subscription';
+type ViewMode = 'dashboard' | 'history' | 'activity' | 'work' | 'stores' | 'staff' | 'cash' | 'cashAdvances' | 'storeExpenses' | 'appointments' | 'storeOpen' | 'superadmin' | 'settings' | 'liveTracking' | 'services' | 'servicesCatalog' | 'productsCatalog' | 'products' | 'profile' | 'help' | 'staffDailySummary' | 'paymentReport' | 'ownerDailyReport' | 'expensesReport' | 'staffAdvanceReport' | 'staffPerformanceReport' | 'clientDirectory' | 'vendorDirectory' | 'storeInsights' | 'staff-glance' | 'subscription' | 'storeFixer';
 type AppMode = 'landing' | 'staff' | 'client' | 'kiosk' | 'register' | 'features' | 'pricing';
 type AuthView = 'login' | 'forgot-password' | 'reset-password' | 'accept-invite' | 'signup';
 
@@ -1270,6 +1271,23 @@ const App: React.FC = () => {
       console.error('Failed to fetch store status:', error);
     }
 
+    // Check for stale store session (unclosed from previous day)
+    try {
+      const preCheckRes = await fetch(`/api/clock/pre-check?storeId=${employeeStoreId}`);
+      if (preCheckRes.ok) {
+        const preCheck = await preCheckRes.json();
+        if (preCheck.hasStaleSession) {
+          setShowStaleOnClockIn({
+            storeId: employeeStoreId,
+            staleDate: preCheck.staleDate,
+            carryForwardCash: preCheck.carryForwardCash,
+            message: preCheck.message,
+          });
+          return;
+        }
+      }
+    } catch (e) { /* continue with normal flow */ }
+
     // Check if store is open
     if (!isStoreOpen) {
       // Check if employee can open the store (first-to-arrive logic)
@@ -1453,6 +1471,11 @@ const App: React.FC = () => {
     return barber.stores.find(s => s.storeId === employeeStoreId || s.id === employeeStoreId);
   };
 
+  const [showStoreCloseOnClockOut, setShowStoreCloseOnClockOut] = useState(false);
+  const [clockOutClosingCash, setClockOutClosingCash] = useState('');
+  const [clockOutClosingResponsibility, setClockOutClosingResponsibility] = useState(false);
+  const [showStaleOnClockIn, setShowStaleOnClockIn] = useState<any>(null);
+
   const handleClockOut = () => {
     setShowClockOutModal(true);
   };
@@ -1497,6 +1520,15 @@ const App: React.FC = () => {
         const error = await response.json();
         toast.error('Clock Out Failed', error.message || 'Failed to clock out');
         return;
+      }
+
+      const clockOutData = await response.json();
+
+      // Check if this was the last employee — prompt to close store
+      if (clockOutData.data?.isLastEmployee) {
+        setShowStoreCloseOnClockOut(true);
+        setClockOutClosingCash('');
+        setClockOutClosingResponsibility(false);
       }
 
       // Also clear any active session (safety measure)
@@ -3186,6 +3218,11 @@ const App: React.FC = () => {
                userId={barber.currentUser?.id || ''}
                onBack={() => setViewMode('dashboard')}
              />
+        ) : viewMode === 'storeFixer' && isOwner ? (
+             <StoreSessionFixer
+               businessId={barber.currentUser?.businessId || ''}
+               onBack={() => setViewMode('dashboard')}
+             />
         ) : viewMode === 'liveTracking' && isOwner ? (
              <LiveTrackingMap
                 stores={barber.stores}
@@ -3979,6 +4016,147 @@ const App: React.FC = () => {
                 className="flex-1 py-3 px-4 bg-orange-600 hover:bg-orange-500 text-white font-bold rounded-xl transition-colors shadow-lg"
               >
                 Yes
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Stale Session Prompt — shown when employee tries to clock in with unclosed prev-day session */}
+      {showStaleOnClockIn && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="bg-slate-900 w-full max-w-sm rounded-3xl shadow-2xl border border-amber-500/30 p-6 animate-in zoom-in-95 duration-200">
+            <div className="text-center mb-6">
+              <div className="w-16 h-16 bg-amber-500/10 rounded-full flex items-center justify-center mx-auto mb-4">
+                <Clock className="w-8 h-8 text-amber-400" />
+              </div>
+              <h3 className="text-xl font-bold text-white mb-2">Previous Day Not Closed</h3>
+              <p className="text-slate-400 text-sm">{showStaleOnClockIn.message}</p>
+            </div>
+            <div className="bg-slate-800/50 rounded-xl p-4 mb-4 border border-slate-700">
+              <div className="flex justify-between items-center">
+                <span className="text-slate-400 text-sm">Carry-forward cash</span>
+                <span className="text-amber-400 font-bold text-lg">₹{(showStaleOnClockIn.carryForwardCash || 0).toLocaleString('en-IN')}</span>
+              </div>
+            </div>
+            <div className="flex gap-3">
+              <button
+                onClick={() => setShowStaleOnClockIn(null)}
+                className="flex-1 py-3 px-4 bg-slate-800 hover:bg-slate-700 text-white font-bold rounded-xl transition-colors border border-slate-700"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={async () => {
+                  try {
+                    const staffId = barber.currentUser?.staffId || barber.currentUser?.id;
+                    const res = await fetch('/api/clock/close-and-clockin', {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({
+                        staffId,
+                        storeId: showStaleOnClockIn.storeId,
+                        closingCash: showStaleOnClockIn.carryForwardCash,
+                        method: 'app',
+                      })
+                    });
+                    if (res.ok) {
+                      const data = await res.json();
+                      toast.success('Clocked In', 'Previous day closed and you are now clocked in');
+                      setBarber(prev => ({
+                        ...prev,
+                        status: BarberStatus.ACTIVE,
+                        shiftStartTime: Date.now(),
+                        activeClockId: data.data?.clockId,
+                      }));
+                      setStoreOpenStatus(prev => ({ ...prev, [showStaleOnClockIn.storeId]: true }));
+                    } else {
+                      const err = await res.json();
+                      toast.error('Failed', err.message || 'Could not process clock-in');
+                    }
+                  } catch (e) {
+                    toast.error('Error', 'Failed to process. Please try again.');
+                  }
+                  setShowStaleOnClockIn(null);
+                }}
+                className="flex-1 py-3 px-4 bg-amber-600 hover:bg-amber-500 text-white font-bold rounded-xl transition-colors shadow-lg"
+              >
+                Close & Clock In
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Store Close Prompt — shown after last employee clocks out */}
+      {showStoreCloseOnClockOut && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="bg-slate-900 w-full max-w-sm rounded-3xl shadow-2xl border border-slate-700 p-6 animate-in zoom-in-95 duration-200">
+            <div className="text-center mb-6">
+              <div className="w-16 h-16 bg-amber-500/10 rounded-full flex items-center justify-center mx-auto mb-4">
+                <DoorOpen className="w-8 h-8 text-amber-400" />
+              </div>
+              <h3 className="text-xl font-bold text-white mb-2">You're the last one!</h3>
+              <p className="text-slate-400 text-sm">No other employees are clocked in. Would you like to close the store?</p>
+            </div>
+            <div className="space-y-3 mb-6">
+              <div>
+                <label className="text-xs text-slate-500 uppercase font-bold block mb-1">Closing Cash (₹)</label>
+                <input
+                  type="number"
+                  value={clockOutClosingCash}
+                  onChange={(e) => setClockOutClosingCash(e.target.value)}
+                  placeholder="Enter drawer cash amount"
+                  className="w-full bg-slate-800 border border-slate-600 focus:border-indigo-500 rounded-xl py-3 px-4 outline-none text-white text-lg"
+                />
+              </div>
+              <label className="flex items-start gap-3 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={clockOutClosingResponsibility}
+                  onChange={(e) => setClockOutClosingResponsibility(e.target.checked)}
+                  className="mt-1 rounded"
+                />
+                <span className="text-sm text-slate-300">I take responsibility for the closing cash amount and confirm the store is ready to close</span>
+              </label>
+            </div>
+            <div className="flex gap-3">
+              <button
+                onClick={() => setShowStoreCloseOnClockOut(false)}
+                className="flex-1 py-3 px-4 bg-slate-800 hover:bg-slate-700 text-white font-bold rounded-xl transition-colors border border-slate-700"
+              >
+                Skip
+              </button>
+              <button
+                onClick={async () => {
+                  if (!clockOutClosingResponsibility) {
+                    toast.error('Please accept responsibility', 'Check the responsibility box to close the store');
+                    return;
+                  }
+                  try {
+                    const storeId = barber.currentUser?.storeId;
+                    if (storeId) {
+                      await fetch('/api/store-operations/close', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                          storeId,
+                          closedBy: barber.currentUser?.staffId || barber.currentUser?.id,
+                          closingCash: clockOutClosingCash ? parseFloat(clockOutClosingCash) : 0,
+                          forceClose: true,
+                        })
+                      });
+                      toast.success('Store Closed', 'Store has been closed for the day');
+                    }
+                  } catch (e) {
+                    console.error('Failed to close store:', e);
+                  }
+                  setShowStoreCloseOnClockOut(false);
+                }}
+                disabled={!clockOutClosingResponsibility}
+                className="flex-1 py-3 px-4 bg-amber-600 hover:bg-amber-500 disabled:bg-slate-700 disabled:text-slate-500 text-white font-bold rounded-xl transition-colors shadow-lg"
+              >
+                Close Store
               </button>
             </div>
           </div>

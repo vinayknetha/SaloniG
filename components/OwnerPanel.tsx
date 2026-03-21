@@ -23,6 +23,7 @@ import {
   Truck,
   Lightbulb,
   ScanEye,
+  Wrench,
 } from 'lucide-react';
 import { Employee, Store } from '../types';
 
@@ -299,6 +300,18 @@ export const OwnerPanel: React.FC<OwnerPanelProps> = ({
       borderColor: 'border-cyan-500/30',
       hoverBorder: 'hover:border-cyan-400/60',
       view: 'appointments',
+    },
+    {
+      id: 'storeFixer',
+      label: 'Fix Sessions',
+      description: 'Fix unclosed stores',
+      icon: Wrench,
+      color: 'from-red-600 to-red-700',
+      iconBg: 'bg-red-500/20',
+      iconColor: 'text-red-400',
+      borderColor: 'border-red-500/30',
+      hoverBorder: 'hover:border-red-400/60',
+      view: 'storeFixer',
     },
     {
       id: 'subscription',
