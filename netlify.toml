@@ -1,0 +1,26 @@
+[build]
+  command = "npm run build"
+  publish = "dist/client"
+
+[build.environment]
+  NODE_VERSION = "20"
+
+# Proxy API calls to Azure backend
+[[redirects]]
+  from = "/api/*"
+  to = "https://salonig-qa-api.azurewebsites.net/api/:splat"
+  status = 200
+  force = true
+
+# Proxy upload files to Azure backend
+[[redirects]]
+  from = "/uploads/*"
+  to = "https://salonig-qa-api.azurewebsites.net/uploads/:splat"
+  status = 200
+  force = true
+
+# SPA fallback — must be last
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200

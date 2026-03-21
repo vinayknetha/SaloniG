@@ -90,14 +90,23 @@ UPDATE services SET category_id = 'ca100008-0000-0000-0000-000000000008'
 WHERE category_id IS NULL;
 
 -- ============================================================================
--- 5. SEED COMPREHENSIVE SERVICE CATALOG
+-- 5. SEED COMPREHENSIVE SERVICE CATALOG (only if business entity exists)
 -- ============================================================================
+DO $seed$
+DECLARE
+    v_biz UUID := 'b1000001-0000-0000-0000-000000000001';
+BEGIN
+IF NOT EXISTS (SELECT 1 FROM business_entities WHERE business_id = v_biz) THEN
+    RAISE NOTICE 'Business entity not found — skipping service seed data';
+    RETURN;
+END IF;
+
 -- Clear existing store_services links first (foreign key constraint)
 DELETE FROM store_services WHERE service_id IN (
-    SELECT service_id FROM services WHERE business_id = 'b1000001-0000-0000-0000-000000000001'
+    SELECT service_id FROM services WHERE business_id = v_biz
 );
 -- Clear existing services and re-seed with proper categories
-DELETE FROM services WHERE business_id = 'b1000001-0000-0000-0000-000000000001';
+DELETE FROM services WHERE business_id = v_biz;
 
 INSERT INTO services (service_id, business_id, category_id, service_code, service_name, service_description, base_price, member_price, duration_minutes, gender_applicable, status)
 VALUES
@@ -171,6 +180,8 @@ INSERT INTO store_services (store_id, service_id, is_available, display_order)
 SELECT '51000002-0000-0000-0000-000000000002', service_id, TRUE, display_order
 FROM services WHERE business_id = 'b1000001-0000-0000-0000-000000000001'
 ON CONFLICT DO NOTHING;
+
+END $seed$;
 
 -- Create indexes
 CREATE INDEX IF NOT EXISTS idx_service_categories_business ON service_categories(business_id);

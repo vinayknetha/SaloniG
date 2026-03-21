@@ -8,7 +8,7 @@
 UPDATE stores s
 SET
     manager_id = st.user_id,
-    manager_name = COALESCE(st.full_name, u.display_name, CONCAT(u.first_name, ' ', COALESCE(u.last_name, ''))),
+    manager_name = COALESCE(u.display_name, CONCAT(u.first_name, ' ', COALESCE(u.last_name, ''))),
     updated_at = CURRENT_TIMESTAMP
 FROM staff st
 JOIN users u ON u.user_id = st.user_id
@@ -24,7 +24,7 @@ WHERE
 UPDATE stores s
 SET
     manager_id = st.user_id,
-    manager_name = COALESCE(st.full_name, u.display_name, CONCAT(u.first_name, ' ', COALESCE(u.last_name, ''))),
+    manager_name = COALESCE(u.display_name, CONCAT(u.first_name, ' ', COALESCE(u.last_name, ''))),
     updated_at = CURRENT_TIMESTAMP
 FROM staff st
 JOIN users u ON u.user_id = st.user_id
