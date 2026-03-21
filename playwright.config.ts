@@ -9,10 +9,12 @@ export default defineConfig({
   reporter: [['list'], ['html', { open: 'never' }]],
 
   use: {
-    baseURL: 'http://localhost:5000',
+    baseURL: process.env.E2E_BASE_URL || 'http://localhost:5000',
     screenshot: 'only-on-failure',
     trace: 'retain-on-failure',
+    actionTimeout: 10000,
   },
+  timeout: 60000,
 
   projects: [
     {
