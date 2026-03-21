@@ -36,11 +36,18 @@ jobs:
           cp package.json deploy/
           cp package-lock.json deploy/
           cd deploy && npm ci --omit=dev
-          zip -r ../deploy.zip .
+          zip -r ${{ github.workspace }}/deploy.zip .
+
+      - name: Azure Login
+        uses: azure/login@v2
+        with:
+          creds: ${{ secrets.AZURE_CREDENTIALS }}
 
       - name: Deploy to Azure Web App
-        uses: azure/webapps-deploy@v3
-        with:
-          app-name: salonig-qa-api
-          publish-profile: ${{ secrets.AZURE_WEBAPP_PUBLISH_PROFILE }}
-          package: deploy.zip
+        run: |
+          az webapp deploy \
+            --resource-group salonig-qa-rg \
+            --name salonig-qa-api \
+            --src-path deploy.zip \
+            --type zip \
+            --async false
