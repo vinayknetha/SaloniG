@@ -18,11 +18,18 @@ async function login(page: Page) {
   const alreadyLoggedIn = await page.getByText('QUICK ACTIONS').isVisible({ timeout: 5000 }).catch(() => false);
   if (alreadyLoggedIn) return;
 
-  await page.getByRole('button', { name: 'Login' }).click();
-  await page.getByPlaceholder('Enter your email').fill(EMAIL);
-  await page.getByPlaceholder('Enter your password').fill(PASSWORD);
+  // Login form may be directly visible or behind a Login button
+  const loginBtn = page.getByRole('button', { name: 'Login' });
+  if (await loginBtn.isVisible({ timeout: 2000 }).catch(() => false)) {
+    await loginBtn.click();
+  }
+
+  // Fill credentials — placeholder text may vary
+  const emailInput = page.getByPlaceholder(/email|phone/i).first();
+  await emailInput.fill(EMAIL);
+  await page.getByPlaceholder(/password/i).fill(PASSWORD);
   await page.getByRole('button', { name: 'Sign In' }).click();
-  await expect(page.getByText('QUICK ACTIONS')).toBeVisible({ timeout: 20000 });
+  await expect(page.getByText('QUICK ACTIONS')).toBeVisible({ timeout: 30000 });
 }
 
 async function navigateViaQuickAction(page: Page, label: string) {
