@@ -144,7 +144,7 @@ test.describe('Page Smoke Tests', () => {
 
   test('Staff Performance page loads without errors', async ({ page }) => {
     await navigateViaQuickAction(page, 'Staff Performance');
-    await expect(page.getByText('Staff Performance')).toBeVisible({ timeout: 10000 });
+    await expect(page.getByRole('heading', { name: 'Staff Performance' })).toBeVisible({ timeout: 10000 });
     await assertNoError(page, 'Staff Performance');
 
     // Click on first staff member to load detail view
@@ -234,7 +234,7 @@ test.describe('Page Smoke Tests', () => {
     await page.waitForTimeout(3000);
     await assertNoError(page, 'Settings');
     // Verify tabs render
-    await expect(page.getByText('Notifications')).toBeVisible({ timeout: 3000 });
+    await expect(page.getByText('Notifications', { exact: true }).first()).toBeVisible({ timeout: 3000 });
   });
 
   test('Navigate through date ranges on Daily Report', async ({ page }) => {
