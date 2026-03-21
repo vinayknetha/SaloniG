@@ -1,4 +1,4 @@
-name: Deploy Frontend to Netlify (QA)
+name: Deploy Frontend to Netlify
 
 on:
   push:
@@ -8,6 +8,17 @@ on:
 jobs:
   build-and-deploy:
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - env: qa
+            site_id: 773d2c84-6120-45b7-82fc-4767c8fa3572
+            api_url: https://salonig-qa-api.azurewebsites.net
+          - env: dev
+            site_id: 99783706-ee3c-4262-a59d-551478fc55b2
+            api_url: https://salonig-dev-api.azurewebsites.net
+
+    name: Deploy (${{ matrix.env }})
 
     steps:
       - uses: actions/checkout@v4
@@ -26,6 +37,14 @@ jobs:
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
 
+      - name: Write _redirects for ${{ matrix.env }}
+        run: |
+          cat > dist/client/_redirects << REDIRECTS
+          /api/*  ${{ matrix.api_url }}/api/:splat  200
+          /uploads/*  ${{ matrix.api_url }}/uploads/:splat  200
+          /*  /index.html  200
+          REDIRECTS
+
       - name: Deploy to Netlify
         uses: nwtgck/actions-netlify@v3
         with:
@@ -33,4 +52,4 @@ jobs:
           production-deploy: true
         env:
           NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
-          NETLIFY_SITE_ID: 773d2c84-6120-45b7-82fc-4767c8fa3572
+          NETLIFY_SITE_ID: ${{ matrix.site_id }}
