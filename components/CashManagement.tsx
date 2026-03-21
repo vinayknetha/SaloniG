@@ -373,17 +373,14 @@ export const CashManagement: React.FC<CashManagementProps> = ({
   // 2. Cash Requests (Advances) — filtered by selected date
   const viewRequests = useMemo(() => {
     // PENDING requests show on any date; APPROVED/REJECTED use hybrid date matching
-    // Hybrid: use server businessDate (from store session JOIN) if available, fallback to IST request_date
+    // Hybrid: use server businessDate (from store session JOIN) if available, fallback to requestDate
     let filtered = requests.filter((r: any) => {
       if (r.status === 'PENDING') return true;
       if (r.businessDate) {
         return isSameDay(new Date(r.businessDate), selectedDate);
       }
-      // Fallback: convert requestDate (unix ms) to IST date
-      const istDate = new Date(new Date(r.requestDate).getTime() + (5.5 * 60 * 60 * 1000));
-      const istDay = new Date(istDate.getFullYear(), istDate.getMonth(), istDate.getDate());
-      const selDay = new Date(selectedDate.getFullYear(), selectedDate.getMonth(), selectedDate.getDate());
-      return istDay.getTime() === selDay.getTime();
+      // Fallback: use requestDate directly (browser local timezone handles IST)
+      return isSameDay(new Date(r.requestDate), selectedDate);
     });
     if (showAggregate) return filtered.sort((a,b) => b.requestDate - a.requestDate);
 
@@ -592,12 +589,8 @@ export const CashManagement: React.FC<CashManagementProps> = ({
     viewRequests
       .filter((r: any) => {
         if (r.status !== 'APPROVED') return false;
-        // Hybrid: session business date or fallback to IST request_date
         if (r.businessDate) return isSameDay(new Date(r.businessDate), selectedDate);
-        const istDate = new Date(new Date(r.requestDate).getTime() + (5.5 * 60 * 60 * 1000));
-        const istDay = new Date(istDate.getFullYear(), istDate.getMonth(), istDate.getDate());
-        const selDay = new Date(selectedDate.getFullYear(), selectedDate.getMonth(), selectedDate.getDate());
-        return istDay.getTime() === selDay.getTime();
+        return isSameDay(new Date(r.requestDate), selectedDate);
       })
       .forEach(req => {
         transactions.push({
