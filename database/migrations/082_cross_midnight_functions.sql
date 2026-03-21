@@ -1,6 +1,12 @@
 -- Migration 082: Update report functions for cross-midnight business_date support
 -- Uses COALESCE(sh.business_date, DATE(sh.end_time AT TIME ZONE ...)) pattern
 
+-- Drop existing functions first (return types changed)
+DROP FUNCTION IF EXISTS get_staff_daily_summary(UUID, UUID, DATE, TEXT);
+DROP FUNCTION IF EXISTS get_owner_daily_report(UUID, DATE, UUID, TEXT);
+DROP FUNCTION IF EXISTS get_payment_report(UUID, DATE, DATE, UUID, TEXT);
+DROP FUNCTION IF EXISTS get_staff_performance_report(UUID, UUID, DATE, DATE, UUID, TEXT);
+
 -- Update get_staff_daily_summary to use business_date
 CREATE OR REPLACE FUNCTION get_staff_daily_summary(
   p_employee_id UUID,
