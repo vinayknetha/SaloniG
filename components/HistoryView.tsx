@@ -88,7 +88,10 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ history: localHistory,
     };
 
     fetchData();
-  }, [employeeId, businessId, storeId, selectedDate, localHistory]);
+  // Note: localHistory intentionally excluded from deps — it's only a fallback for failed fetches
+  // and including it causes infinite refetch loops since array references change each render
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [employeeId, businessId, storeId, selectedDate]);
 
   // Fetch stores for receipt modal
   useEffect(() => {
