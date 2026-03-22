@@ -9418,6 +9418,43 @@ app.put('/api/cash-ops/:id', async (req, res) => {
   }
 });
 
+// Delete a cash operation (owner only, current business day)
+app.delete('/api/cash-ops/:id', writeLimiter, async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { businessId } = req.query;
+
+    const current = await pool.query('SELECT id, date, store_id FROM cash_ops WHERE id = $1', [id]);
+    if (current.rows.length === 0) return sendNotFound(res, 'Cash operation');
+
+    // Check date is editable (most recent business day)
+    if (businessId) {
+      let btz = 'Asia/Kolkata';
+      try { btz = await timezoneService.getBusinessTimezone(businessId as string); } catch {}
+      const todayBiz = await timezoneService.getBusinessDateForTimezone(btz);
+      const todaySess = await pool.query(
+        `SELECT operation_date FROM store_daily_operations sdo JOIN stores s ON s.store_id = sdo.store_id WHERE s.business_id = $1 AND sdo.operation_date = $2::date LIMIT 1`,
+        [businessId, todayBiz]
+      );
+      let allowedDate = todayBiz;
+      if (todaySess.rows.length === 0) {
+        const lastSess = await pool.query(`SELECT MAX(sdo.operation_date) as d FROM store_daily_operations sdo JOIN stores s ON s.store_id = sdo.store_id WHERE s.business_id = $1`, [businessId]);
+        allowedDate = lastSess.rows[0]?.d ? new Date(lastSess.rows[0].d).toISOString().split('T')[0] : todayBiz;
+      }
+      const opDate = new Date(current.rows[0].date).toISOString().split('T')[0];
+      if (opDate !== allowedDate) {
+        return sendBadRequest(res, 'Cannot delete past expenses');
+      }
+    }
+
+    await pool.query('DELETE FROM cash_ops WHERE id = $1', [id]);
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Error deleting cash operation:', error);
+    sendInternalError(res, 'Failed to delete cash operation');
+  }
+});
+
 app.get('/api/users', async (req, res) => {
   try {
     const { businessId } = req.query;

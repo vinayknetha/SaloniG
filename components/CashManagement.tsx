@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { ActiveSession, Employee, Store, PaymentMethod, CashRequest, CashOp, ExpenseCategory } from '../types';
 import { formatCurrency } from '../constants';
 import { isSameDay } from '../utils/date';
-import { Banknote, Calendar, ChevronLeft, ChevronRight, TrendingUp, TrendingDown, Wallet, Building2, User, ArrowRight, HandCoins, ArrowDownCircle, ArrowUpCircle, Plus, Check, X, AlertCircle, Lock, Eye, Clock, Loader2, CreditCard, Smartphone, Search, ChevronDown, ChevronUp, BookOpen, Minus, Grid2X2, Columns3, ArrowLeft, Edit2 } from 'lucide-react';
+import { Banknote, Calendar, ChevronLeft, ChevronRight, TrendingUp, TrendingDown, Wallet, Building2, User, ArrowRight, HandCoins, ArrowDownCircle, ArrowUpCircle, Plus, Check, X, AlertCircle, Lock, Eye, Clock, Loader2, CreditCard, Smartphone, Search, ChevronDown, ChevronUp, BookOpen, Minus, Grid2X2, Columns3, ArrowLeft, Edit2, Trash2 } from 'lucide-react';
 import { useToast } from '../src/contexts';
 import { useRoleBasedFiltering } from '../src/hooks/useRoleBasedFiltering';
 import { useTimezone } from '../src/hooks';
@@ -148,6 +148,20 @@ export const CashManagement: React.FC<CashManagementProps> = ({
 
   // Edit expense modal state
   const [editingOp, setEditingOp] = useState<CashOp | null>(null);
+  const [deletingOpId, setDeletingOpId] = useState<string | null>(null);
+
+  // Check if selected date is the most recent editable business day
+  const isEditableDate = useMemo(() => {
+    // Find the most recent operation_date for comparison
+    const todayStr = `${selectedDate.getFullYear()}-${String(selectedDate.getMonth()+1).padStart(2,'0')}-${String(selectedDate.getDate()).padStart(2,'0')}`;
+    const now = new Date();
+    const nowStr = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`;
+    // Allow editing today or yesterday (most recent business day heuristic)
+    const yesterday = new Date(now);
+    yesterday.setDate(yesterday.getDate() - 1);
+    const yesterdayStr = `${yesterday.getFullYear()}-${String(yesterday.getMonth()+1).padStart(2,'0')}-${String(yesterday.getDate()).padStart(2,'0')}`;
+    return todayStr === nowStr || todayStr === yesterdayStr;
+  }, [selectedDate]);
   const [editForm, setEditForm] = useState({ categoryId: '', subCategoryId: '', description: '' });
   const [editSaving, setEditSaving] = useState(false);
   const [expenseCategories, setExpenseCategories] = useState<ExpenseCategory[]>([]);
@@ -1832,21 +1846,32 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                )}
                <div className="mt-auto pt-1 text-xs text-slate-500 flex justify-between items-center">
                   <span>{t('expenses.by')}: {op.performedBy}</span>
-                  {isOwner && onEditOp && (
-                     <button
-                        onClick={() => {
-                           setEditingOp(op);
-                           setEditForm({
-                              categoryId: op.categoryId || '',
-                              subCategoryId: op.subCategoryId || '',
-                              description: op.description || ''
-                           });
-                        }}
-                        className="text-slate-500 hover:text-indigo-400 transition-colors p-1"
-                        title="Edit expense"
-                     >
-                        <Edit2 className="w-3.5 h-3.5" />
-                     </button>
+                  {isOwner && isEditableDate && (
+                     <div className="flex items-center gap-1">
+                        {onEditOp && (
+                           <button
+                              onClick={() => {
+                                 setEditingOp(op);
+                                 setEditForm({
+                                    categoryId: op.categoryId || '',
+                                    subCategoryId: op.subCategoryId || '',
+                                    description: op.description || ''
+                                 });
+                              }}
+                              className="text-slate-500 hover:text-indigo-400 transition-colors p-1"
+                              title="Edit expense"
+                           >
+                              <Edit2 className="w-3.5 h-3.5" />
+                           </button>
+                        )}
+                        <button
+                           onClick={() => setDeletingOpId(op.id)}
+                           className="text-slate-500 hover:text-red-400 transition-colors p-1"
+                           title="Delete expense"
+                        >
+                           <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                     </div>
                   )}
                </div>
             </div>
@@ -2593,6 +2618,43 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                    Save Changes
                 </button>
              </form>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Expense Confirmation */}
+      {deletingOpId && (
+        <div className="fixed inset-0 z-[80] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm">
+          <div className="bg-slate-900 w-full max-w-sm rounded-2xl shadow-2xl border border-red-500/30 p-6">
+            <div className="text-center mb-5">
+              <div className="w-14 h-14 bg-red-500/10 rounded-full flex items-center justify-center mx-auto mb-3">
+                <Trash2 className="w-7 h-7 text-red-400" />
+              </div>
+              <h3 className="text-lg font-bold text-white">Delete Expense?</h3>
+              <p className="text-slate-400 text-sm mt-1">This expense will be permanently removed.</p>
+            </div>
+            <div className="flex gap-3">
+              <button onClick={() => setDeletingOpId(null)}
+                className="flex-1 py-2.5 bg-slate-800 hover:bg-slate-700 text-white font-bold rounded-xl border border-slate-700">Cancel</button>
+              <button
+                onClick={async () => {
+                  try {
+                    const res = await fetch(`/api/cash-ops/${deletingOpId}?businessId=${currentUser?.businessId}`, { method: 'DELETE' });
+                    if (res.ok) {
+                      toast.success('Deleted', 'Expense has been removed');
+                      // Refresh data
+                      window.location.reload();
+                    } else {
+                      const data = await res.json();
+                      toast.error('Error', data.message || 'Cannot delete this expense');
+                    }
+                  } catch { toast.error('Error', 'Failed to delete'); }
+                  setDeletingOpId(null);
+                }}
+                className="flex-1 py-2.5 bg-red-600 hover:bg-red-500 text-white font-bold rounded-xl flex items-center justify-center gap-2">
+                <Trash2 className="w-4 h-4" /> Delete
+              </button>
+            </div>
           </div>
         </div>
       )}
