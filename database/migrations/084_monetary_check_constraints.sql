@@ -8,11 +8,6 @@ ALTER TABLE service_history ADD CONSTRAINT chk_sh_tip_amount CHECK (tip_amount >
 
 -- store_daily_operations
 ALTER TABLE store_daily_operations ADD CONSTRAINT chk_sdo_opening_cash CHECK (opening_cash >= 0);
-ALTER TABLE store_daily_operations ADD CONSTRAINT chk_sdo_total_sales_cash CHECK (total_sales_cash >= 0);
-ALTER TABLE store_daily_operations ADD CONSTRAINT chk_sdo_total_sales_card CHECK (total_sales_card >= 0);
-ALTER TABLE store_daily_operations ADD CONSTRAINT chk_sdo_total_sales_upi CHECK (total_sales_upi >= 0);
-ALTER TABLE store_daily_operations ADD CONSTRAINT chk_sdo_total_tips_cash CHECK (total_tips_cash >= 0);
-ALTER TABLE store_daily_operations ADD CONSTRAINT chk_sdo_total_expenses CHECK (total_expenses >= 0);
 
 -- galla_daily_records
 ALTER TABLE galla_daily_records ADD CONSTRAINT chk_gdr_opening_cash CHECK (opening_cash >= 0);
