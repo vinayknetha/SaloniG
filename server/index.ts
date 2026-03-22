@@ -21308,7 +21308,10 @@ app.listen(port, '0.0.0.0', () => {
 
   // Initialize cron jobs
   // Run every minute to check store closing status
+  let closingCronRunning = false;
   cron.schedule('* * * * *', async () => {
+    if (closingCronRunning) return;
+    closingCronRunning = true;
     try {
       const result = await storeClosingService.processClosingReminders();
       if (result.staffRemindersSent > 0 || result.ownerRemindersSent > 0 || result.autoClosed > 0) {
@@ -21316,15 +21319,22 @@ app.listen(port, '0.0.0.0', () => {
       }
     } catch (error) {
       console.error('[Store Closing Cron] Error:', error);
+    } finally {
+      closingCronRunning = false;
     }
   });
 
   // Run every minute to process scheduled notifications
+  let notifCronRunning = false;
   cron.schedule('* * * * *', async () => {
+    if (notifCronRunning) return;
+    notifCronRunning = true;
     try {
       await notificationService.processScheduledNotifications();
     } catch (error) {
       console.error('[Scheduled Notifications Cron] Error:', error);
+    } finally {
+      notifCronRunning = false;
     }
   });
 
