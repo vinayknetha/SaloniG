@@ -100,6 +100,8 @@
 | 1.1 | Update `get_expenses_report()` to include sub-category breakdown | TODO | Group by category → sub-category |
 | 1.2 | Add endpoint: `GET /api/reports/expenses/by-category/:categoryId` | TODO | Returns sub-categories + transactions |
 | 1.3 | Add endpoint: `GET /api/reports/expenses/transactions` | TODO | Filter by category, sub-category, date range |
+| 1.4 | Add `categoryId` filter to expenses report endpoint | TODO | Filter by specific expense category |
+| 1.5 | Use `business_date` (from store session) for date filtering | TODO | Cross-midnight aware — expenses at 1 AM show under previous business day |
 
 ### Phase 2: UI — View Toggle + Miller Diagram
 > Add hierarchy view alongside existing list view
@@ -107,6 +109,7 @@
 | # | Task | Status | Notes |
 |---|------|--------|-------|
 | 2.1 | Add view toggle: List / Hierarchy | TODO | Top-right toggle buttons |
+| 2.0 | Add Category filter dropdown | TODO | All Categories or specific, persists across views |
 | 2.2 | Column 1: Categories with amounts and percentages | TODO | Sorted by amount DESC |
 | 2.3 | Column 2: Sub-categories (appears on category click) | TODO | With individual amounts |
 | 2.4 | Column 3: Transactions (appears on sub-category click) | TODO | Date, amount, store, recorded by, description |
@@ -179,10 +182,16 @@ Response:
 
 ## 6. UI Components
 
-### View Toggle
+### Filter Bar
 ```
-[📋 List] [🗂️ Hierarchy]    Date: [This Month ▾]    Store: [All ▾]
+[📋 List] [🗂️ Hierarchy]    Date: [This Month ▾]    Store: [All ▾]    Category: [All ▾]
 ```
+
+**Filters:**
+- **Date**: Today, Yesterday, This Week, This Month, Custom range — uses `business_date` (not calendar date) for cross-midnight accuracy
+- **Store**: All Stores or specific store
+- **Category**: All Categories or specific category (filters all 3 columns)
+- Filters persist across view toggle (list ↔ hierarchy)
 
 ### Category Card (Column 1)
 ```
