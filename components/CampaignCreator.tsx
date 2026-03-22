@@ -42,10 +42,15 @@ const AUDIENCE_TYPES = [
   { id: 'birthday_month', label: 'Birthday This Month', desc: 'Customers with birthday this month' },
 ];
 
-const PLACEHOLDERS = [
-  { tag: '{Customer Name}', label: 'Customer Name', defaultValue: 'Priya' },
+// Auto-filled per recipient (not editable by user)
+const AUTO_PLACEHOLDERS = [
+  { tag: '{Customer Name}', label: 'Customer Name', desc: 'Auto-filled per recipient' },
+  { tag: '{Reward Points}', label: 'Reward Points', desc: 'Auto-filled from loyalty points' },
+];
+
+// Editable by user (campaign-level values)
+const EDITABLE_PLACEHOLDERS = [
   { tag: '{Business Name}', label: 'Business Name', defaultValue: 'Like Me Salon' },
-  { tag: '{Reward Points}', label: 'Reward Points', defaultValue: '150' },
   { tag: '{Offer Expiry Date}', label: 'Offer Expiry Date', defaultValue: 'March 31, 2026' },
   { tag: '{Festival Name}', label: 'Festival Name', defaultValue: 'Diwali' },
   { tag: '{Discount Value}', label: 'Discount Value (%)', defaultValue: '20' },
@@ -55,6 +60,8 @@ const PLACEHOLDERS = [
   { tag: '{Phone Number}', label: 'Phone Number', defaultValue: '9876543210' },
   { tag: '{Location Address}', label: 'Location Address', defaultValue: 'MG Road, Bangalore' },
 ];
+
+const ALL_PLACEHOLDERS = [...AUTO_PLACEHOLDERS, ...EDITABLE_PLACEHOLDERS];
 
 const CHANNELS = [
   { id: 'sms', label: 'SMS', icon: MessageSquare },
@@ -94,9 +101,18 @@ export const CampaignCreator: React.FC<CampaignCreatorProps> = ({ businessId, on
   // Placeholder values (editable for preview + actual send)
   const [placeholderValues, setPlaceholderValues] = useState<Record<string, string>>(() => {
     const vals: Record<string, string> = {};
-    PLACEHOLDERS.forEach(p => { vals[p.tag] = p.defaultValue; });
+    EDITABLE_PLACEHOLDERS.forEach(p => { vals[p.tag] = p.defaultValue; });
     return vals;
   });
+
+  // Render message with real values (for preview), keeping auto-filled tags as-is
+  const renderPreview = (msg: string) => {
+    let result = msg;
+    EDITABLE_PLACEHOLDERS.forEach(p => {
+      result = result.replace(new RegExp(p.tag.replace(/[{}]/g, '\\$&'), 'g'), placeholderValues[p.tag] || p.defaultValue);
+    });
+    return result;
+  };
   const [scheduledDate, setScheduledDate] = useState('');
   const [scheduledTime, setScheduledTime] = useState('10:00');
 
@@ -282,10 +298,24 @@ export const CampaignCreator: React.FC<CampaignCreatorProps> = ({ businessId, on
               className="w-full bg-slate-800 border border-slate-600 focus:border-indigo-500 rounded-xl py-3 px-4 outline-none text-white text-sm resize-none" />
             <p className="text-xs text-slate-600 mt-1">{messageContent.length} characters</p>
           </div>
+          {/* Auto-filled placeholders (per recipient — not editable) */}
           <div>
-            <label className="text-xs text-slate-500 uppercase font-bold block mb-2">Placeholders — click to insert, edit values for preview</label>
+            <label className="text-xs text-slate-500 uppercase font-bold block mb-2">Auto-filled per recipient (click to insert)</label>
+            <div className="flex flex-wrap gap-1.5">
+              {AUTO_PLACEHOLDERS.map(p => (
+                <button key={p.tag} onClick={() => insertPlaceholder(p.tag)}
+                  className="px-3 py-1.5 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 text-xs font-bold rounded-lg border border-emerald-500/30 transition-colors">
+                  + {p.label} <span className="text-emerald-600 ml-1">auto</span>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Editable placeholders (campaign-level values) */}
+          <div>
+            <label className="text-xs text-slate-500 uppercase font-bold block mb-2">Campaign Values — click to insert, edit values</label>
             <div className="space-y-1.5">
-              {PLACEHOLDERS.map(p => (
+              {EDITABLE_PLACEHOLDERS.map(p => (
                 <div key={p.tag} className="flex items-center gap-2">
                   <button onClick={() => insertPlaceholder(p.tag)}
                     className="shrink-0 px-2.5 py-1.5 bg-slate-800 hover:bg-indigo-600 text-slate-300 hover:text-white text-xs font-bold rounded-lg border border-slate-700 hover:border-indigo-500 transition-colors min-w-[140px] text-left">
@@ -301,6 +331,15 @@ export const CampaignCreator: React.FC<CampaignCreatorProps> = ({ businessId, on
               ))}
             </div>
           </div>
+
+          {/* Live Preview */}
+          <div>
+            <label className="text-xs text-slate-500 uppercase font-bold block mb-2">Live Preview</label>
+            <div className="bg-slate-800 rounded-xl p-4 text-sm text-slate-200 whitespace-pre-wrap border border-slate-700">
+              {renderPreview(messageContent) || <span className="text-slate-600 italic">Start typing your message above...</span>}
+            </div>
+          </div>
+
           <div>
             <label className="text-xs text-slate-500 uppercase font-bold block mb-1">CTA Button Text</label>
             <input value={ctaText} onChange={e => setCtaText(e.target.value)}
@@ -458,10 +497,7 @@ export const CampaignCreator: React.FC<CampaignCreatorProps> = ({ businessId, on
             <div className="p-4 bg-slate-800/30">
               <p className="text-xs text-slate-500 uppercase font-bold mb-2">Message Preview</p>
               <div className="bg-slate-800 rounded-xl p-4 text-sm text-slate-200 whitespace-pre-wrap">
-                {PLACEHOLDERS.reduce(
-                  (msg, p) => msg.replace(new RegExp(p.tag.replace(/[{}]/g, '\\$&'), 'g'), placeholderValues[p.tag] || p.defaultValue),
-                  messageContent
-                )}
+                {renderPreview(messageContent)}
               </div>
               {ctaText && (
                 <div className="mt-3">
