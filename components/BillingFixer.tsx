@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { ArrowLeft, Search, Loader2, Pencil, X, Check, Ban, Banknote, Smartphone, CreditCard, Globe, Clock } from 'lucide-react';
+import { ArrowLeft, Search, Loader2, Pencil, X, Check, Ban, Banknote, Smartphone, CreditCard, Globe, Clock, ChevronLeft, ChevronRight, CalendarDays, History, ArrowRight } from 'lucide-react';
 
 interface BillingFixerProps {
   businessId: string;
@@ -42,6 +42,10 @@ export const BillingFixer: React.FC<BillingFixerProps> = ({ businessId, stores, 
   const [editingBill, setEditingBill] = useState<Bill | null>(null);
   const [voidingBill, setVoidingBill] = useState<Bill | null>(null);
   const [saving, setSaving] = useState(false);
+  const [selectedDate, setSelectedDate] = useState<Date>(new Date());
+  const [auditBill, setAuditBill] = useState<Bill | null>(null);
+  const [auditLog, setAuditLog] = useState<any[]>([]);
+  const [auditLoading, setAuditLoading] = useState(false);
 
   // Edit form
   const [editPayment, setEditPayment] = useState('');
@@ -52,11 +56,14 @@ export const BillingFixer: React.FC<BillingFixerProps> = ({ businessId, stores, 
   const [editReason, setEditReason] = useState('');
   const [voidReason, setVoidReason] = useState('');
 
+  const formatDateStr = (d: Date) => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+  const isToday = (d: Date) => formatDateStr(d) === formatDateStr(new Date());
+
   const fetchBills = useCallback(async () => {
     if (!businessId) return;
     setLoading(true);
     try {
-      const params = new URLSearchParams({ businessId });
+      const params = new URLSearchParams({ businessId, date: formatDateStr(selectedDate) });
       if (storeFilter) params.set('storeId', storeFilter);
       if (searchQuery) params.set('search', searchQuery);
       const res = await fetch(`/api/billing/search?${params}`);
@@ -67,7 +74,25 @@ export const BillingFixer: React.FC<BillingFixerProps> = ({ businessId, stores, 
       }
     } catch {}
     setLoading(false);
-  }, [businessId, storeFilter, searchQuery]);
+  }, [businessId, storeFilter, searchQuery, selectedDate]);
+
+  const fetchAuditLog = async (billId: string) => {
+    setAuditLoading(true);
+    try {
+      const res = await fetch(`/api/billing/${billId}/audit`);
+      if (res.ok) setAuditLog(await res.json());
+    } catch {}
+    setAuditLoading(false);
+  };
+
+  const goDay = (offset: number) => {
+    setSelectedDate(prev => {
+      const d = new Date(prev);
+      d.setDate(d.getDate() + offset);
+      if (d > new Date()) return prev;
+      return d;
+    });
+  };
 
   useEffect(() => { fetchBills(); }, [fetchBills]);
 
@@ -141,10 +166,25 @@ export const BillingFixer: React.FC<BillingFixerProps> = ({ businessId, stores, 
         <button onClick={onBack} className="p-2 bg-slate-800 hover:bg-slate-700 rounded-xl border border-slate-700 text-slate-400 hover:text-white transition-colors">
           <ArrowLeft className="w-5 h-5" />
         </button>
-        <div>
+        <div className="flex-1">
           <h1 className="text-xl font-black text-white">Fix Billing</h1>
           <p className="text-slate-400 text-sm">Edit bills for {bdDisplay}</p>
         </div>
+      </div>
+
+      {/* Date Picker */}
+      <div className="flex items-center justify-center bg-slate-800/50 border border-slate-700 rounded-xl p-2">
+        <button onClick={() => goDay(-1)} className="p-2 rounded-lg hover:bg-slate-700 text-slate-400 hover:text-white transition-colors">
+          <ChevronLeft className="w-5 h-5" />
+        </button>
+        <div className="flex items-center gap-2 px-4 min-w-[200px] justify-center text-sm font-bold text-slate-200">
+          <CalendarDays className="w-4 h-4 text-amber-400" />
+          {isToday(selectedDate) ? 'Today' : selectedDate.toLocaleDateString('en-IN', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}
+          {isToday(selectedDate) && <span className="text-[10px] bg-amber-500/20 text-amber-400 px-1.5 py-0.5 rounded font-bold">TODAY</span>}
+        </div>
+        <button onClick={() => goDay(1)} disabled={isToday(selectedDate)} className={`p-2 rounded-lg transition-colors ${isToday(selectedDate) ? 'text-slate-600 cursor-not-allowed' : 'hover:bg-slate-700 text-slate-400 hover:text-white'}`}>
+          <ChevronRight className="w-5 h-5" />
+        </button>
       </div>
 
       {/* Filters */}
@@ -204,10 +244,16 @@ export const BillingFixer: React.FC<BillingFixerProps> = ({ businessId, stores, 
                       </span>
                     </div>
                   </div>
-                  <div className="flex items-center gap-2 ml-3">
+                  <div className="flex items-center gap-1.5 ml-3">
                     <span className="text-lg font-black text-white">{formatINR(bill.totalAmount)}</span>
+                    <button onClick={() => { setAuditBill(bill); fetchAuditLog(bill.id); }}
+                      className="p-2 bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white rounded-lg border border-slate-700 transition-colors"
+                      title="Change History">
+                      <History className="w-3.5 h-3.5" />
+                    </button>
                     <button onClick={() => openEdit(bill)}
-                      className="p-2 bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-400 rounded-lg border border-indigo-500/20 transition-colors">
+                      className="p-2 bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-400 rounded-lg border border-indigo-500/20 transition-colors"
+                      title="Edit Bill">
                       <Pencil className="w-3.5 h-3.5" />
                     </button>
                   </div>
@@ -304,6 +350,97 @@ export const BillingFixer: React.FC<BillingFixerProps> = ({ businessId, stores, 
                 className="flex-1 py-2.5 bg-indigo-600 hover:bg-indigo-500 disabled:bg-slate-700 text-white font-bold rounded-xl flex items-center justify-center gap-2">
                 {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />} Save Changes
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Audit Log Modal */}
+      {auditBill && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm">
+          <div className="bg-slate-900 w-full max-w-lg rounded-2xl shadow-2xl border border-slate-700 overflow-hidden">
+            <div className="p-4 border-b border-slate-800 flex items-center justify-between">
+              <div>
+                <h3 className="font-bold text-white">Change History</h3>
+                <p className="text-xs text-slate-500">{auditBill.clientName} — {formatINR(auditBill.totalAmount)}</p>
+              </div>
+              <button onClick={() => { setAuditBill(null); setAuditLog([]); }} className="p-1 text-slate-400 hover:text-white"><X className="w-5 h-5" /></button>
+            </div>
+            <div className="max-h-[60vh] overflow-y-auto">
+              {auditLoading ? (
+                <div className="flex items-center justify-center py-12"><Loader2 className="w-6 h-6 text-indigo-500 animate-spin" /></div>
+              ) : auditLog.length === 0 ? (
+                <div className="text-center py-12">
+                  <Check className="w-8 h-8 text-emerald-500 mx-auto mb-2" />
+                  <p className="text-slate-400 text-sm">No changes — original bill</p>
+                </div>
+              ) : (
+                <div className="divide-y divide-slate-800">
+                  {auditLog.map((entry: any, i: number) => {
+                    const before = typeof entry.before === 'string' ? JSON.parse(entry.before) : entry.before;
+                    const after = typeof entry.after === 'string' ? JSON.parse(entry.after) : entry.after;
+                    const changedAt = new Date(entry.changedAt);
+
+                    // Calculate diffs
+                    const diffs: { field: string; from: string; to: string }[] = [];
+                    if (before && after) {
+                      if (before.payment_method !== after.payment_method) {
+                        diffs.push({ field: 'Payment', from: before.payment_method, to: after.payment_method });
+                      }
+                      if (String(before.total_amount) !== String(after.total_amount)) {
+                        diffs.push({ field: 'Amount', from: `₹${before.total_amount}`, to: `₹${after.total_amount}` });
+                      }
+                      if (String(before.tip_amount) !== String(after.tip_amount)) {
+                        diffs.push({ field: 'Tip', from: `₹${before.tip_amount}`, to: `₹${after.tip_amount}` });
+                      }
+                      if (before.client_name !== after.client_name) {
+                        diffs.push({ field: 'Client', from: before.client_name, to: after.client_name });
+                      }
+                      if (JSON.stringify(before.split_payments) !== JSON.stringify(after.split_payments)) {
+                        diffs.push({ field: 'Split Payments', from: JSON.stringify(before.split_payments), to: JSON.stringify(after.split_payments) });
+                      }
+                      if (before.status !== after.status) {
+                        diffs.push({ field: 'Status', from: before.status, to: after.status });
+                      }
+                    }
+
+                    return (
+                      <div key={entry.id || i} className="p-4">
+                        <div className="flex items-center justify-between mb-2">
+                          <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
+                            entry.actionType === 'voided' ? 'bg-red-500/20 text-red-400' : 'bg-amber-500/20 text-amber-400'
+                          }`}>
+                            {entry.actionType === 'voided' ? 'Voided' : 'Edited'}
+                          </span>
+                          <span className="text-[10px] text-slate-500">
+                            {changedAt.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })} {changedAt.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true })}
+                          </span>
+                        </div>
+
+                        {/* Delta/Diff */}
+                        {diffs.length > 0 && (
+                          <div className="space-y-1.5 mb-2">
+                            {diffs.map((d, j) => (
+                              <div key={j} className="flex items-center gap-2 text-xs">
+                                <span className="text-slate-500 w-20 shrink-0">{d.field}</span>
+                                <span className="text-red-400 line-through bg-red-500/10 px-1.5 py-0.5 rounded">{d.from || '—'}</span>
+                                <ArrowRight className="w-3 h-3 text-slate-600 shrink-0" />
+                                <span className="text-emerald-400 bg-emerald-500/10 px-1.5 py-0.5 rounded">{d.to || '—'}</span>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+
+                        {/* Reason + Who */}
+                        <div className="flex items-center gap-2 text-[10px] text-slate-500">
+                          <span>By: {entry.changedBy}</span>
+                          {entry.reason && <span>· Reason: <span className="text-slate-400">{entry.reason}</span></span>}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           </div>
         </div>

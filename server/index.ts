@@ -4049,6 +4049,28 @@ app.post('/api/billing/:id/void', writeLimiter, async (req, res) => {
   }
 });
 
+// Get audit history for a bill
+app.get('/api/billing/:id/audit', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const result = await pool.query(`
+      SELECT bal.id, bal.action_type as "actionType",
+             bal.previous_value as "before", bal.new_value as "after",
+             bal.reason, bal.created_at as "changedAt",
+             COALESCE(u.display_name, 'System') as "changedBy"
+      FROM bill_audit_log bal
+      LEFT JOIN staff st ON bal.action_by = st.staff_id
+      LEFT JOIN users u ON st.user_id = u.user_id
+      WHERE bal.bill_id = $1
+      ORDER BY bal.created_at DESC
+    `, [id]);
+    res.json(result.rows);
+  } catch (error) {
+    console.error('Error fetching audit log:', error);
+    sendInternalError(res, 'Failed to fetch audit log');
+  }
+});
+
 // Check for stale store session before clock-in
 app.get('/api/clock/pre-check', async (req, res) => {
   try {
