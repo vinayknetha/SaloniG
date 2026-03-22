@@ -10221,13 +10221,71 @@ app.put('/api/staff/:id/store-assignment', async (req, res) => {
       );
     }
 
-    // Update active clock record to new store (if staff is currently clocked in)
-    await pool.query(
-      `UPDATE employee_clock_records
-       SET current_working_store_id = $1, updated_at = NOW()
-       WHERE staff_id = $2 AND status = 'clocked_in' AND clock_out_time IS NULL`,
-      [storeId || null, id]
-    );
+    // Option A: Auto clock-out from old store + re-clock-in at new store on transfer
+    if (storeId) {
+      const activeClock = await pool.query(
+        `SELECT clock_id, store_id, clock_in_time FROM employee_clock_records
+         WHERE staff_id = $1 AND status = 'clocked_in' AND clock_out_time IS NULL AND is_deleted = false
+         ORDER BY clock_in_time DESC LIMIT 1`,
+        [id]
+      );
+
+      if (activeClock.rows.length > 0 && activeClock.rows[0].store_id !== storeId) {
+        const oldClock = activeClock.rows[0];
+        const now = new Date();
+
+        // Clock out from old store
+        const hoursWorked = (now.getTime() - new Date(oldClock.clock_in_time).getTime()) / (1000 * 60 * 60);
+        await pool.query(
+          `UPDATE employee_clock_records
+           SET clock_out_time = $1, status = 'clocked_out', actual_hours = $2,
+               clock_out_notes = 'Auto: transferred to another store', updated_at = $1
+           WHERE clock_id = $3`,
+          [now, Math.max(0, hoursWorked), oldClock.clock_id]
+        );
+
+        // End tracking session
+        await pool.query(
+          `UPDATE employee_tracking_sessions SET status = 'ended', ended_at = NOW(), end_reason = 'store_transfer', updated_at = NOW()
+           WHERE staff_id = $1 AND status = 'active'`,
+          [id]
+        );
+
+        // Clock in at new store
+        const bizDate = await timezoneService.getBusinessDateAndNow(storeId);
+        const sessionOpRes = await pool.query(
+          `SELECT operation_date FROM store_daily_operations WHERE store_id = $1 AND status = 'opened' AND opened_at IS NOT NULL AND closed_at IS NULL ORDER BY operation_date DESC LIMIT 1`,
+          [storeId]
+        );
+        const sessionOpDate = sessionOpRes.rows[0]?.operation_date || bizDate.today;
+
+        await pool.query(
+          `INSERT INTO employee_clock_records (staff_id, store_id, current_working_store_id, business_id, clock_date, clock_in_time, clock_in_method, clock_in_notes, status, session_operation_date)
+           VALUES ($1, $2, $2, $3, $4, $5, 'transfer', 'Auto: transferred from another store', 'clocked_in', $6)
+           ON CONFLICT (staff_id, clock_date, store_id) DO UPDATE SET
+             clock_in_time = $5, current_working_store_id = $2, status = 'clocked_in',
+             clock_out_time = NULL, actual_hours = NULL, session_operation_date = $6,
+             clock_in_notes = 'Auto: transferred from another store'`,
+          [id, storeId, businessId, bizDate.today, now, sessionOpDate]
+        );
+
+        console.log(`Staff ${id} auto-transferred: clocked out from ${oldClock.store_id}, clocked in at ${storeId}`);
+      } else if (activeClock.rows.length > 0) {
+        // Same store — just update current_working_store_id
+        await pool.query(
+          `UPDATE employee_clock_records SET current_working_store_id = $1, updated_at = NOW()
+           WHERE clock_id = $2`,
+          [storeId, activeClock.rows[0].clock_id]
+        );
+      }
+    } else {
+      // No new store — just update current_working_store_id to null
+      await pool.query(
+        `UPDATE employee_clock_records SET current_working_store_id = NULL, updated_at = NOW()
+         WHERE staff_id = $1 AND status = 'clocked_in' AND clock_out_time IS NULL`,
+        [id]
+      );
+    }
 
     // Update active tracking session to new store
     await pool.query(
@@ -12680,7 +12738,9 @@ app.post('/api/store-operations/close', async (req, res) => {
     const operationRecord = existing.rows[0];
     const operationDate = operationRecord.operation_date;
 
-    // Check for clocked-in employees at this store (includes multi-store employees currently working here)
+    // Check for clocked-in employees at this store
+    // Option C safety net: exclude staff who have been transferred to another store
+    // (their primary_store_id no longer matches this store)
     const clockedInStaff = await pool.query(`
       SELECT ecr.staff_id, u.display_name as name
       FROM employee_clock_records ecr
@@ -12690,6 +12750,7 @@ app.post('/api/store-operations/close', async (req, res) => {
         AND ecr.status = 'clocked_in'
         AND ecr.clock_out_time IS NULL
         AND ecr.is_deleted = false
+        AND (st.primary_store_id = $1 OR ecr.current_working_store_id = $1)
     `, [storeId]);
 
     if (clockedInStaff.rows.length > 0 && !forceClose) {
