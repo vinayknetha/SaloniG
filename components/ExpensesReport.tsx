@@ -306,7 +306,6 @@ export const ExpensesReport: React.FC<ExpensesReportProps> = ({ businessId, stor
             )}
           </div>
         )}
-      </div>
 
         {/* Category Filter */}
         <div className="relative">
