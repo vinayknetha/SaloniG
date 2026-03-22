@@ -3916,6 +3916,139 @@ app.post('/api/campaigns/:id/send', writeLimiter, async (req, res) => {
   }
 });
 
+// ============================================
+// FIX BILLING API (Owner only, current business day)
+// ============================================
+
+// Search bills for fixing
+app.get('/api/billing/search', async (req, res) => {
+  try {
+    const { businessId, date, storeId, search } = req.query;
+    if (!businessId) return sendBadRequest(res, 'businessId required');
+
+    let btz = 'Asia/Kolkata';
+    try { btz = await timezoneService.getBusinessTimezone(businessId as string); } catch {}
+    const today = date || await timezoneService.getBusinessDateForTimezone(btz);
+
+    let query = `SELECT sh.id, sh.client_name as "clientName", sh.client_phone as "clientPhone",
+                        sh.employee_name as "employeeName", sh.total_amount as "totalAmount",
+                        sh.tip_amount as "tipAmount", sh.payment_method as "paymentMethod",
+                        sh.split_payments as "splitPayments", sh.services,
+                        sh.end_time as "endTime", sh.business_date as "businessDate",
+                        sh.store_id as "storeId", st.store_name as "storeName"
+                 FROM service_history sh
+                 LEFT JOIN stores st ON st.store_id = sh.store_id
+                 WHERE sh.is_deleted = false AND sh.status = 'completed'
+                   AND st.business_id = $1
+                   AND COALESCE(sh.business_date, DATE(sh.end_time AT TIME ZONE 'UTC' AT TIME ZONE $3)) = $2::date`;
+    const params: any[] = [businessId, today, btz];
+
+    if (storeId) { params.push(storeId); query += ` AND sh.store_id = $${params.length}`; }
+    if (search) {
+      params.push(`%${search}%`);
+      query += ` AND (LOWER(sh.client_name) LIKE LOWER($${params.length}) OR LOWER(sh.employee_name) LIKE LOWER($${params.length}) OR sh.client_phone LIKE $${params.length})`;
+    }
+    query += ' ORDER BY sh.end_time DESC LIMIT 200';
+
+    const result = await pool.query(query, params);
+    res.json({ bills: result.rows, businessDate: today });
+  } catch (error) {
+    console.error('Error searching bills:', error);
+    sendInternalError(res, 'Failed to search bills');
+  }
+});
+
+// Update a bill (payment method, amount, tip, client name)
+app.put('/api/billing/:id', writeLimiter, async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { paymentMethod, splitPayments, totalAmount, tipAmount, clientName, reason, editedBy, businessId } = req.body;
+
+    if (!reason) return sendBadRequest(res, 'Reason is required for billing edits');
+
+    // Get current bill
+    const current = await pool.query(
+      `SELECT id, client_name, total_amount, tip_amount, payment_method, split_payments, store_id FROM service_history WHERE id = $1`,
+      [id]
+    );
+    if (current.rows.length === 0) return sendNotFound(res, 'Bill');
+    const bill = current.rows[0];
+
+    // Build changes list
+    const changes: string[] = [];
+    const updates: string[] = [];
+    const values: any[] = [];
+    let paramIdx = 0;
+
+    if (paymentMethod !== undefined && paymentMethod !== bill.payment_method) {
+      paramIdx++; updates.push(`payment_method = $${paramIdx}`); values.push(paymentMethod);
+      changes.push(`paymentMethod: ${bill.payment_method} → ${paymentMethod}`);
+    }
+    if (splitPayments !== undefined) {
+      paramIdx++; updates.push(`split_payments = $${paramIdx}`); values.push(JSON.stringify(splitPayments));
+      changes.push('splitPayments updated');
+    }
+    if (totalAmount !== undefined && totalAmount !== parseFloat(bill.total_amount)) {
+      paramIdx++; updates.push(`total_amount = $${paramIdx}`); values.push(totalAmount);
+      changes.push(`totalAmount: ${bill.total_amount} → ${totalAmount}`);
+    }
+    if (tipAmount !== undefined && tipAmount !== parseFloat(bill.tip_amount)) {
+      paramIdx++; updates.push(`tip_amount = $${paramIdx}`); values.push(tipAmount);
+      changes.push(`tipAmount: ${bill.tip_amount} → ${tipAmount}`);
+    }
+    if (clientName !== undefined && clientName !== bill.client_name) {
+      paramIdx++; updates.push(`client_name = $${paramIdx}`); values.push(clientName);
+      changes.push(`clientName: ${bill.client_name} → ${clientName}`);
+    }
+
+    if (updates.length === 0) return sendBadRequest(res, 'No changes to apply');
+
+    updates.push(`updated_at = CURRENT_TIMESTAMP`);
+    paramIdx++; values.push(id);
+    await pool.query(`UPDATE service_history SET ${updates.join(', ')} WHERE id = $${paramIdx}`, values);
+
+    // Audit log
+    await pool.query(`
+      INSERT INTO bill_audit_log (bill_id, business_id, store_id, action_type, action_by, previous_value, new_value, reason)
+      VALUES ($1, $2, $3, 'billing_fix', $4, $5, $6, $7)
+    `, [id, businessId || null, bill.store_id, editedBy || null,
+        JSON.stringify({ payment_method: bill.payment_method, split_payments: bill.split_payments, total_amount: bill.total_amount, tip_amount: bill.tip_amount, client_name: bill.client_name }),
+        JSON.stringify({ payment_method: paymentMethod || bill.payment_method, split_payments: splitPayments || bill.split_payments, total_amount: totalAmount || bill.total_amount, tip_amount: tipAmount || bill.tip_amount, client_name: clientName || bill.client_name }),
+        reason]);
+
+    res.json({ success: true, changes });
+  } catch (error) {
+    console.error('Error updating bill:', error);
+    sendInternalError(res, 'Failed to update bill');
+  }
+});
+
+// Void/cancel a bill
+app.post('/api/billing/:id/void', writeLimiter, async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { reason, voidedBy, businessId } = req.body;
+    if (!reason) return sendBadRequest(res, 'Reason is required');
+
+    const current = await pool.query('SELECT store_id, total_amount, status FROM service_history WHERE id = $1', [id]);
+    if (current.rows.length === 0) return sendNotFound(res, 'Bill');
+
+    await pool.query(`UPDATE service_history SET status = 'cancelled', is_deleted = true, updated_at = CURRENT_TIMESTAMP WHERE id = $1`, [id]);
+
+    await pool.query(`
+      INSERT INTO bill_audit_log (bill_id, business_id, store_id, action_type, action_by, previous_value, new_value, reason)
+      VALUES ($1, $2, $3, 'voided', $4, $5, $6, $7)
+    `, [id, businessId || null, current.rows[0].store_id, voidedBy || null,
+        JSON.stringify({ status: current.rows[0].status, total_amount: current.rows[0].total_amount }),
+        JSON.stringify({ status: 'cancelled' }), reason]);
+
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Error voiding bill:', error);
+    sendInternalError(res, 'Failed to void bill');
+  }
+});
+
 // Check for stale store session before clock-in
 app.get('/api/clock/pre-check', async (req, res) => {
   try {

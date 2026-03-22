@@ -25,6 +25,7 @@ import {
   ScanEye,
   Wrench,
   Megaphone,
+  FileEdit,
 } from 'lucide-react';
 import { Employee, Store } from '../types';
 
@@ -301,6 +302,18 @@ export const OwnerPanel: React.FC<OwnerPanelProps> = ({
       borderColor: 'border-cyan-500/30',
       hoverBorder: 'hover:border-cyan-400/60',
       view: 'appointments',
+    },
+    {
+      id: 'fixBilling',
+      label: 'Fix Billing',
+      description: 'Edit today\'s bills',
+      icon: FileEdit,
+      color: 'from-amber-600 to-amber-700',
+      iconBg: 'bg-amber-500/20',
+      iconColor: 'text-amber-400',
+      borderColor: 'border-amber-500/30',
+      hoverBorder: 'hover:border-amber-400/60',
+      view: 'fixBilling',
     },
     {
       id: 'campaigns',
