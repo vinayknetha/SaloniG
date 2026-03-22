@@ -749,7 +749,7 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({ staff, stores,
 
       const passwordValidation = validatePassword(tempPassword);
       if (!passwordValidation.valid) {
-        alert(`Password requirements not met: ${passwordValidation.errors.join(', ')}`);
+        toast.error(`Password requirements not met: ${passwordValidation.errors.join(', ')}`);
         return;
       }
 
@@ -816,11 +816,11 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({ staff, stores,
     } else {
       // Send Invite mode
       if (!formData.email) {
-        alert('Email is required for sending invitation');
+        toast.error('Email is required for sending invitation');
         return;
       }
       if (!currentUser?.businessId) {
-        alert('Business context not available');
+        toast.error('Business context not available');
         return;
       }
 
@@ -849,23 +849,23 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({ staff, stores,
           if (data.data?.inviteUrl) {
             try {
               await navigator.clipboard.writeText(data.data.inviteUrl);
-              alert(`Invitation sent! The invite link has been copied to your clipboard.\n\nLink: ${data.data.inviteUrl}`);
+              toast.success('Invitation sent! Invite link copied to clipboard.');
             } catch {
-              alert(`Invitation sent!\n\nInvite link: ${data.data.inviteUrl}\n\nPlease copy and share this link with the employee.`);
+              toast.success(`Invitation sent! Invite link: ${data.data.inviteUrl}`);
             }
           } else {
-            alert('Invitation sent successfully!');
+            toast.success('Invitation sent successfully!');
           }
 
           setIsAddMode(false);
           setFormData(initialFormData);
         } else {
           const error = await response.json();
-          alert(error.error || 'Failed to send invitation');
+          toast.error(error.error || 'Failed to send invitation');
         }
       } catch (error) {
         console.error('Failed to send invitation:', error);
-        alert('Failed to send invitation');
+        toast.error('Failed to send invitation');
       } finally {
         setInviteLoading(false);
       }

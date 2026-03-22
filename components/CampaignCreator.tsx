@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { ArrowLeft, ArrowRight, Gift, PartyPopper, Percent, Scissors, Cake, UserX, Sparkles, Users as UsersIcon, Send, Clock, Check, Loader2, ChevronDown, MessageSquare, Mail, Smartphone, Bell, Calendar, Eye, Plus, X, RefreshCw, Copy } from 'lucide-react';
+import { useToast } from '../src/contexts/ToastContext';
 
 interface CampaignCreatorProps {
   businessId: string;
@@ -85,6 +86,7 @@ interface Campaign {
 }
 
 export const CampaignCreator: React.FC<CampaignCreatorProps> = ({ businessId, onBack }) => {
+  const toast = useToast();
   // ── All State Declarations (hooks must be before any return) ──
   const [view, setView] = useState<'home' | 'create' | 'detail'>('home');
   const [selectedCampaign, setSelectedCampaign] = useState<Campaign | null>(null);
@@ -279,7 +281,7 @@ export const CampaignCreator: React.FC<CampaignCreatorProps> = ({ businessId, on
         if (tmplRes.ok) setTemplates(await tmplRes.json());
         setTimeout(() => setTemplateSaved(false), 3000);
       } else {
-        alert(data.message || 'Failed to save template');
+        toast.error(data.message || 'Failed to save template');
       }
     } catch { }
     setSavingTemplate(false);

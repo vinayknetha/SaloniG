@@ -5,6 +5,7 @@ import { formatDuration } from '../utils/time';
 import { isSameDay } from '../utils/date';
 import { formatCurrency } from '../constants';
 import { useTimezone } from '../src/hooks';
+import { useToast } from '../src/contexts/ToastContext';
 import { Calendar, Clock, User, Banknote, IndianRupee, CreditCard, Heart, ChevronRight, ChevronLeft, ChevronDown, ChevronUp, TrendingUp, Loader2, Search, ArrowUpDown, ArrowDown, ArrowUp, LogIn, LogOut, Coffee, MapPin, Building2, FileText, Smartphone } from 'lucide-react';
 import { ReceiptModal } from './ReceiptModal';
 
@@ -37,6 +38,7 @@ interface HistoryViewProps {
 
 export const HistoryView: React.FC<HistoryViewProps> = ({ history: localHistory, employeeId, businessId, storeId }) => {
   const { tz } = useTimezone();
+  const toast = useToast();
   const [history, setHistory] = useState<ActiveSession[]>([]);
   const [clockRecords, setClockRecords] = useState<ClockRecord[]>([]);
   const [loading, setLoading] = useState(true);
@@ -123,10 +125,10 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ history: localHistory,
         }
       }
       // No receipt found — inform user
-      alert('No receipt found for this session.');
+      toast.info('No receipt found for this session.');
     } catch (error) {
       console.error('Error fetching receipt:', error);
-      alert('Failed to load receipt.');
+      toast.error('Failed to load receipt.');
     }
   };
 

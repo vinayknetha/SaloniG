@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { ArrowLeft, Search, Loader2, Pencil, X, Check, Ban, Banknote, Smartphone, CreditCard, Globe, Clock, ChevronLeft, ChevronRight, CalendarDays, History, ArrowRight } from 'lucide-react';
+import { useToast } from '../src/contexts/ToastContext';
 
 interface BillingFixerProps {
   businessId: string;
@@ -34,6 +35,7 @@ const PAYMENT_METHODS = [
 const formatINR = (n: number) => `₹${(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
 
 export const BillingFixer: React.FC<BillingFixerProps> = ({ businessId, stores, userId, onBack }) => {
+  const toast = useToast();
   const [bills, setBills] = useState<Bill[]>([]);
   const [loading, setLoading] = useState(true);
   const [businessDate, setBusinessDate] = useState('');
@@ -140,10 +142,10 @@ export const BillingFixer: React.FC<BillingFixerProps> = ({ businessId, stores, 
         setEditingBill(null);
         await fetchBills();
       } else {
-        alert(data.message || 'Failed to save changes');
+        toast.error(data.message || 'Failed to save changes');
       }
     } catch (e) {
-      alert('Failed to save changes');
+      toast.error('Failed to save changes');
     }
     setSaving(false);
   };

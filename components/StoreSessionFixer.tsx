@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { ArrowLeft, AlertTriangle, Check, Loader2, Store as StoreIcon, Clock, IndianRupee, RefreshCw } from 'lucide-react';
+import { useToast } from '../src/contexts/ToastContext';
 
 interface StoreSessionFixerProps {
   businessId: string;
@@ -19,6 +20,7 @@ interface StaleStore {
 }
 
 export const StoreSessionFixer: React.FC<StoreSessionFixerProps> = ({ businessId, onBack }) => {
+  const toast = useToast();
   const [staleStores, setStaleStores] = useState<StaleStore[]>([]);
   const [loading, setLoading] = useState(true);
   const [fixing, setFixing] = useState<string | null>(null);
@@ -80,7 +82,7 @@ export const StoreSessionFixer: React.FC<StoreSessionFixerProps> = ({ businessId
       });
       if (res.ok) {
         const data = await res.json();
-        alert('Fixed! Actions: ' + data.actions.join(', '));
+        toast.success('Fixed! Actions: ' + data.actions.join(', '));
         await fetchStaleStores();
       }
     } catch (error) {
