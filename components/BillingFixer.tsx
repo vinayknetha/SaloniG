@@ -43,6 +43,8 @@ export const BillingFixer: React.FC<BillingFixerProps> = ({ businessId, stores, 
   const [voidingBill, setVoidingBill] = useState<Bill | null>(null);
   const [saving, setSaving] = useState(false);
   const [selectedDate, setSelectedDate] = useState<Date>(new Date());
+  const [editableDate, setEditableDate] = useState('');
+  const [billTab, setBillTab] = useState<'all' | 'edited'>('all');
   const [auditBill, setAuditBill] = useState<Bill | null>(null);
   const [auditLog, setAuditLog] = useState<any[]>([]);
   const [auditLoading, setAuditLoading] = useState(false);
@@ -71,6 +73,7 @@ export const BillingFixer: React.FC<BillingFixerProps> = ({ businessId, stores, 
         const data = await res.json();
         setBills(data.bills || []);
         if (data.businessDate) setBusinessDate(data.businessDate);
+        if (data.editableDate) setEditableDate(data.editableDate);
       }
     } catch {}
     setLoading(false);
@@ -211,6 +214,18 @@ export const BillingFixer: React.FC<BillingFixerProps> = ({ businessId, stores, 
         )}
       </div>
 
+      {/* All / Edited Tabs */}
+      <div className="flex gap-1 bg-slate-800 p-1 rounded-xl w-fit">
+        <button onClick={() => setBillTab('all')}
+          className={`px-4 py-1.5 rounded-lg text-sm font-semibold transition-colors ${billTab === 'all' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}`}>
+          All {bills.length > 0 && <span className="ml-1 text-xs opacity-70">({bills.length})</span>}
+        </button>
+        <button onClick={() => setBillTab('edited')}
+          className={`px-4 py-1.5 rounded-lg text-sm font-semibold transition-colors ${billTab === 'edited' ? 'bg-amber-600 text-white' : 'text-slate-400 hover:text-white'}`}>
+          Edited {bills.filter((b: any) => b.isEdited).length > 0 && <span className="ml-1 text-xs opacity-70">({bills.filter((b: any) => b.isEdited).length})</span>}
+        </button>
+      </div>
+
       {/* Bills List */}
       {loading ? (
         <div className="flex items-center justify-center py-20"><Loader2 className="w-8 h-8 text-indigo-500 animate-spin" /></div>
@@ -222,8 +237,20 @@ export const BillingFixer: React.FC<BillingFixerProps> = ({ businessId, stores, 
         </div>
       ) : (
         <div className="space-y-2">
-          <p className="text-xs text-slate-500">{bills.length} bill{bills.length !== 1 ? 's' : ''} found</p>
-          {bills.map(bill => {
+          {(() => {
+            const filteredBills = billTab === 'edited' ? bills.filter((b: any) => b.isEdited) : bills;
+            if (filteredBills.length === 0 && billTab === 'edited') {
+              return (
+                <div className="text-center py-12 bg-slate-900 rounded-2xl border border-slate-800">
+                  <Check className="w-8 h-8 text-emerald-500 mx-auto mb-3" />
+                  <p className="text-slate-400 font-medium">No edited bills</p>
+                  <p className="text-slate-600 text-sm mt-1">All bills are in their original state</p>
+                </div>
+              );
+            }
+            return <>
+          <p className="text-xs text-slate-500">{filteredBills.length} bill{filteredBills.length !== 1 ? 's' : ''} {billTab === 'edited' ? 'edited' : 'found'}</p>
+          {filteredBills.map((bill: any) => {
             const PayIcon = PAYMENT_METHODS.find(p => p.id === bill.paymentMethod)?.icon || Banknote;
             const payColor = PAYMENT_METHODS.find(p => p.id === bill.paymentMethod)?.color || 'text-slate-400';
             return (
@@ -233,6 +260,7 @@ export const BillingFixer: React.FC<BillingFixerProps> = ({ businessId, stores, 
                     <div className="flex items-center gap-2 mb-1">
                       <span className="font-bold text-white text-sm">{bill.clientName || 'Guest'}</span>
                       <span className="text-[10px] text-slate-500">{formatTime(bill.endTime)}</span>
+                      {bill.isEdited && <span className="text-[9px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-400 font-bold">EDITED</span>}
                     </div>
                     <div className="flex flex-wrap gap-1 mb-1.5">
                       {(bill.services || []).map((s, i) => (
@@ -256,14 +284,14 @@ export const BillingFixer: React.FC<BillingFixerProps> = ({ businessId, stores, 
                       title="Change History">
                       <History className="w-3.5 h-3.5" />
                     </button>
-                    {isToday(selectedDate) ? (
+                    {editableDate && formatDateStr(selectedDate) === editableDate ? (
                       <button onClick={() => openEdit(bill)}
                         className="p-2 bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-400 rounded-lg border border-indigo-500/20 transition-colors"
                         title="Edit Bill">
                         <Pencil className="w-3.5 h-3.5" />
                       </button>
                     ) : (
-                      <span className="p-2 bg-slate-800 text-slate-600 rounded-lg border border-slate-700 cursor-not-allowed" title="Can only edit today's bills">
+                      <span className="p-2 bg-slate-800 text-slate-600 rounded-lg border border-slate-700 cursor-not-allowed" title="Can only edit current business day bills">
                         <Pencil className="w-3.5 h-3.5" />
                       </span>
                     )}
@@ -272,9 +300,12 @@ export const BillingFixer: React.FC<BillingFixerProps> = ({ businessId, stores, 
               </div>
             );
           })}
+          </>;
+          })()}
         </div>
       )}
 
+      {/* Edited badge on bill cards */}
       {/* Edit Modal */}
       {editingBill && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm">

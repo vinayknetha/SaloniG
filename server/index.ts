@@ -3930,12 +3930,24 @@ app.get('/api/billing/search', async (req, res) => {
     try { btz = await timezoneService.getBusinessTimezone(businessId as string); } catch {}
     const today = date || await timezoneService.getBusinessDateForTimezone(btz);
 
+    // Determine the editable date (today or most recent business day)
+    const todaySessCheck = await pool.query(
+      `SELECT operation_date FROM store_daily_operations sdo JOIN stores s ON s.store_id = sdo.store_id WHERE s.business_id = $1 AND sdo.operation_date = $2::date LIMIT 1`,
+      [businessId, today]
+    );
+    let editableDate = today;
+    if (todaySessCheck.rows.length === 0) {
+      const lastSess = await pool.query(`SELECT MAX(sdo.operation_date) as d FROM store_daily_operations sdo JOIN stores s ON s.store_id = sdo.store_id WHERE s.business_id = $1`, [businessId]);
+      editableDate = lastSess.rows[0]?.d ? new Date(lastSess.rows[0].d).toISOString().split('T')[0] : today;
+    }
+
     let query = `SELECT sh.id, sh.client_name as "clientName", sh.client_phone as "clientPhone",
                         sh.employee_name as "employeeName", sh.total_amount as "totalAmount",
                         sh.tip_amount as "tipAmount", sh.payment_method as "paymentMethod",
                         sh.split_payments as "splitPayments", sh.services,
                         sh.end_time as "endTime", sh.business_date as "businessDate",
-                        sh.store_id as "storeId", st.store_name as "storeName"
+                        sh.store_id as "storeId", st.store_name as "storeName",
+                        EXISTS(SELECT 1 FROM bill_audit_log bal WHERE bal.bill_id = sh.id) as "isEdited"
                  FROM service_history sh
                  LEFT JOIN stores st ON st.store_id = sh.store_id
                  WHERE sh.is_deleted = false AND sh.status = 'completed'
@@ -3948,10 +3960,10 @@ app.get('/api/billing/search', async (req, res) => {
       params.push(`%${search}%`);
       query += ` AND (LOWER(sh.client_name) LIKE LOWER($${params.length}) OR LOWER(sh.employee_name) LIKE LOWER($${params.length}) OR sh.client_phone LIKE $${params.length})`;
     }
-    query += ' ORDER BY sh.end_time DESC LIMIT 200';
+    query += ' ORDER BY sh.end_time DESC LIMIT 500';
 
     const result = await pool.query(query, params);
-    res.json({ bills: result.rows, businessDate: today });
+    res.json({ bills: result.rows, businessDate: today, editableDate });
   } catch (error) {
     console.error('Error searching bills:', error);
     sendInternalError(res, 'Failed to search bills');
@@ -3976,13 +3988,34 @@ app.put('/api/billing/:id', writeLimiter, async (req, res) => {
     if (current.rows.length === 0) return sendNotFound(res, 'Bill');
     const bill = current.rows[0];
 
-    // Block backdated edits — only allow current business day
+    // Block backdated edits — only allow current or most recent business day
+    // "Most recent business day" = the latest operation_date across all stores for this business
+    let allowedDate: string;
     let btz = 'Asia/Kolkata';
     if (businessId) { try { btz = await timezoneService.getBusinessTimezone(businessId); } catch {} }
     const todayBiz = await timezoneService.getBusinessDateForTimezone(btz);
+
+    // Check if there's an active session today
+    const todaySession = await pool.query(
+      `SELECT operation_date FROM store_daily_operations sdo JOIN stores s ON s.store_id = sdo.store_id
+       WHERE s.business_id = $1 AND sdo.operation_date = $2::date LIMIT 1`,
+      [businessId, todayBiz]
+    );
+
+    if (todaySession.rows.length > 0) {
+      allowedDate = todayBiz;
+    } else {
+      // No session today — use the most recent operation_date
+      const lastSession = await pool.query(
+        `SELECT MAX(sdo.operation_date) as last_date FROM store_daily_operations sdo JOIN stores s ON s.store_id = sdo.store_id
+         WHERE s.business_id = $1`, [businessId]
+      );
+      allowedDate = lastSession.rows[0]?.last_date ? new Date(lastSession.rows[0].last_date).toISOString().split('T')[0] : todayBiz;
+    }
+
     const billDate = bill.business_date instanceof Date ? bill.business_date.toISOString().split('T')[0] : String(bill.business_date).split('T')[0];
-    if (billDate !== todayBiz) {
-      return sendBadRequest(res, `Cannot edit past bills. This bill is from ${billDate}, today is ${todayBiz}.`);
+    if (billDate !== allowedDate) {
+      return sendBadRequest(res, `Cannot edit past bills. This bill is from ${billDate}, editable date is ${allowedDate}.`);
     }
 
     // Build changes list
@@ -4045,13 +4078,22 @@ app.post('/api/billing/:id/void', writeLimiter, async (req, res) => {
       `SELECT store_id, total_amount, status, COALESCE(business_date, DATE(end_time AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')) as business_date FROM service_history WHERE id = $1`, [id]);
     if (current.rows.length === 0) return sendNotFound(res, 'Bill');
 
-    // Block backdated voids
+    // Block backdated voids — use same logic as edit (most recent business day)
     let btz = 'Asia/Kolkata';
     if (businessId) { try { btz = await timezoneService.getBusinessTimezone(businessId); } catch {} }
     const todayBiz = await timezoneService.getBusinessDateForTimezone(btz);
+    const todaySess = await pool.query(
+      `SELECT operation_date FROM store_daily_operations sdo JOIN stores s ON s.store_id = sdo.store_id WHERE s.business_id = $1 AND sdo.operation_date = $2::date LIMIT 1`,
+      [businessId, todayBiz]
+    );
+    let allowedVoidDate = todayBiz;
+    if (todaySess.rows.length === 0) {
+      const lastSess = await pool.query(`SELECT MAX(sdo.operation_date) as d FROM store_daily_operations sdo JOIN stores s ON s.store_id = sdo.store_id WHERE s.business_id = $1`, [businessId]);
+      allowedVoidDate = lastSess.rows[0]?.d ? new Date(lastSess.rows[0].d).toISOString().split('T')[0] : todayBiz;
+    }
     const billDate = current.rows[0].business_date instanceof Date ? current.rows[0].business_date.toISOString().split('T')[0] : String(current.rows[0].business_date).split('T')[0];
-    if (billDate !== todayBiz) {
-      return sendBadRequest(res, `Cannot void past bills. This bill is from ${billDate}, today is ${todayBiz}.`);
+    if (billDate !== allowedVoidDate) {
+      return sendBadRequest(res, `Cannot void past bills. This bill is from ${billDate}, editable date is ${allowedVoidDate}.`);
     }
 
     await pool.query(`UPDATE service_history SET status = 'cancelled', is_deleted = true, updated_at = CURRENT_TIMESTAMP WHERE id = $1`, [id]);
