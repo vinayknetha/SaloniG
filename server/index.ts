@@ -6920,6 +6920,38 @@ app.get('/api/reports/expenses/hierarchy', async (req, res) => {
       });
     }
 
+    // Add "Uncategorized" for expenses without category_id (or matched by text category)
+    if (!categoryId) {
+      const uncatResult = await pool.query(`
+        SELECT COALESCE(SUM(co.amount), 0)::numeric as amount, COUNT(*)::int as count
+        FROM cash_ops co
+        WHERE co.type = 'OUT' AND co.date BETWEEN $2::date AND $3::date
+          AND co.store_id IN (SELECT store_id FROM stores WHERE business_id = $1)
+          AND co.category_id IS NULL
+          ${storeId ? `AND co.store_id = '${storeId}'` : ''}
+      `, [businessId, sd, ed]);
+      const uncatAmount = parseFloat(uncatResult.rows[0]?.amount || '0');
+      const uncatCount = parseInt(uncatResult.rows[0]?.count || '0');
+      if (uncatCount > 0) {
+        // Get distinct text categories for uncategorized expenses
+        const uncatTextResult = await pool.query(`
+          SELECT DISTINCT co.category as name FROM cash_ops co
+          WHERE co.type = 'OUT' AND co.date BETWEEN $2::date AND $3::date
+            AND co.store_id IN (SELECT store_id FROM stores WHERE business_id = $1)
+            AND co.category_id IS NULL AND co.category IS NOT NULL
+            ${storeId ? `AND co.store_id = '${storeId}'` : ''}
+        `, [businessId, sd, ed]);
+        categoriesWithSubs.push({
+          categoryId: 'uncategorized',
+          category: 'Other / Uncategorized',
+          icon: 'Tag',
+          amount: uncatAmount,
+          count: uncatCount,
+          subCategories: uncatTextResult.rows.map((r: any) => ({ subCategoryId: null, name: r.name, amount: 0, count: 0 })),
+        });
+      }
+    }
+
     const totalAmount = categoriesWithSubs.reduce((sum, c) => sum + c.amount, 0);
     const categories = categoriesWithSubs.map(c => ({
       ...c,
@@ -6958,7 +6990,11 @@ app.get('/api/reports/expenses/transactions', async (req, res) => {
     const params: any[] = [sd, ed, businessId];
 
     if (storeId) { params.push(storeId); query += ` AND co.store_id = $${params.length}`; }
-    if (categoryId) { params.push(categoryId); query += ` AND co.category_id = $${params.length}`; }
+    if (categoryId === 'uncategorized') {
+      query += ` AND co.category_id IS NULL`;
+    } else if (categoryId) {
+      params.push(categoryId); query += ` AND co.category_id = $${params.length}`;
+    }
     if (subCategoryId) { params.push(subCategoryId); query += ` AND co.sub_category_id = $${params.length}`; }
 
     query += ' ORDER BY co.date DESC, co.created_at DESC LIMIT 200';
