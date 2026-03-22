@@ -6668,7 +6668,7 @@ app.get('/api/reports/owner-daily-report', async (req, res) => {
 // Expenses Report
 app.get('/api/reports/expenses', async (req, res) => {
   try {
-    const { businessId, startDate, endDate, storeId } = req.query;
+    const { businessId, startDate, endDate, storeId, categoryId } = req.query;
     if (!businessId) {
       return sendBadRequest(res, 'businessId is required');
     }
@@ -6683,6 +6683,24 @@ app.get('/api/reports/expenses', async (req, res) => {
     );
 
     const row = result.rows[0];
+
+    // If categoryId filter is set, filter results application-side
+    if (categoryId && row) {
+      const catBreakdown = (row.category_breakdown || []).filter((c: any) => c.categoryId === categoryId);
+      const catName = catBreakdown[0]?.category;
+      const recentFiltered = (row.recent_entries || []).filter((e: any) => e.category === catName || e.categoryId === categoryId);
+      const filteredTotal = catBreakdown.reduce((s: number, c: any) => s + parseFloat(c.amount || 0), 0);
+      const filteredCount = catBreakdown.reduce((s: number, c: any) => s + (c.count || 0), 0);
+      return sendSuccess(res, {
+        totalExpenses: filteredTotal,
+        totalCount: filteredCount,
+        categoryBreakdown: catBreakdown,
+        storeBreakdown: row.store_breakdown || [],
+        dailyTrend: row.daily_trend || [],
+        recentEntries: recentFiltered,
+      });
+    }
+
     if (!row) {
       return sendSuccess(res, {
         totalExpenses: 0, totalCount: 0,
@@ -6715,51 +6733,67 @@ app.get('/api/reports/expenses/hierarchy', async (req, res) => {
     const sd = startDate || `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
     const ed = endDate || `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 
-    let catFilter = '';
-    const params: any[] = [businessId, sd, ed];
-    if (storeId) { params.push(storeId); catFilter += ` AND co.store_id = $${params.length}`; }
-    if (categoryId) { params.push(categoryId); catFilter += ` AND co.category_id = $${params.length}`; }
-
-    // Categories with sub-categories
+    // Get all categories with their expense totals
     const catResult = await pool.query(`
       SELECT ec.category_id as "categoryId", ec.name as "category", ec.icon,
-             COALESCE(SUM(co.amount), 0)::numeric as amount,
-             COUNT(co.id)::int as count,
-             COALESCE(jsonb_agg(DISTINCT jsonb_build_object(
-               'subCategoryId', esc.sub_category_id,
-               'name', esc.name,
-               'amount', (SELECT COALESCE(SUM(co2.amount), 0) FROM cash_ops co2
-                          WHERE co2.sub_category_id = esc.sub_category_id
-                            AND co2.type = 'OUT' AND co2.date BETWEEN $2::date AND $3::date
-                            AND co2.store_id IN (SELECT store_id FROM stores WHERE business_id = $1)
-                            ${storeId ? `AND co2.store_id = $${params.indexOf(storeId) + 1}` : ''}),
-               'count', (SELECT COUNT(*) FROM cash_ops co2
-                         WHERE co2.sub_category_id = esc.sub_category_id
-                           AND co2.type = 'OUT' AND co2.date BETWEEN $2::date AND $3::date
-                           AND co2.store_id IN (SELECT store_id FROM stores WHERE business_id = $1)
-                           ${storeId ? `AND co2.store_id = $${params.indexOf(storeId) + 1}` : ''})
-             )) FILTER (WHERE esc.sub_category_id IS NOT NULL), '[]'::jsonb) as "subCategories"
+             COALESCE((
+               SELECT SUM(co.amount) FROM cash_ops co
+               WHERE co.category_id = ec.category_id AND co.type = 'OUT'
+                 AND co.date BETWEEN $2::date AND $3::date
+                 AND co.store_id IN (SELECT store_id FROM stores WHERE business_id = $1)
+                 ${storeId ? `AND co.store_id = '${storeId}'` : ''}
+             ), 0)::numeric as amount,
+             COALESCE((
+               SELECT COUNT(*) FROM cash_ops co
+               WHERE co.category_id = ec.category_id AND co.type = 'OUT'
+                 AND co.date BETWEEN $2::date AND $3::date
+                 AND co.store_id IN (SELECT store_id FROM stores WHERE business_id = $1)
+                 ${storeId ? `AND co.store_id = '${storeId}'` : ''}
+             ), 0)::int as count
       FROM expense_categories ec
-      LEFT JOIN cash_ops co ON co.category_id = ec.category_id AND co.type = 'OUT'
-        AND co.date BETWEEN $2::date AND $3::date
-        AND co.store_id IN (SELECT store_id FROM stores WHERE business_id = $1)
-        ${storeId ? `AND co.store_id = $${params.indexOf(storeId) + 1}` : ''}
-      LEFT JOIN expense_sub_categories esc ON esc.category_id = ec.category_id AND esc.is_active = true
       WHERE (ec.business_id IS NULL OR ec.business_id = $1) AND ec.is_active = true
-      GROUP BY ec.category_id, ec.name, ec.icon, ec.sort_order
-      ORDER BY SUM(co.amount) DESC NULLS LAST, ec.sort_order
-    `, params);
+        ${categoryId ? `AND ec.category_id = '${categoryId}'` : ''}
+      ORDER BY amount DESC, ec.sort_order
+    `, [businessId, sd, ed]);
 
-    // Calculate total for percentages
-    const totalAmount = catResult.rows.reduce((sum: number, r: any) => sum + parseFloat(r.amount), 0);
-    const categories = catResult.rows.map((r: any) => ({
-      ...r,
-      amount: parseFloat(r.amount),
-      percentage: totalAmount > 0 ? Math.round(parseFloat(r.amount) / totalAmount * 100) : 0,
-      subCategories: (r.subCategories || []).filter((sc: any) => sc.subCategoryId !== null),
+    // For each category, get sub-categories
+    const categoriesWithSubs = [];
+    for (const cat of catResult.rows) {
+      const subResult = await pool.query(`
+        SELECT esc.sub_category_id as "subCategoryId", esc.name,
+               COALESCE((
+                 SELECT SUM(co.amount) FROM cash_ops co
+                 WHERE co.sub_category_id = esc.sub_category_id AND co.type = 'OUT'
+                   AND co.date BETWEEN $2::date AND $3::date
+                   AND co.store_id IN (SELECT store_id FROM stores WHERE business_id = $1)
+                   ${storeId ? `AND co.store_id = '${storeId}'` : ''}
+               ), 0)::numeric as amount,
+               COALESCE((
+                 SELECT COUNT(*) FROM cash_ops co
+                 WHERE co.sub_category_id = esc.sub_category_id AND co.type = 'OUT'
+                   AND co.date BETWEEN $2::date AND $3::date
+                   AND co.store_id IN (SELECT store_id FROM stores WHERE business_id = $1)
+                   ${storeId ? `AND co.store_id = '${storeId}'` : ''}
+               ), 0)::int as count
+        FROM expense_sub_categories esc
+        WHERE esc.category_id = $4 AND esc.is_active = true
+        ORDER BY amount DESC, esc.sort_order
+      `, [businessId, sd, ed, cat.categoryId]);
+
+      categoriesWithSubs.push({
+        ...cat,
+        amount: parseFloat(cat.amount),
+        subCategories: subResult.rows.map((s: any) => ({ ...s, amount: parseFloat(s.amount) })),
+      });
+    }
+
+    const totalAmount = categoriesWithSubs.reduce((sum, c) => sum + c.amount, 0);
+    const categories = categoriesWithSubs.map(c => ({
+      ...c,
+      percentage: totalAmount > 0 ? Math.round(c.amount / totalAmount * 100) : 0,
     }));
 
-    res.json({ categories, totalAmount, totalCount: categories.reduce((s: number, c: any) => s + c.count, 0) });
+    res.json({ categories, totalAmount, totalCount: categories.reduce((s, c) => s + c.count, 0) });
   } catch (error) {
     console.error('Error fetching expenses hierarchy:', error);
     sendInternalError(res, 'Failed to fetch expenses hierarchy');

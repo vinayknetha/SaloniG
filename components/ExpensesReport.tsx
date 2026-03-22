@@ -152,6 +152,7 @@ export const ExpensesReport: React.FC<ExpensesReportProps> = ({ businessId, stor
     try {
       const params = new URLSearchParams({ businessId, startDate, endDate });
       if (storeId) params.set('storeId', storeId);
+      if (filterCategoryId) params.set('categoryId', filterCategoryId);
       const res = await fetch(`/api/reports/expenses?${params}`);
       const json = await res.json();
       if (json.success) setData(json.data);
@@ -161,7 +162,7 @@ export const ExpensesReport: React.FC<ExpensesReportProps> = ({ businessId, stor
     } finally {
       setLoading(false);
     }
-  }, [businessId, startDate, endDate, storeId]);
+  }, [businessId, startDate, endDate, storeId, filterCategoryId]);
 
   useEffect(() => { fetchReport(); }, [fetchReport]);
 
