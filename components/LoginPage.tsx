@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Scissors, Lock, User, Phone, ArrowRight, Globe, Loader2, KeyRound, UserPlus, Store as StoreIcon, ChevronRight, Star } from 'lucide-react';
+import { Scissors, Lock, User, Phone, ArrowRight, Globe, Loader2, KeyRound, UserPlus, Store as StoreIcon, ChevronRight, Star, Eye, EyeOff } from 'lucide-react';
 import { Employee, Store } from '../types';
 import { useToast } from '../src/contexts';
 import { LanguageSwitcher } from './LanguageSwitcher';
@@ -28,6 +28,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin, onEnterClientPort
   const toast = useToast();
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
 
   const isPhone = /^\d+$/.test(identifier) && identifier.length > 0;
@@ -213,13 +214,20 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin, onEnterClientPort
                   <Lock className="h-5 w-5 text-slate-500" />
                 </div>
                 <input
-                  type="password"
+                  type={showPassword ? 'text' : 'password'}
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder={t('login.passwordPlaceholder')}
-                  className="w-full bg-slate-800/50 border border-slate-700 focus:border-indigo-500 rounded-2xl py-3 sm:py-4 pl-12 pr-4 outline-none text-white transition-all placeholder:text-slate-600"
+                  className="w-full bg-slate-800/50 border border-slate-700 focus:border-indigo-500 rounded-2xl py-3 sm:py-4 pl-12 pr-12 outline-none text-white transition-all placeholder:text-slate-600"
                 />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  className="absolute inset-y-0 right-0 pr-4 flex items-center text-slate-500 hover:text-slate-300 transition-colors"
+                >
+                  {showPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
+                </button>
               </div>
             </div>
 
