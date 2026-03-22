@@ -321,7 +321,13 @@ export const CampaignCreator: React.FC<CampaignCreatorProps> = ({ businessId, on
                         <TypeIcon className={`w-4 h-4 ${typeColor}`} />
                         <div>
                           <h3 className="font-bold text-white text-sm">{campaign.name}</h3>
-                          <p className="text-xs text-slate-500">{typeLabel(campaign.campaignType)} · {campaign.channel.toUpperCase()}</p>
+                          <p className="text-xs text-slate-500">
+                            {typeLabel(campaign.campaignType)} · {campaign.channel.toUpperCase()} · {
+                              campaign.sentAt
+                                ? `Sent ${new Date(campaign.sentAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })} at ${new Date(campaign.sentAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}`
+                                : `Created ${new Date(campaign.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })} at ${new Date(campaign.createdAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}`
+                            }
+                          </p>
                         </div>
                       </div>
                       <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${badge.bg} ${badge.text}`}>
@@ -331,8 +337,7 @@ export const CampaignCreator: React.FC<CampaignCreatorProps> = ({ businessId, on
                     <p className="text-xs text-slate-400 line-clamp-2 mb-3">{campaign.messageContent?.substring(0, 100)}...</p>
                     <div className="flex items-center justify-between">
                       <div className="flex gap-3 text-xs text-slate-500">
-                        {campaign.recipientCount > 0 && <span>📤 {campaign.sentCount || 0}/{campaign.recipientCount}</span>}
-                        {campaign.sentAt && <span>📅 {new Date(campaign.sentAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</span>}
+                        {campaign.recipientCount > 0 && <span>📤 {campaign.sentCount || 0}/{campaign.recipientCount} sent</span>}
                       </div>
                       <button
                         onClick={() => { setSelectedCampaign(campaign); setView('detail'); }}
