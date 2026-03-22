@@ -16497,35 +16497,35 @@ app.get('/api/analytics/kpis', async (req, res) => {
     // Current period stats - support multiple stores
     const currentResult = await pool.query(`
       SELECT
-        COUNT(DISTINCT session_id) as total_sessions,
+        COUNT(DISTINCT id) as total_sessions,
         COALESCE(SUM(total_amount), 0) as total_revenue,
         COALESCE(SUM(tip_amount), 0) as total_tips,
         COUNT(DISTINCT client_phone) as unique_clients,
         COALESCE(AVG(total_amount), 0) as avg_ticket,
         COUNT(DISTINCT employee_id) as active_staff,
-        COUNT(DISTINCT CASE WHEN session_type = 'WALK_IN' THEN session_id END) as walk_in_sessions,
-        COUNT(DISTINCT CASE WHEN session_type = 'ONLINE_BOOKING' THEN session_id END) as online_sessions
+        COUNT(DISTINCT CASE WHEN session_type = 'WALK_IN' THEN id END) as walk_in_sessions,
+        COUNT(DISTINCT CASE WHEN session_type = 'ONLINE_BOOKING' THEN id END) as online_sessions
       FROM service_history
       WHERE store_id = ANY($1)
-        AND completed_at >= $2 AND completed_at <= $3
+        AND end_time >= $2 AND end_time <= $3
     `, [storeIdArray, start.toISOString(), end.toISOString()]);
 
     // Previous period stats
     const prevResult = await pool.query(`
       SELECT
-        COUNT(DISTINCT session_id) as total_sessions,
+        COUNT(DISTINCT id) as total_sessions,
         COALESCE(SUM(total_amount), 0) as total_revenue,
         COUNT(DISTINCT client_phone) as unique_clients,
         COALESCE(AVG(total_amount), 0) as avg_ticket
       FROM service_history
       WHERE store_id = ANY($1)
-        AND completed_at >= $2 AND completed_at <= $3
+        AND end_time >= $2 AND end_time <= $3
     `, [storeIdArray, prevStart.toISOString(), prevEnd.toISOString()]);
 
     // New clients in current period (first-time visitors)
     const newClientsResult = await pool.query(`
       WITH first_visits AS (
-        SELECT client_phone, MIN(completed_at) as first_visit
+        SELECT client_phone, MIN(end_time) as first_visit
         FROM service_history
         WHERE store_id = ANY($1)
         GROUP BY client_phone
@@ -16611,7 +16611,7 @@ app.get('/api/analytics/staff-comparison', async (req, res) => {
         sh.employee_id as "staffId",
         sh.employee_name as "staffName",
         s.avatar_url as "avatar",
-        COUNT(DISTINCT sh.session_id) as "totalSessions",
+        COUNT(DISTINCT sh.id) as "totalSessions",
         COALESCE(SUM(sh.total_amount), 0) as "totalRevenue",
         COALESCE(SUM(sh.tip_amount), 0) as "totalTips",
         COALESCE(AVG(sh.total_amount), 0) as "avgTicket",
@@ -16619,7 +16619,7 @@ app.get('/api/analytics/staff-comparison', async (req, res) => {
       FROM service_history sh
       LEFT JOIN staff s ON sh.employee_id::uuid = s.staff_id
       WHERE sh.store_id = ANY($1)
-        AND sh.completed_at >= $2 AND sh.completed_at <= $3
+        AND sh.end_time >= $2 AND sh.end_time <= $3
         AND sh.employee_id IS NOT NULL
       GROUP BY sh.employee_id, sh.employee_name, s.avatar_url
       ORDER BY "totalRevenue" DESC
@@ -16674,15 +16674,15 @@ app.get('/api/analytics/staff/:staffId', async (req, res) => {
     // Overall stats
     let query = `
       SELECT
-        COUNT(DISTINCT session_id) as "totalSessions",
+        COUNT(DISTINCT id) as "totalSessions",
         COALESCE(SUM(total_amount), 0) as "totalRevenue",
         COALESCE(SUM(tip_amount), 0) as "totalTips",
         COALESCE(AVG(total_amount), 0) as "avgTicket",
         COUNT(DISTINCT client_phone) as "uniqueClients",
-        COUNT(DISTINCT DATE(completed_at)) as "activeDays"
+        COUNT(DISTINCT DATE(end_time)) as "activeDays"
       FROM service_history
       WHERE employee_id = $1
-        AND completed_at >= $2 AND completed_at <= $3
+        AND end_time >= $2 AND end_time <= $3
     `;
     const params: any[] = [staffId, start.toISOString(), end.toISOString()];
 
@@ -16696,13 +16696,13 @@ app.get('/api/analytics/staff/:staffId', async (req, res) => {
     // Daily breakdown
     let dailyQuery = `
       SELECT
-        DATE(completed_at) as date,
-        COUNT(DISTINCT session_id) as sessions,
+        DATE(end_time) as date,
+        COUNT(DISTINCT id) as sessions,
         COALESCE(SUM(total_amount), 0) as revenue,
         COALESCE(SUM(tip_amount), 0) as tips
       FROM service_history
       WHERE employee_id = $1
-        AND completed_at >= $2 AND completed_at <= $3
+        AND end_time >= $2 AND end_time <= $3
     `;
     const dailyParams: any[] = [staffId, start.toISOString(), end.toISOString()];
 
@@ -16711,7 +16711,7 @@ app.get('/api/analytics/staff/:staffId', async (req, res) => {
       dailyParams.push(storeIdArray);
     }
 
-    dailyQuery += ` GROUP BY DATE(completed_at) ORDER BY date`;
+    dailyQuery += ` GROUP BY DATE(end_time) ORDER BY date`;
 
     const dailyResult = await pool.query(dailyQuery, dailyParams);
 
@@ -16723,7 +16723,7 @@ app.get('/api/analytics/staff/:staffId', async (req, res) => {
         COALESCE(SUM((jsonb_array_elements(services)->>'price')::numeric), 0) as revenue
       FROM service_history
       WHERE employee_id = $1
-        AND completed_at >= $2 AND completed_at <= $3
+        AND end_time >= $2 AND end_time <= $3
     `;
     const servicesParams: any[] = [staffId, start.toISOString(), end.toISOString()];
 
@@ -16799,7 +16799,7 @@ app.get('/api/analytics/retention', async (req, res) => {
       SELECT DISTINCT client_phone
       FROM service_history
       WHERE store_id = ANY($1)
-        AND completed_at >= $2 AND completed_at < $3
+        AND end_time >= $2 AND end_time < $3
     `, [storeIdArray, lookbackStart.toISOString(), start.toISOString()]);
 
     const previousClientPhones = new Set(prevClientsResult.rows.map(r => r.client_phone));
@@ -16808,13 +16808,13 @@ app.get('/api/analytics/retention', async (req, res) => {
     const currentClientsResult = await pool.query(`
       SELECT
         client_phone,
-        MIN(completed_at) as first_visit,
-        MAX(completed_at) as last_visit,
-        COUNT(DISTINCT session_id) as visits,
+        MIN(end_time) as first_visit,
+        MAX(end_time) as last_visit,
+        COUNT(DISTINCT id) as visits,
         COALESCE(SUM(total_amount), 0) as total_spent
       FROM service_history
       WHERE store_id = ANY($1)
-        AND completed_at >= $2 AND completed_at <= $3
+        AND end_time >= $2 AND end_time <= $3
       GROUP BY client_phone
     `, [storeIdArray, start.toISOString(), end.toISOString()]);
 
@@ -16896,7 +16896,7 @@ app.get('/api/analytics/services-trend', async (req, res) => {
         COALESCE(SUM((jsonb_array_elements(services)->>'price')::numeric), 0) as revenue
       FROM service_history
       WHERE store_id = ANY($1)
-        AND completed_at >= $2 AND completed_at <= $3
+        AND end_time >= $2 AND end_time <= $3
       GROUP BY service_name
       ORDER BY count DESC
       LIMIT $4
@@ -16909,7 +16909,7 @@ app.get('/api/analytics/services-trend', async (req, res) => {
         COUNT(*) as count
       FROM service_history
       WHERE store_id = ANY($1)
-        AND completed_at >= $2 AND completed_at <= $3
+        AND end_time >= $2 AND end_time <= $3
       GROUP BY service_name
     `, [storeIdArray, prevStart.toISOString(), prevEnd.toISOString()]);
 
@@ -16976,13 +16976,13 @@ app.get('/api/analytics/forecast', async (req, res) => {
     // Get last 30 days of data for trend calculation
     const historicalResult = await pool.query(`
       SELECT
-        DATE(completed_at) as date,
+        DATE(end_time) as date,
         COALESCE(SUM(total_amount), 0) as revenue,
-        COUNT(DISTINCT session_id) as sessions
+        COUNT(DISTINCT id) as sessions
       FROM service_history
       WHERE store_id = ANY($1)
-        AND completed_at >= NOW() - INTERVAL '30 days'
-      GROUP BY DATE(completed_at)
+        AND end_time >= NOW() - INTERVAL '30 days'
+      GROUP BY DATE(end_time)
       ORDER BY date
     `, [storeIdArray]);
 
@@ -17706,14 +17706,14 @@ app.get('/api/analytics/peak-hours', async (req, res) => {
 
     const result = await pool.query(`
       SELECT
-        EXTRACT(DOW FROM completed_at) as day_of_week,
-        EXTRACT(HOUR FROM completed_at) as hour,
-        COUNT(DISTINCT session_id) as sessions,
+        EXTRACT(DOW FROM end_time) as day_of_week,
+        EXTRACT(HOUR FROM end_time) as hour,
+        COUNT(DISTINCT id) as sessions,
         COALESCE(SUM(total_amount), 0) as revenue
       FROM service_history
       WHERE store_id = ANY($1)
-        AND completed_at >= $2 AND completed_at <= $3
-      GROUP BY EXTRACT(DOW FROM completed_at), EXTRACT(HOUR FROM completed_at)
+        AND end_time >= $2 AND end_time <= $3
+      GROUP BY EXTRACT(DOW FROM end_time), EXTRACT(HOUR FROM end_time)
       ORDER BY day_of_week, hour
     `, [storeIdArray, start.toISOString(), end.toISOString()]);
 
