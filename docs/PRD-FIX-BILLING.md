@@ -100,9 +100,11 @@ Owner Dashboard → Quick Actions → [Fix Billing]
 - Uses existing `bill_audit_log` table
 
 ### 4.4 Permissions
-- **Owner**: Can edit any bill, any store, any date (up to 30 days)
-- **Manager**: Can edit bills from their store only, same day and yesterday only
-- **Staff**: No access to Fix Billing
+- **Owner**: Can edit any bill, any store, current business day only
+- **Manager**: No access
+- **Staff**: No access
+
+> **Current business day** = the active store session's `operation_date`. If a store opened on Mar 22 and is still open at 1 AM Mar 23 (cross-midnight), the business day is still Mar 22.
 
 ---
 
