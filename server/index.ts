@@ -3578,6 +3578,65 @@ app.get('/api/campaign-templates', async (req, res) => {
   }
 });
 
+// Save a new custom template (business-specific)
+app.post('/api/campaign-templates', writeLimiter, async (req, res) => {
+  try {
+    const { businessId, templateName, campaignType, channel, messageContent, ctaText, subject } = req.body;
+    if (!businessId || !templateName || !messageContent) {
+      return sendBadRequest(res, 'businessId, templateName, and messageContent are required');
+    }
+    // Check for duplicate name within same business + type
+    const existing = await pool.query(
+      `SELECT id FROM campaign_templates WHERE business_id = $1 AND LOWER(template_name) = LOWER($2) AND campaign_type = $3 AND is_active = true`,
+      [businessId, templateName, campaignType || 'promotion']
+    );
+    if (existing.rows.length > 0) {
+      return sendBadRequest(res, 'A template with this name already exists');
+    }
+    const result = await pool.query(`
+      INSERT INTO campaign_templates (business_id, template_name, campaign_type, channel, message_content, cta_text, subject, is_system, sort_order)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, false, 100)
+      RETURNING id, template_name as "templateName"
+    `, [businessId, templateName, campaignType || 'promotion', channel || 'sms', messageContent, ctaText || null, subject || null]);
+    res.json({ success: true, ...result.rows[0] });
+  } catch (error) {
+    console.error('Error saving template:', error);
+    sendInternalError(res, 'Failed to save template');
+  }
+});
+
+// Update a custom template
+app.put('/api/campaign-templates/:id', writeLimiter, async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { templateName, messageContent, ctaText, channel } = req.body;
+    await pool.query(`
+      UPDATE campaign_templates SET
+        template_name = COALESCE($1, template_name),
+        message_content = COALESCE($2, message_content),
+        cta_text = COALESCE($3, cta_text),
+        channel = COALESCE($4, channel),
+        updated_at = CURRENT_TIMESTAMP
+      WHERE id = $5 AND is_system = false
+    `, [templateName, messageContent, ctaText, channel, id]);
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Error updating template:', error);
+    sendInternalError(res, 'Failed to update template');
+  }
+});
+
+// Delete a custom template
+app.delete('/api/campaign-templates/:id', writeLimiter, async (req, res) => {
+  try {
+    await pool.query(`UPDATE campaign_templates SET is_active = false WHERE id = $1 AND is_system = false`, [req.params.id]);
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Error deleting template:', error);
+    sendInternalError(res, 'Failed to delete template');
+  }
+});
+
 // Get festival library
 app.get('/api/festival-library', async (req, res) => {
   try {

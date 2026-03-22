@@ -108,6 +108,8 @@ export const CampaignCreator: React.FC<CampaignCreatorProps> = ({ businessId, on
   const [step, setStep] = useState(1);
   const [loading, setLoading] = useState(false);
   const [sending, setSending] = useState(false);
+  const [savingTemplate, setSavingTemplate] = useState(false);
+  const [templateSaved, setTemplateSaved] = useState(false);
   const [campaignType, setCampaignType] = useState('');
   const [templates, setTemplates] = useState<Template[]>([]);
   const [selectedTemplate, setSelectedTemplate] = useState<Template | null>(null);
@@ -251,6 +253,36 @@ export const CampaignCreator: React.FC<CampaignCreatorProps> = ({ businessId, on
       counter++;
     }
     return copyName;
+  };
+
+  const saveAsTemplate = async () => {
+    if (!campaignName || !messageContent) return;
+    setSavingTemplate(true);
+    try {
+      const res = await fetch('/api/campaign-templates', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          businessId,
+          templateName: campaignName,
+          campaignType: campaignType || 'promotion',
+          channel,
+          messageContent,
+          ctaText,
+        }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setTemplateSaved(true);
+        // Refresh templates list
+        const tmplRes = await fetch(`/api/campaign-templates?businessId=${businessId}&campaignType=${campaignType}&channel=${channel}`);
+        if (tmplRes.ok) setTemplates(await tmplRes.json());
+        setTimeout(() => setTemplateSaved(false), 3000);
+      } else {
+        alert(data.message || 'Failed to save template');
+      }
+    } catch { }
+    setSavingTemplate(false);
   };
 
   const duplicateTemplate = (t: Template, e: React.MouseEvent) => {
@@ -594,10 +626,17 @@ export const CampaignCreator: React.FC<CampaignCreatorProps> = ({ businessId, on
             <input value={ctaText} onChange={e => setCtaText(e.target.value)}
               className="w-full bg-slate-800 border border-slate-600 focus:border-indigo-500 rounded-xl py-2.5 px-4 outline-none text-white text-sm" />
           </div>
-          <button onClick={() => setStep(4)} disabled={!messageContent || !campaignName}
-            className="w-full py-3 bg-indigo-600 hover:bg-indigo-500 disabled:bg-slate-700 text-white font-bold rounded-xl transition-colors flex items-center justify-center gap-2">
-            Next <ArrowRight className="w-4 h-4" />
-          </button>
+          <div className="flex gap-3">
+            <button onClick={saveAsTemplate} disabled={!messageContent || !campaignName || savingTemplate || templateSaved}
+              className="flex-1 py-3 bg-slate-800 hover:bg-slate-700 disabled:bg-slate-800 text-white font-bold rounded-xl border border-slate-700 transition-colors flex items-center justify-center gap-2">
+              {savingTemplate ? <Loader2 className="w-4 h-4 animate-spin" /> : templateSaved ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
+              {templateSaved ? 'Saved!' : 'Save Template'}
+            </button>
+            <button onClick={() => setStep(4)} disabled={!messageContent || !campaignName}
+              className="flex-1 py-3 bg-indigo-600 hover:bg-indigo-500 disabled:bg-slate-700 text-white font-bold rounded-xl transition-colors flex items-center justify-center gap-2">
+              Next <ArrowRight className="w-4 h-4" />
+            </button>
+          </div>
         </div>
       )}
 
