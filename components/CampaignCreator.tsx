@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { ArrowLeft, ArrowRight, Gift, PartyPopper, Percent, Scissors, Cake, UserX, Sparkles, Users as UsersIcon, Send, Clock, Check, Loader2, ChevronDown, MessageSquare, Mail, Smartphone, Bell, Calendar, Eye, Plus, X, RefreshCw } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Gift, PartyPopper, Percent, Scissors, Cake, UserX, Sparkles, Users as UsersIcon, Send, Clock, Check, Loader2, ChevronDown, MessageSquare, Mail, Smartphone, Bell, Calendar, Eye, Plus, X, RefreshCw, Copy } from 'lucide-react';
 
 interface CampaignCreatorProps {
   businessId: string;
@@ -236,6 +236,32 @@ export const CampaignCreator: React.FC<CampaignCreatorProps> = ({ businessId, on
   };
 
   const typeLabel = (type: string) => CAMPAIGN_TYPES.find(t => t.id === type)?.label || type;
+
+  // Generate unique duplicate name (prevents "Festival Offer (copy) (copy)")
+  const getUniqueCopyName = (baseName: string) => {
+    const cleanName = baseName.replace(/\s*\(copy\s*\d*\)\s*$/i, '').trim();
+    const existingNames = new Set([
+      ...templates.map(t => t.templateName.toLowerCase()),
+      ...pastCampaigns.map(c => c.name.toLowerCase()),
+    ]);
+    let copyName = `${cleanName} (copy)`;
+    let counter = 2;
+    while (existingNames.has(copyName.toLowerCase())) {
+      copyName = `${cleanName} (copy ${counter})`;
+      counter++;
+    }
+    return copyName;
+  };
+
+  const duplicateTemplate = (t: Template, e: React.MouseEvent) => {
+    e.stopPropagation(); // Don't trigger the parent button's onClick
+    const newName = getUniqueCopyName(t.templateName);
+    setMessageContent(t.messageContent);
+    setCtaText(t.ctaText || 'Book Now');
+    setCampaignName(newName);
+    setChannel(t.channel);
+    setStep(3);
+  };
 
   // Campaign Home View
   if (view === 'home') {
@@ -474,11 +500,20 @@ export const CampaignCreator: React.FC<CampaignCreatorProps> = ({ businessId, on
                 }`}
               >
                 <div className="flex justify-between items-start">
-                  <div>
+                  <div className="flex-1 min-w-0">
                     <h3 className="font-bold text-white text-sm">{t.templateName}</h3>
                     <p className="text-xs text-slate-400 mt-1 line-clamp-2">{t.messageContent.substring(0, 120)}...</p>
                   </div>
-                  <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded bg-slate-800 text-slate-400">{t.channel}</span>
+                  <div className="flex items-center gap-2 ml-2 shrink-0">
+                    <button
+                      onClick={(e) => duplicateTemplate(t, e)}
+                      className="p-1.5 bg-slate-800 hover:bg-indigo-600 text-slate-500 hover:text-white rounded-lg border border-slate-700 hover:border-indigo-500 transition-colors"
+                      title="Duplicate & edit"
+                    >
+                      <Copy className="w-3.5 h-3.5" />
+                    </button>
+                    <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded bg-slate-800 text-slate-400">{t.channel}</span>
+                  </div>
                 </div>
               </button>
             ))}
