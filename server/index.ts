@@ -6943,7 +6943,8 @@ app.get('/api/reports/staff-salary-analysis', async (req, res) => {
       case 'commission_only': effectiveSalaryCost = 0; break;
     }
 
-    // Commission entries for the period
+    // Commission calculation
+    // First check commission_entries table (if commissions have been processed)
     const commRes = await pool.query(
       `SELECT status, COALESCE(SUM(commission_amount), 0) as total
        FROM commission_entries
@@ -6957,7 +6958,37 @@ app.get('/api/reports/staff-salary-analysis', async (req, res) => {
       else if (r.status === 'approved') commissionApproved = parseFloat(r.total);
       else if (r.status === 'paid') commissionPaid = parseFloat(r.total);
     }
-    const commissionEarned = commissionPending + commissionApproved + commissionPaid;
+    let commissionEarned = commissionPending + commissionApproved + commissionPaid;
+
+    // If no commission entries but commission is enabled, calculate on-the-fly from revenue
+    if (commissionEarned === 0 && s.commission_enabled) {
+      let btzComm = 'Asia/Kolkata';
+      try { btzComm = await timezoneService.getBusinessTimezone(businessId as string); } catch {}
+      const revRes = await pool.query(
+        `SELECT COALESCE(SUM(sh.total_amount), 0) as revenue
+         FROM service_history sh JOIN stores st ON sh.store_id = st.store_id
+         WHERE sh.employee_id = $1 AND st.business_id = $2 AND sh.status = 'completed' AND sh.is_deleted = false
+           AND COALESCE(sh.business_date, DATE(sh.end_time AT TIME ZONE 'UTC' AT TIME ZONE $3)) BETWEEN $4::date AND $5::date`,
+        [staffId, businessId, btzComm, sd, ed]
+      );
+      const periodRevenue = parseFloat(revRes.rows[0]?.revenue || '0');
+      const commPct = parseFloat(s.commission_percentage) || 0;
+      const commType = s.commission_type || 'flat';
+
+      if (commType === 'flat' && commPct > 0) {
+        commissionEarned = Math.round(periodRevenue * commPct / 100);
+      } else if (commType === 'tiered' && s.commission_target) {
+        const target = parseFloat(s.commission_target) || 0;
+        const rateAbove = parseFloat(s.commission_rate_above_target) || commPct;
+        const rateBelow = parseFloat(s.commission_rate_below_target) || commPct;
+        if (periodRevenue >= target) {
+          commissionEarned = Math.round(periodRevenue * rateAbove / 100);
+        } else {
+          commissionEarned = Math.round(periodRevenue * rateBelow / 100);
+        }
+      }
+      commissionPending = commissionEarned; // Mark as pending since not formally processed
+    }
 
     // Month-to-date revenue (always current month)
     const now = new Date();
