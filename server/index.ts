@@ -9846,7 +9846,7 @@ app.use((err: Error, req: express.Request, res: express.Response, next: express.
 });
 
 app.post('/api/staff', async (req, res) => {
-  const client = await pool.connect();
+  let client: any = null;
   try {
     const {
       employeeCode, firstName, lastName, displayName, email, phone, designation, department,
@@ -9860,17 +9860,15 @@ app.post('/api/staff', async (req, res) => {
     } = req.body;
 
     if (!firstName || !lastName) {
-      client.release();
       return res.status(400).json({ error: 'First name and last name are required' });
     }
 
     if (!businessId) {
-      client.release();
       return res.status(400).json({ error: 'businessId is required' });
     }
 
     // Validate businessId exists and is not suspended
-    if (!await validateBusinessId(businessId, res)) { client.release(); return; }
+    if (!await validateBusinessId(businessId, res)) { return; }
 
     // Hash password if provided (Quick Add mode), or auto-generate one
     let passwordHash: string | null = null;
@@ -9883,6 +9881,7 @@ app.post('/api/staff', async (req, res) => {
       passwordHash = await bcrypt.hash(generatedPassword, 12);
     }
 
+    client = await pool.connect();
     await client.query('BEGIN');
 
     let userId: string;
@@ -10019,7 +10018,7 @@ app.post('/api/staff', async (req, res) => {
     }
     res.json(response);
   } catch (error: any) {
-    await client.query('ROLLBACK');
+    if (client) await client.query('ROLLBACK');
     console.error('Error creating staff:', error);
     if (error?.constraint === 'users_email_key' || error?.code === '23505' && error?.detail?.includes('email')) {
       return res.status(400).json({ error: 'A user with this email already exists' });
@@ -10029,7 +10028,7 @@ app.post('/api/staff', async (req, res) => {
     }
     res.status(500).json({ error: 'Failed to create staff' });
   } finally {
-    client.release();
+    if (client) client.release();
   }
 });
 
