@@ -3952,8 +3952,8 @@ app.get('/api/billing/search', async (req, res) => {
                  LEFT JOIN stores st ON st.store_id = sh.store_id
                  WHERE sh.is_deleted = false AND sh.status = 'completed'
                    AND st.business_id = $1
-                   AND COALESCE(sh.business_date, DATE(sh.end_time AT TIME ZONE 'UTC' AT TIME ZONE $3)) = $2::date`;
-    const params: any[] = [businessId, today, btz];
+                   AND sh.business_date = $2::date`;
+    const params: any[] = [businessId, today];
 
     if (storeId) { params.push(storeId); query += ` AND sh.store_id = $${params.length}`; }
     if (search) {
@@ -3981,7 +3981,7 @@ app.put('/api/billing/:id', writeLimiter, async (req, res) => {
     // Get current bill with business_date
     const current = await pool.query(
       `SELECT sh.id, sh.client_name, sh.total_amount, sh.tip_amount, sh.payment_method, sh.split_payments, sh.store_id,
-              COALESCE(sh.business_date, DATE(sh.end_time AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')) as business_date
+              sh.business_date
        FROM service_history sh WHERE sh.id = $1`,
       [id]
     );
@@ -4075,7 +4075,7 @@ app.post('/api/billing/:id/void', writeLimiter, async (req, res) => {
     if (!reason) return sendBadRequest(res, 'Reason is required');
 
     const current = await pool.query(
-      `SELECT store_id, total_amount, status, COALESCE(business_date, DATE(end_time AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')) as business_date FROM service_history WHERE id = $1`, [id]);
+      `SELECT store_id, total_amount, status, business_date FROM service_history WHERE id = $1`, [id]);
     if (current.rows.length === 0) return sendNotFound(res, 'Bill');
 
     // Block backdated voids — use same logic as edit (most recent business day)
@@ -6275,14 +6275,8 @@ app.get('/api/service-history', async (req, res) => {
       conditions.push(`sh.store_id = $${params.length}`);
     }
     if (date && typeof date === 'string') {
-      // Use timezone-aware end_time for date filtering
-      let btz = 'Asia/Kolkata';
-      if (businessId) {
-        try { btz = await timezoneService.getBusinessTimezone(businessId as string); } catch {}
-      }
       params.push(date);
-      params.push(btz);
-      conditions.push(`COALESCE(sh.business_date, DATE(sh.end_time AT TIME ZONE 'UTC' AT TIME ZONE $${params.length})) = $${params.length - 1}::date`);
+      conditions.push(`sh.business_date = $${params.length}::date`);
     }
 
     if (conditions.length > 0) {
@@ -6628,9 +6622,9 @@ app.get('/api/dashboard/today-summary', async (req, res) => {
         ), 0)::numeric as online
       FROM service_history
       WHERE store_id IN (SELECT store_id FROM stores WHERE business_id = $1)
-        AND COALESCE(business_date, DATE(end_time AT TIME ZONE 'UTC' AT TIME ZONE $3)) = $2::date
+        AND business_date = $2::date
         AND is_deleted = false
-    `, [businessId, today, btz]);
+    `, [businessId, today]);
 
     const row = result.rows[0];
 
@@ -6671,7 +6665,7 @@ app.get('/api/dashboard/today-summary', async (req, res) => {
                 ELSE 0
               END
             ) FROM service_history sh
-            WHERE sh.store_id = s.store_id AND COALESCE(sh.business_date, DATE(sh.end_time AT TIME ZONE 'UTC' AT TIME ZONE $3)) = $2::date AND sh.is_deleted = false
+            WHERE sh.store_id = s.store_id AND sh.business_date = $2::date AND sh.is_deleted = false
           ), 0)::numeric as "cashSales",
           COALESCE((
             SELECT SUM(cr.amount) FROM cash_requests cr
@@ -6694,7 +6688,7 @@ app.get('/api/dashboard/today-summary', async (req, res) => {
         LEFT JOIN store_daily_operations sdo ON sdo.store_id = s.store_id AND sdo.operation_date = $2::date
         WHERE s.business_id = $1 AND s.is_active = true
         ORDER BY s.store_name
-      `, [businessId, today, btz]),
+      `, [businessId, today]),
     ]);
 
     // Calculate per-store drawer balances
@@ -7263,9 +7257,9 @@ app.get('/api/reports/staff-comparison', async (req, res) => {
     const ed = endDate as string;
 
     let storeFilter = '';
-    const params: any[] = [businessId, btz, sd, ed];
+    const params: any[] = [businessId, sd, ed];
     if (storeId) {
-      storeFilter = 'AND st.store_id = $5';
+      storeFilter = 'AND st.store_id = $4';
       params.push(storeId);
     }
 
@@ -7284,14 +7278,14 @@ app.get('/api/reports/staff-comparison', async (req, res) => {
          FROM service_history sh
          JOIN stores st ON sh.store_id = st.store_id
          WHERE st.business_id = $1 AND sh.status = 'completed'
-           AND COALESCE(sh.business_date, DATE(sh.end_time AT TIME ZONE 'UTC' AT TIME ZONE $2)) BETWEEN $3::date AND $4::date
+           AND sh.business_date BETWEEN $2::date AND $3::date
            ${storeFilter}
          GROUP BY sh.employee_id
        ) rev ON rev.employee_id = s.staff_id
        LEFT JOIN (
          SELECT staff_id, COUNT(DISTINCT clock_date) as days_present
          FROM employee_clock_records
-         WHERE clock_date BETWEEN $3 AND $4 AND is_deleted = false
+         WHERE clock_date BETWEEN $2 AND $3 AND is_deleted = false
          GROUP BY staff_id
        ) att ON att.staff_id = s.staff_id
        JOIN users u ON u.user_id = s.user_id
@@ -7395,14 +7389,12 @@ app.get('/api/reports/staff-salary-analysis', async (req, res) => {
 
     // If no commission entries but commission is enabled, calculate on-the-fly from revenue
     if (commissionEarned === 0 && s.commission_enabled) {
-      let btzComm = 'Asia/Kolkata';
-      try { btzComm = await timezoneService.getBusinessTimezone(businessId as string); } catch {}
       const revRes = await pool.query(
         `SELECT COALESCE(SUM(sh.total_amount), 0) as revenue
          FROM service_history sh JOIN stores st ON sh.store_id = st.store_id
          WHERE sh.employee_id = $1 AND st.business_id = $2 AND sh.status = 'completed' AND sh.is_deleted = false
-           AND COALESCE(sh.business_date, DATE(sh.end_time AT TIME ZONE 'UTC' AT TIME ZONE $3)) BETWEEN $4::date AND $5::date`,
-        [staffId, businessId, btzComm, sd, ed]
+           AND sh.business_date BETWEEN $3::date AND $4::date`,
+        [staffId, businessId, sd, ed]
       );
       const periodRevenue = parseFloat(revRes.rows[0]?.revenue || '0');
       const commPct = parseFloat(s.commission_percentage) || 0;
@@ -7428,15 +7420,12 @@ app.get('/api/reports/staff-salary-analysis', async (req, res) => {
     const monthStart = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
     const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 
-    let btz = 'Asia/Kolkata';
-    try { btz = await timezoneService.getBusinessTimezone(businessId as string); } catch {}
-
     const mtdRes = await pool.query(
       `SELECT COALESCE(SUM(total_amount), 0) as revenue
        FROM service_history sh JOIN stores st ON sh.store_id = st.store_id
        WHERE sh.employee_id = $1 AND st.business_id = $2 AND sh.status = 'completed'
-         AND COALESCE(sh.business_date, DATE(sh.end_time AT TIME ZONE 'UTC' AT TIME ZONE $3)) BETWEEN $4::date AND $5::date`,
-      [staffId, businessId, btz, monthStart, today]
+         AND sh.business_date BETWEEN $3::date AND $4::date`,
+      [staffId, businessId, monthStart, today]
     );
     const monthToDateRevenue = parseFloat(mtdRes.rows[0]?.revenue || '0');
 
@@ -7456,8 +7445,8 @@ app.get('/api/reports/staff-salary-analysis', async (req, res) => {
       `SELECT COALESCE(SUM(total_amount), 0) as revenue
        FROM service_history sh JOIN stores st ON sh.store_id = st.store_id
        WHERE sh.employee_id = $1 AND st.business_id = $2 AND sh.status = 'completed'
-         AND COALESCE(sh.business_date, DATE(sh.end_time AT TIME ZONE 'UTC' AT TIME ZONE $3)) BETWEEN $4::date AND $5::date`,
-      [staffId, businessId, btz, formatDate(prevStart), formatDate(prevEnd)]
+         AND sh.business_date BETWEEN $3::date AND $4::date`,
+      [staffId, businessId, formatDate(prevStart), formatDate(prevEnd)]
     );
     const previousPeriodRevenue = parseFloat(prevRes.rows[0]?.revenue || '0');
 
@@ -12261,8 +12250,8 @@ app.get('/api/galla/dashboard', async (req, res) => {
           END
         ), 0) as total_cash
         FROM service_history
-        WHERE store_id = $1 AND COALESCE(business_date, DATE(end_time AT TIME ZONE 'UTC' AT TIME ZONE $3)) = $2::date AND is_deleted = false
-      `, [storeId, today, btz]),
+        WHERE store_id = $1 AND business_date = $2::date AND is_deleted = false
+      `, [storeId, today]),
 
       // 3. Product sales cash
       pool.query(`
@@ -13226,8 +13215,8 @@ app.get('/api/store-operations/expected-balance/:storeId', async (req, res) => {
         END
       ), 0) as total_cash
       FROM service_history
-      WHERE store_id = $1 AND COALESCE(business_date, DATE(end_time AT TIME ZONE 'UTC' AT TIME ZONE $3)) = $2::date AND is_deleted = false
-    `, [storeId, today, btz]);
+      WHERE store_id = $1 AND business_date = $2::date AND is_deleted = false
+    `, [storeId, today]);
 
     const todayCash = parseFloat(cashResult.rows[0]?.total_cash || 0);
 
