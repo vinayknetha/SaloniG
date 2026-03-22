@@ -86,7 +86,8 @@ interface Campaign {
 
 export const CampaignCreator: React.FC<CampaignCreatorProps> = ({ businessId, onBack }) => {
   // ── All State Declarations (hooks must be before any return) ──
-  const [view, setView] = useState<'home' | 'create'>('home');
+  const [view, setView] = useState<'home' | 'create' | 'detail'>('home');
+  const [selectedCampaign, setSelectedCampaign] = useState<Campaign | null>(null);
   const [pastCampaigns, setPastCampaigns] = useState<Campaign[]>([]);
   const [loadingCampaigns, setLoadingCampaigns] = useState(true);
 
@@ -308,11 +309,11 @@ export const CampaignCreator: React.FC<CampaignCreatorProps> = ({ businessId, on
                         {campaign.sentAt && <span>📅 {new Date(campaign.sentAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</span>}
                       </div>
                       <button
-                        onClick={() => rerunCampaign(campaign)}
+                        onClick={() => { setSelectedCampaign(campaign); setView('detail'); }}
                         className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-400 text-xs font-bold rounded-lg border border-indigo-500/20 transition-colors"
                       >
-                        <RefreshCw className="w-3 h-3" />
-                        Re-run
+                        <Eye className="w-3 h-3" />
+                        View
                       </button>
                     </div>
                   </div>
@@ -320,6 +321,89 @@ export const CampaignCreator: React.FC<CampaignCreatorProps> = ({ businessId, on
               })}
             </div>
           )}
+        </div>
+      </div>
+    );
+  }
+
+  // Campaign Detail/Preview View
+  if (view === 'detail' && selectedCampaign) {
+    const badge = getStatusBadge(selectedCampaign.status);
+    const TypeIcon = CAMPAIGN_TYPES.find(t => t.id === selectedCampaign.campaignType)?.icon || Send;
+    const typeColor = CAMPAIGN_TYPES.find(t => t.id === selectedCampaign.campaignType)?.color || 'text-slate-400';
+    const typeBg = CAMPAIGN_TYPES.find(t => t.id === selectedCampaign.campaignType)?.bg || 'bg-slate-500/10';
+
+    return (
+      <div className="max-w-2xl mx-auto space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
+        {/* Header */}
+        <div className="flex items-center gap-3">
+          <button onClick={() => { setView('home'); setSelectedCampaign(null); }} className="p-2 bg-slate-800 hover:bg-slate-700 rounded-xl border border-slate-700 text-slate-400 hover:text-white transition-colors">
+            <ArrowLeft className="w-5 h-5" />
+          </button>
+          <div className="flex-1">
+            <h1 className="text-xl font-black text-white">{selectedCampaign.name}</h1>
+            <p className="text-slate-400 text-sm">{typeLabel(selectedCampaign.campaignType)} · {selectedCampaign.channel.toUpperCase()}</p>
+          </div>
+          <span className={`px-3 py-1 rounded-full text-xs font-bold uppercase ${badge.bg} ${badge.text}`}>
+            {selectedCampaign.status}
+          </span>
+        </div>
+
+        {/* Stats */}
+        {selectedCampaign.recipientCount > 0 && (
+          <div className="grid grid-cols-4 gap-3">
+            <div className="bg-slate-900 border border-slate-800 rounded-xl p-3 text-center">
+              <p className="text-lg font-bold text-white">{selectedCampaign.recipientCount}</p>
+              <p className="text-[10px] text-slate-500 uppercase font-bold">Recipients</p>
+            </div>
+            <div className="bg-slate-900 border border-slate-800 rounded-xl p-3 text-center">
+              <p className="text-lg font-bold text-emerald-400">{selectedCampaign.sentCount || 0}</p>
+              <p className="text-[10px] text-slate-500 uppercase font-bold">Sent</p>
+            </div>
+            <div className="bg-slate-900 border border-slate-800 rounded-xl p-3 text-center">
+              <p className="text-lg font-bold text-blue-400">{selectedCampaign.deliveredCount || 0}</p>
+              <p className="text-[10px] text-slate-500 uppercase font-bold">Delivered</p>
+            </div>
+            <div className="bg-slate-900 border border-slate-800 rounded-xl p-3 text-center">
+              <p className="text-lg font-bold text-red-400">{selectedCampaign.failedCount || 0}</p>
+              <p className="text-[10px] text-slate-500 uppercase font-bold">Failed</p>
+            </div>
+          </div>
+        )}
+
+        {/* Message Preview */}
+        <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden">
+          <div className="p-4 border-b border-slate-800 flex items-center gap-3">
+            <div className={`p-2 rounded-xl ${typeBg}`}>
+              <TypeIcon className={`w-5 h-5 ${typeColor}`} />
+            </div>
+            <div>
+              <p className="text-xs text-slate-500 uppercase font-bold">Message Preview</p>
+              <p className="text-xs text-slate-600">{selectedCampaign.channel.toUpperCase()} · {selectedCampaign.sentAt ? new Date(selectedCampaign.sentAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'Not sent yet'}</p>
+            </div>
+          </div>
+          <div className="p-5">
+            <div className="bg-slate-800 rounded-xl p-4 text-sm text-slate-200 whitespace-pre-wrap leading-relaxed">
+              {renderPreview(selectedCampaign.messageContent || '')}
+            </div>
+          </div>
+        </div>
+
+        {/* Actions */}
+        <div className="flex gap-3">
+          <button
+            onClick={() => { setView('home'); setSelectedCampaign(null); }}
+            className="flex-1 py-3 bg-slate-800 hover:bg-slate-700 text-white font-bold rounded-xl border border-slate-700 transition-colors"
+          >
+            Back
+          </button>
+          <button
+            onClick={() => rerunCampaign(selectedCampaign)}
+            className="flex-1 py-3 bg-indigo-600 hover:bg-indigo-500 text-white font-bold rounded-xl transition-colors flex items-center justify-center gap-2"
+          >
+            <RefreshCw className="w-4 h-4" />
+            Re-run Campaign
+          </button>
         </div>
       </div>
     );
