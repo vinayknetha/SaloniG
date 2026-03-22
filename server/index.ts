@@ -6953,6 +6953,17 @@ app.get('/api/reports/expenses/hierarchy', async (req, res) => {
     const ed = endDate || `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 
     // Get all categories with their expense totals
+    const catParams: any[] = [businessId, sd, ed];
+    let catStoreFilter = '';
+    let catCategoryFilter = '';
+    if (storeId) {
+      catParams.push(storeId);
+      catStoreFilter = `AND co.store_id = $${catParams.length}`;
+    }
+    if (categoryId) {
+      catParams.push(categoryId);
+      catCategoryFilter = `AND ec.category_id = $${catParams.length}`;
+    }
     const catResult = await pool.query(`
       SELECT ec.category_id as "categoryId", ec.name as "category", ec.icon,
              COALESCE((
@@ -6960,24 +6971,30 @@ app.get('/api/reports/expenses/hierarchy', async (req, res) => {
                WHERE co.category_id = ec.category_id AND co.type = 'OUT'
                  AND co.date BETWEEN $2::date AND $3::date
                  AND co.store_id IN (SELECT store_id FROM stores WHERE business_id = $1)
-                 ${storeId ? `AND co.store_id = '${storeId}'` : ''}
+                 ${catStoreFilter}
              ), 0)::numeric as amount,
              COALESCE((
                SELECT COUNT(*) FROM cash_ops co
                WHERE co.category_id = ec.category_id AND co.type = 'OUT'
                  AND co.date BETWEEN $2::date AND $3::date
                  AND co.store_id IN (SELECT store_id FROM stores WHERE business_id = $1)
-                 ${storeId ? `AND co.store_id = '${storeId}'` : ''}
+                 ${catStoreFilter}
              ), 0)::int as count
       FROM expense_categories ec
       WHERE (ec.business_id IS NULL OR ec.business_id = $1) AND ec.is_active = true
-        ${categoryId ? `AND ec.category_id = '${categoryId}'` : ''}
+        ${catCategoryFilter}
       ORDER BY amount DESC, ec.sort_order
-    `, [businessId, sd, ed]);
+    `, catParams);
 
     // For each category, get sub-categories
     const categoriesWithSubs = [];
     for (const cat of catResult.rows) {
+      const subParams: any[] = [businessId, sd, ed, cat.categoryId];
+      let subStoreFilter = '';
+      if (storeId) {
+        subParams.push(storeId);
+        subStoreFilter = `AND co.store_id = $${subParams.length}`;
+      }
       const subResult = await pool.query(`
         SELECT esc.sub_category_id as "subCategoryId", esc.name,
                COALESCE((
@@ -6985,19 +7002,19 @@ app.get('/api/reports/expenses/hierarchy', async (req, res) => {
                  WHERE co.sub_category_id = esc.sub_category_id AND co.type = 'OUT'
                    AND co.date BETWEEN $2::date AND $3::date
                    AND co.store_id IN (SELECT store_id FROM stores WHERE business_id = $1)
-                   ${storeId ? `AND co.store_id = '${storeId}'` : ''}
+                   ${subStoreFilter}
                ), 0)::numeric as amount,
                COALESCE((
                  SELECT COUNT(*) FROM cash_ops co
                  WHERE co.sub_category_id = esc.sub_category_id AND co.type = 'OUT'
                    AND co.date BETWEEN $2::date AND $3::date
                    AND co.store_id IN (SELECT store_id FROM stores WHERE business_id = $1)
-                   ${storeId ? `AND co.store_id = '${storeId}'` : ''}
+                   ${subStoreFilter}
                ), 0)::int as count
         FROM expense_sub_categories esc
         WHERE esc.category_id = $4 AND esc.is_active = true
         ORDER BY amount DESC, esc.sort_order
-      `, [businessId, sd, ed, cat.categoryId]);
+      `, subParams);
 
       categoriesWithSubs.push({
         ...cat,
@@ -7008,25 +7025,37 @@ app.get('/api/reports/expenses/hierarchy', async (req, res) => {
 
     // Add "Uncategorized" for expenses without category_id (or matched by text category)
     if (!categoryId) {
+      const uncatParams: any[] = [businessId, sd, ed];
+      let uncatStoreFilter = '';
+      if (storeId) {
+        uncatParams.push(storeId);
+        uncatStoreFilter = `AND co.store_id = $${uncatParams.length}`;
+      }
       const uncatResult = await pool.query(`
         SELECT COALESCE(SUM(co.amount), 0)::numeric as amount, COUNT(*)::int as count
         FROM cash_ops co
         WHERE co.type = 'OUT' AND co.date BETWEEN $2::date AND $3::date
           AND co.store_id IN (SELECT store_id FROM stores WHERE business_id = $1)
           AND co.category_id IS NULL
-          ${storeId ? `AND co.store_id = '${storeId}'` : ''}
-      `, [businessId, sd, ed]);
+          ${uncatStoreFilter}
+      `, uncatParams);
       const uncatAmount = parseFloat(uncatResult.rows[0]?.amount || '0');
       const uncatCount = parseInt(uncatResult.rows[0]?.count || '0');
       if (uncatCount > 0) {
         // Get distinct text categories for uncategorized expenses
+        const uncatTextParams: any[] = [businessId, sd, ed];
+        let uncatTextStoreFilter = '';
+        if (storeId) {
+          uncatTextParams.push(storeId);
+          uncatTextStoreFilter = `AND co.store_id = $${uncatTextParams.length}`;
+        }
         const uncatTextResult = await pool.query(`
           SELECT DISTINCT co.category as name FROM cash_ops co
           WHERE co.type = 'OUT' AND co.date BETWEEN $2::date AND $3::date
             AND co.store_id IN (SELECT store_id FROM stores WHERE business_id = $1)
             AND co.category_id IS NULL AND co.category IS NOT NULL
-            ${storeId ? `AND co.store_id = '${storeId}'` : ''}
-        `, [businessId, sd, ed]);
+            ${uncatTextStoreFilter}
+        `, uncatTextParams);
         categoriesWithSubs.push({
           categoryId: 'uncategorized',
           category: 'Other / Uncategorized',
