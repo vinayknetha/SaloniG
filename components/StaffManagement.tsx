@@ -230,6 +230,8 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({ staff, stores,
 
   // Deactivation/Termination state
   const [showDeactivateModal, setShowDeactivateModal] = useState(false);
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [deleteLoading, setDeleteLoading] = useState(false);
   const [deactivateAction, setDeactivateAction] = useState<'inactive' | 'terminated'>('inactive');
   const [deactivateReason, setDeactivateReason] = useState('');
   const [isDeactivating, setIsDeactivating] = useState(false);
@@ -2224,6 +2226,17 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({ staff, stores,
                       <UserX className="w-5 h-5" /> Deactivate
                     </button>
                   )}
+                  {/* Delete button - soft delete, removes from all views */}
+                  {editingEmployee && (
+                    <button
+                      type="button"
+                      onClick={() => setShowDeleteModal(true)}
+                      className="p-3 bg-red-600/10 hover:bg-red-600 text-red-400 hover:text-white border border-red-600/30 rounded-xl transition-colors"
+                      title="Delete Employee"
+                    >
+                      <Trash2 className="w-5 h-5" />
+                    </button>
+                  )}
                   <button
                     type="submit"
                   disabled={inviteLoading}
@@ -2366,6 +2379,60 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({ staff, stores,
                     {deactivateAction === 'terminated' ? 'Terminate Employee' : 'Deactivate Employee'}
                   </>
                 )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Employee Confirmation Modal */}
+      {showDeleteModal && editingEmployee && (
+        <div className="fixed inset-0 z-[80] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="bg-slate-900 w-full max-w-sm rounded-2xl shadow-2xl border border-red-500/30 p-6">
+            <div className="text-center mb-5">
+              <div className="w-16 h-16 bg-red-500/10 rounded-full flex items-center justify-center mx-auto mb-4">
+                <Trash2 className="w-8 h-8 text-red-400" />
+              </div>
+              <h3 className="text-xl font-bold text-white mb-1">Delete Employee?</h3>
+              <p className="text-slate-400 text-sm">
+                <span className="text-white font-semibold">{editingEmployee.displayName || editingEmployee.name}</span> will be permanently removed from all views.
+              </p>
+            </div>
+            <div className="bg-red-500/5 border border-red-500/20 rounded-xl p-3 mb-5 text-xs text-red-300 space-y-1">
+              <p>This will:</p>
+              <p>- Remove from staff list and all dropdowns</p>
+              <p>- Auto clock-out if currently clocked in</p>
+              <p>- Deactivate their login account</p>
+              <p>- Historical data (services, revenue) is preserved</p>
+            </div>
+            <div className="flex gap-3">
+              <button
+                onClick={() => setShowDeleteModal(false)}
+                className="flex-1 py-3 bg-slate-800 hover:bg-slate-700 text-white font-bold rounded-xl border border-slate-700"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={async () => {
+                  setDeleteLoading(true);
+                  try {
+                    const staffId = editingEmployee.id || editingEmployee.staffId;
+                    const res = await fetch(`/api/staff/${staffId}?businessId=${currentUser?.businessId}`, { method: 'DELETE' });
+                    if (res.ok) {
+                      setShowDeleteModal(false);
+                      setIsAddMode(false);
+                      setEditingEmployee(null);
+                      // Refresh staff list
+                      window.location.reload();
+                    }
+                  } catch {}
+                  setDeleteLoading(false);
+                }}
+                disabled={deleteLoading}
+                className="flex-1 py-3 bg-red-600 hover:bg-red-500 disabled:bg-slate-700 text-white font-bold rounded-xl flex items-center justify-center gap-2"
+              >
+                {deleteLoading ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
+                Delete
               </button>
             </div>
           </div>
