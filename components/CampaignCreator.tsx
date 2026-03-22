@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { ArrowLeft, ArrowRight, Gift, PartyPopper, Percent, Scissors, Cake, UserX, Sparkles, Users as UsersIcon, Send, Clock, Check, Loader2, ChevronDown, MessageSquare, Mail, Smartphone, Bell, Calendar, Eye, Plus, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Gift, PartyPopper, Percent, Scissors, Cake, UserX, Sparkles, Users as UsersIcon, Send, Clock, Check, Loader2, ChevronDown, MessageSquare, Mail, Smartphone, Bell, Calendar, Eye, Plus, X, RefreshCw } from 'lucide-react';
 
 interface CampaignCreatorProps {
   businessId: string;
@@ -69,43 +69,65 @@ const CHANNELS = [
   { id: 'email', label: 'Email', icon: Mail },
 ];
 
+interface Campaign {
+  id: string;
+  name: string;
+  campaignType: string;
+  channel: string;
+  status: string;
+  messageContent: string;
+  recipientCount: number;
+  sentCount: number;
+  deliveredCount: number;
+  failedCount: number;
+  sentAt: string;
+  createdAt: string;
+}
+
 export const CampaignCreator: React.FC<CampaignCreatorProps> = ({ businessId, onBack }) => {
+  // ── All State Declarations (hooks must be before any return) ──
+  const [view, setView] = useState<'home' | 'create'>('home');
+  const [pastCampaigns, setPastCampaigns] = useState<Campaign[]>([]);
+  const [loadingCampaigns, setLoadingCampaigns] = useState(true);
+
+  // Fetch past campaigns
+  useEffect(() => {
+    const fetchCampaigns = async () => {
+      if (!businessId) return;
+      try {
+        const res = await fetch(`/api/campaigns?businessId=${businessId}`);
+        if (res.ok) setPastCampaigns(await res.json());
+      } catch {}
+      setLoadingCampaigns(false);
+    };
+    fetchCampaigns();
+  }, [businessId]);
+
+  // ── Wizard States ──
   const [step, setStep] = useState(1);
   const [loading, setLoading] = useState(false);
   const [sending, setSending] = useState(false);
-
-  // Step 1: Campaign Type
   const [campaignType, setCampaignType] = useState('');
-
-  // Step 2: Template
   const [templates, setTemplates] = useState<Template[]>([]);
   const [selectedTemplate, setSelectedTemplate] = useState<Template | null>(null);
-
-  // Step 3: Message
   const [campaignName, setCampaignName] = useState('');
   const [messageContent, setMessageContent] = useState('');
   const [ctaText, setCtaText] = useState('Book Now');
-
-  // Step 4: Channel
   const [channel, setChannel] = useState('sms');
-
-  // Step 5: Audience
   const [audienceType, setAudienceType] = useState('all');
   const [audienceInput, setAudienceInput] = useState('');
   const [audiencePreview, setAudiencePreview] = useState<AudiencePreview | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
-
-  // Step 6: Schedule
   const [sendNow, setSendNow] = useState(true);
-
-  // Placeholder values (editable for preview + actual send)
+  const [scheduledDate, setScheduledDate] = useState('');
+  const [scheduledTime, setScheduledTime] = useState('10:00');
+  const [sentResult, setSentResult] = useState<{ recipientCount: number } | null>(null);
   const [placeholderValues, setPlaceholderValues] = useState<Record<string, string>>(() => {
     const vals: Record<string, string> = {};
     EDITABLE_PLACEHOLDERS.forEach(p => { vals[p.tag] = p.defaultValue; });
     return vals;
   });
 
-  // Render message with real values (for preview), keeping auto-filled tags as-is
   const renderPreview = (msg: string) => {
     let result = msg;
     EDITABLE_PLACEHOLDERS.forEach(p => {
@@ -113,13 +135,7 @@ export const CampaignCreator: React.FC<CampaignCreatorProps> = ({ businessId, on
     });
     return result;
   };
-  const [scheduledDate, setScheduledDate] = useState('');
-  const [scheduledTime, setScheduledTime] = useState('10:00');
 
-  // Success state
-  const [sentResult, setSentResult] = useState<{ recipientCount: number } | null>(null);
-
-  // Fetch templates when type is selected
   useEffect(() => {
     if (!campaignType) return;
     const fetchTemplates = async () => {
@@ -131,7 +147,6 @@ export const CampaignCreator: React.FC<CampaignCreatorProps> = ({ businessId, on
     fetchTemplates();
   }, [campaignType, channel, businessId]);
 
-  // Preview audience
   const previewAudience = useCallback(async () => {
     if (!businessId) return;
     setPreviewLoading(true);
@@ -143,13 +158,8 @@ export const CampaignCreator: React.FC<CampaignCreatorProps> = ({ businessId, on
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ businessId, criteria: audienceType === 'all' ? null : criteria }),
       });
-      if (res.ok) {
-        const data = await res.json();
-        setAudiencePreview(data);
-      }
-    } catch (e) {
-      console.error('Audience preview failed:', e);
-    }
+      if (res.ok) setAudiencePreview(await res.json());
+    } catch (e) { console.error('Audience preview failed:', e); }
     setPreviewLoading(false);
   }, [businessId, audienceType, audienceInput]);
 
@@ -166,13 +176,20 @@ export const CampaignCreator: React.FC<CampaignCreatorProps> = ({ businessId, on
     setMessageContent(prev => prev + ' ' + p);
   };
 
+  const rerunCampaign = (campaign: Campaign) => {
+    setView('create');
+    setCampaignType(campaign.campaignType);
+    setMessageContent(campaign.messageContent);
+    setCampaignName(campaign.name + ' (copy)');
+    setChannel(campaign.channel);
+    setStep(3);
+  };
+
   const handleSend = async () => {
     setSending(true);
     try {
-      // Create campaign
       const criteria: any = { type: audienceType };
       if (audienceInput) criteria[audienceType === 'reward_points' ? 'minPoints' : 'days'] = parseInt(audienceInput);
-
       const createRes = await fetch('/api/campaigns', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -185,9 +202,7 @@ export const CampaignCreator: React.FC<CampaignCreatorProps> = ({ businessId, on
       });
       const createData = await createRes.json();
       if (!createData.success) { setSending(false); return; }
-
       if (sendNow) {
-        // Send immediately
         const sendRes = await fetch(`/api/campaigns/${createData.id}/send`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -198,13 +213,117 @@ export const CampaignCreator: React.FC<CampaignCreatorProps> = ({ businessId, on
       } else {
         setSentResult({ recipientCount: audiencePreview?.count || 0 });
       }
-      setStep(8); // Success step
+      setStep(8);
     } catch { }
     setSending(false);
   };
 
   const typeInfo = CAMPAIGN_TYPES.find(t => t.id === campaignType);
   const totalSteps = 7;
+
+  // ── Helper Functions ──
+  const getStatusBadge = (status: string) => {
+    const badges: Record<string, { bg: string; text: string }> = {
+      draft: { bg: 'bg-slate-500/20', text: 'text-slate-400' },
+      scheduled: { bg: 'bg-blue-500/20', text: 'text-blue-400' },
+      sending: { bg: 'bg-amber-500/20', text: 'text-amber-400' },
+      sent: { bg: 'bg-emerald-500/20', text: 'text-emerald-400' },
+      failed: { bg: 'bg-red-500/20', text: 'text-red-400' },
+      cancelled: { bg: 'bg-slate-500/20', text: 'text-slate-500' },
+    };
+    return badges[status] || badges.draft;
+  };
+
+  const typeLabel = (type: string) => CAMPAIGN_TYPES.find(t => t.id === type)?.label || type;
+
+  // Campaign Home View
+  if (view === 'home') {
+    return (
+      <div className="max-w-2xl mx-auto space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <button onClick={onBack} className="p-2 bg-slate-800 hover:bg-slate-700 rounded-xl border border-slate-700 text-slate-400 hover:text-white transition-colors">
+              <ArrowLeft className="w-5 h-5" />
+            </button>
+            <div>
+              <h1 className="text-xl font-black text-white">Campaigns</h1>
+              <p className="text-slate-400 text-sm">Create & manage marketing campaigns</p>
+            </div>
+          </div>
+        </div>
+
+        {/* Create Campaign CTA */}
+        <button
+          onClick={() => { setView('create'); setStep(1); }}
+          className="w-full p-6 bg-gradient-to-r from-indigo-600 to-purple-600 rounded-2xl text-left hover:from-indigo-500 hover:to-purple-500 transition-all group"
+        >
+          <div className="flex items-center gap-4">
+            <div className="p-3 bg-white/10 rounded-xl group-hover:bg-white/20 transition-colors">
+              <Plus className="w-6 h-6 text-white" />
+            </div>
+            <div>
+              <h2 className="text-lg font-bold text-white">Create New Campaign</h2>
+              <p className="text-indigo-200 text-sm">Send offers, reminders & promotions to your customers</p>
+            </div>
+            <ArrowRight className="w-5 h-5 text-white/60 ml-auto group-hover:translate-x-1 transition-transform" />
+          </div>
+        </button>
+
+        {/* Past Campaigns */}
+        <div>
+          <h2 className="text-sm font-bold uppercase tracking-wider text-slate-500 mb-3">Past Campaigns</h2>
+          {loadingCampaigns ? (
+            <div className="flex items-center justify-center py-12">
+              <Loader2 className="w-6 h-6 text-indigo-500 animate-spin" />
+            </div>
+          ) : pastCampaigns.length === 0 ? (
+            <div className="text-center py-12 bg-slate-900 rounded-2xl border border-slate-800">
+              <Send className="w-8 h-8 text-slate-700 mx-auto mb-3" />
+              <p className="text-slate-500 text-sm">No campaigns yet. Create your first one!</p>
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {pastCampaigns.map(campaign => {
+                const badge = getStatusBadge(campaign.status);
+                const TypeIcon = CAMPAIGN_TYPES.find(t => t.id === campaign.campaignType)?.icon || Send;
+                const typeColor = CAMPAIGN_TYPES.find(t => t.id === campaign.campaignType)?.color || 'text-slate-400';
+                return (
+                  <div key={campaign.id} className="bg-slate-900 border border-slate-800 rounded-xl p-4 hover:border-slate-700 transition-colors">
+                    <div className="flex items-start justify-between mb-2">
+                      <div className="flex items-center gap-3">
+                        <TypeIcon className={`w-4 h-4 ${typeColor}`} />
+                        <div>
+                          <h3 className="font-bold text-white text-sm">{campaign.name}</h3>
+                          <p className="text-xs text-slate-500">{typeLabel(campaign.campaignType)} · {campaign.channel.toUpperCase()}</p>
+                        </div>
+                      </div>
+                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${badge.bg} ${badge.text}`}>
+                        {campaign.status}
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-400 line-clamp-2 mb-3">{campaign.messageContent?.substring(0, 100)}...</p>
+                    <div className="flex items-center justify-between">
+                      <div className="flex gap-3 text-xs text-slate-500">
+                        {campaign.recipientCount > 0 && <span>📤 {campaign.sentCount || 0}/{campaign.recipientCount}</span>}
+                        {campaign.sentAt && <span>📅 {new Date(campaign.sentAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</span>}
+                      </div>
+                      <button
+                        onClick={() => rerunCampaign(campaign)}
+                        className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-400 text-xs font-bold rounded-lg border border-indigo-500/20 transition-colors"
+                      >
+                        <RefreshCw className="w-3 h-3" />
+                        Re-run
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="max-w-2xl mx-auto space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
