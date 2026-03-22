@@ -43,9 +43,17 @@ const AUDIENCE_TYPES = [
 ];
 
 const PLACEHOLDERS = [
-  '{Customer Name}', '{Business Name}', '{Reward Points}', '{Offer Expiry Date}',
-  '{Festival Name}', '{Discount Value}', '{Service Name}', '{Eligible Services}',
-  '{Offer Details}', '{Phone Number}', '{Location Address}',
+  { tag: '{Customer Name}', label: 'Customer Name', defaultValue: 'Priya' },
+  { tag: '{Business Name}', label: 'Business Name', defaultValue: 'Like Me Salon' },
+  { tag: '{Reward Points}', label: 'Reward Points', defaultValue: '150' },
+  { tag: '{Offer Expiry Date}', label: 'Offer Expiry Date', defaultValue: 'March 31, 2026' },
+  { tag: '{Festival Name}', label: 'Festival Name', defaultValue: 'Diwali' },
+  { tag: '{Discount Value}', label: 'Discount Value (%)', defaultValue: '20' },
+  { tag: '{Service Name}', label: 'Service Name', defaultValue: 'Hair Spa' },
+  { tag: '{Eligible Services}', label: 'Eligible Services', defaultValue: 'all beauty services' },
+  { tag: '{Offer Details}', label: 'Offer Details', defaultValue: '20% off on your next visit' },
+  { tag: '{Phone Number}', label: 'Phone Number', defaultValue: '9876543210' },
+  { tag: '{Location Address}', label: 'Location Address', defaultValue: 'MG Road, Bangalore' },
 ];
 
 const CHANNELS = [
@@ -82,6 +90,13 @@ export const CampaignCreator: React.FC<CampaignCreatorProps> = ({ businessId, on
 
   // Step 6: Schedule
   const [sendNow, setSendNow] = useState(true);
+
+  // Placeholder values (editable for preview + actual send)
+  const [placeholderValues, setPlaceholderValues] = useState<Record<string, string>>(() => {
+    const vals: Record<string, string> = {};
+    PLACEHOLDERS.forEach(p => { vals[p.tag] = p.defaultValue; });
+    return vals;
+  });
   const [scheduledDate, setScheduledDate] = useState('');
   const [scheduledTime, setScheduledTime] = useState('10:00');
 
@@ -268,13 +283,21 @@ export const CampaignCreator: React.FC<CampaignCreatorProps> = ({ businessId, on
             <p className="text-xs text-slate-600 mt-1">{messageContent.length} characters</p>
           </div>
           <div>
-            <label className="text-xs text-slate-500 uppercase font-bold block mb-2">Insert Placeholder</label>
-            <div className="flex flex-wrap gap-1.5">
+            <label className="text-xs text-slate-500 uppercase font-bold block mb-2">Placeholders — click to insert, edit values for preview</label>
+            <div className="space-y-1.5">
               {PLACEHOLDERS.map(p => (
-                <button key={p} onClick={() => insertPlaceholder(p)}
-                  className="px-2.5 py-1 bg-slate-800 hover:bg-indigo-600 text-slate-400 hover:text-white text-xs font-medium rounded-lg border border-slate-700 hover:border-indigo-500 transition-colors">
-                  {p.replace(/[{}]/g, '')}
-                </button>
+                <div key={p.tag} className="flex items-center gap-2">
+                  <button onClick={() => insertPlaceholder(p.tag)}
+                    className="shrink-0 px-2.5 py-1.5 bg-slate-800 hover:bg-indigo-600 text-slate-300 hover:text-white text-xs font-bold rounded-lg border border-slate-700 hover:border-indigo-500 transition-colors min-w-[140px] text-left">
+                    + {p.label}
+                  </button>
+                  <input
+                    value={placeholderValues[p.tag] || ''}
+                    onChange={e => setPlaceholderValues(prev => ({ ...prev, [p.tag]: e.target.value }))}
+                    placeholder={p.defaultValue}
+                    className="flex-1 bg-slate-800/50 border border-slate-700 focus:border-indigo-500 rounded-lg py-1.5 px-2.5 outline-none text-white text-xs"
+                  />
+                </div>
               ))}
             </div>
           </div>
@@ -435,19 +458,10 @@ export const CampaignCreator: React.FC<CampaignCreatorProps> = ({ businessId, on
             <div className="p-4 bg-slate-800/30">
               <p className="text-xs text-slate-500 uppercase font-bold mb-2">Message Preview</p>
               <div className="bg-slate-800 rounded-xl p-4 text-sm text-slate-200 whitespace-pre-wrap">
-                {messageContent
-                  .replace(/\{Customer Name\}/g, 'Priya')
-                  .replace(/\{Business Name\}/g, 'Like Me Salon')
-                  .replace(/\{Reward Points\}/g, '150')
-                  .replace(/\{Phone Number\}/g, '9876543210')
-                  .replace(/\{Offer Expiry Date\}/g, 'March 31, 2026')
-                  .replace(/\{Discount Value\}/g, '20')
-                  .replace(/\{Festival Name\}/g, 'Diwali')
-                  .replace(/\{Service Name\}/g, 'Hair Spa')
-                  .replace(/\{Eligible Services\}/g, 'all beauty services')
-                  .replace(/\{Offer Details\}/g, '20% off on your next visit')
-                  .replace(/\{Location Address\}/g, 'MG Road, Bangalore')
-                }
+                {PLACEHOLDERS.reduce(
+                  (msg, p) => msg.replace(new RegExp(p.tag.replace(/[{}]/g, '\\$&'), 'g'), placeholderValues[p.tag] || p.defaultValue),
+                  messageContent
+                )}
               </div>
               {ctaText && (
                 <div className="mt-3">
