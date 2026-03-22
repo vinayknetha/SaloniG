@@ -133,6 +133,7 @@ export const CampaignCreator: React.FC<CampaignCreatorProps> = ({ businessId, on
 
   // Preview audience
   const previewAudience = useCallback(async () => {
+    if (!businessId) return;
     setPreviewLoading(true);
     try {
       const criteria: any = { type: audienceType };
@@ -142,8 +143,13 @@ export const CampaignCreator: React.FC<CampaignCreatorProps> = ({ businessId, on
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ businessId, criteria: audienceType === 'all' ? null : criteria }),
       });
-      if (res.ok) setAudiencePreview(await res.json());
-    } catch { }
+      if (res.ok) {
+        const data = await res.json();
+        setAudiencePreview(data);
+      }
+    } catch (e) {
+      console.error('Audience preview failed:', e);
+    }
     setPreviewLoading(false);
   }, [businessId, audienceType, audienceInput]);
 

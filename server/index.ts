@@ -3735,7 +3735,7 @@ app.post('/api/campaigns/audience-preview', async (req, res) => {
     const { businessId, criteria } = req.body;
     if (!businessId) return sendBadRequest(res, 'businessId required');
 
-    let query = `SELECT client_id as "id", client_name as "name", client_phone as "phone",
+    let query = `SELECT profile_id as "id", client_name as "name", client_phone as "phone",
                         client_email as "email", loyalty_points as "rewardPoints",
                         last_visit_date as "lastVisit", total_visits as "totalVisits",
                         is_vip as "isVip", date_of_birth as "dob"
@@ -3795,7 +3795,7 @@ app.post('/api/campaigns/:id/send', writeLimiter, async (req, res) => {
     const biz = business.rows[0] || {};
 
     // Build audience query based on target_criteria
-    let audienceQuery = `SELECT client_id, client_name, client_phone, client_email, loyalty_points
+    let audienceQuery = `SELECT profile_id, client_name, client_phone, client_email, loyalty_points
                          FROM client_profiles WHERE business_id = $1 AND marketing_opt_in = true AND status = 'active' AND client_phone IS NOT NULL`;
     const audienceParams: any[] = [c.business_id];
     const criteria = c.target_criteria;
