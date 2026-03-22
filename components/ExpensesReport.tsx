@@ -475,7 +475,10 @@ export const ExpensesReport: React.FC<ExpensesReportProps> = ({ businessId, stor
                         <div className="flex items-start justify-between">
                           <div className="min-w-0 flex-1">
                             <div className="flex items-center gap-2">
-                              <span className="text-xs text-slate-500">{displayShortDate(txn.date)}</span>
+                              <span className="text-xs text-slate-500">
+                                {displayShortDate(txn.date)}
+                                {txn.createdAt && ` ${new Date(txn.createdAt).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true })}`}
+                              </span>
                               {txn.subCategory && <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-500">{txn.subCategory}</span>}
                             </div>
                             {txn.description && <p className="text-sm text-slate-300 mt-0.5 truncate">{txn.description}</p>}

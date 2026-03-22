@@ -6776,7 +6776,7 @@ app.get('/api/reports/expenses/transactions', async (req, res) => {
     const sd = startDate || `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
     const ed = endDate || `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 
-    let query = `SELECT co.id, co.amount, co.description, co.date,
+    let query = `SELECT co.id, co.amount, co.description, co.date, co.created_at as "createdAt",
                         s.store_name as "storeName",
                         ec.name as "category", esc.name as "subCategory",
                         u.display_name as "recordedBy"
