@@ -20437,21 +20437,11 @@ app.post('/api/loyalty/:phone/earn', async (req, res) => {
     // Calculate points based on earn mode
     const pointsEarned = earn_mode === 'per_visit'
       ? (points_per_visit || 10)
-      : Math.floor(billAmount * points_per_rupee);
+      : Math.floor(billAmount * (points_per_rupee || 0));
 
-    if (pointsEarned <= 0) {
+    if (!pointsEarned || pointsEarned <= 0) {
       return res.json({ success: true, pointsEarned: 0 });
     }
-
-    // Get current balance
-    const currentResult = await pool.query(
-      'SELECT loyalty_points, total_spent FROM client_profiles WHERE client_phone = $1 AND business_id = $2',
-      [phone, businessId]
-    );
-
-    const currentPoints = currentResult.rows[0]?.loyalty_points || 0;
-    const newBalance = currentPoints + pointsEarned;
-    const currentSpent = parseFloat(currentResult.rows[0]?.total_spent || 0);
 
     // Calculate expiry date
     let expiresAt = null;
@@ -20460,20 +20450,23 @@ app.post('/api/loyalty/:phone/earn', async (req, res) => {
       expiresAt.setDate(expiresAt.getDate() + points_expiry_days);
     }
 
-    // Update balance
+    // Atomic update — avoids race condition on concurrent requests
     const loyaltyVisitDate = storeId
       ? await timezoneService.getBusinessDate(storeId)
       : await timezoneService.getBusinessDateForTimezone(TimezoneService.getDefaultTimezone());
-    await pool.query(`
+    const updateResult = await pool.query(`
       UPDATE client_profiles SET
-        loyalty_points = $1,
-        lifetime_points = COALESCE(lifetime_points, 0) + $2,
-        total_spent = $3,
-        last_visit_date = $6::date,
+        loyalty_points = COALESCE(loyalty_points, 0) + $1,
+        lifetime_points = COALESCE(lifetime_points, 0) + $1,
+        total_spent = COALESCE(total_spent, 0) + $2,
+        last_visit_date = $5::date,
         total_visits = COALESCE(total_visits, 0) + 1,
         updated_at = CURRENT_TIMESTAMP
-      WHERE client_phone = $4 AND business_id = $5
-    `, [newBalance, pointsEarned, currentSpent + billAmount, phone, businessId, loyaltyVisitDate]);
+      WHERE client_phone = $3 AND business_id = $4
+      RETURNING loyalty_points as "newBalance"
+    `, [pointsEarned, billAmount, phone, businessId, loyaltyVisitDate]);
+
+    const newBalance = updateResult.rows[0]?.newBalance || pointsEarned;
 
     // Log transaction
     await pool.query(`
@@ -20526,37 +20519,41 @@ app.post('/api/loyalty/:phone/redeem', async (req, res) => {
       max_redemption_percentage
     } = settings.rows[0];
 
-    // Get current balance
-    const currentResult = await pool.query(
-      'SELECT loyalty_points FROM client_profiles WHERE client_phone = $1 AND business_id = $2',
-      [phone, businessId]
-    );
+    // Use atomic UPDATE with RETURNING to prevent race conditions
+    // The WHERE clause ensures sufficient points; LEAST caps to available balance
+    const maxPointsForBill = (redemption_value || 0) > 0
+      ? Math.floor((billAmount * max_redemption_percentage / 100) / redemption_value)
+      : 0;
+    const requestedPoints = Math.min(pointsToRedeem, maxPointsForBill);
 
-    const currentPoints = currentResult.rows[0]?.loyalty_points || 0;
+    const updateResult = await pool.query(`
+      UPDATE client_profiles SET
+        loyalty_points = loyalty_points - $1,
+        updated_at = CURRENT_TIMESTAMP
+      WHERE client_phone = $2 AND business_id = $3
+        AND loyalty_points >= $4
+        AND loyalty_points >= $1
+      RETURNING loyalty_points as "newBalance"
+    `, [requestedPoints, phone, businessId, min_redemption_points || 0]);
 
-    // Validations
-    if (currentPoints < min_redemption_points) {
-      return res.status(400).json({
-        error: `Minimum ${min_redemption_points} points required`,
-        currentPoints
-      });
-    }
-
-    if (currentPoints < pointsToRedeem) {
+    if (updateResult.rows.length === 0) {
+      const checkResult = await pool.query(
+        'SELECT loyalty_points FROM client_profiles WHERE client_phone = $1 AND business_id = $2',
+        [phone, businessId]
+      );
+      const currentPoints = checkResult.rows[0]?.loyalty_points || 0;
+      if (currentPoints < (min_redemption_points || 0)) {
+        return res.status(400).json({
+          error: `Minimum ${min_redemption_points} points required`,
+          currentPoints
+        });
+      }
       return res.status(400).json({ error: 'Insufficient points', currentPoints });
     }
 
-    // Calculate max points based on bill
-    const maxPointsForBill = Math.floor((billAmount * max_redemption_percentage / 100) / redemption_value);
-    const actualPoints = Math.min(pointsToRedeem, maxPointsForBill, currentPoints);
-    const discount = actualPoints * redemption_value;
-    const newBalance = currentPoints - actualPoints;
-
-    // Update balance
-    await pool.query(
-      'UPDATE client_profiles SET loyalty_points = $1, updated_at = CURRENT_TIMESTAMP WHERE client_phone = $2 AND business_id = $3',
-      [newBalance, phone, businessId]
-    );
+    const actualPoints = requestedPoints;
+    const newBalance = updateResult.rows[0].newBalance;
+    const discount = actualPoints * (redemption_value || 0);
 
     // Log transaction
     await pool.query(`
