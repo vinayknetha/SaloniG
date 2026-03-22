@@ -7,6 +7,10 @@ import {
   CalendarDays,
   Store as StoreIcon,
   ChevronDown,
+  List,
+  Layers,
+  ChevronRight,
+  Filter,
 } from 'lucide-react';
 import type { Store } from '../types';
 
@@ -124,6 +128,20 @@ export const ExpensesReport: React.FC<ExpensesReportProps> = ({ businessId, stor
   const [data, setData] = useState<ReportData>(emptyData);
   const [loading, setLoading] = useState(true);
   const [storeDropdownOpen, setStoreDropdownOpen] = useState(false);
+  const [viewMode, setViewMode] = useState<'list' | 'hierarchy'>('list');
+
+  // Hierarchy state
+  const [hierarchyData, setHierarchyData] = useState<any>(null);
+  const [hierarchyLoading, setHierarchyLoading] = useState(false);
+  const [selectedCategory, setSelectedCategory] = useState<any>(null);
+  const [selectedSubCategory, setSelectedSubCategory] = useState<any>(null);
+  const [transactions, setTransactions] = useState<any[]>([]);
+  const [txnLoading, setTxnLoading] = useState(false);
+
+  // Category filter
+  const [categories, setCategories] = useState<{ id: string; name: string; icon: string }[]>([]);
+  const [filterCategoryId, setFilterCategoryId] = useState('');
+  const [catDropdownOpen, setCatDropdownOpen] = useState(false);
 
   const fetchReport = useCallback(async () => {
     if (!businessId) return;
@@ -143,6 +161,42 @@ export const ExpensesReport: React.FC<ExpensesReportProps> = ({ businessId, stor
   }, [businessId, startDate, endDate, storeId]);
 
   useEffect(() => { fetchReport(); }, [fetchReport]);
+
+  // Fetch categories for filter dropdown
+  useEffect(() => {
+    if (!businessId) return;
+    fetch(`/api/expense-categories/list?businessId=${businessId}`).then(r => r.ok ? r.json() : []).then(setCategories).catch(() => {});
+  }, [businessId]);
+
+  // Fetch hierarchy data when in hierarchy view
+  useEffect(() => {
+    if (viewMode !== 'hierarchy' || !businessId) return;
+    setHierarchyLoading(true);
+    const params = new URLSearchParams({ businessId, startDate, endDate });
+    if (storeId) params.set('storeId', storeId);
+    if (filterCategoryId) params.set('categoryId', filterCategoryId);
+    fetch(`/api/reports/expenses/hierarchy?${params}`).then(r => r.ok ? r.json() : null).then(d => {
+      setHierarchyData(d);
+      setSelectedCategory(null);
+      setSelectedSubCategory(null);
+      setTransactions([]);
+    }).catch(() => {}).finally(() => setHierarchyLoading(false));
+  }, [viewMode, businessId, startDate, endDate, storeId, filterCategoryId]);
+
+  // Fetch transactions when sub-category selected
+  const fetchTransactions = useCallback(async (catId?: string, subCatId?: string) => {
+    if (!businessId) return;
+    setTxnLoading(true);
+    const params = new URLSearchParams({ businessId, startDate, endDate });
+    if (storeId) params.set('storeId', storeId);
+    if (catId) params.set('categoryId', catId);
+    if (subCatId) params.set('subCategoryId', subCatId);
+    try {
+      const res = await fetch(`/api/reports/expenses/transactions?${params}`);
+      if (res.ok) { const d = await res.json(); setTransactions(d.transactions || []); }
+    } catch {}
+    setTxnLoading(false);
+  }, [businessId, startDate, endDate, storeId]);
 
   const handlePreset = (p: Preset) => {
     setPreset(p);
@@ -254,6 +308,45 @@ export const ExpensesReport: React.FC<ExpensesReportProps> = ({ businessId, stor
         )}
       </div>
 
+        {/* Category Filter */}
+        <div className="relative">
+          <button
+            onClick={() => setCatDropdownOpen(!catDropdownOpen)}
+            className="flex items-center gap-2 bg-slate-800 border border-slate-700 rounded-lg px-3 py-1.5 text-sm text-slate-200 hover:bg-slate-700 transition-colors"
+          >
+            <Filter className="w-3.5 h-3.5 text-slate-400" />
+            {filterCategoryId ? categories.find(c => c.id === filterCategoryId)?.name || 'Category' : 'All Categories'}
+            <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+          </button>
+          {catDropdownOpen && (
+            <div className="absolute z-50 mt-1 bg-slate-800 border border-slate-700 rounded-lg shadow-xl min-w-[180px]">
+              <button onClick={() => { setFilterCategoryId(''); setCatDropdownOpen(false); }}
+                className={`w-full text-left px-3 py-2 text-sm hover:bg-slate-700 ${!filterCategoryId ? 'text-rose-400 font-semibold' : 'text-slate-200'}`}>
+                All Categories
+              </button>
+              {categories.map(c => (
+                <button key={c.id} onClick={() => { setFilterCategoryId(c.id); setCatDropdownOpen(false); }}
+                  className={`w-full text-left px-3 py-2 text-sm hover:bg-slate-700 ${filterCategoryId === c.id ? 'text-rose-400 font-semibold' : 'text-slate-200'}`}>
+                  {c.name}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* View Toggle */}
+        <div className="flex bg-slate-800 rounded-lg border border-slate-700 ml-auto">
+          <button onClick={() => setViewMode('list')}
+            className={`px-3 py-1.5 text-xs font-semibold rounded-l-lg flex items-center gap-1.5 ${viewMode === 'list' ? 'bg-rose-600 text-white' : 'text-slate-400 hover:text-white'}`}>
+            <List className="w-3.5 h-3.5" /> List
+          </button>
+          <button onClick={() => setViewMode('hierarchy')}
+            className={`px-3 py-1.5 text-xs font-semibold rounded-r-lg flex items-center gap-1.5 ${viewMode === 'hierarchy' ? 'bg-rose-600 text-white' : 'text-slate-400 hover:text-white'}`}>
+            <Layers className="w-3.5 h-3.5" /> Hierarchy
+          </button>
+        </div>
+      </div>
+
       {/* Date range label */}
       <div className="flex items-center gap-2 text-xs text-slate-400">
         <CalendarDays className="w-3.5 h-3.5" />
@@ -266,6 +359,136 @@ export const ExpensesReport: React.FC<ExpensesReportProps> = ({ businessId, stor
         <div className="flex items-center justify-center py-20">
           <Loader2 className="w-8 h-8 text-rose-500 animate-spin" />
         </div>
+      ) : viewMode === 'hierarchy' ? (
+        /* Hierarchy / Miller Diagram View */
+        hierarchyLoading ? (
+          <div className="flex items-center justify-center py-20"><Loader2 className="w-8 h-8 text-rose-500 animate-spin" /></div>
+        ) : !hierarchyData || hierarchyData.categories.length === 0 ? (
+          <div className="text-center py-16">
+            <Receipt className="w-8 h-8 text-slate-600 mx-auto mb-3" />
+            <p className="text-slate-500 text-sm">No expenses found for this period</p>
+          </div>
+        ) : (
+          <div className="space-y-4">
+            {/* Summary */}
+            <div className="flex gap-3">
+              <div className="bg-rose-500/10 rounded-xl px-4 py-2 border border-rose-500/20">
+                <span className="text-rose-400 font-bold">{formatINR(hierarchyData.totalAmount)}</span>
+                <span className="text-slate-500 text-xs ml-2">{hierarchyData.totalCount} expenses</span>
+              </div>
+            </div>
+
+            {/* Miller 3-Column Layout */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              {/* Column 1: Categories */}
+              <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden">
+                <div className="px-3 py-2 border-b border-slate-800 bg-slate-800/50">
+                  <span className="text-[10px] uppercase font-bold tracking-wider text-slate-500">Categories</span>
+                </div>
+                <div className="max-h-[500px] overflow-y-auto">
+                  {hierarchyData.categories.map((cat: any, i: number) => {
+                    const c = categoryColors[i % categoryColors.length];
+                    const isSelected = selectedCategory?.categoryId === cat.categoryId;
+                    return (
+                      <button key={cat.categoryId || i} onClick={() => {
+                        setSelectedCategory(cat);
+                        setSelectedSubCategory(null);
+                        setTransactions([]);
+                        fetchTransactions(cat.categoryId);
+                      }}
+                        className={`w-full text-left px-3 py-3 border-b border-slate-800/50 transition-colors ${isSelected ? 'bg-indigo-500/10 border-l-2 border-l-indigo-500' : 'hover:bg-slate-800/50'}`}>
+                        <div className="flex items-center justify-between mb-1">
+                          <span className="text-sm font-semibold text-white">{cat.category}</span>
+                          <ChevronRight className={`w-3.5 h-3.5 ${isSelected ? 'text-indigo-400' : 'text-slate-600'}`} />
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <div className="flex-1 h-1.5 rounded-full bg-slate-700/50 overflow-hidden">
+                            <div className={`h-full rounded-full ${c.bar}`} style={{ width: `${cat.percentage}%` }} />
+                          </div>
+                          <span className={`text-[10px] font-bold ${c.text}`}>{cat.percentage}%</span>
+                        </div>
+                        <div className="flex justify-between mt-1">
+                          <span className="text-xs text-slate-500">{cat.count} txns</span>
+                          <span className="text-xs font-bold text-white">{formatINR(cat.amount)}</span>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Column 2: Sub-Categories */}
+              <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden">
+                <div className="px-3 py-2 border-b border-slate-800 bg-slate-800/50">
+                  <span className="text-[10px] uppercase font-bold tracking-wider text-slate-500">
+                    {selectedCategory ? selectedCategory.category : 'Sub-Categories'}
+                  </span>
+                </div>
+                <div className="max-h-[500px] overflow-y-auto">
+                  {!selectedCategory ? (
+                    <div className="text-center py-12 text-slate-600 text-sm">← Select a category</div>
+                  ) : !selectedCategory.subCategories || selectedCategory.subCategories.length === 0 ? (
+                    <div className="text-center py-12 text-slate-600 text-sm">No sub-categories</div>
+                  ) : (
+                    selectedCategory.subCategories.map((sub: any) => {
+                      const isSelected = selectedSubCategory?.subCategoryId === sub.subCategoryId;
+                      return (
+                        <button key={sub.subCategoryId} onClick={() => {
+                          setSelectedSubCategory(sub);
+                          fetchTransactions(selectedCategory.categoryId, sub.subCategoryId);
+                        }}
+                          className={`w-full text-left px-3 py-3 border-b border-slate-800/50 transition-colors ${isSelected ? 'bg-indigo-500/10 border-l-2 border-l-indigo-500' : 'hover:bg-slate-800/50'}`}>
+                          <div className="flex items-center justify-between">
+                            <span className="text-sm text-white">{sub.name}</span>
+                            <ChevronRight className={`w-3.5 h-3.5 ${isSelected ? 'text-indigo-400' : 'text-slate-600'}`} />
+                          </div>
+                          <div className="flex justify-between mt-1">
+                            <span className="text-xs text-slate-500">{sub.count} txns</span>
+                            <span className="text-xs font-bold text-slate-300">{formatINR(sub.amount)}</span>
+                          </div>
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
+
+              {/* Column 3: Transactions */}
+              <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden">
+                <div className="px-3 py-2 border-b border-slate-800 bg-slate-800/50">
+                  <span className="text-[10px] uppercase font-bold tracking-wider text-slate-500">
+                    {selectedSubCategory ? selectedSubCategory.name : selectedCategory ? 'All ' + selectedCategory.category : 'Transactions'}
+                  </span>
+                </div>
+                <div className="max-h-[500px] overflow-y-auto">
+                  {txnLoading ? (
+                    <div className="flex items-center justify-center py-12"><Loader2 className="w-5 h-5 text-slate-500 animate-spin" /></div>
+                  ) : !selectedCategory ? (
+                    <div className="text-center py-12 text-slate-600 text-sm">← Select a category</div>
+                  ) : transactions.length === 0 ? (
+                    <div className="text-center py-12 text-slate-600 text-sm">No transactions</div>
+                  ) : (
+                    transactions.map((txn: any) => (
+                      <div key={txn.id} className="px-3 py-3 border-b border-slate-800/50">
+                        <div className="flex items-start justify-between">
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-2">
+                              <span className="text-xs text-slate-500">{displayShortDate(txn.date)}</span>
+                              {txn.subCategory && <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-500">{txn.subCategory}</span>}
+                            </div>
+                            {txn.description && <p className="text-sm text-slate-300 mt-0.5 truncate">{txn.description}</p>}
+                            <p className="text-[10px] text-slate-600 mt-0.5">{txn.storeName}{txn.recordedBy ? ` · ${txn.recordedBy}` : ''}</p>
+                          </div>
+                          <span className="text-sm font-bold text-rose-400 ml-2">{formatINR(txn.amount)}</span>
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        )
       ) : data.totalCount === 0 ? (
         /* Empty State */
         <div className="text-center py-16">
