@@ -962,11 +962,11 @@ export const StaffPerformanceReport: React.FC<StaffPerformanceReportProps> = ({ 
                     if (insights.length === 0) return null;
                     const iconMap = { award: Award, zap: Zap, lightbulb: Lightbulb, target: Target };
                     const colorClasses: Record<string, { bg: string; border: string; icon: string; text: string }> = {
-                      emerald: { bg: 'bg-emerald-500/10', border: 'border-emerald-500/20', icon: 'text-emerald-400', text: 'text-emerald-300' },
-                      amber: { bg: 'bg-amber-500/10', border: 'border-amber-500/20', icon: 'text-amber-400', text: 'text-amber-300' },
-                      blue: { bg: 'bg-blue-500/10', border: 'border-blue-500/20', icon: 'text-blue-400', text: 'text-blue-300' },
-                      red: { bg: 'bg-red-500/10', border: 'border-red-500/20', icon: 'text-red-400', text: 'text-red-300' },
-                      slate: { bg: 'bg-slate-500/10', border: 'border-slate-500/20', icon: 'text-slate-400', text: 'text-slate-300' },
+                      emerald: { bg: 'bg-emerald-500/10', border: 'border-emerald-500/20', icon: 'text-emerald-500', text: 'text-emerald-700 dark:text-emerald-300' },
+                      amber: { bg: 'bg-amber-500/10', border: 'border-amber-500/20', icon: 'text-amber-500', text: 'text-amber-700 dark:text-amber-300' },
+                      blue: { bg: 'bg-blue-500/10', border: 'border-blue-500/20', icon: 'text-blue-500', text: 'text-blue-700 dark:text-blue-300' },
+                      red: { bg: 'bg-red-500/10', border: 'border-red-500/20', icon: 'text-red-500', text: 'text-red-700 dark:text-red-300' },
+                      slate: { bg: 'bg-slate-500/10', border: 'border-slate-500/20', icon: 'text-slate-500', text: 'text-slate-700 dark:text-slate-300' },
                     };
 
                     return (
