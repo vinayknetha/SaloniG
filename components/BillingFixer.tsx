@@ -132,11 +132,16 @@ export const BillingFixer: React.FC<BillingFixerProps> = ({ businessId, stores, 
           businessId,
         }),
       });
-      if (res.ok) {
+      const data = await res.json();
+      if (res.ok && data.success) {
         setEditingBill(null);
         await fetchBills();
+      } else {
+        alert(data.message || 'Failed to save changes');
       }
-    } catch {}
+    } catch (e) {
+      alert('Failed to save changes');
+    }
     setSaving(false);
   };
 
@@ -251,11 +256,17 @@ export const BillingFixer: React.FC<BillingFixerProps> = ({ businessId, stores, 
                       title="Change History">
                       <History className="w-3.5 h-3.5" />
                     </button>
-                    <button onClick={() => openEdit(bill)}
-                      className="p-2 bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-400 rounded-lg border border-indigo-500/20 transition-colors"
-                      title="Edit Bill">
-                      <Pencil className="w-3.5 h-3.5" />
-                    </button>
+                    {isToday(selectedDate) ? (
+                      <button onClick={() => openEdit(bill)}
+                        className="p-2 bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-400 rounded-lg border border-indigo-500/20 transition-colors"
+                        title="Edit Bill">
+                        <Pencil className="w-3.5 h-3.5" />
+                      </button>
+                    ) : (
+                      <span className="p-2 bg-slate-800 text-slate-600 rounded-lg border border-slate-700 cursor-not-allowed" title="Can only edit today's bills">
+                        <Pencil className="w-3.5 h-3.5" />
+                      </span>
+                    )}
                   </div>
                 </div>
               </div>

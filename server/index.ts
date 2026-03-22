@@ -3966,13 +3966,24 @@ app.put('/api/billing/:id', writeLimiter, async (req, res) => {
 
     if (!reason) return sendBadRequest(res, 'Reason is required for billing edits');
 
-    // Get current bill
+    // Get current bill with business_date
     const current = await pool.query(
-      `SELECT id, client_name, total_amount, tip_amount, payment_method, split_payments, store_id FROM service_history WHERE id = $1`,
+      `SELECT sh.id, sh.client_name, sh.total_amount, sh.tip_amount, sh.payment_method, sh.split_payments, sh.store_id,
+              COALESCE(sh.business_date, DATE(sh.end_time AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')) as business_date
+       FROM service_history sh WHERE sh.id = $1`,
       [id]
     );
     if (current.rows.length === 0) return sendNotFound(res, 'Bill');
     const bill = current.rows[0];
+
+    // Block backdated edits — only allow current business day
+    let btz = 'Asia/Kolkata';
+    if (businessId) { try { btz = await timezoneService.getBusinessTimezone(businessId); } catch {} }
+    const todayBiz = await timezoneService.getBusinessDateForTimezone(btz);
+    const billDate = bill.business_date instanceof Date ? bill.business_date.toISOString().split('T')[0] : String(bill.business_date).split('T')[0];
+    if (billDate !== todayBiz) {
+      return sendBadRequest(res, `Cannot edit past bills. This bill is from ${billDate}, today is ${todayBiz}.`);
+    }
 
     // Build changes list
     const changes: string[] = [];
@@ -4030,8 +4041,18 @@ app.post('/api/billing/:id/void', writeLimiter, async (req, res) => {
     const { reason, voidedBy, businessId } = req.body;
     if (!reason) return sendBadRequest(res, 'Reason is required');
 
-    const current = await pool.query('SELECT store_id, total_amount, status FROM service_history WHERE id = $1', [id]);
+    const current = await pool.query(
+      `SELECT store_id, total_amount, status, COALESCE(business_date, DATE(end_time AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')) as business_date FROM service_history WHERE id = $1`, [id]);
     if (current.rows.length === 0) return sendNotFound(res, 'Bill');
+
+    // Block backdated voids
+    let btz = 'Asia/Kolkata';
+    if (businessId) { try { btz = await timezoneService.getBusinessTimezone(businessId); } catch {} }
+    const todayBiz = await timezoneService.getBusinessDateForTimezone(btz);
+    const billDate = current.rows[0].business_date instanceof Date ? current.rows[0].business_date.toISOString().split('T')[0] : String(current.rows[0].business_date).split('T')[0];
+    if (billDate !== todayBiz) {
+      return sendBadRequest(res, `Cannot void past bills. This bill is from ${billDate}, today is ${todayBiz}.`);
+    }
 
     await pool.query(`UPDATE service_history SET status = 'cancelled', is_deleted = true, updated_at = CURRENT_TIMESTAMP WHERE id = $1`, [id]);
 
@@ -4057,10 +4078,11 @@ app.get('/api/billing/:id/audit', async (req, res) => {
       SELECT bal.id, bal.action_type as "actionType",
              bal.previous_value as "before", bal.new_value as "after",
              bal.reason, bal.created_at as "changedAt",
-             COALESCE(u.display_name, 'System') as "changedBy"
+             COALESCE(u1.display_name, u2.display_name, 'System') as "changedBy"
       FROM bill_audit_log bal
       LEFT JOIN staff st ON bal.action_by = st.staff_id
-      LEFT JOIN users u ON st.user_id = u.user_id
+      LEFT JOIN users u1 ON st.user_id = u1.user_id
+      LEFT JOIN users u2 ON bal.action_by = u2.user_id
       WHERE bal.bill_id = $1
       ORDER BY bal.created_at DESC
     `, [id]);
