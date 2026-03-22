@@ -16,6 +16,7 @@ import { FeaturesPage } from './components/FeaturesPage';
 import { PricingPage } from './components/PricingPage';
 import { SubscriptionPage } from './components/SubscriptionPage';
 import { StoreSessionFixer } from './components/StoreSessionFixer';
+import { CampaignCreator } from './components/CampaignCreator';
 import { StoreServicesDisplay } from './components/StoreServicesDisplay';
 import { AppointmentsDashboard } from './components/AppointmentsDashboard';
 import { StoreOpenDashboard } from './components/StoreOpenDashboard';
@@ -71,7 +72,7 @@ import { getDeviceFingerprint } from './src/utils/deviceFingerprint';
 import { hasSkippedPasscodeSetup, saveRecognizedUser, getRecognizedUser, clearRecognizedUser } from './src/utils/passcodePersistence';
 import type { ImpersonationState } from './src/utils/authPersistence';
 
-type ViewMode = 'dashboard' | 'history' | 'activity' | 'work' | 'stores' | 'staff' | 'cash' | 'cashAdvances' | 'storeExpenses' | 'appointments' | 'storeOpen' | 'superadmin' | 'settings' | 'liveTracking' | 'services' | 'servicesCatalog' | 'productsCatalog' | 'products' | 'profile' | 'help' | 'staffDailySummary' | 'paymentReport' | 'ownerDailyReport' | 'expensesReport' | 'staffAdvanceReport' | 'staffPerformanceReport' | 'clientDirectory' | 'vendorDirectory' | 'storeInsights' | 'staff-glance' | 'subscription' | 'storeFixer';
+type ViewMode = 'dashboard' | 'history' | 'activity' | 'work' | 'stores' | 'staff' | 'cash' | 'cashAdvances' | 'storeExpenses' | 'appointments' | 'storeOpen' | 'superadmin' | 'settings' | 'liveTracking' | 'services' | 'servicesCatalog' | 'productsCatalog' | 'products' | 'profile' | 'help' | 'staffDailySummary' | 'paymentReport' | 'ownerDailyReport' | 'expensesReport' | 'staffAdvanceReport' | 'staffPerformanceReport' | 'clientDirectory' | 'vendorDirectory' | 'storeInsights' | 'staff-glance' | 'subscription' | 'storeFixer' | 'campaigns';
 type AppMode = 'landing' | 'staff' | 'client' | 'kiosk' | 'register' | 'features' | 'pricing';
 type AuthView = 'login' | 'forgot-password' | 'reset-password' | 'accept-invite' | 'signup';
 
@@ -3216,6 +3217,11 @@ const App: React.FC = () => {
              <SubscriptionPage
                businessId={barber.currentUser?.businessId || ''}
                userId={barber.currentUser?.id || ''}
+               onBack={() => setViewMode('dashboard')}
+             />
+        ) : viewMode === 'campaigns' && isOwner ? (
+             <CampaignCreator
+               businessId={barber.currentUser?.businessId || ''}
                onBack={() => setViewMode('dashboard')}
              />
         ) : viewMode === 'storeFixer' && isOwner ? (

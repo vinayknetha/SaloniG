@@ -24,6 +24,7 @@ import {
   Lightbulb,
   ScanEye,
   Wrench,
+  Megaphone,
 } from 'lucide-react';
 import { Employee, Store } from '../types';
 
@@ -300,6 +301,18 @@ export const OwnerPanel: React.FC<OwnerPanelProps> = ({
       borderColor: 'border-cyan-500/30',
       hoverBorder: 'hover:border-cyan-400/60',
       view: 'appointments',
+    },
+    {
+      id: 'campaigns',
+      label: 'Campaigns',
+      description: 'Marketing campaigns',
+      icon: Megaphone,
+      color: 'from-pink-600 to-pink-700',
+      iconBg: 'bg-pink-500/20',
+      iconColor: 'text-pink-400',
+      borderColor: 'border-pink-500/30',
+      hoverBorder: 'hover:border-pink-400/60',
+      view: 'campaigns',
     },
     {
       id: 'storeFixer',

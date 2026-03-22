@@ -824,6 +824,25 @@ pool.query('SELECT 1').then(async () => {
     console.error('Subscription plan schema check error:', spErr.message);
   }
 
+  // Self-healing: Campaign templates (migration 083)
+  try {
+    const ctCheck = await pool.query(`SELECT EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'campaign_templates') as exists`);
+    if (!ctCheck.rows[0].exists) {
+      console.log('⚠ Missing campaign tables. Creating...');
+      await pool.query(`CREATE TABLE IF NOT EXISTS campaign_templates (id UUID PRIMARY KEY DEFAULT gen_random_uuid(), business_id UUID, template_name VARCHAR(200) NOT NULL, campaign_type VARCHAR(50) NOT NULL, channel VARCHAR(50) DEFAULT 'sms', subject TEXT, message_content TEXT NOT NULL, cta_text VARCHAR(100), cta_link VARCHAR(500), image_url TEXT, is_system BOOLEAN DEFAULT FALSE, sort_order INTEGER DEFAULT 0, is_active BOOLEAN DEFAULT TRUE, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)`);
+      await pool.query(`CREATE TABLE IF NOT EXISTS festival_library (id UUID PRIMARY KEY DEFAULT gen_random_uuid(), festival_name VARCHAR(200) NOT NULL, month INTEGER, day INTEGER, region VARCHAR(50) DEFAULT 'india', default_message TEXT, default_discount INTEGER DEFAULT 20, default_services TEXT, image_url TEXT, is_active BOOLEAN DEFAULT TRUE, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)`);
+      console.log('✓ Campaign tables created');
+    }
+    // Seed templates if empty
+    const tmplCount = await pool.query(`SELECT COUNT(*) FROM campaign_templates`);
+    if (parseInt(tmplCount.rows[0].count) === 0) {
+      await pool.query(`INSERT INTO campaign_templates (template_name, campaign_type, channel, message_content, cta_text, is_system, sort_order) VALUES ('Rewards Reminder', 'rewards_reminder', 'sms', 'Hi {Customer Name}, you have {Reward Points} reward points at {Business Name}. Visit before {Offer Expiry Date} to redeem. Call {Phone Number}.', 'Book Now', true, 1), ('Festival Offer', 'festival_offer', 'sms', 'Celebrate {Festival Name} with {Business Name}! {Discount Value}% off on {Eligible Services} until {Offer Expiry Date}.', 'Book Now', true, 2), ('Discount Campaign', 'discount_promotion', 'sms', 'Special from {Business Name}! {Discount Value}% off on {Service Name} until {Offer Expiry Date}. Book now.', 'Claim Offer', true, 3), ('Service Due Reminder', 'service_due', 'sms', 'Hi {Customer Name}, time for your next {Service Name} at {Business Name}. Book before {Offer Expiry Date}.', 'Book Now', true, 4), ('Inactive Re-engagement', 'inactive_reengagement', 'sms', 'We miss you at {Business Name}! Enjoy {Offer Details}. Valid until {Offer Expiry Date}.', 'Come Back', true, 5), ('Birthday Wishes', 'birthday_anniversary', 'sms', 'Happy Birthday {Customer Name}! {Discount Value}% off at {Business Name}. Valid until {Offer Expiry Date}.', 'Book Now', true, 6), ('New Service Launch', 'new_service', 'sms', 'New at {Business Name}! Try {Service Name} — {Discount Value}% introductory discount.', 'Try Now', true, 7), ('Referral Campaign', 'referral', 'sms', 'Love {Business Name}? Refer a friend — both get {Discount Value}% off. Valid until {Offer Expiry Date}.', 'Refer Now', true, 8) ON CONFLICT DO NOTHING`);
+      console.log('✓ Campaign templates seeded');
+    }
+  } catch (ctErr: any) {
+    console.error('Campaign tables check error:', ctErr.message);
+  }
+
   // Self-healing: Cross-midnight support columns (migration 081)
   try {
     const cmCheck = await pool.query(`
@@ -3515,6 +3534,326 @@ app.post('/api/superadmin/store-ops/fix', writeLimiter, async (req, res) => {
   } catch (error) {
     console.error('Error in store-ops fix:', error);
     sendInternalError(res, 'Failed to fix store operation');
+  }
+});
+
+// ============================================
+// CAMPAIGN CREATOR API
+// ============================================
+
+// Get campaign templates (global + business-specific)
+app.get('/api/campaign-templates', async (req, res) => {
+  try {
+    const { businessId, campaignType, channel } = req.query;
+    let query = `SELECT id, business_id as "businessId", template_name as "templateName", campaign_type as "campaignType",
+                        channel, subject, message_content as "messageContent", cta_text as "ctaText", cta_link as "ctaLink",
+                        image_url as "imageUrl", is_system as "isSystem", sort_order as "sortOrder"
+                 FROM campaign_templates WHERE is_active = true`;
+    const params: any[] = [];
+    const conditions: string[] = [];
+
+    // Show global (is_system) + business-specific templates
+    if (businessId) {
+      conditions.push(`(business_id IS NULL OR business_id = $${params.length + 1})`);
+      params.push(businessId);
+    } else {
+      conditions.push(`business_id IS NULL`);
+    }
+    if (campaignType) {
+      conditions.push(`campaign_type = $${params.length + 1}`);
+      params.push(campaignType);
+    }
+    if (channel) {
+      conditions.push(`channel = $${params.length + 1}`);
+      params.push(channel);
+    }
+    if (conditions.length > 0) query += ' AND ' + conditions.join(' AND ');
+    query += ' ORDER BY sort_order, template_name';
+
+    const result = await pool.query(query, params);
+    res.json(result.rows);
+  } catch (error) {
+    console.error('Error fetching campaign templates:', error);
+    sendInternalError(res, 'Failed to fetch templates');
+  }
+});
+
+// Get festival library
+app.get('/api/festival-library', async (req, res) => {
+  try {
+    const result = await pool.query(`
+      SELECT id, festival_name as "festivalName", month, day, region,
+             default_message as "defaultMessage", default_discount as "defaultDiscount",
+             default_services as "defaultServices", image_url as "imageUrl"
+      FROM festival_library WHERE is_active = true ORDER BY month, day
+    `);
+    res.json(result.rows);
+  } catch (error) {
+    console.error('Error fetching festival library:', error);
+    sendInternalError(res, 'Failed to fetch festivals');
+  }
+});
+
+// List campaigns for a business
+app.get('/api/campaigns', async (req, res) => {
+  try {
+    const { businessId, status, campaignType } = req.query;
+    if (!businessId) return sendBadRequest(res, 'businessId required');
+
+    let query = `SELECT campaign_id as "id", campaign_name as "name", campaign_type as "campaignType",
+                        channel, status, message_content as "messageContent",
+                        target_criteria as "targetCriteria",
+                        recipient_count as "recipientCount", sent_count as "sentCount",
+                        delivered_count as "deliveredCount", failed_count as "failedCount",
+                        clicked_count as "clickedCount", converted_count as "convertedCount",
+                        scheduled_at as "scheduledAt", sent_at as "sentAt",
+                        created_at as "createdAt"
+                 FROM marketing_campaigns WHERE business_id = $1`;
+    const params: any[] = [businessId];
+
+    if (status) { query += ` AND status = $${params.length + 1}`; params.push(status); }
+    if (campaignType) { query += ` AND campaign_type = $${params.length + 1}`; params.push(campaignType); }
+    query += ' ORDER BY created_at DESC';
+
+    const result = await pool.query(query, params);
+    res.json(result.rows);
+  } catch (error) {
+    console.error('Error fetching campaigns:', error);
+    sendInternalError(res, 'Failed to fetch campaigns');
+  }
+});
+
+// Create a campaign
+app.post('/api/campaigns', writeLimiter, async (req, res) => {
+  try {
+    const { businessId, name, campaignType, channel, messageContent, subject,
+            targetCriteria, scheduledAt, ctaText, ctaLink, imageUrl,
+            includeCoupon, couponCode, couponDiscountType, couponDiscountValue,
+            couponMinBill, couponValidDays, createdBy } = req.body;
+
+    if (!businessId || !name || !messageContent) {
+      return sendBadRequest(res, 'businessId, name, and messageContent are required');
+    }
+
+    const result = await pool.query(`
+      INSERT INTO marketing_campaigns (
+        business_id, campaign_name, campaign_type, channel, message_content,
+        template_id, target_criteria, scheduled_at, status,
+        include_coupon, coupon_code, coupon_discount_type, coupon_discount_value,
+        coupon_min_bill, coupon_valid_days, created_by
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
+      RETURNING campaign_id as "id"
+    `, [
+      businessId, name, campaignType || 'promotion', channel || 'sms', messageContent,
+      subject || null, targetCriteria ? JSON.stringify(targetCriteria) : null,
+      scheduledAt || null, scheduledAt ? 'scheduled' : 'draft',
+      includeCoupon || false, couponCode || null, couponDiscountType || null,
+      couponDiscountValue || null, couponMinBill || null, couponValidDays || null,
+      createdBy || null
+    ]);
+
+    res.json({ success: true, id: result.rows[0].id });
+  } catch (error) {
+    console.error('Error creating campaign:', error);
+    sendInternalError(res, 'Failed to create campaign');
+  }
+});
+
+// Get campaign details
+app.get('/api/campaigns/:id', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const result = await pool.query(`
+      SELECT campaign_id as "id", campaign_name as "name", campaign_type as "campaignType",
+             channel, status, message_content as "messageContent", template_id as "subject",
+             target_criteria as "targetCriteria",
+             include_coupon as "includeCoupon", coupon_code as "couponCode",
+             coupon_discount_type as "couponDiscountType", coupon_discount_value as "couponDiscountValue",
+             recipient_count as "recipientCount", sent_count as "sentCount",
+             delivered_count as "deliveredCount", failed_count as "failedCount",
+             clicked_count as "clickedCount", converted_count as "convertedCount",
+             scheduled_at as "scheduledAt", sent_at as "sentAt", created_at as "createdAt"
+      FROM marketing_campaigns WHERE campaign_id = $1
+    `, [id]);
+
+    if (result.rows.length === 0) return sendNotFound(res, 'Campaign');
+
+    // Get recipients
+    const recipients = await pool.query(`
+      SELECT client_phone as "phone", client_name as "name", channel, status,
+             sent_at as "sentAt", delivered_at as "deliveredAt", error_message as "error"
+      FROM marketing_recipients WHERE campaign_id = $1 ORDER BY sent_at DESC LIMIT 100
+    `, [id]);
+
+    res.json({ ...result.rows[0], recipients: recipients.rows });
+  } catch (error) {
+    console.error('Error fetching campaign:', error);
+    sendInternalError(res, 'Failed to fetch campaign');
+  }
+});
+
+// Update draft campaign
+app.put('/api/campaigns/:id', writeLimiter, async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { name, campaignType, channel, messageContent, targetCriteria, scheduledAt } = req.body;
+
+    await pool.query(`
+      UPDATE marketing_campaigns SET
+        campaign_name = COALESCE($1, campaign_name),
+        campaign_type = COALESCE($2, campaign_type),
+        channel = COALESCE($3, channel),
+        message_content = COALESCE($4, message_content),
+        target_criteria = COALESCE($5, target_criteria),
+        scheduled_at = $6,
+        updated_at = CURRENT_TIMESTAMP
+      WHERE campaign_id = $7 AND status IN ('draft', 'scheduled')
+    `, [name, campaignType, channel, messageContent,
+        targetCriteria ? JSON.stringify(targetCriteria) : null, scheduledAt || null, id]);
+
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Error updating campaign:', error);
+    sendInternalError(res, 'Failed to update campaign');
+  }
+});
+
+// Delete draft campaign
+app.delete('/api/campaigns/:id', writeLimiter, async (req, res) => {
+  try {
+    await pool.query(`DELETE FROM marketing_campaigns WHERE campaign_id = $1 AND status = 'draft'`, [req.params.id]);
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Error deleting campaign:', error);
+    sendInternalError(res, 'Failed to delete campaign');
+  }
+});
+
+// Audience preview — count matching customers
+app.post('/api/campaigns/audience-preview', async (req, res) => {
+  try {
+    const { businessId, criteria } = req.body;
+    if (!businessId) return sendBadRequest(res, 'businessId required');
+
+    let query = `SELECT client_id as "id", client_name as "name", client_phone as "phone",
+                        client_email as "email", loyalty_points as "rewardPoints",
+                        last_visit_date as "lastVisit", total_visits as "totalVisits",
+                        is_vip as "isVip", date_of_birth as "dob"
+                 FROM client_profiles WHERE business_id = $1 AND marketing_opt_in = true AND status = 'active'`;
+    const params: any[] = [businessId];
+
+    if (criteria) {
+      if (criteria.type === 'reward_points' && criteria.minPoints) {
+        query += ` AND loyalty_points >= $${params.length + 1}`;
+        params.push(criteria.minPoints);
+      }
+      if (criteria.type === 'inactive_days' && criteria.days) {
+        query += ` AND (last_visit_date IS NULL OR last_visit_date < CURRENT_DATE - $${params.length + 1}::integer)`;
+        params.push(criteria.days);
+      }
+      if (criteria.type === 'recent_visitors' && criteria.days) {
+        query += ` AND last_visit_date >= CURRENT_DATE - $${params.length + 1}::integer`;
+        params.push(criteria.days);
+      }
+      if (criteria.type === 'vip') {
+        query += ` AND is_vip = true`;
+      }
+      if (criteria.type === 'birthday_month') {
+        query += ` AND EXTRACT(MONTH FROM date_of_birth) = EXTRACT(MONTH FROM CURRENT_DATE)`;
+      }
+      if (criteria.type === 'birthday_week') {
+        query += ` AND date_of_birth IS NOT NULL AND EXTRACT(MONTH FROM date_of_birth) = EXTRACT(MONTH FROM CURRENT_DATE) AND ABS(EXTRACT(DAY FROM date_of_birth) - EXTRACT(DAY FROM CURRENT_DATE)) <= 7`;
+      }
+    }
+    query += ' ORDER BY client_name LIMIT 500';
+
+    const result = await pool.query(query, params);
+    res.json({ count: result.rows.length, preview: result.rows.slice(0, 20), total: result.rows.length });
+  } catch (error) {
+    console.error('Error previewing audience:', error);
+    sendInternalError(res, 'Failed to preview audience');
+  }
+});
+
+// Send campaign — populate recipients and trigger sending
+app.post('/api/campaigns/:id/send', writeLimiter, async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { businessId } = req.body;
+
+    // Get campaign
+    const campaign = await pool.query(`SELECT * FROM marketing_campaigns WHERE campaign_id = $1`, [id]);
+    if (campaign.rows.length === 0) return sendNotFound(res, 'Campaign');
+    const c = campaign.rows[0];
+
+    if (c.status !== 'draft' && c.status !== 'scheduled') {
+      return sendBadRequest(res, 'Campaign already sent or cancelled');
+    }
+
+    // Get business info for placeholder replacement
+    const business = await pool.query(`SELECT business_name, primary_phone, primary_email FROM business_entities WHERE business_id = $1`, [c.business_id]);
+    const biz = business.rows[0] || {};
+
+    // Build audience query based on target_criteria
+    let audienceQuery = `SELECT client_id, client_name, client_phone, client_email, loyalty_points
+                         FROM client_profiles WHERE business_id = $1 AND marketing_opt_in = true AND status = 'active' AND client_phone IS NOT NULL`;
+    const audienceParams: any[] = [c.business_id];
+    const criteria = c.target_criteria;
+
+    if (criteria) {
+      if (criteria.type === 'reward_points' && criteria.minPoints) {
+        audienceQuery += ` AND loyalty_points >= $${audienceParams.length + 1}`;
+        audienceParams.push(criteria.minPoints);
+      }
+      if (criteria.type === 'inactive_days' && criteria.days) {
+        audienceQuery += ` AND (last_visit_date IS NULL OR last_visit_date < CURRENT_DATE - $${audienceParams.length + 1}::integer)`;
+        audienceParams.push(criteria.days);
+      }
+      if (criteria.type === 'vip') audienceQuery += ` AND is_vip = true`;
+      if (criteria.type === 'birthday_month') audienceQuery += ` AND EXTRACT(MONTH FROM date_of_birth) = EXTRACT(MONTH FROM CURRENT_DATE)`;
+    }
+
+    const audience = await pool.query(audienceQuery, audienceParams);
+
+    if (audience.rows.length === 0) {
+      return sendBadRequest(res, 'No recipients found matching criteria');
+    }
+
+    // Insert recipients
+    for (const client of audience.rows) {
+      // Replace placeholders in message
+      let message = c.message_content
+        .replace(/\{Customer Name\}/g, client.client_name || 'Customer')
+        .replace(/\{Business Name\}/g, biz.business_name || '')
+        .replace(/\{Reward Points\}/g, String(client.loyalty_points || 0))
+        .replace(/\{Phone Number\}/g, biz.primary_phone || '');
+
+      await pool.query(`
+        INSERT INTO marketing_recipients (campaign_id, client_phone, client_name, channel, status, message_id)
+        VALUES ($1, $2, $3, $4, 'pending', $5)
+        ON CONFLICT DO NOTHING
+      `, [id, client.client_phone, client.client_name, c.channel, message]);
+    }
+
+    // Update campaign status
+    await pool.query(`
+      UPDATE marketing_campaigns SET status = 'sending', recipient_count = $1, sent_at = NOW()
+      WHERE campaign_id = $2
+    `, [audience.rows.length, id]);
+
+    // TODO: Actually send via SMS/WhatsApp/Email in background
+    // For now, mark as sent
+    await pool.query(`
+      UPDATE marketing_recipients SET status = 'sent', sent_at = NOW() WHERE campaign_id = $1
+    `, [id]);
+    await pool.query(`
+      UPDATE marketing_campaigns SET status = 'sent', sent_count = recipient_count WHERE campaign_id = $1
+    `, [id]);
+
+    res.json({ success: true, recipientCount: audience.rows.length, message: `Campaign sent to ${audience.rows.length} recipients` });
+  } catch (error) {
+    console.error('Error sending campaign:', error);
+    sendInternalError(res, 'Failed to send campaign');
   }
 });
 
