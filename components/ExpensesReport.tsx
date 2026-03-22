@@ -72,8 +72,11 @@ const displayDate = (d: Date) =>
   d.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
 
 const displayShortDate = (dateStr: string) => {
-  const d = new Date(dateStr + 'T00:00:00');
-  return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+  if (!dateStr) return '';
+  // Handle both "2026-03-21" and "2026-03-21T00:00:00.000Z" formats
+  const clean = dateStr.split('T')[0];
+  const d = new Date(clean + 'T00:00:00');
+  return isNaN(d.getTime()) ? dateStr : d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
 };
 
 type Preset = 'today' | 'yesterday' | 'thisWeek' | 'thisMonth' | 'custom';
