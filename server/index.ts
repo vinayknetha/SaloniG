@@ -9529,7 +9529,7 @@ app.get('/api/staff', async (req, res) => {
       LEFT JOIN employee_balances eb ON s.staff_id = eb.staff_id
     `;
     const params: string[] = [];
-    const conditions: string[] = [];
+    const conditions: string[] = ['s.is_deleted = false'];
 
     if (businessId) {
       params.push(businessId as string);
@@ -10326,7 +10326,28 @@ app.delete('/api/staff/:id', async (req, res) => {
       return res.status(403).json({ error: 'Staff not found or does not belong to this business' });
     }
 
-    await pool.query('UPDATE staff SET is_deleted = true, deleted_at = CURRENT_TIMESTAMP WHERE staff_id = $1', [id]);
+    // Soft delete staff
+    await pool.query(`UPDATE staff SET is_deleted = true, deleted_at = CURRENT_TIMESTAMP, status = 'terminated' WHERE staff_id = $1`, [id]);
+
+    // Clock out if still clocked in
+    await pool.query(`
+      UPDATE employee_clock_records SET clock_out_time = NOW(), status = 'clocked_out',
+        clock_out_notes = 'Auto: staff terminated/deleted', actual_hours = EXTRACT(EPOCH FROM (NOW() - clock_in_time)) / 3600
+      WHERE staff_id = $1 AND status = 'clocked_in' AND clock_out_time IS NULL
+    `, [id]);
+
+    // End tracking sessions
+    await pool.query(`UPDATE employee_tracking_sessions SET status = 'ended', ended_at = NOW(), end_reason = 'terminated' WHERE staff_id = $1 AND status = 'active'`, [id]);
+
+    // Deactivate store assignments
+    await pool.query(`UPDATE staff_store_assignments SET status = 'inactive' WHERE staff_id = $1`, [id]);
+
+    // Deactivate user account
+    const staffUser = await pool.query('SELECT user_id FROM staff WHERE staff_id = $1', [id]);
+    if (staffUser.rows[0]?.user_id) {
+      await pool.query(`UPDATE users SET status = 'inactive' WHERE user_id = $1`, [staffUser.rows[0].user_id]);
+    }
+
     res.json({ success: true });
   } catch (error) {
     console.error('Error deleting staff:', error);
