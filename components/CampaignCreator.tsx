@@ -255,7 +255,7 @@ export const CampaignCreator: React.FC<CampaignCreatorProps> = ({ businessId, on
         {/* Create Campaign CTA */}
         <button
           onClick={() => { setView('create'); setStep(1); }}
-          className="w-full p-6 bg-gradient-to-r from-indigo-600 to-purple-600 rounded-2xl text-left hover:from-indigo-500 hover:to-purple-500 transition-all group"
+          className="w-full p-6 bg-indigo-600 hover:bg-indigo-500 rounded-2xl text-left transition-all group"
         >
           <div className="flex items-center gap-4">
             <div className="p-3 bg-white/10 rounded-xl group-hover:bg-white/20 transition-colors">
