@@ -541,10 +541,7 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, o
       <main>
       {/* Hero Section */}
       <section className="relative overflow-hidden">
-        {/* Background gradient */}
-        <div className="absolute inset-0 bg-gradient-to-br from-indigo-900/30 via-slate-950 to-purple-900/20" />
-        {/* Decorative pattern instead of external image (CSP compliant) */}
-        <div className="absolute inset-0 opacity-5" style={{ backgroundImage: 'radial-gradient(circle at 1px 1px, white 1px, transparent 0)', backgroundSize: '40px 40px' }} />
+        <div className="absolute inset-0 bg-slate-950" />
 
         <div className="relative max-w-6xl mx-auto px-4 py-16 sm:py-24">
           <div className="text-center max-w-3xl mx-auto">
@@ -555,7 +552,7 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, o
 
             <h1 className="text-4xl sm:text-5xl lg:text-6xl font-black text-white mb-4 leading-tight">
               Find Your Perfect
-              <span className="block text-transparent bg-clip-text bg-gradient-to-r from-indigo-400 to-purple-400">
+              <span className="block text-indigo-400">
                 Salon Near You
               </span>
             </h1>
@@ -1035,8 +1032,7 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, o
 
       {/* Salon Owner CTA */}
       <section className="max-w-6xl mx-auto px-4 pb-12 sm:pb-16">
-        <div className="relative bg-gradient-to-br from-indigo-600 to-purple-700 rounded-3xl p-8 sm:p-12 overflow-hidden">
-          <div className="absolute inset-0 opacity-10" style={{ backgroundImage: 'radial-gradient(circle at 1px 1px, white 1px, transparent 0)', backgroundSize: '24px 24px' }} />
+        <div className="relative bg-indigo-600 rounded-3xl p-8 sm:p-12 overflow-hidden">
           <div className="relative flex flex-col lg:flex-row items-center gap-8">
             <div className="flex-1 text-center lg:text-left">
               <h2 className="text-2xl sm:text-3xl font-black text-white mb-3">Own a Salon? Grow with SalonMate</h2>
