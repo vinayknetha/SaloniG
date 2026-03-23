@@ -124,6 +124,7 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, o
   const [locationLoading, setLocationLoading] = useState(true);
   const [viewMode, setViewMode] = useState<'list' | 'map'>('list');
   const [activeNav, setActiveNav] = useState<string | null>(null);
+  const [expandedHours, setExpandedHours] = useState<Set<string>>(new Set());
   const megaMenuRef = useRef<HTMLDivElement>(null);
 
   // Close mega menu on outside click
@@ -749,39 +750,60 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, o
                         );
                       })()}
 
-                      {/* Weekly hours - Google-style list */}
-                      {store.operatingHours && (
-                        <div className="space-y-0.5">
-                          {DAYS.map(day => {
-                            const dayHours = getStoreHoursForDay(store, day);
-                            const isToday = day === getTodayDayName();
-                            const isOpenDay = dayHours?.isOpen ?? false;
-                            return (
-                              <div
-                                key={day}
-                                className={`flex items-center justify-between px-3 py-1.5 rounded-lg text-sm ${
-                                  isToday
-                                    ? 'bg-indigo-600/15 border border-indigo-500/30'
-                                    : ''
-                                }`}
-                              >
-                                <span className={`text-xs font-semibold w-10 ${
-                                  isToday ? 'text-indigo-400' : 'text-slate-400'
-                                }`}>
-                                  {DAY_LABELS[day]}
-                                </span>
-                                {isOpenDay && dayHours?.open ? (
-                                  <span className={`text-xs ${isToday ? 'text-indigo-300' : 'text-slate-400'}`}>
-                                    {formatTime(dayHours.open)} – {formatTime(dayHours.close)}
+                      {/* Weekly hours - collapsible, rotated from today */}
+                      {store.operatingHours && (() => {
+                        const todayIdx = new Date().getDay();
+                        const rotatedDays = [...DAYS.slice(todayIdx), ...DAYS.slice(0, todayIdx)];
+                        const isExpanded = expandedHours.has(store.id);
+                        const todayDayHours = getStoreHoursForDay(store, rotatedDays[0]);
+                        const todayOpen = todayDayHours?.isOpen && todayDayHours?.open;
+
+                        return (
+                          <div>
+                            {/* Today row - always visible, clickable to expand */}
+                            <button
+                              onClick={() => setExpandedHours(prev => {
+                                const next = new Set(prev);
+                                if (next.has(store.id)) next.delete(store.id); else next.add(store.id);
+                                return next;
+                              })}
+                              className="w-full flex items-center justify-between px-3 py-2 rounded-lg bg-indigo-600/15 border border-indigo-500/30 hover:bg-indigo-600/25 transition-colors"
+                            >
+                              <div className="flex items-center gap-2">
+                                <span className="text-xs font-semibold text-indigo-400">{DAY_LABELS[rotatedDays[0]]}</span>
+                                {todayOpen ? (
+                                  <span className="text-xs text-indigo-300">
+                                    {formatTime(todayDayHours.open)} – {formatTime(todayDayHours.close)}
                                   </span>
                                 ) : (
                                   <span className="text-xs text-red-400/70">Closed</span>
                                 )}
                               </div>
-                            );
-                          })}
-                        </div>
-                      )}
+                              <ChevronDown className={`w-3.5 h-3.5 text-indigo-400 transition-transform ${isExpanded ? 'rotate-180' : ''}`} />
+                            </button>
+
+                            {/* Remaining days - collapsible */}
+                            {isExpanded && (
+                              <div className="mt-0.5 space-y-0.5">
+                                {rotatedDays.slice(1).map(day => {
+                                  const dayHours = getStoreHoursForDay(store, day);
+                                  const isOpenDay = dayHours?.isOpen ?? false;
+                                  return (
+                                    <div key={day} className="flex items-center justify-between px-3 py-1.5">
+                                      <span className="text-xs font-semibold w-10 text-slate-400">{DAY_LABELS[day]}</span>
+                                      {isOpenDay && dayHours?.open ? (
+                                        <span className="text-xs text-slate-400">{formatTime(dayHours.open)} – {formatTime(dayHours.close)}</span>
+                                      ) : (
+                                        <span className="text-xs text-red-400/70">Closed</span>
+                                      )}
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })()}
                     </div>
                   </div>
                 </div>
