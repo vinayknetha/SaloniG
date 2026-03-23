@@ -12930,18 +12930,40 @@ app.post('/api/active-session', async (req, res) => {
         totalAmount || 0, tipAmount || 0, splitPayments ? JSON.stringify(splitPayments) : null, notes
       ]);
     } else {
-      // Insert new session (partial unique index allows only one active per staff)
-      await pool.query(`
-        INSERT INTO active_sessions (
-          staff_id, store_id, client_id, client_name, client_phone, client_email, client_gender,
-          session_type, services, start_time, total_amount, tip_amount, split_payments, notes, status
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, 'active')
-      `, [
-        staffId, effectiveStoreId, clientId || null, clientName, clientPhone, clientEmail, clientGender,
-        sessionType || 'WALK_IN', JSON.stringify(services || []),
-        startTime ? new Date(startTime).toISOString() : new Date().toISOString(),
-        totalAmount || 0, tipAmount || 0, splitPayments ? JSON.stringify(splitPayments) : null, notes
-      ]);
+      // Check if staff already has an active session — update it instead of creating a duplicate
+      const existingActive = await pool.query(
+        `SELECT session_id FROM active_sessions WHERE staff_id = $1 AND status = 'active' LIMIT 1`,
+        [staffId]
+      );
+
+      if (existingActive.rows.length > 0) {
+        // Update existing active session
+        await pool.query(`
+          UPDATE active_sessions SET
+            store_id = $2, client_id = $3, client_name = $4, client_phone = $5, client_email = $6,
+            client_gender = $7, session_type = $8, services = $9, start_time = $10,
+            total_amount = $11, tip_amount = $12, split_payments = $13, notes = $14, updated_at = CURRENT_TIMESTAMP
+          WHERE session_id = $1
+        `, [
+          existingActive.rows[0].session_id, effectiveStoreId, clientId || null, clientName, clientPhone, clientEmail, clientGender,
+          sessionType || 'WALK_IN', JSON.stringify(services || []),
+          startTime ? new Date(startTime).toISOString() : new Date().toISOString(),
+          totalAmount || 0, tipAmount || 0, splitPayments ? JSON.stringify(splitPayments) : null, notes
+        ]);
+      } else {
+        // Insert new session
+        await pool.query(`
+          INSERT INTO active_sessions (
+            staff_id, store_id, client_id, client_name, client_phone, client_email, client_gender,
+            session_type, services, start_time, total_amount, tip_amount, split_payments, notes, status
+          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, 'active')
+        `, [
+          staffId, effectiveStoreId, clientId || null, clientName, clientPhone, clientEmail, clientGender,
+          sessionType || 'WALK_IN', JSON.stringify(services || []),
+          startTime ? new Date(startTime).toISOString() : new Date().toISOString(),
+          totalAmount || 0, tipAmount || 0, splitPayments ? JSON.stringify(splitPayments) : null, notes
+        ]);
+      }
     }
 
     console.log('Active session saved successfully for staffId:', staffId, 'at store:', effectiveStoreId);
