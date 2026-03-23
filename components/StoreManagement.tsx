@@ -4,6 +4,7 @@ import { Store, Employee } from '../types';
 import { Store as StoreIcon, MapPin, Phone, Plus, Edit2, Power, X, Save, Building2, User, Users, Check, Search, Clock, Settings, Scissors, Loader2, IndianRupee, Navigation, RefreshCw, ExternalLink, Package, AlertTriangle, Minus, KeyRound } from 'lucide-react';
 import { useToast } from '../src/contexts';
 import { geocodeAddress, getStaticMapUrl, isValidCoordinate, GEOCODE_DEBOUNCE_MS } from '../src/utils/geocoding';
+import { isGoogleMapsUrl, isShortMapsUrl, parseCoordsFromMapsUrl } from '../src/utils/parseGoogleMapsUrl';
 import { useTimezone } from '../src/hooks';
 
 interface Service {
@@ -98,6 +99,11 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff,
   const [isGeocoding, setIsGeocoding] = useState(false);
   const [geocodeError, setGeocodeError] = useState<string | null>(null);
   const geocodeTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+
+  // Google Maps URL import state
+  const [mapsUrl, setMapsUrl] = useState('');
+  const [mapsUrlStatus, setMapsUrlStatus] = useState<'idle' | 'loading' | 'success' | 'error'>('idle');
+  const [mapsUrlMessage, setMapsUrlMessage] = useState('');
 
   // Store Timings State - per day
   const DAYS_OF_WEEK = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
@@ -523,6 +529,79 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff,
     }
   };
 
+  // Handle Google Maps URL paste → extract coords and reverse geocode
+  const handleMapsUrlChange = useCallback(async (url: string) => {
+    setMapsUrl(url);
+    setMapsUrlStatus('idle');
+    setMapsUrlMessage('');
+
+    if (!url.trim()) return;
+    if (!isGoogleMapsUrl(url)) {
+      setMapsUrlStatus('error');
+      setMapsUrlMessage('Not a valid Google Maps URL');
+      return;
+    }
+
+    setMapsUrlStatus('loading');
+    setMapsUrlMessage('Extracting location...');
+
+    try {
+      let fullUrl = url.trim();
+
+      // Resolve short URLs via server proxy
+      if (isShortMapsUrl(fullUrl)) {
+        const res = await fetch(`/api/utils/resolve-url?url=${encodeURIComponent(fullUrl)}`);
+        if (!res.ok) throw new Error('Failed to resolve short URL');
+        const data = await res.json();
+        fullUrl = data.data?.resolvedUrl || data.resolvedUrl || fullUrl;
+      }
+
+      const coords = parseCoordsFromMapsUrl(fullUrl);
+      if (!coords) {
+        setMapsUrlStatus('error');
+        setMapsUrlMessage('Could not extract coordinates from this URL');
+        return;
+      }
+
+      // Reverse geocode to get address details
+      let address = '';
+      let city = '';
+      let state = '';
+      let pincode = '';
+      try {
+        const geoRes = await fetch(
+          `https://nominatim.openstreetmap.org/reverse?format=json&lat=${coords.lat}&lon=${coords.lng}&addressdetails=1`,
+          { headers: { 'User-Agent': 'SalonMate/1.0', 'Accept-Language': 'en' } }
+        );
+        if (geoRes.ok) {
+          const geoData = await geoRes.json();
+          address = geoData.display_name || '';
+          const addr = geoData.address || {};
+          city = addr.city || addr.town || addr.village || addr.suburb || '';
+          state = addr.state || '';
+          pincode = addr.postcode || '';
+        }
+      } catch {}
+
+      setStoreFormData(prev => ({
+        ...prev,
+        latitude: coords.lat,
+        longitude: coords.lng,
+        address: address || prev.address,
+        city: city || prev.city,
+        state: state || prev.state,
+        pincode: pincode || prev.pincode
+      }));
+
+      setMapsUrlStatus('success');
+      setMapsUrlMessage(`Location set: ${coords.lat.toFixed(5)}, ${coords.lng.toFixed(5)}`);
+      setGeocodeError(null);
+    } catch (error) {
+      setMapsUrlStatus('error');
+      setMapsUrlMessage('Failed to process Google Maps URL');
+    }
+  }, []);
+
   const handleOpenEditStore = async (store: Store) => {
     setEditingStore(store);
     setActiveEditTab('profile');
@@ -538,6 +617,9 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff,
       pincode: store.pincode || ''
     });
     setGeocodeError(null);
+    setMapsUrl('');
+    setMapsUrlStatus('idle');
+    setMapsUrlMessage('');
     // Load per-day operating hours from store or use defaults
     const storeHours = (store as any).operatingHours;
     if (storeHours && typeof storeHours === 'object') {
@@ -893,6 +975,49 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff,
                   <div>
                     <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Store Name</label>
                     <input type="text" required value={storeFormData.name} onChange={(e) => setStoreFormData({...storeFormData, name: e.target.value})} className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none" placeholder="e.g. Downtown Barber Club" />
+                  </div>
+
+                  {/* Google Maps URL Import */}
+                  <div>
+                    <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Import from Google Maps</label>
+                    <div className="relative">
+                      <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                        <MapPin className="w-4 h-4 text-indigo-400" />
+                      </div>
+                      <input
+                        type="text"
+                        value={mapsUrl}
+                        onChange={(e) => handleMapsUrlChange(e.target.value)}
+                        onPaste={(e) => {
+                          const pasted = e.clipboardData.getData('text');
+                          if (isGoogleMapsUrl(pasted)) {
+                            e.preventDefault();
+                            setMapsUrl(pasted);
+                            handleMapsUrlChange(pasted);
+                          }
+                        }}
+                        className="w-full bg-slate-800 border border-slate-700 rounded-xl py-2.5 pl-10 pr-10 text-white text-sm focus:border-indigo-500 outline-none placeholder-slate-500"
+                        placeholder="Paste Google Maps URL to auto-fill address & coordinates"
+                      />
+                      {mapsUrl && (
+                        <button
+                          type="button"
+                          onClick={() => { setMapsUrl(''); setMapsUrlStatus('idle'); setMapsUrlMessage(''); }}
+                          className="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-500 hover:text-white"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      )}
+                    </div>
+                    {mapsUrlStatus === 'loading' && (
+                      <p className="text-xs text-indigo-400 mt-1 ml-1 flex items-center gap-1"><Loader2 className="w-3 h-3 animate-spin" /> {mapsUrlMessage}</p>
+                    )}
+                    {mapsUrlStatus === 'success' && (
+                      <p className="text-xs text-green-400 mt-1 ml-1 flex items-center gap-1"><Check className="w-3 h-3" /> {mapsUrlMessage}</p>
+                    )}
+                    {mapsUrlStatus === 'error' && (
+                      <p className="text-xs text-red-400 mt-1 ml-1 flex items-center gap-1"><AlertTriangle className="w-3 h-3" /> {mapsUrlMessage}</p>
+                    )}
                   </div>
 
                   {/* Address with auto-geocoding */}

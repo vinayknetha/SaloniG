@@ -12636,6 +12636,28 @@ app.get('/api/sessions', async (req, res) => {
 });
 
 // ============================================================================
+// UTILITY: Resolve short Google Maps URLs (goo.gl/maps, maps.app.goo.gl)
+// ============================================================================
+app.get('/api/utils/resolve-url', async (req, res) => {
+  try {
+    const { url } = req.query;
+    if (!url || typeof url !== 'string') {
+      return sendBadRequest(res, 'url query parameter is required');
+    }
+    // Only allow Google Maps short URLs
+    if (!/goo\.gl\/maps|maps\.app\.goo\.gl/i.test(url)) {
+      return sendBadRequest(res, 'Only Google Maps short URLs are supported');
+    }
+    // Follow redirects to get the final URL
+    const response = await fetch(url, { method: 'HEAD', redirect: 'follow' });
+    sendSuccess(res, { resolvedUrl: response.url });
+  } catch (error: any) {
+    console.error('Error resolving URL:', error.message);
+    sendInternalError(res, 'Failed to resolve URL');
+  }
+});
+
+// ============================================================================
 // ACTIVE SESSIONS - Persist in-progress sessions across logouts
 // ============================================================================
 
