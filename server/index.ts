@@ -2866,6 +2866,435 @@ app.patch('/api/superadmin/pricing/:key', writeLimiter, async (req, res) => {
 });
 
 // ============================================
+// STORE PAGE ENDPOINTS
+// ============================================
+
+// Public: Get store page data (aggregated)
+app.get('/api/store-page/:storeId', async (req, res) => {
+  try {
+    const { storeId } = req.params;
+
+    // Get store basic info
+    const storeResult = await pool.query(`
+      SELECT s.store_id as "storeId", s.store_name as "name", s.address_line1 as "address", s.city, s.state, s.pincode,
+        s.store_phone as "phone", s.whatsapp_number as "whatsapp", s.operating_hours as "operatingHours",
+        s.latitude, s.longitude, s.accepts_walkins as "acceptsWalkins", s.accepts_online_booking as "acceptsOnlineBooking",
+        be.business_name as "businessName", be.logo_url as "businessLogo"
+      FROM stores s
+      LEFT JOIN business_entities be ON be.business_id = s.business_id
+      WHERE s.store_id = $1 AND s.is_active = true
+    `, [storeId]);
+
+    if (storeResult.rows.length === 0) return sendNotFound(res, 'Store not found');
+    const store = storeResult.rows[0];
+
+    // Get store page config (may not exist yet — auto-generate fallback)
+    const pageResult = await pool.query(`SELECT * FROM store_pages WHERE store_id = $1`, [storeId]);
+    const page = pageResult.rows[0] || null;
+
+    // Get gallery
+    const gallery = await pool.query(`SELECT id, media_type as "mediaType", media_data as "mediaData", caption, sort_order as "sortOrder" FROM store_page_gallery WHERE store_id = $1 AND is_active = true ORDER BY sort_order`, [storeId]);
+
+    // Get highlights
+    const highlights = await pool.query(`SELECT id, icon, title, description, sort_order as "sortOrder" FROM store_page_highlights WHERE store_id = $1 AND is_active = true ORDER BY sort_order`, [storeId]);
+
+    // Get team (join staff + users for name, photo, rating)
+    const team = await pool.query(`
+      SELECT tf.id, tf.staff_id as "staffId", tf.bio, tf.badge, tf.is_featured as "isFeatured", tf.sort_order as "sortOrder",
+        u.first_name || ' ' || u.last_name as "name", u.profile_photo_url as "photo",
+        st.designation, st.specializations, st.skill_level as "skillLevel",
+        st.rating, st.total_reviews as "totalReviews", st.total_services_completed as "totalServices"
+      FROM store_page_team_features tf
+      JOIN staff st ON st.staff_id = tf.staff_id
+      JOIN users u ON u.user_id = st.user_id
+      WHERE tf.store_id = $1
+      ORDER BY tf.sort_order
+    `, [storeId]);
+
+    // Get active offers
+    const offers = await pool.query(`
+      SELECT id, title, description, discount_text as "discountText", valid_from as "validFrom", valid_until as "validUntil", image, sort_order as "sortOrder"
+      FROM store_page_offers WHERE store_id = $1 AND is_active = true
+      AND (valid_until IS NULL OR valid_until >= CURRENT_DATE)
+      ORDER BY sort_order
+    `, [storeId]);
+
+    // Get social links
+    const socialLinks = await pool.query(`SELECT id, platform, url, sort_order as "sortOrder" FROM store_page_social_links WHERE store_id = $1 ORDER BY sort_order`, [storeId]);
+
+    // Get section visibility
+    const sections = await pool.query(`SELECT section_key as "key", is_visible as "isVisible", sort_order as "sortOrder" FROM store_page_sections WHERE store_id = $1 ORDER BY sort_order`, [storeId]);
+
+    // Get top services (limited preview)
+    const services = await pool.query(`
+      SELECT sv.service_id as "serviceId", sv.service_name as "name", sv.service_description as "description",
+        sv.image_url as "imageUrl", sv.duration_minutes as "duration", sv.gender_applicable as "gender",
+        COALESCE(ss.custom_price, sv.base_price) as "price",
+        sc.category_name as "category"
+      FROM store_services ss
+      JOIN services sv ON sv.service_id = ss.service_id
+      LEFT JOIN service_categories sc ON sc.category_id = sv.category_id
+      WHERE ss.store_id = $1 AND ss.is_available = true AND sv.status = 'active'
+      ORDER BY ss.display_order, sv.display_order
+      LIMIT 12
+    `, [storeId]);
+
+    // Get staff list (auto-generated team if no team_features configured)
+    let autoTeam: any[] = [];
+    if (team.rows.length === 0) {
+      const staffResult = await pool.query(`
+        SELECT st.staff_id as "staffId", u.first_name || ' ' || u.last_name as "name", u.profile_photo_url as "photo",
+          st.designation, st.specializations, st.rating, st.total_reviews as "totalReviews"
+        FROM staff st
+        JOIN users u ON u.user_id = st.user_id
+        WHERE st.primary_store_id = $1 AND st.status = 'active' AND st.is_deleted = false
+        ORDER BY st.rating DESC NULLS LAST
+        LIMIT 10
+      `, [storeId]);
+      autoTeam = staffResult.rows;
+    }
+
+    res.json({
+      store,
+      page: page ? {
+        tagline: page.tagline,
+        aboutText: page.about_text,
+        brandStory: page.brand_story,
+        yearsInBusiness: page.years_in_business,
+        coverImage: page.cover_image,
+        logoImage: page.logo_image,
+        themeColor: page.theme_color,
+        isPublished: page.is_published,
+      } : null,
+      gallery: gallery.rows,
+      highlights: highlights.rows,
+      team: team.rows.length > 0 ? team.rows : autoTeam,
+      isAutoTeam: team.rows.length === 0,
+      offers: offers.rows,
+      socialLinks: socialLinks.rows,
+      sections: sections.rows,
+      services: services.rows,
+    });
+  } catch (error) {
+    console.error('Error fetching store page:', error);
+    sendInternalError(res, 'Failed to fetch store page');
+  }
+});
+
+// Manage: Get store page data for editing
+app.get('/api/store-page/:storeId/manage', async (req, res) => {
+  try {
+    const { storeId } = req.params;
+
+    const page = await pool.query(`SELECT * FROM store_pages WHERE store_id = $1`, [storeId]);
+    const gallery = await pool.query(`SELECT id, media_type as "mediaType", media_data as "mediaData", caption, sort_order as "sortOrder", is_active as "isActive" FROM store_page_gallery WHERE store_id = $1 ORDER BY sort_order`, [storeId]);
+    const highlights = await pool.query(`SELECT id, icon, title, description, sort_order as "sortOrder", is_active as "isActive" FROM store_page_highlights WHERE store_id = $1 ORDER BY sort_order`, [storeId]);
+    const teamFeatures = await pool.query(`
+      SELECT tf.id, tf.staff_id as "staffId", tf.bio, tf.badge, tf.is_featured as "isFeatured", tf.sort_order as "sortOrder",
+        u.first_name || ' ' || u.last_name as "name", u.profile_photo_url as "photo", st.designation
+      FROM store_page_team_features tf
+      JOIN staff st ON st.staff_id = tf.staff_id
+      JOIN users u ON u.user_id = st.user_id
+      WHERE tf.store_id = $1 ORDER BY tf.sort_order
+    `, [storeId]);
+    const offers = await pool.query(`SELECT id, title, description, discount_text as "discountText", valid_from as "validFrom", valid_until as "validUntil", image, sort_order as "sortOrder", is_active as "isActive" FROM store_page_offers WHERE store_id = $1 ORDER BY sort_order`, [storeId]);
+    const socialLinks = await pool.query(`SELECT id, platform, url, sort_order as "sortOrder" FROM store_page_social_links WHERE store_id = $1 ORDER BY sort_order`, [storeId]);
+    const sections = await pool.query(`SELECT section_key as "key", is_visible as "isVisible", sort_order as "sortOrder" FROM store_page_sections WHERE store_id = $1 ORDER BY sort_order`, [storeId]);
+
+    // Available staff for team feature selection
+    const availableStaff = await pool.query(`
+      SELECT st.staff_id as "staffId", u.first_name || ' ' || u.last_name as "name", u.profile_photo_url as "photo", st.designation
+      FROM staff st JOIN users u ON u.user_id = st.user_id
+      WHERE st.primary_store_id = $1 AND st.status = 'active' AND st.is_deleted = false
+      ORDER BY u.first_name
+    `, [storeId]);
+
+    const p = page.rows[0];
+    res.json({
+      page: p ? {
+        tagline: p.tagline, aboutText: p.about_text, brandStory: p.brand_story,
+        yearsInBusiness: p.years_in_business, coverImage: p.cover_image, logoImage: p.logo_image,
+        themeColor: p.theme_color, isPublished: p.is_published,
+      } : null,
+      gallery: gallery.rows,
+      highlights: highlights.rows,
+      teamFeatures: teamFeatures.rows,
+      offers: offers.rows,
+      socialLinks: socialLinks.rows,
+      sections: sections.rows,
+      availableStaff: availableStaff.rows,
+    });
+  } catch (error) {
+    console.error('Error fetching store page manage:', error);
+    sendInternalError(res, 'Failed to fetch store page data');
+  }
+});
+
+// Update store page config
+app.put('/api/store-page/:storeId', writeLimiter, async (req, res) => {
+  try {
+    const { storeId } = req.params;
+    const { tagline, aboutText, brandStory, yearsInBusiness, coverImage, logoImage, themeColor, isPublished, sections } = req.body;
+
+    // Get business_id from store
+    const storeCheck = await pool.query(`SELECT business_id FROM stores WHERE store_id = $1`, [storeId]);
+    if (storeCheck.rows.length === 0) return sendNotFound(res, 'Store not found');
+    const businessId = storeCheck.rows[0].business_id;
+
+    // Upsert store_pages
+    await pool.query(`
+      INSERT INTO store_pages (store_id, business_id, tagline, about_text, brand_story, years_in_business, cover_image, logo_image, theme_color, is_published)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+      ON CONFLICT (store_id) DO UPDATE SET
+        tagline = COALESCE($3, store_pages.tagline),
+        about_text = COALESCE($4, store_pages.about_text),
+        brand_story = COALESCE($5, store_pages.brand_story),
+        years_in_business = COALESCE($6, store_pages.years_in_business),
+        cover_image = COALESCE($7, store_pages.cover_image),
+        logo_image = COALESCE($8, store_pages.logo_image),
+        theme_color = COALESCE($9, store_pages.theme_color),
+        is_published = COALESCE($10, store_pages.is_published),
+        updated_at = CURRENT_TIMESTAMP
+    `, [storeId, businessId, tagline, aboutText, brandStory, yearsInBusiness, coverImage, logoImage, themeColor, isPublished]);
+
+    // Upsert sections visibility if provided
+    if (Array.isArray(sections)) {
+      for (const s of sections) {
+        await pool.query(`
+          INSERT INTO store_page_sections (store_id, section_key, is_visible, sort_order)
+          VALUES ($1, $2, $3, $4)
+          ON CONFLICT (store_id, section_key) DO UPDATE SET is_visible = $3, sort_order = $4
+        `, [storeId, s.key, s.isVisible, s.sortOrder || 0]);
+      }
+    }
+
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Error updating store page:', error);
+    sendInternalError(res, 'Failed to update store page');
+  }
+});
+
+// Gallery CRUD
+app.post('/api/store-page/:storeId/gallery', writeLimiter, async (req, res) => {
+  try {
+    const { storeId } = req.params;
+    const { mediaType, mediaData, caption, sortOrder } = req.body;
+    if (!mediaData) return sendBadRequest(res, 'mediaData is required');
+    // Check gallery limit
+    const count = await pool.query(`SELECT count(*) as c FROM store_page_gallery WHERE store_id = $1`, [storeId]);
+    if (parseInt(count.rows[0].c) >= 20) return sendBadRequest(res, 'Maximum 20 gallery items per store');
+    const result = await pool.query(
+      `INSERT INTO store_page_gallery (store_id, media_type, media_data, caption, sort_order) VALUES ($1, $2, $3, $4, $5) RETURNING id`,
+      [storeId, mediaType || 'image', mediaData, caption, sortOrder || 0]
+    );
+    res.json({ success: true, id: result.rows[0].id });
+  } catch (error) {
+    console.error('Error adding gallery item:', error);
+    sendInternalError(res, 'Failed to add gallery item');
+  }
+});
+
+app.put('/api/store-page/:storeId/gallery/:id', writeLimiter, async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { caption, sortOrder, isActive } = req.body;
+    await pool.query(`UPDATE store_page_gallery SET caption = COALESCE($1, caption), sort_order = COALESCE($2, sort_order), is_active = COALESCE($3, is_active) WHERE id = $4`, [caption, sortOrder, isActive, id]);
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Error updating gallery item:', error);
+    sendInternalError(res, 'Failed to update gallery item');
+  }
+});
+
+app.delete('/api/store-page/:storeId/gallery/:id', writeLimiter, async (req, res) => {
+  try {
+    await pool.query(`DELETE FROM store_page_gallery WHERE id = $1`, [req.params.id]);
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Error deleting gallery item:', error);
+    sendInternalError(res, 'Failed to delete gallery item');
+  }
+});
+
+// Highlights bulk upsert
+app.put('/api/store-page/:storeId/highlights', writeLimiter, async (req, res) => {
+  try {
+    const { storeId } = req.params;
+    const { items } = req.body;
+    if (!Array.isArray(items)) return sendBadRequest(res, 'items array required');
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query(`DELETE FROM store_page_highlights WHERE store_id = $1`, [storeId]);
+      for (const item of items) {
+        await client.query(
+          `INSERT INTO store_page_highlights (store_id, icon, title, description, sort_order) VALUES ($1, $2, $3, $4, $5)`,
+          [storeId, item.icon, item.title, item.description || '', item.sortOrder || 0]
+        );
+      }
+      await client.query('COMMIT');
+    } catch (err) { await client.query('ROLLBACK'); throw err; }
+    finally { client.release(); }
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Error updating highlights:', error);
+    sendInternalError(res, 'Failed to update highlights');
+  }
+});
+
+// Team features bulk upsert
+app.put('/api/store-page/:storeId/team-features', writeLimiter, async (req, res) => {
+  try {
+    const { storeId } = req.params;
+    const { items } = req.body;
+    if (!Array.isArray(items)) return sendBadRequest(res, 'items array required');
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query(`DELETE FROM store_page_team_features WHERE store_id = $1`, [storeId]);
+      for (const item of items) {
+        await client.query(
+          `INSERT INTO store_page_team_features (store_id, staff_id, bio, badge, is_featured, sort_order) VALUES ($1, $2, $3, $4, $5, $6)`,
+          [storeId, item.staffId, item.bio || '', item.badge || '', item.isFeatured !== false, item.sortOrder || 0]
+        );
+      }
+      await client.query('COMMIT');
+    } catch (err) { await client.query('ROLLBACK'); throw err; }
+    finally { client.release(); }
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Error updating team features:', error);
+    sendInternalError(res, 'Failed to update team features');
+  }
+});
+
+// Offers CRUD
+app.post('/api/store-page/:storeId/offers', writeLimiter, async (req, res) => {
+  try {
+    const { storeId } = req.params;
+    const { title, description, discountText, validFrom, validUntil, image, sortOrder } = req.body;
+    if (!title) return sendBadRequest(res, 'title is required');
+    const result = await pool.query(
+      `INSERT INTO store_page_offers (store_id, title, description, discount_text, valid_from, valid_until, image, sort_order) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
+      [storeId, title, description, discountText, validFrom, validUntil, image, sortOrder || 0]
+    );
+    res.json({ success: true, id: result.rows[0].id });
+  } catch (error) {
+    console.error('Error creating offer:', error);
+    sendInternalError(res, 'Failed to create offer');
+  }
+});
+
+app.put('/api/store-page/:storeId/offers/:id', writeLimiter, async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { title, description, discountText, validFrom, validUntil, image, sortOrder, isActive } = req.body;
+    await pool.query(
+      `UPDATE store_page_offers SET title = COALESCE($1, title), description = COALESCE($2, description), discount_text = COALESCE($3, discount_text), valid_from = COALESCE($4, valid_from), valid_until = COALESCE($5, valid_until), image = COALESCE($6, image), sort_order = COALESCE($7, sort_order), is_active = COALESCE($8, is_active) WHERE id = $9`,
+      [title, description, discountText, validFrom, validUntil, image, sortOrder, isActive, id]
+    );
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Error updating offer:', error);
+    sendInternalError(res, 'Failed to update offer');
+  }
+});
+
+app.delete('/api/store-page/:storeId/offers/:id', writeLimiter, async (req, res) => {
+  try {
+    await pool.query(`DELETE FROM store_page_offers WHERE id = $1`, [req.params.id]);
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Error deleting offer:', error);
+    sendInternalError(res, 'Failed to delete offer');
+  }
+});
+
+// Social links bulk upsert
+app.put('/api/store-page/:storeId/social-links', writeLimiter, async (req, res) => {
+  try {
+    const { storeId } = req.params;
+    const { items } = req.body;
+    if (!Array.isArray(items)) return sendBadRequest(res, 'items array required');
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query(`DELETE FROM store_page_social_links WHERE store_id = $1`, [storeId]);
+      for (const item of items) {
+        if (item.platform && item.url) {
+          await client.query(
+            `INSERT INTO store_page_social_links (store_id, platform, url, sort_order) VALUES ($1, $2, $3, $4)`,
+            [storeId, item.platform, item.url, item.sortOrder || 0]
+          );
+        }
+      }
+      await client.query('COMMIT');
+    } catch (err) { await client.query('ROLLBACK'); throw err; }
+    finally { client.release(); }
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Error updating social links:', error);
+    sendInternalError(res, 'Failed to update social links');
+  }
+});
+
+// Copy store page from another store
+app.post('/api/store-page/:storeId/copy-from/:sourceStoreId', writeLimiter, async (req, res) => {
+  try {
+    const { storeId, sourceStoreId } = req.params;
+    const storeCheck = await pool.query(`SELECT business_id FROM stores WHERE store_id = $1`, [storeId]);
+    if (storeCheck.rows.length === 0) return sendNotFound(res, 'Target store not found');
+    const businessId = storeCheck.rows[0].business_id;
+
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+
+      // Copy page config
+      const sourcePage = await client.query(`SELECT * FROM store_pages WHERE store_id = $1`, [sourceStoreId]);
+      if (sourcePage.rows.length > 0) {
+        const sp = sourcePage.rows[0];
+        await client.query(`
+          INSERT INTO store_pages (store_id, business_id, tagline, about_text, brand_story, years_in_business, cover_image, logo_image, theme_color, is_published)
+          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, false)
+          ON CONFLICT (store_id) DO UPDATE SET tagline=$3, about_text=$4, brand_story=$5, years_in_business=$6, cover_image=$7, logo_image=$8, theme_color=$9, is_published=false, updated_at=CURRENT_TIMESTAMP
+        `, [storeId, businessId, sp.tagline, sp.about_text, sp.brand_story, sp.years_in_business, sp.cover_image, sp.logo_image, sp.theme_color]);
+      }
+
+      // Copy gallery
+      await client.query(`DELETE FROM store_page_gallery WHERE store_id = $1`, [storeId]);
+      await client.query(`INSERT INTO store_page_gallery (store_id, media_type, media_data, caption, sort_order) SELECT $1, media_type, media_data, caption, sort_order FROM store_page_gallery WHERE store_id = $2 AND is_active = true`, [storeId, sourceStoreId]);
+
+      // Copy highlights
+      await client.query(`DELETE FROM store_page_highlights WHERE store_id = $1`, [storeId]);
+      await client.query(`INSERT INTO store_page_highlights (store_id, icon, title, description, sort_order) SELECT $1, icon, title, description, sort_order FROM store_page_highlights WHERE store_id = $2 AND is_active = true`, [storeId, sourceStoreId]);
+
+      // Copy offers
+      await client.query(`DELETE FROM store_page_offers WHERE store_id = $1`, [storeId]);
+      await client.query(`INSERT INTO store_page_offers (store_id, title, description, discount_text, valid_from, valid_until, image, sort_order) SELECT $1, title, description, discount_text, valid_from, valid_until, image, sort_order FROM store_page_offers WHERE store_id = $2 AND is_active = true`, [storeId, sourceStoreId]);
+
+      // Copy social links
+      await client.query(`DELETE FROM store_page_social_links WHERE store_id = $1`, [storeId]);
+      await client.query(`INSERT INTO store_page_social_links (store_id, platform, url, sort_order) SELECT $1, platform, url, sort_order FROM store_page_social_links WHERE store_id = $2`, [storeId, sourceStoreId]);
+
+      // Copy sections
+      await client.query(`DELETE FROM store_page_sections WHERE store_id = $1`, [storeId]);
+      await client.query(`INSERT INTO store_page_sections (store_id, section_key, is_visible, sort_order) SELECT $1, section_key, is_visible, sort_order FROM store_page_sections WHERE store_id = $2`, [storeId, sourceStoreId]);
+
+      // Note: team_features NOT copied (staff IDs are store-specific)
+
+      await client.query('COMMIT');
+    } catch (err) { await client.query('ROLLBACK'); throw err; }
+    finally { client.release(); }
+    res.json({ success: true, message: 'Store page copied successfully. Team features not copied (staff may differ between stores).' });
+  } catch (error) {
+    console.error('Error copying store page:', error);
+    sendInternalError(res, 'Failed to copy store page');
+  }
+});
+
+// ============================================
 // PUBLIC WEBSITE CONTENT ENDPOINTS
 // ============================================
 

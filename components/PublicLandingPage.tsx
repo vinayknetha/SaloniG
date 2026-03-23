@@ -10,6 +10,7 @@ interface PublicLandingPageProps {
   onRegister: () => void;
   onSelectStore: (store: Store) => void;
   onViewServices?: (store: Store) => void;
+  onViewStore?: (store: Store) => void;
   onFeatures?: () => void;
   onPricing?: () => void;
 }
@@ -115,7 +116,7 @@ const isStoreOpenNow = (store: any): boolean => {
   return currentTime >= openTime && currentTime < closeTime;
 };
 
-export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, onRegister, onSelectStore, onViewServices, onFeatures, onPricing }) => {
+export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, onRegister, onSelectStore, onViewServices, onViewStore, onFeatures, onPricing }) => {
   const [stores, setStores] = useState<DisplayStore[]>([]);
   const [loading, setLoading] = useState(true);
   const [userLocation, setUserLocation] = useState<{lat: number, lng: number} | null>(null);
@@ -835,6 +836,15 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, o
                     >
                       <ClipboardList className="w-4 h-4" />
                       View Services
+                    </button>
+                  )}
+                  {onViewStore && (
+                    <button
+                      onClick={() => onViewStore(store)}
+                      className="w-full bg-slate-800/50 hover:bg-slate-700 text-slate-400 font-bold py-2.5 rounded-xl text-sm flex items-center justify-center gap-2 border border-slate-700/50 transition-colors"
+                    >
+                      <Building2 className="w-4 h-4" />
+                      View Store
                     </button>
                   )}
                 </div>

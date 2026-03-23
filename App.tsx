@@ -19,6 +19,8 @@ import { StoreSessionFixer } from './components/StoreSessionFixer';
 import { CampaignCreator } from './components/CampaignCreator';
 import { BillingFixer } from './components/BillingFixer';
 import { StoreServicesDisplay } from './components/StoreServicesDisplay';
+import { PublicStorePage } from './components/PublicStorePage';
+import { ManageStorePage } from './components/ManageStorePage';
 import { AppointmentsDashboard } from './components/AppointmentsDashboard';
 import { StoreOpenDashboard } from './components/StoreOpenDashboard';
 import { OwnerPanel } from './components/OwnerPanel';
@@ -73,8 +75,8 @@ import { getDeviceFingerprint } from './src/utils/deviceFingerprint';
 import { hasSkippedPasscodeSetup, saveRecognizedUser, getRecognizedUser, clearRecognizedUser } from './src/utils/passcodePersistence';
 import type { ImpersonationState } from './src/utils/authPersistence';
 
-type ViewMode = 'dashboard' | 'history' | 'activity' | 'work' | 'stores' | 'staff' | 'cash' | 'cashAdvances' | 'storeExpenses' | 'appointments' | 'storeOpen' | 'superadmin' | 'settings' | 'liveTracking' | 'services' | 'servicesCatalog' | 'productsCatalog' | 'products' | 'profile' | 'help' | 'staffDailySummary' | 'paymentReport' | 'ownerDailyReport' | 'expensesReport' | 'staffAdvanceReport' | 'staffPerformanceReport' | 'clientDirectory' | 'vendorDirectory' | 'storeInsights' | 'staff-glance' | 'subscription' | 'storeFixer' | 'campaigns' | 'fixBilling';
-type AppMode = 'landing' | 'staff' | 'client' | 'kiosk' | 'register' | 'features' | 'pricing';
+type ViewMode = 'dashboard' | 'history' | 'activity' | 'work' | 'stores' | 'staff' | 'cash' | 'cashAdvances' | 'storeExpenses' | 'appointments' | 'storeOpen' | 'superadmin' | 'settings' | 'liveTracking' | 'services' | 'servicesCatalog' | 'productsCatalog' | 'products' | 'profile' | 'help' | 'staffDailySummary' | 'paymentReport' | 'ownerDailyReport' | 'expensesReport' | 'staffAdvanceReport' | 'staffPerformanceReport' | 'clientDirectory' | 'vendorDirectory' | 'storeInsights' | 'staff-glance' | 'subscription' | 'storeFixer' | 'campaigns' | 'fixBilling' | 'storePage';
+type AppMode = 'landing' | 'staff' | 'client' | 'kiosk' | 'register' | 'features' | 'pricing' | 'store-page';
 type AuthView = 'login' | 'forgot-password' | 'reset-password' | 'accept-invite' | 'signup';
 
 // Error Boundary to catch render errors and prevent blank screens
@@ -138,6 +140,7 @@ const App: React.FC = () => {
   const [authToken, setAuthToken] = useState<string>('');
   const [selectedLandingStore, setSelectedLandingStore] = useState<Store | null>(null);
   const [servicesDisplayStore, setServicesDisplayStore] = useState<Store | null>(null);
+  const [storePageStore, setStorePageStore] = useState<Store | null>(null);
   const [sessionRestoring, setSessionRestoring] = useState(true);
 
   // Passcode login states
@@ -2494,6 +2497,18 @@ const App: React.FC = () => {
     );
   }
 
+  // RENDER: Public Store Page
+  if (appMode === 'store-page' && storePageStore) {
+    return (
+      <PublicStorePage
+        storeId={storePageStore.storeId || storePageStore.id}
+        onBack={() => { setStorePageStore(null); setAppMode('landing'); }}
+        onBookNow={() => { setSelectedLandingStore(storePageStore); setAppMode('client'); }}
+        onViewServices={() => { setServicesDisplayStore(storePageStore); setAppMode('landing'); }}
+      />
+    );
+  }
+
   // RENDER: Store Services Display (TV screen)
   if (appMode === 'landing' && servicesDisplayStore) {
     return (
@@ -2515,6 +2530,7 @@ const App: React.FC = () => {
           setAppMode('client');
         }}
         onViewServices={(store) => setServicesDisplayStore(store)}
+        onViewStore={(store) => { setStorePageStore(store); setAppMode('store-page'); }}
         onFeatures={() => setAppMode('features')}
         onPricing={() => setAppMode('pricing')}
       />
@@ -3230,6 +3246,11 @@ const App: React.FC = () => {
         ) : viewMode === 'campaigns' && isOwner ? (
              <CampaignCreator
                businessId={barber.currentUser?.businessId || ''}
+               onBack={() => setViewMode('dashboard')}
+             />
+        ) : viewMode === 'storePage' && isOwner ? (
+             <ManageStorePage
+               stores={barber.stores.map(s => ({ storeId: s.storeId || s.id, name: s.name }))}
                onBack={() => setViewMode('dashboard')}
              />
         ) : viewMode === 'storeFixer' && isOwner ? (
