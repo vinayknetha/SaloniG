@@ -590,11 +590,35 @@ export const TenantOnboarding: React.FC<TenantOnboardingProps> = ({ onSuccess, o
                     </div>
                   )}
                 </div>
-                {businessNameStatus === 'taken' && (
-                  <p className="text-xs text-red-400 ml-1">
-                    "{businessNameExisting}" is already registered. Please choose a different name.
-                  </p>
-                )}
+                {businessNameStatus === 'taken' && (() => {
+                  const base = formData.businessName.trim();
+                  const suggestions = [
+                    `${base} - Main Branch`,
+                    `${base} Studio`,
+                    `${base} Salon & Spa`,
+                    `${base} Grooming Lounge`,
+                  ];
+                  return (
+                    <div className="bg-red-500/5 border border-red-500/20 rounded-xl p-3 space-y-2">
+                      <p className="text-xs text-red-400">
+                        "{businessNameExisting}" is already registered. Try adding your street, area, or branch name to make it unique:
+                      </p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {suggestions.map((s, i) => (
+                          <button
+                            key={i}
+                            type="button"
+                            onClick={() => updateField('businessName', s)}
+                            className="px-2.5 py-1 bg-slate-800 hover:bg-indigo-600 text-slate-300 hover:text-white text-[11px] rounded-lg border border-slate-700 hover:border-indigo-500 transition-colors"
+                          >
+                            {s}
+                          </button>
+                        ))}
+                      </div>
+                      <p className="text-[10px] text-slate-500">Or add your area/locality, e.g. "{base} - MG Road"</p>
+                    </div>
+                  );
+                })()}
                 {businessNameStatus === 'available' && formData.businessName.trim().length >= 2 && (
                   <p className="text-xs text-green-400 ml-1">Name is available!</p>
                 )}
