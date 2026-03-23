@@ -12778,6 +12778,34 @@ app.post('/api/active-session', async (req, res) => {
     // If table doesn't exist, log a clear message
     if (error.code === '42P01') {
       console.error('Active sessions table does not exist. Run migration 021_active_sessions.sql');
+    } else if (error.code === '23505' && error.constraint?.includes('active_session_staff')) {
+      // Unique index violation — staff already has an active session (race condition from park/start overlap)
+      console.warn('Duplicate active session for staffId, parking existing first:', error.detail);
+      try {
+        // Auto-park the existing active session and retry the insert
+        await pool.query(
+          `UPDATE active_sessions SET status = 'parked', updated_at = CURRENT_TIMESTAMP WHERE staff_id = $1 AND status = 'active'`,
+          [req.body.staffId]
+        );
+        // Retry the insert
+        const { staffId, storeId, clientId, clientName, clientPhone, clientEmail, clientGender,
+          sessionType, services, startTime, totalAmount, tipAmount, splitPayments, notes } = req.body;
+        await pool.query(`
+          INSERT INTO active_sessions (
+            staff_id, store_id, client_id, client_name, client_phone, client_email, client_gender,
+            session_type, services, start_time, total_amount, tip_amount, split_payments, notes, status
+          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, 'active')
+        `, [
+          staffId, storeId, clientId || null, clientName, clientPhone, clientEmail, clientGender,
+          sessionType || 'WALK_IN', JSON.stringify(services || []),
+          startTime ? new Date(startTime).toISOString() : new Date().toISOString(),
+          totalAmount || 0, tipAmount || 0, splitPayments ? JSON.stringify(splitPayments) : null, notes
+        ]);
+        console.log('Retried insert after auto-parking existing session');
+        return res.json({ success: true, storeId: req.body.storeId });
+      } catch (retryError: any) {
+        console.error('Retry after auto-park also failed:', retryError.message);
+      }
     } else {
       console.error('Error saving active session:', error.message);
     }

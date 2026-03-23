@@ -485,6 +485,7 @@ const App: React.FC = () => {
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
   const [showLogoutModal, setShowLogoutModal] = useState(false);
   const profileMenuRef = useRef<HTMLDivElement>(null);
+  const parkingInProgressRef = useRef(false);
   const [myAppointments, setMyAppointments] = useState<any[]>([]);
   const [storeCheckedInAppointments, setStoreCheckedInAppointments] = useState<any[]>([]);
   const [confirmLeftWithoutService, setConfirmLeftWithoutService] = useState<any>(null);
@@ -1667,6 +1668,12 @@ const App: React.FC = () => {
 
   // --- Session Logic ---
   const handleStartSession = async (client: Client, type: SessionType) => {
+    // Prevent starting while a park operation is in-flight (Mobile Safari double-tap race condition)
+    if (parkingInProgressRef.current) {
+      toast.warning('Please Wait', 'Session is being parked. Please wait a moment.');
+      return;
+    }
+
     // Prevent starting a session while on break
     if (barber.status === BarberStatus.ON_BREAK) {
       toast.warning(t('session:break.cannotStart', 'On Break'), t('session:break.resumeFirst', 'Please resume from break before attending a customer.'));
@@ -1939,9 +1946,11 @@ const App: React.FC = () => {
 
   const handleParkSession = async () => {
     if (!barber.activeSession) return;
+    if (parkingInProgressRef.current) return; // Prevent double-tap on Mobile Safari
     const staffId = barber.currentUser?.staffId || barber.currentUser?.id;
     if (!staffId) return;
 
+    parkingInProgressRef.current = true;
     const sessionTopark = { ...barber.activeSession, status: 'parked' as const };
 
     // Optimistic UI update
@@ -1966,6 +1975,7 @@ const App: React.FC = () => {
     } else {
       toast.success('Session Parked', `${sessionTopark.client?.name || 'Walk-in'} is parked. Timer keeps running.`);
     }
+    parkingInProgressRef.current = false;
   };
 
   const handleResumeSession = async (sessionId: string) => {
