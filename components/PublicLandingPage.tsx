@@ -870,40 +870,40 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, o
               >
                 {/* Store Header */}
                 <div className="p-5">
-                  <div className="flex justify-between items-start mb-3">
-                    <div className="flex-1 min-w-0">
-                      <h3 className={`text-lg font-bold ${t.textPrimary} group-hover:text-indigo-400 transition-colors truncate`}>
-                        {store.name}
-                      </h3>
-                      <p className="text-slate-500 text-sm mt-1 flex items-start gap-1.5">
-                        <MapPin className="w-3.5 h-3.5 text-slate-600 mt-0.5 shrink-0" />
-                        <span className="line-clamp-2">{store.address}</span>
-                      </p>
-                    </div>
-
-                    <div className="flex flex-col items-end gap-1.5 ml-3 shrink-0">
-                      {/* Star Rating */}
-                      <div className="flex items-center gap-1">
-                        <div className="flex">
-                          {[1, 2, 3, 4, 5].map(s => (
-                            <Star key={s} className={`w-3 h-3 ${s <= Math.round((store as any).rating || 4.5) ? 'text-amber-400 fill-amber-400' : 'text-slate-600'}`} />
-                          ))}
-                        </div>
-                        <span className="text-[10px] font-bold text-slate-400">{(store as any).rating || '4.5'}</span>
-                      </div>
-
-                      {/* Distance Badge */}
-                      {store._dist !== undefined && (
-                        <div className={`${t.btnSecBg} px-2.5 py-1 rounded-lg border ${t.borderSub}`}>
-                          <p className={`text-sm font-mono font-bold ${t.textPrimary} text-center`}>
-                            {store._dist < 1
-                              ? `${(store._dist * 1000).toFixed(0)}m`
-                              : `${store._dist.toFixed(1)}km`}
-                          </p>
-                        </div>
-                      )}
-                    </div>
+                  {/* Top badge row: status, distance, rating */}
+                  <div className="flex items-center gap-2 mb-2.5 flex-wrap">
+                    {(() => {
+                      const isOpen = (store as any).operationalStatus === 'open' ? true : (store as any).operationalStatus === 'closed' ? false : (store.operatingHours ? isStoreOpenNow(store) : store.isOpen);
+                      return isOpen ? (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-green-500/15 text-green-400 border border-green-500/25">
+                          <span className="w-1.5 h-1.5 bg-green-400 rounded-full animate-pulse" /> Open
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-red-500/10 text-red-400 border border-red-500/20">Closed</span>
+                      );
+                    })()}
+                    {store._dist !== undefined && (
+                      <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold ${t.btnSecBg} border ${t.borderSub} ${t.textMuted}`}>
+                        <Navigation className="w-3 h-3" />
+                        {store._dist < 1 ? `${(store._dist * 1000).toFixed(0)}m` : `${store._dist.toFixed(1)}km`}
+                      </span>
+                    )}
+                    <span className="inline-flex items-center gap-1 ml-auto">
+                      <Star className="w-3 h-3 text-amber-400 fill-amber-400" />
+                      <span className="text-[10px] font-bold text-amber-400">{(store as any).rating || '4.5'}</span>
+                    </span>
                   </div>
+
+                  {/* Store name — full width */}
+                  <h3 className={`text-lg font-bold ${t.textPrimary} group-hover:text-indigo-400 transition-colors mb-1.5`}>
+                    {store.name}
+                  </h3>
+
+                  {/* Address — full width, no truncation */}
+                  <p className={`${t.textDim} text-sm flex items-start gap-1.5 mb-3`}>
+                    <MapPin className="w-3.5 h-3.5 mt-0.5 shrink-0" />
+                    <span>{store.address}</span>
+                  </p>
 
                   {/* Store Info */}
                   <div className="space-y-2 mb-4">
