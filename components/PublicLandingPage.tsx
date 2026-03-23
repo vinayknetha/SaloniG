@@ -749,9 +749,9 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, o
                         );
                       })()}
 
-                      {/* Weekly hours - compact view */}
+                      {/* Weekly hours - Google-style list */}
                       {store.operatingHours && (
-                        <div className="flex gap-1">
+                        <div className="space-y-0.5">
                           {DAYS.map(day => {
                             const dayHours = getStoreHoursForDay(store, day);
                             const isToday = day === getTodayDayName();
@@ -759,30 +759,24 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, o
                             return (
                               <div
                                 key={day}
-                                className={`flex-1 text-center py-1.5 px-0.5 rounded-lg transition-all ${
+                                className={`flex items-center justify-between px-3 py-1.5 rounded-lg text-sm ${
                                   isToday
-                                    ? 'bg-indigo-600/25 border border-indigo-500/40 ring-1 ring-indigo-500/20'
-                                    : isOpenDay
-                                      ? 'bg-slate-800/40 border border-slate-700/30'
-                                      : 'bg-slate-900/40 border border-slate-800/30'
+                                    ? 'bg-indigo-600/15 border border-indigo-500/30'
+                                    : ''
                                 }`}
                               >
-                                <div className={`text-[10px] font-bold ${
-                                  isToday ? 'text-indigo-400' : isOpenDay ? 'text-slate-400' : 'text-slate-600'
+                                <span className={`text-xs font-semibold w-10 ${
+                                  isToday ? 'text-indigo-400' : 'text-slate-400'
                                 }`}>
                                   {DAY_LABELS[day]}
-                                </div>
-                                <div className={`text-[9px] mt-0.5 ${
-                                  isToday
-                                    ? 'text-indigo-300'
-                                    : isOpenDay
-                                      ? 'text-slate-500'
-                                      : 'text-red-400/60'
-                                }`}>
-                                  {isOpenDay && dayHours?.open
-                                    ? formatTime(dayHours.open).replace(' ', '').replace(':00', '')
-                                    : 'Closed'}
-                                </div>
+                                </span>
+                                {isOpenDay && dayHours?.open ? (
+                                  <span className={`text-xs ${isToday ? 'text-indigo-300' : 'text-slate-400'}`}>
+                                    {formatTime(dayHours.open)} – {formatTime(dayHours.close)}
+                                  </span>
+                                ) : (
+                                  <span className="text-xs text-red-400/70">Closed</span>
+                                )}
                               </div>
                             );
                           })}
