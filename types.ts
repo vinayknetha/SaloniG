@@ -319,6 +319,7 @@ export interface BarberState {
   lastClockIn?: number;
   totalBreakTime: number; // ms
   breakStartTime?: number;
+  breakReason?: string;
   lastShiftCompletionTime?: number;
   activeSession?: ActiveSession;
   parkedSessions: ActiveSession[];

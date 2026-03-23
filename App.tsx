@@ -348,7 +348,8 @@ const App: React.FC = () => {
                   lastClockIn: activeShift.clockInTime,
                   activeClockId: activeShift.clockId,
                   totalBreakTime: breakHoursMs,
-                  breakStartTime: isOnBreak ? activeShift.breakStartTime : undefined
+                  breakStartTime: isOnBreak ? activeShift.breakStartTime : undefined,
+                  breakReason: isOnBreak ? activeShift.breakReason : undefined
                 };
                 console.log('Shift restored during auth:', isOnBreak ? 'ON_BREAK' : 'CLOCKED_IN');
               }
@@ -910,7 +911,8 @@ const App: React.FC = () => {
           lastClockIn: activeShift.clockInTime,
           activeClockId: activeShift.clockId,
           totalBreakTime: breakHoursMs,
-          breakStartTime: isOnBreak ? activeShift.breakStartTime : undefined
+          breakStartTime: isOnBreak ? activeShift.breakStartTime : undefined,
+          breakReason: isOnBreak ? activeShift.breakReason : undefined
         }));
 
         console.log('Shift state updated to:', isOnBreak ? 'ON_BREAK' : 'CLOCKED_IN');
@@ -1612,7 +1614,7 @@ const App: React.FC = () => {
     }
   };
 
-  const handleToggleBreak = async () => {
+  const handleToggleBreak = async (breakReason?: string) => {
     const staffId = barber.currentUser?.staffId || barber.currentUser?.id;
 
     if (barber.status === BarberStatus.ON_BREAK) {
@@ -1639,10 +1641,11 @@ const App: React.FC = () => {
         ...prev,
         status: BarberStatus.CLOCKED_IN,
         totalBreakTime: newTotalBreakTime,
-        breakStartTime: undefined
+        breakStartTime: undefined,
+        breakReason: undefined
       }));
     } else {
-      // Starting break - save break start time to DB
+      // Starting break - save break start time and reason to DB
       const breakStartTime = Date.now();
 
       try {
@@ -1651,7 +1654,8 @@ const App: React.FC = () => {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             staffId,
-            clockId: barber.activeClockId
+            clockId: barber.activeClockId,
+            breakReason
           })
         });
       } catch (error) {
@@ -1661,7 +1665,8 @@ const App: React.FC = () => {
       setBarber(prev => ({
         ...prev,
         status: BarberStatus.ON_BREAK,
-        breakStartTime
+        breakStartTime,
+        breakReason
       }));
     }
   };

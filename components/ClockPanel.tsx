@@ -13,7 +13,7 @@ interface ClockPanelProps {
   state: BarberState;
   onClockIn: () => void;
   onClockOut: () => void;
-  onToggleBreak: () => void;
+  onToggleBreak: (breakReason?: string) => void;
   onStoreSwitched?: (newStoreId: string, newStoreName: string) => void;
 }
 
@@ -22,6 +22,7 @@ export const ClockPanel: React.FC<ClockPanelProps> = ({ state, onClockIn, onCloc
   const toast = useToast();
   const [elapsed, setElapsed] = useState(0);
   const [breakElapsed, setBreakElapsed] = useState(0);
+  const [showBreakPicker, setShowBreakPicker] = useState(false);
 
   // Get staff ID and store ID from state
   const staffId = state.currentUser?.id || '';
@@ -136,6 +137,28 @@ export const ClockPanel: React.FC<ClockPanelProps> = ({ state, onClockIn, onCloc
 
   const hasFinishedToday = state.lastShiftCompletionTime && isSameDay(state.lastShiftCompletionTime, Date.now());
 
+  const breakReasonOptions = [
+    { group: 'Official', items: [
+      { value: 'official_work', label: 'Work Errand' },
+      { value: 'official_meeting', label: 'Meeting' },
+    ]},
+    { group: 'Personal', items: [
+      { value: 'personal_lunch', label: 'Lunch' },
+      { value: 'personal_prayer', label: 'Prayer' },
+      { value: 'personal_errand', label: 'Personal Errand' },
+      { value: 'other', label: 'Other' },
+    ]},
+  ];
+
+  const breakReasonLabels: Record<string, string> = {
+    official_work: 'Work Errand',
+    official_meeting: 'Meeting',
+    personal_lunch: 'Lunch',
+    personal_prayer: 'Prayer',
+    personal_errand: 'Personal',
+    other: 'Other',
+  };
+
   const handleBreakClick = (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
@@ -143,7 +166,16 @@ export const ClockPanel: React.FC<ClockPanelProps> = ({ state, onClockIn, onCloc
       toast.warning(t('warnings.sessionActive'), hasParkedSessions ? 'Complete or cancel all parked sessions first.' : t('warnings.cannotBreakWithSession'));
       return;
     }
-    onToggleBreak();
+    if (state.status === BarberStatus.ON_BREAK) {
+      onToggleBreak(); // Resume — no reason needed
+    } else {
+      setShowBreakPicker(true); // Show reason picker before starting break
+    }
+  };
+
+  const handleBreakReasonSelect = (reason: string) => {
+    setShowBreakPicker(false);
+    onToggleBreak(reason);
   };
 
   const handleClockOutClick = (e: React.MouseEvent) => {
@@ -254,6 +286,11 @@ export const ClockPanel: React.FC<ClockPanelProps> = ({ state, onClockIn, onCloc
           <span className={`text-[9px] sm:text-[10px] font-black px-2 sm:px-3 py-1 rounded-full uppercase tracking-tighter mt-1 ${state.status === BarberStatus.ON_BREAK ? 'bg-orange-900/50 text-orange-400' : 'bg-green-900/50 text-green-400'}`}>
             {state.status === BarberStatus.ON_BREAK ? t('common:status.onBreak') : t('common:status.clockedIn')}
           </span>
+          {state.status === BarberStatus.ON_BREAK && state.breakReason && (
+            <span className="text-[9px] font-bold px-2 py-0.5 rounded-full mt-1 bg-orange-900/30 text-orange-300">
+              {breakReasonLabels[state.breakReason] || state.breakReason}
+            </span>
+          )}
         </div>
         {/* Location tracking indicator */}
         {isTracking && geofenceStatus && (
@@ -304,6 +341,39 @@ export const ClockPanel: React.FC<ClockPanelProps> = ({ state, onClockIn, onCloc
             onSwitchComplete={handleStoreSwitched}
             disabled={state.status === BarberStatus.ON_BREAK}
           />
+        </div>
+      )}
+
+      {/* Break Reason Picker */}
+      {showBreakPicker && (
+        <div className="fixed inset-0 bg-black/60 z-50 flex items-end sm:items-center justify-center" onClick={() => setShowBreakPicker(false)}>
+          <div className="bg-slate-800 rounded-t-2xl sm:rounded-2xl p-4 w-full sm:max-w-sm border border-slate-700 shadow-2xl" onClick={e => e.stopPropagation()}>
+            <h3 className="text-sm font-black text-white mb-3">Why are you taking a break?</h3>
+            {breakReasonOptions.map(group => (
+              <div key={group.group} className="mb-3">
+                <p className="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1.5">{group.group}</p>
+                <div className="flex flex-wrap gap-2">
+                  {group.items.map(item => (
+                    <button
+                      key={item.value}
+                      type="button"
+                      onClick={() => handleBreakReasonSelect(item.value)}
+                      className="px-3 py-2 bg-slate-700 hover:bg-orange-600 text-slate-200 hover:text-white rounded-lg text-xs font-bold transition-all active:scale-95"
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))}
+            <button
+              type="button"
+              onClick={() => setShowBreakPicker(false)}
+              className="w-full mt-2 py-2 text-xs font-bold text-slate-400 hover:text-white transition-colors"
+            >
+              Cancel
+            </button>
+          </div>
         </div>
       )}
 

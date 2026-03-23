@@ -19011,6 +19011,7 @@ app.get('/api/clock/status/:staffId', async (req, res) => {
         ecr.status,
         ecr.break_hours as "breakHours",
         ecr.break_start_time as "breakStartTime",
+        ecr.break_reason as "breakReason",
         s.store_name as "storeName",
         cs.store_name as "currentWorkingStoreName"
       FROM employee_clock_records ecr
@@ -19055,6 +19056,7 @@ app.get('/api/clock/status/:staffId', async (req, res) => {
         status: row.status,
         breakHours: parseFloat(row.breakHours || 0),
         breakStartTime: row.breakStartTime ? new Date(row.breakStartTime).getTime() : null,
+        breakReason: row.breakReason || null,
         storeName: row.storeName,
         storeSwitchCount: switchCount
       }
@@ -19087,6 +19089,7 @@ app.get('/api/clock/history/:staffId', async (req, res) => {
         ecr.clock_in_time as "clockInTime",
         ecr.clock_out_time as "clockOutTime",
         ecr.break_hours as "breakHours",
+        ecr.break_reason as "breakReason",
         ecr.actual_hours as "totalHours",
         ecr.clock_in_method as "clockInMethod",
         ecr.clock_out_method as "clockOutMethod",
@@ -19461,7 +19464,7 @@ app.post('/api/clock/out', writeLimiter, async (req, res) => {
 // Start break - saves break start time
 app.post('/api/clock/break/start', writeLimiter, async (req, res) => {
   try {
-    const { staffId, clockId } = req.body;
+    const { staffId, clockId, breakReason } = req.body;
 
     if (!staffId) {
       return sendBadRequest(res, 'Staff ID is required');
@@ -19484,10 +19487,10 @@ app.post('/api/clock/break/start', writeLimiter, async (req, res) => {
 
     const result = await pool.query(`
       UPDATE employee_clock_records
-      SET break_start_time = $${params.length + 1}, updated_at = CURRENT_TIMESTAMP
+      SET break_start_time = $${params.length + 1}, break_reason = $${params.length + 2}, updated_at = CURRENT_TIMESTAMP
       WHERE ${whereClause}
-      RETURNING clock_id as "clockId", break_start_time as "breakStartTime", break_hours as "breakHours"
-    `, [...params, breakStartTime]);
+      RETURNING clock_id as "clockId", break_start_time as "breakStartTime", break_hours as "breakHours", break_reason as "breakReason"
+    `, [...params, breakStartTime, breakReason || null]);
 
     if (result.rows.length === 0) {
       return sendBadRequest(res, 'No active clock-in record found');
@@ -19496,7 +19499,8 @@ app.post('/api/clock/break/start', writeLimiter, async (req, res) => {
     sendSuccess(res, {
       clockId: result.rows[0].clockId,
       breakStartTime: new Date(result.rows[0].breakStartTime).getTime(),
-      breakHours: parseFloat(result.rows[0].breakHours || 0)
+      breakHours: parseFloat(result.rows[0].breakHours || 0),
+      breakReason: result.rows[0].breakReason || null
     }, 'Break started');
   } catch (error) {
     console.error('Error starting break:', error);
@@ -19529,7 +19533,7 @@ app.post('/api/clock/break/end', writeLimiter, async (req, res) => {
 
     const result = await pool.query(`
       UPDATE employee_clock_records
-      SET break_start_time = NULL, break_hours = $${params.length + 1}, updated_at = CURRENT_TIMESTAMP
+      SET break_start_time = NULL, break_reason = NULL, break_hours = $${params.length + 1}, updated_at = CURRENT_TIMESTAMP
       WHERE ${whereClause}
       RETURNING clock_id as "clockId", break_hours as "breakHours"
     `, [...params, parseFloat(breakHours || 0)]);
