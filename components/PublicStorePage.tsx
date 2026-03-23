@@ -21,6 +21,7 @@ export const PublicStorePage: React.FC<PublicStorePageProps> = ({ storeId, onBac
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [busyness, setBusyness] = useState<any>(null);
 
   useEffect(() => {
     const fetchData = async () => {
@@ -38,6 +39,17 @@ export const PublicStorePage: React.FC<PublicStorePageProps> = ({ storeId, onBac
       }
     };
     fetchData();
+
+    // Fetch busyness, refresh every 30s
+    const fetchBusyness = () => {
+      fetch(`/api/store-busyness/${storeId}`)
+        .then(r => r.ok ? r.json() : null)
+        .then(d => { if (d) setBusyness(d); })
+        .catch(() => {});
+    };
+    fetchBusyness();
+    const interval = setInterval(fetchBusyness, 30000);
+    return () => clearInterval(interval);
   }, [storeId]);
 
   if (loading) {
@@ -92,7 +104,7 @@ export const PublicStorePage: React.FC<PublicStorePageProps> = ({ storeId, onBac
 
           switch (key) {
             case 'hero':
-              return <HeroSection key={key} store={store} page={page} onBookNow={onBookNow} onViewServices={onViewServices} />;
+              return <HeroSection key={key} store={store} page={page} busyness={busyness} onBookNow={onBookNow} onViewServices={onViewServices} />;
             case 'gallery':
               return gallery.length > 0 ? <GallerySection key={key} items={gallery} /> : null;
             case 'about':

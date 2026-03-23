@@ -14,11 +14,12 @@ const DAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 
 interface HeroSectionProps {
   store: any;
   page: any;
+  busyness?: any;
   onBookNow?: () => void;
   onViewServices?: () => void;
 }
 
-export const HeroSection: React.FC<HeroSectionProps> = ({ store, page, onBookNow, onViewServices }) => {
+export const HeroSection: React.FC<HeroSectionProps> = ({ store, page, busyness, onBookNow, onViewServices }) => {
   const today = DAYS[new Date().getDay()];
   const todayHours = store.operatingHours?.[today];
   const isOpenDay = todayHours?.isOpen ?? todayHours?.is_open ?? false;
@@ -75,6 +76,28 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ store, page, onBookNow
               </span>
             )}
           </div>
+          {/* Live busyness */}
+          {busyness && busyness.status !== 'closed' && (() => {
+            const colors: Record<string, string> = {
+              no_wait: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/25',
+              available: 'bg-green-500/15 text-green-400 border-green-500/25',
+              medium: 'bg-amber-500/15 text-amber-400 border-amber-500/25',
+              busy: 'bg-red-500/15 text-red-400 border-red-500/25',
+            };
+            return (
+              <div className={`px-3 py-2 rounded-xl border ${colors[busyness.status] || colors.available}`}>
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold">{busyness.label}</span>
+                  {busyness.totalStaff > 0 && (
+                    <span className="text-[10px] opacity-80">{busyness.freeStaff} of {busyness.totalStaff} stylists free</span>
+                  )}
+                </div>
+                {busyness.nextFreeAt && busyness.waitMinutes > 10 && (
+                  <div className="text-[10px] mt-1 opacity-70">Next available around {busyness.nextFreeAt}</div>
+                )}
+              </div>
+            );
+          })()}
           <div className="flex items-start gap-2 text-sm text-slate-400">
             <MapPin className="w-4 h-4 text-slate-500 mt-0.5 shrink-0" />
             <span>{[store.address, store.city, store.state, store.pincode].filter(Boolean).join(', ')}</span>

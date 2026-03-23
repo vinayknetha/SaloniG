@@ -2916,6 +2916,154 @@ app.patch('/api/superadmin/pricing/:key', writeLimiter, async (req, res) => {
 });
 
 // ============================================
+// STORE BUSYNESS ENDPOINTS
+// ============================================
+
+// Helper: calculate busyness for a single store
+async function calculateStoreBusyness(storeId: string, today: string, nowUtc: Date) {
+  // 1. Check if store is open today
+  const opsResult = await pool.query(
+    `SELECT status, opened_at, closed_at FROM store_daily_operations WHERE store_id = $1 AND operation_date = $2 LIMIT 1`,
+    [storeId, today]
+  );
+  const ops = opsResult.rows[0];
+  if (!ops || ops.status !== 'opened' || ops.closed_at) {
+    return { status: 'closed', label: 'Closed', waitMinutes: 0, totalStaff: 0, busyStaff: 0, freeStaff: 0, nextFreeAt: null, summary: 'Store is closed', updatedAt: nowUtc.toISOString() };
+  }
+
+  // 2. Get on-duty staff (clocked in, not out)
+  const dutyResult = await pool.query(`
+    SELECT DISTINCT ecr.staff_id
+    FROM employee_clock_records ecr
+    JOIN staff_store_assignments ssa ON ssa.staff_id = ecr.staff_id AND ssa.store_id = $1 AND ssa.status = 'active'
+    WHERE ecr.clock_in_time IS NOT NULL AND ecr.clock_out_time IS NULL
+      AND ecr.clock_date = $2
+      AND (ecr.current_working_store_id = $1 OR ecr.store_id = $1)
+      AND ecr.break_start_time IS NULL OR ecr.break_end_time IS NOT NULL
+  `, [storeId, today]);
+
+  let totalStaff = dutyResult.rows.length;
+
+  // Fallback: if no clock records, use assigned staff count
+  if (totalStaff === 0) {
+    const assignedResult = await pool.query(
+      `SELECT count(DISTINCT staff_id)::int as c FROM staff_store_assignments WHERE store_id = $1 AND status = 'active'`,
+      [storeId]
+    );
+    totalStaff = assignedResult.rows[0]?.c || 0;
+  }
+
+  if (totalStaff === 0) {
+    return { status: 'available', label: 'Available', waitMinutes: 0, totalStaff: 0, busyStaff: 0, freeStaff: 0, nextFreeAt: null, summary: 'Check availability', updatedAt: nowUtc.toISOString() };
+  }
+
+  const onDutyIds = dutyResult.rows.map((r: any) => r.staff_id);
+
+  // 3. Get busy staff from active_sessions
+  const sessionsResult = await pool.query(`
+    SELECT staff_id, start_time,
+      COALESCE((services->0->>'duration')::int, 30) as est_mins
+    FROM active_sessions WHERE store_id = $1
+  `, [storeId]);
+
+  // 4. Get busy staff from in-progress appointments
+  const apptResult = await pool.query(`
+    SELECT assigned_staff_id as staff_id,
+      ($2::date + appointment_start_time)::timestamp as start_time,
+      COALESCE(total_duration_minutes, 30) as est_mins
+    FROM appointments
+    WHERE store_id = $1 AND appointment_date = $2
+      AND status = 'in_progress' AND is_deleted = false
+  `, [storeId, today]);
+
+  // Merge busy staff (deduplicate)
+  const busyStaffMap = new Map<string, { startTime: Date; estMins: number }>();
+  for (const r of sessionsResult.rows) {
+    busyStaffMap.set(r.staff_id, { startTime: new Date(r.start_time), estMins: parseInt(r.est_mins) || 30 });
+  }
+  for (const r of apptResult.rows) {
+    if (!busyStaffMap.has(r.staff_id)) {
+      busyStaffMap.set(r.staff_id, { startTime: new Date(r.start_time), estMins: parseInt(r.est_mins) || 30 });
+    }
+  }
+
+  const busyStaff = busyStaffMap.size;
+  const freeStaff = Math.max(0, totalStaff - busyStaff);
+
+  // 5. Calculate wait time & next free
+  let waitMinutes = 0;
+  let nextFreeAt: string | null = null;
+
+  if (freeStaff === 0 && busyStaff > 0) {
+    // Find earliest completion
+    let earliestEnd = Infinity;
+    for (const [, info] of busyStaffMap) {
+      const elapsed = (nowUtc.getTime() - info.startTime.getTime()) / 60000;
+      const remaining = Math.max(0, info.estMins - elapsed);
+      if (remaining < earliestEnd) earliestEnd = remaining;
+    }
+    waitMinutes = Math.round(earliestEnd);
+    const nextFreeDate = new Date(nowUtc.getTime() + earliestEnd * 60000);
+    nextFreeAt = nextFreeDate.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' });
+  }
+
+  // 6. Determine status
+  let status: string;
+  let label: string;
+  if (freeStaff > 0 && busyStaff === 0) {
+    status = 'no_wait'; label = 'No Waiting Time';
+  } else if (freeStaff > 0 || waitMinutes <= 10) {
+    status = 'available'; label = waitMinutes > 0 ? `Available · ~${waitMinutes} min` : 'Available Now';
+  } else if (waitMinutes <= 25) {
+    status = 'medium'; label = `Moderately Busy · ~${waitMinutes} min wait`;
+  } else {
+    status = 'busy'; label = `Busy · ~${waitMinutes} min wait`;
+  }
+
+  const summary = freeStaff > 0
+    ? `${freeStaff} of ${totalStaff} stylists free`
+    : `All ${totalStaff} stylists occupied`;
+
+  return { status, label, waitMinutes, totalStaff, busyStaff, freeStaff, nextFreeAt, summary, updatedAt: nowUtc.toISOString() };
+}
+
+// Public: Get busyness for a single store
+// Public: Batch busyness for multiple stores (landing page) — MUST be before :storeId
+app.get('/api/store-busyness/batch', async (req, res) => {
+  try {
+    const storeIdsParam = req.query.storeIds as string;
+    if (!storeIdsParam) return res.json({});
+    const storeIds = storeIdsParam.split(',').filter(Boolean).slice(0, 50);
+    const results: Record<string, any> = {};
+    const now = new Date();
+    await Promise.all(storeIds.map(async (storeId) => {
+      try {
+        const bizDate = await timezoneService.getBusinessDateAndNow(storeId);
+        results[storeId] = await calculateStoreBusyness(storeId, bizDate.today, now);
+      } catch {
+        results[storeId] = { status: 'available', label: 'Check availability', waitMinutes: 0, totalStaff: 0, busyStaff: 0, freeStaff: 0, nextFreeAt: null, summary: '', updatedAt: now.toISOString() };
+      }
+    }));
+    res.json(results);
+  } catch (error) {
+    console.error('Error batch calculating busyness:', error);
+    res.json({});
+  }
+});
+
+app.get('/api/store-busyness/:storeId', async (req, res) => {
+  try {
+    const { storeId } = req.params;
+    const bizDate = await timezoneService.getBusinessDateAndNow(storeId);
+    const result = await calculateStoreBusyness(storeId, bizDate.today, new Date());
+    res.json(result);
+  } catch (error) {
+    console.error('Error calculating store busyness:', error);
+    res.json({ status: 'available', label: 'Check availability', waitMinutes: 0, totalStaff: 0, busyStaff: 0, freeStaff: 0, nextFreeAt: null, summary: '', updatedAt: new Date().toISOString() });
+  }
+});
+
+// ============================================
 // STORE PAGE ENDPOINTS
 // ============================================
 

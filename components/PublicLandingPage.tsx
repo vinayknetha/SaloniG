@@ -126,6 +126,7 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, o
   const [viewMode, setViewMode] = useState<'list' | 'map'>('list');
   const [activeNav, setActiveNav] = useState<string | null>(null);
   const [expandedHours, setExpandedHours] = useState<Set<string>>(new Set());
+  const [busyness, setBusyness] = useState<Record<string, any>>({});
   const megaMenuRef = useRef<HTMLDivElement>(null);
 
   // Close mega menu on outside click
@@ -179,6 +180,22 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, o
 
     fetchStores();
   }, []);
+
+  // Fetch live busyness for all stores, refresh every 60s
+  useEffect(() => {
+    if (stores.length === 0) return;
+    const fetchBusyness = () => {
+      const ids = stores.map(s => s.storeId || s.id).filter(Boolean).join(',');
+      if (!ids) return;
+      fetch(`/api/store-busyness/batch?storeIds=${ids}`)
+        .then(r => r.ok ? r.json() : {})
+        .then(data => setBusyness(data))
+        .catch(() => {});
+    };
+    fetchBusyness();
+    const interval = setInterval(fetchBusyness, 60000);
+    return () => clearInterval(interval);
+  }, [stores]);
 
   // Get user's geolocation
   useEffect(() => {
@@ -746,6 +763,27 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, o
                                   {formatTime(todayHours?.close || store.closingTime)}
                                 </span>
                               </div>
+                            )}
+                          </div>
+                        );
+                      })()}
+
+                      {/* Live busyness badge */}
+                      {(() => {
+                        const b = busyness[store.storeId || store.id];
+                        if (!b || b.status === 'closed') return null;
+                        const colors: Record<string, string> = {
+                          no_wait: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/25',
+                          available: 'bg-green-500/15 text-green-400 border-green-500/25',
+                          medium: 'bg-amber-500/15 text-amber-400 border-amber-500/25',
+                          busy: 'bg-red-500/15 text-red-400 border-red-500/25',
+                        };
+                        return (
+                          <div className={`px-3 py-2 rounded-xl border text-center ${colors[b.status] || colors.available}`}>
+                            <div className="text-xs font-bold">{b.label}</div>
+                            {b.summary && <div className="text-[10px] mt-0.5 opacity-80">{b.summary}</div>}
+                            {b.nextFreeAt && b.status !== 'no_wait' && b.status !== 'available' && (
+                              <div className="text-[10px] mt-0.5 opacity-70">Next available ~{b.nextFreeAt}</div>
                             )}
                           </div>
                         );
