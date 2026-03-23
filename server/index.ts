@@ -2972,6 +2972,119 @@ app.delete('/api/superadmin/website/plans/:id', writeLimiter, async (req, res) =
   }
 });
 
+// --- Plan Features (unified feature list with plan assignments) ---
+app.get('/api/superadmin/website/plan-features', async (req, res) => {
+  try {
+    const features = await pool.query(`SELECT id, label, sort_order as "sortOrder", is_active as "isActive" FROM website_plan_features ORDER BY sort_order`);
+    const assignments = await pool.query(`SELECT feature_id as "featureId", plan_id as "planId" FROM website_plan_feature_assignments`);
+    const assignmentMap: Record<string, string[]> = {};
+    assignments.rows.forEach((a: any) => {
+      if (!assignmentMap[a.featureId]) assignmentMap[a.featureId] = [];
+      assignmentMap[a.featureId].push(a.planId);
+    });
+    res.json(features.rows.map((f: any) => ({ ...f, planIds: assignmentMap[f.id] || [] })));
+  } catch (error) {
+    console.error('Error fetching plan features:', error);
+    sendInternalError(res, 'Failed to fetch plan features');
+  }
+});
+
+app.post('/api/superadmin/website/plan-features', writeLimiter, async (req, res) => {
+  try {
+    const { label, sortOrder } = req.body;
+    if (!label) return sendBadRequest(res, 'label is required');
+    const result = await pool.query(`INSERT INTO website_plan_features (label, sort_order) VALUES ($1, $2) RETURNING id`, [label, sortOrder || 0]);
+    res.json({ success: true, id: result.rows[0].id });
+  } catch (error) {
+    console.error('Error creating plan feature:', error);
+    sendInternalError(res, 'Failed to create plan feature');
+  }
+});
+
+app.post('/api/superadmin/website/plan-features/reorder', writeLimiter, async (req, res) => {
+  try {
+    const { items } = req.body;
+    if (!Array.isArray(items)) return sendBadRequest(res, 'items must be an array of {id, sortOrder}');
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      for (const item of items) {
+        await client.query(`UPDATE website_plan_features SET sort_order = $1 WHERE id = $2`, [item.sortOrder, item.id]);
+      }
+      await client.query('COMMIT');
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Error reordering plan features:', error);
+    sendInternalError(res, 'Failed to reorder');
+  }
+});
+
+app.put('/api/superadmin/website/plan-features/:id', writeLimiter, async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { label, sortOrder, isActive } = req.body;
+    await pool.query(
+      `UPDATE website_plan_features SET label = COALESCE($1, label), sort_order = COALESCE($2, sort_order), is_active = COALESCE($3, is_active) WHERE id = $4`,
+      [label, sortOrder, isActive, id]
+    );
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Error updating plan feature:', error);
+    sendInternalError(res, 'Failed to update plan feature');
+  }
+});
+
+app.delete('/api/superadmin/website/plan-features/:id', writeLimiter, async (req, res) => {
+  try {
+    await pool.query(`DELETE FROM website_plan_features WHERE id = $1`, [req.params.id]);
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Error deleting plan feature:', error);
+    sendInternalError(res, 'Failed to delete plan feature');
+  }
+});
+
+app.put('/api/superadmin/website/plan-features/:id/assignments', writeLimiter, async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { planIds } = req.body;
+    if (!Array.isArray(planIds)) return sendBadRequest(res, 'planIds must be an array');
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query(`DELETE FROM website_plan_feature_assignments WHERE feature_id = $1`, [id]);
+      for (const planId of planIds) {
+        await client.query(`INSERT INTO website_plan_feature_assignments (feature_id, plan_id) VALUES ($1, $2)`, [id, planId]);
+      }
+      // Sync JSONB features column on affected plans
+      const allPlans = await client.query(`SELECT id FROM website_pricing_plans`);
+      for (const plan of allPlans.rows) {
+        const featResult = await client.query(
+          `SELECT f.label FROM website_plan_features f JOIN website_plan_feature_assignments a ON a.feature_id = f.id WHERE a.plan_id = $1 AND f.is_active = true ORDER BY f.sort_order`,
+          [plan.id]
+        );
+        await client.query(`UPDATE website_pricing_plans SET features = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2`, [JSON.stringify(featResult.rows.map((r: any) => r.label)), plan.id]);
+      }
+      await client.query('COMMIT');
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Error updating plan feature assignments:', error);
+    sendInternalError(res, 'Failed to update assignments');
+  }
+});
+
 // --- Comparison ---
 app.get('/api/superadmin/website/comparison', async (req, res) => {
   try {

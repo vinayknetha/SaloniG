@@ -117,7 +117,26 @@ export const TenantOnboarding: React.FC<TenantOnboardingProps> = ({ onSuccess, o
     setValidationErrors(errors);
   }, [formData.password]);
 
+  // Minimum values per business scale
+  const scaleMinimums: Record<string, { stores: number; seats: number; employees: number }> = {
+    solo: { stores: 1, seats: 1, employees: 1 },
+    small_team: { stores: 1, seats: 2, employees: 2 },
+    multi_store: { stores: 2, seats: 2, employees: 2 },
+  };
+
   const updateField = (field: keyof FormData, value: string) => {
+    if (field === 'businessScale') {
+      const mins = scaleMinimums[value] || scaleMinimums.solo;
+      setFormData(prev => ({
+        ...prev,
+        businessScale: value as FormData['businessScale'],
+        numberOfStores: Math.max(parseInt(prev.numberOfStores) || 1, mins.stores).toString(),
+        seatCapacity: Math.max(parseInt(prev.seatCapacity) || 1, mins.seats).toString(),
+        numberOfEmployees: Math.max(parseInt(prev.numberOfEmployees) || 1, mins.employees).toString(),
+      }));
+      setError('');
+      return;
+    }
     setFormData(prev => ({ ...prev, [field]: value }));
     setError('');
   };
@@ -406,6 +425,11 @@ export const TenantOnboarding: React.FC<TenantOnboardingProps> = ({ onSuccess, o
                       const num = parseInt(val);
                       if (val === '' || num <= 50) updateField('numberOfStores', val);
                     }}
+                    onBlur={() => {
+                      const min = scaleMinimums[formData.businessScale]?.stores || 1;
+                      const num = parseInt(formData.numberOfStores) || 0;
+                      if (num < min) updateField('numberOfStores', min.toString());
+                    }}
                     placeholder="Enter number of stores"
                     className="w-full bg-slate-800\50 border border-slate-700 focus:border-indigo-500 rounded-xl py-4 pl-12 pr-4 outline-none text-white transition-all placeholder:text-slate-600"
                   />
@@ -426,6 +450,11 @@ export const TenantOnboarding: React.FC<TenantOnboardingProps> = ({ onSuccess, o
                       const val = e.target.value.replace(/\D/g, '').slice(0, 3);
                       const num = parseInt(val);
                       if (val === '' || num <= 500) updateField('seatCapacity', val);
+                    }}
+                    onBlur={() => {
+                      const min = scaleMinimums[formData.businessScale]?.seats || 1;
+                      const num = parseInt(formData.seatCapacity) || 0;
+                      if (num < min) updateField('seatCapacity', min.toString());
                     }}
                     placeholder="Enter number of seats/chairs"
                     className="w-full bg-slate-800/50 border border-slate-700 focus:border-indigo-500 rounded-xl py-4 pl-12 pr-4 outline-none text-white transition-all placeholder:text-slate-600"
@@ -448,6 +477,11 @@ export const TenantOnboarding: React.FC<TenantOnboardingProps> = ({ onSuccess, o
                       const val = e.target.value.replace(/\D/g, '').slice(0, 3);
                       const num = parseInt(val);
                       if (val === '' || num <= 500) updateField('numberOfEmployees', val);
+                    }}
+                    onBlur={() => {
+                      const min = scaleMinimums[formData.businessScale]?.employees || 1;
+                      const num = parseInt(formData.numberOfEmployees) || 0;
+                      if (num < min) updateField('numberOfEmployees', min.toString());
                     }}
                     placeholder="Enter number of employees"
                     className="w-full bg-slate-800/50 border border-slate-700 focus:border-indigo-500 rounded-xl py-4 pl-12 pr-4 outline-none text-white transition-all placeholder:text-slate-600"

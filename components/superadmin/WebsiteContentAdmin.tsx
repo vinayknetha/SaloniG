@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Save, Loader2, Plus, Trash2, ChevronDown, ChevronUp, Eye, EyeOff } from 'lucide-react';
+import { Save, Loader2, Plus, Trash2, ChevronDown, ChevronUp, Eye, EyeOff, ArrowUp, ArrowDown } from 'lucide-react';
 
 type SubTab = 'plans' | 'features' | 'comparison' | 'addons' | 'faqs' | 'settings';
 
@@ -217,6 +217,9 @@ export const WebsiteContentAdmin: React.FC = () => {
       >
         <Plus className="w-4 h-4" /> Add Plan
       </button>
+
+      {/* Unified Plan Features Manager */}
+      <PlanFeaturesManager plans={plans.filter(p => p.isActive)} />
     </div>
   );
 
@@ -431,10 +434,8 @@ function PlanEditor({ plan, onSave, saving }: { plan: Plan; onSave: (data: any) 
   const [monthlyPrice, setMonthlyPrice] = useState(plan.monthlyPrice.toString());
   const [staffLimit, setStaffLimit] = useState(plan.staffLimit);
   const [description, setDescription] = useState(plan.description);
-  const [features, setFeatures] = useState<string[]>(plan.features || []);
   const [isHighlighted, setIsHighlighted] = useState(plan.isHighlighted);
   const [sortOrder, setSortOrder] = useState(plan.sortOrder.toString());
-  const [newFeature, setNewFeature] = useState('');
 
   const inputClass = 'w-full bg-slate-900 border border-slate-600 focus:border-indigo-500 rounded-xl py-2 px-3 outline-none text-white text-sm transition-all';
 
@@ -472,23 +473,9 @@ function PlanEditor({ plan, onSave, saving }: { plan: Plan; onSave: (data: any) 
           </label>
         </div>
       </div>
-      <div>
-        <label className="text-slate-500 text-xs mb-1 block">Features List</label>
-        <div className="space-y-1">
-          {features.map((f, i) => (
-            <div key={i} className="flex gap-2">
-              <input value={f} onChange={e => setFeatures(prev => prev.map((item, idx) => idx === i ? e.target.value : item))} className={`${inputClass} flex-1`} />
-              <button onClick={() => setFeatures(prev => prev.filter((_, idx) => idx !== i))} className="p-2 text-red-400 hover:bg-red-600/20 rounded-lg"><Trash2 className="w-3 h-3" /></button>
-            </div>
-          ))}
-          <div className="flex gap-2">
-            <input value={newFeature} onChange={e => setNewFeature(e.target.value)} placeholder="Add feature..." className={`${inputClass} flex-1`} onKeyDown={e => { if (e.key === 'Enter' && newFeature) { setFeatures(prev => [...prev, newFeature]); setNewFeature(''); }}} />
-            <button onClick={() => { if (newFeature) { setFeatures(prev => [...prev, newFeature]); setNewFeature(''); }}} className="p-2 bg-slate-700 hover:bg-slate-600 text-white rounded-lg"><Plus className="w-3 h-3" /></button>
-          </div>
-        </div>
-      </div>
+      <p className="text-xs text-slate-500 italic">Features are managed in the unified Plan Features section below.</p>
       <button
-        onClick={() => onSave({ name, slug, monthlyPrice: parseInt(monthlyPrice), staffLimit, description, features, isHighlighted, sortOrder: parseInt(sortOrder) })}
+        onClick={() => onSave({ name, slug, monthlyPrice: parseInt(monthlyPrice), staffLimit, description, isHighlighted, sortOrder: parseInt(sortOrder) })}
         className="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-sm font-bold flex items-center gap-2"
       >
         {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />} Save Plan
@@ -573,6 +560,155 @@ function FeatureEditor({ feature, onSave, saving }: { feature: Feature; onSave: 
       >
         {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />} Save Feature
       </button>
+    </div>
+  );
+}
+
+// Unified Plan Features Manager
+interface PlanFeatureItem {
+  id: string;
+  label: string;
+  sortOrder: number;
+  isActive: boolean;
+  planIds: string[];
+}
+
+function PlanFeaturesManager({ plans }: { plans: Plan[] }) {
+  const [items, setItems] = useState<PlanFeatureItem[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [newLabel, setNewLabel] = useState('');
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editLabel, setEditLabel] = useState('');
+
+  const loadItems = async () => {
+    setLoading(true);
+    try {
+      const res = await fetch('/api/superadmin/website/plan-features');
+      if (res.ok) setItems(await res.json());
+    } catch (e) { console.error('Failed to load plan features:', e); }
+    finally { setLoading(false); }
+  };
+
+  useEffect(() => { loadItems(); }, []);
+
+  const addFeature = async () => {
+    if (!newLabel.trim()) return;
+    setSaving(true);
+    try {
+      await fetch('/api/superadmin/website/plan-features', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ label: newLabel.trim(), sortOrder: items.length + 1 }),
+      });
+      setNewLabel('');
+      await loadItems();
+    } catch (e) { console.error(e); }
+    finally { setSaving(false); }
+  };
+
+  const updateLabel = async (id: string) => {
+    if (!editLabel.trim()) return;
+    setSaving(true);
+    try {
+      await fetch(`/api/superadmin/website/plan-features/${id}`, {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ label: editLabel.trim() }),
+      });
+      setEditingId(null);
+      await loadItems();
+    } catch (e) { console.error(e); }
+    finally { setSaving(false); }
+  };
+
+  const deleteFeature = async (id: string) => {
+    if (!confirm('Delete this feature permanently?')) return;
+    setSaving(true);
+    try {
+      await fetch(`/api/superadmin/website/plan-features/${id}`, { method: 'DELETE' });
+      await loadItems();
+    } catch (e) { console.error(e); }
+    finally { setSaving(false); }
+  };
+
+  const toggleAssignment = async (featureId: string, planId: string) => {
+    const item = items.find(i => i.id === featureId);
+    if (!item) return;
+    const newPlanIds = item.planIds.includes(planId)
+      ? item.planIds.filter(p => p !== planId)
+      : [...item.planIds, planId];
+    setSaving(true);
+    try {
+      await fetch(`/api/superadmin/website/plan-features/${featureId}/assignments`, {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ planIds: newPlanIds }),
+      });
+      await loadItems();
+    } catch (e) { console.error(e); }
+    finally { setSaving(false); }
+  };
+
+  const moveItem = async (index: number, direction: 'up' | 'down') => {
+    const swapIdx = direction === 'up' ? index - 1 : index + 1;
+    if (swapIdx < 0 || swapIdx >= items.length) return;
+    const newItems = [...items];
+    [newItems[index], newItems[swapIdx]] = [newItems[swapIdx], newItems[index]];
+    const reorderData = newItems.map((item, i) => ({ id: item.id, sortOrder: i + 1 }));
+    setItems(newItems.map((item, i) => ({ ...item, sortOrder: i + 1 })));
+    try {
+      await fetch('/api/superadmin/website/plan-features/reorder', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ items: reorderData }),
+      });
+    } catch (e) { console.error(e); }
+  };
+
+  const inputClass = 'w-full bg-slate-900 border border-slate-600 focus:border-indigo-500 rounded-xl py-2 px-3 outline-none text-white text-sm transition-all';
+
+  return (
+    <div className="mt-8 bg-slate-800/50 border border-slate-700 rounded-xl p-5">
+      <div className="flex items-center justify-between mb-4">
+        <h3 className="text-white font-bold text-sm uppercase tracking-widest">Plan Feature Items</h3>
+        {loading && <Loader2 className="w-4 h-4 animate-spin text-slate-400" />}
+      </div>
+
+      {/* Header row */}
+      <div className="grid gap-2 items-center text-xs text-slate-500 font-bold uppercase tracking-wider mb-2" style={{ gridTemplateColumns: `2rem 1fr ${plans.map(() => '5rem').join(' ')} 5rem 2.5rem` }}>
+        <span>#</span>
+        <span>Feature</span>
+        {plans.map(p => <span key={p.id} className="text-center truncate">{p.name}</span>)}
+        <span className="text-center">Move</span>
+        <span></span>
+      </div>
+
+      {/* Feature rows */}
+      {items.map((item, idx) => (
+        <div key={item.id} className="grid gap-2 items-center py-1.5 border-t border-slate-700/50 text-sm" style={{ gridTemplateColumns: `2rem 1fr ${plans.map(() => '5rem').join(' ')} 5rem 2.5rem` }}>
+          <span className="text-slate-500 text-xs">{idx + 1}</span>
+          {editingId === item.id ? (
+            <input value={editLabel} onChange={e => setEditLabel(e.target.value)} onBlur={() => updateLabel(item.id)} onKeyDown={e => e.key === 'Enter' && updateLabel(item.id)} className={inputClass} autoFocus />
+          ) : (
+            <span className="text-white cursor-pointer hover:text-indigo-300 truncate" onClick={() => { setEditingId(item.id); setEditLabel(item.label); }}>{item.label}</span>
+          )}
+          {plans.map(p => (
+            <div key={p.id} className="flex justify-center">
+              <input type="checkbox" checked={item.planIds.includes(p.id)} onChange={() => toggleAssignment(item.id, p.id)} className="w-4 h-4 rounded border-slate-600 text-indigo-600 focus:ring-indigo-500 cursor-pointer" />
+            </div>
+          ))}
+          <div className="flex justify-center gap-0.5">
+            <button onClick={() => moveItem(idx, 'up')} disabled={idx === 0} className={`p-1 rounded ${idx === 0 ? 'text-slate-700' : 'text-slate-400 hover:text-white hover:bg-slate-700'}`}><ArrowUp className="w-3.5 h-3.5" /></button>
+            <button onClick={() => moveItem(idx, 'down')} disabled={idx === items.length - 1} className={`p-1 rounded ${idx === items.length - 1 ? 'text-slate-700' : 'text-slate-400 hover:text-white hover:bg-slate-700'}`}><ArrowDown className="w-3.5 h-3.5" /></button>
+          </div>
+          <button onClick={() => deleteFeature(item.id)} className="p-1 text-red-400 hover:bg-red-600/20 rounded"><Trash2 className="w-3.5 h-3.5" /></button>
+        </div>
+      ))}
+
+      {/* Add new feature row */}
+      <div className="flex gap-2 mt-3 pt-3 border-t border-slate-700/50">
+        <input value={newLabel} onChange={e => setNewLabel(e.target.value)} placeholder="New feature name..." className={`${inputClass} flex-1`} onKeyDown={e => e.key === 'Enter' && addFeature()} />
+        <button onClick={addFeature} disabled={saving || !newLabel.trim()} className="px-3 py-2 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white rounded-xl text-sm font-bold flex items-center gap-1">
+          {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />} Add
+        </button>
+      </div>
     </div>
   );
 }
