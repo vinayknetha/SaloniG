@@ -2870,6 +2870,27 @@ app.patch('/api/superadmin/pricing/:key', writeLimiter, async (req, res) => {
 // ============================================
 
 // Public: Get store page data (aggregated)
+// Resolve store by city + store slug (for public URLs like /Kozhikode/LikeMeTower)
+app.get('/api/store-page/resolve/:city/:storeSlug', async (req, res) => {
+  try {
+    const { city, storeSlug } = req.params;
+    // Match by normalizing: remove spaces/special chars, case-insensitive
+    const result = await pool.query(`
+      SELECT store_id as "storeId", store_name as "name", city
+      FROM stores
+      WHERE is_active = true
+        AND LOWER(REPLACE(REPLACE(city, ' ', ''), '-', '')) = LOWER(REPLACE(REPLACE($1, ' ', ''), '-', ''))
+        AND LOWER(REPLACE(REPLACE(REPLACE(store_name, ' ', ''), '-', ''), '''', '')) = LOWER(REPLACE(REPLACE(REPLACE($2, ' ', ''), '-', ''), '''', ''))
+      LIMIT 1
+    `, [city, storeSlug]);
+    if (result.rows.length === 0) return sendNotFound(res, 'Store not found');
+    res.json(result.rows[0]);
+  } catch (error) {
+    console.error('Error resolving store:', error);
+    sendInternalError(res, 'Failed to resolve store');
+  }
+});
+
 app.get('/api/store-page/:storeId', async (req, res) => {
   try {
     const { storeId } = req.params;

@@ -168,7 +168,7 @@ const App: React.FC = () => {
     }
   }, [isDarkTheme]);
 
-  // Check URL for auth tokens on mount
+  // Check URL for store page routes (/:city/:storeName) and auth tokens on mount
   useEffect(() => {
     const urlParams = new URLSearchParams(window.location.search);
     const resetToken = urlParams.get('reset-token');
@@ -178,15 +178,42 @@ const App: React.FC = () => {
       setAuthToken(resetToken);
       setAuthView('reset-password');
       setAppMode('staff');
-      // Clean URL
       window.history.replaceState({}, document.title, window.location.pathname);
     } else if (inviteToken) {
       setAuthToken(inviteToken);
       setAuthView('accept-invite');
       setAppMode('staff');
-      // Clean URL
       window.history.replaceState({}, document.title, window.location.pathname);
+    } else {
+      // Check for /:city/:storeName URL pattern
+      const path = window.location.pathname;
+      const segments = path.split('/').filter(Boolean);
+      if (segments.length === 2 && !['features', 'pricing', 'register'].includes(segments[0])) {
+        const [city, storeSlug] = segments;
+        fetch(`/api/store-page/resolve/${encodeURIComponent(city)}/${encodeURIComponent(storeSlug)}`)
+          .then(r => r.ok ? r.json() : null)
+          .then(data => {
+            if (data?.storeId) {
+              setStorePageStore({ id: data.storeId, storeId: data.storeId, name: data.name } as any);
+              setAppMode('store-page');
+            }
+          })
+          .catch(() => {});
+      }
     }
+  }, []);
+
+  // Handle browser back/forward for store page URLs
+  useEffect(() => {
+    const handlePopState = () => {
+      const path = window.location.pathname;
+      if (path === '/' || path === '') {
+        setStorePageStore(null);
+        setAppMode('landing');
+      }
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
   // Check for device recognition for passcode login (7-day expiry)
@@ -2502,7 +2529,7 @@ const App: React.FC = () => {
     return (
       <PublicStorePage
         storeId={storePageStore.storeId || storePageStore.id}
-        onBack={() => { setStorePageStore(null); setAppMode('landing'); }}
+        onBack={() => { setStorePageStore(null); setAppMode('landing'); window.history.pushState({}, '', '/'); }}
         onBookNow={() => { setSelectedLandingStore(storePageStore); setAppMode('client'); }}
         onViewServices={() => { setServicesDisplayStore(storePageStore); setAppMode('landing'); }}
       />
@@ -2530,7 +2557,14 @@ const App: React.FC = () => {
           setAppMode('client');
         }}
         onViewServices={(store) => setServicesDisplayStore(store)}
-        onViewStore={(store) => { setStorePageStore(store); setAppMode('store-page'); }}
+        onViewStore={(store) => {
+          setStorePageStore(store);
+          setAppMode('store-page');
+          // Push SEO-friendly URL
+          const city = (store.city || 'store').replace(/\s+/g, '');
+          const name = (store.name || '').replace(/[\s'-]+/g, '');
+          window.history.pushState({}, '', `/${city}/${name}`);
+        }}
         onFeatures={() => setAppMode('features')}
         onPricing={() => setAppMode('pricing')}
       />
