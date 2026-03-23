@@ -6454,7 +6454,7 @@ app.get('/api/stores', async (req, res) => {
       SELECT s.legacy_id as id, s.store_name as name, s.address_line1 as address, s.store_phone as phone,
              s.is_active as "isActive", s.manager_name as "managerName", s.manager_id as "managerId",
              s.store_id as "storeId", s.business_id as "businessId", s.latitude, s.longitude, s.city, s.state, s.pincode,
-             s.timezone, s.operational_status as "operationalStatus",
+             s.google_maps_url as "googleMapsUrl", s.timezone, s.operational_status as "operationalStatus",
              (s.operating_hours->>'openTime')::text as "openingTime",
              (s.operating_hours->>'closeTime')::text as "closingTime",
              s.operating_hours as "operatingHours",
@@ -6706,7 +6706,7 @@ app.put('/api/stores/:storeId/services', async (req, res) => {
 app.put('/api/stores/:id', writeLimiter, validate(updateStoreSchema), async (req, res) => {
   try {
     const { id } = req.params;
-    const { name, address, phone, isActive, managerName, latitude, longitude, city, state, pincode } = req.body;
+    const { name, address, phone, isActive, managerName, latitude, longitude, city, state, pincode, googleMapsUrl } = req.body;
 
     if (!name || !address) {
       return sendBadRequest(res, 'Name and address are required');
@@ -6721,10 +6721,11 @@ app.put('/api/stores/:id', writeLimiter, validate(updateStoreSchema), async (req
        is_active = COALESCE($4, is_active), manager_name = COALESCE($5, manager_name),
        latitude = COALESCE($6, latitude), longitude = COALESCE($7, longitude),
        city = COALESCE($8, city), state = COALESCE($9, state), pincode = COALESCE($10, pincode),
+       google_maps_url = COALESCE($11, google_maps_url),
        updated_at = CURRENT_TIMESTAMP
-       WHERE ${whereCol} = $11
-       RETURNING legacy_id as id, store_name as name, address_line1 as address, store_phone as phone, is_active as "isActive", manager_name as "managerName", store_id as "storeId", latitude, longitude, city, state, pincode`,
-      [name, address, phone || null, isActive ?? null, managerName || null, latitude || null, longitude || null, city || null, state || null, pincode || null, id]
+       WHERE ${whereCol} = $12
+       RETURNING legacy_id as id, store_name as name, address_line1 as address, store_phone as phone, is_active as "isActive", manager_name as "managerName", store_id as "storeId", latitude, longitude, city, state, pincode, google_maps_url as "googleMapsUrl"`,
+      [name, address, phone || null, isActive ?? null, managerName || null, latitude || null, longitude || null, city || null, state || null, pincode || null, googleMapsUrl || null, id]
     );
 
     if (result.rows.length === 0) {

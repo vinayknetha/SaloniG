@@ -92,7 +92,8 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff,
     longitude: undefined as number | undefined,
     city: '',
     state: '',
-    pincode: ''
+    pincode: '',
+    googleMapsUrl: ''
   });
 
   // Geocoding state
@@ -590,7 +591,8 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff,
         address: address || prev.address,
         city: city || prev.city,
         state: state || prev.state,
-        pincode: pincode || prev.pincode
+        pincode: pincode || prev.pincode,
+        googleMapsUrl: url.trim()
       }));
 
       setMapsUrlStatus('success');
@@ -614,10 +616,11 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff,
       longitude: store.longitude,
       city: store.city || '',
       state: store.state || '',
-      pincode: store.pincode || ''
+      pincode: store.pincode || '',
+      googleMapsUrl: (store as any).googleMapsUrl || ''
     });
     setGeocodeError(null);
-    setMapsUrl('');
+    setMapsUrl((store as any).googleMapsUrl || '');
     setMapsUrlStatus('idle');
     setMapsUrlMessage('');
     // Load per-day operating hours from store or use defaults

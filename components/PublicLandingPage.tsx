@@ -1033,17 +1033,23 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, o
                 <div className="px-5 pb-5 space-y-2">
                   <div className="flex gap-3">
                     <a
-                      href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(store.address)}`}
+                      href={
+                        (store as any).googleMapsUrl
+                          ? (store as any).googleMapsUrl
+                          : store.latitude && store.longitude
+                            ? `https://www.google.com/maps/dir/?api=1&destination=${store.latitude},${store.longitude}`
+                            : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(store.address)}`
+                      }
                       target="_blank"
                       rel="noreferrer"
-                      className={`flex-1 ${t.btnSecBg} ${t.btnSecHoverBg} ${t.textSecondary} font-bold py-3 rounded-xl text-sm flex items-center justify-center gap-2 border ${t.borderSub} transition-colors`}
+                      className={`flex-1 ${t.btnSecBg} ${t.btnSecHoverBg} ${t.textSecondary} font-bold py-2.5 px-3 rounded-xl text-sm flex items-center justify-center gap-2 border ${t.borderSub} transition-colors`}
                     >
                       <Navigation className="w-4 h-4" />
                       Directions
                     </a>
                     <button
                       onClick={() => onSelectStore(store)}
-                      className="flex-[2] bg-indigo-600 hover:bg-indigo-500 text-white font-bold py-3 rounded-xl text-sm flex items-center justify-center gap-2 shadow-lg shadow-indigo-600/20 transition-all hover:shadow-indigo-500/30"
+                      className="flex-[2] bg-indigo-600 hover:bg-indigo-500 text-white font-bold py-2.5 px-3 rounded-xl text-sm flex items-center justify-center gap-2 shadow-lg shadow-indigo-600/20 transition-all hover:shadow-indigo-500/30"
                     >
                       Book Now
                       <ChevronRight className="w-4 h-4" />
