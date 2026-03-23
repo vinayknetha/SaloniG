@@ -869,7 +869,7 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, o
                 className={`${t.cardBg} border ${t.border} rounded-2xl overflow-hidden hover:border-indigo-500/50 transition-all group shadow-xl hover:shadow-indigo-500/10`}
               >
                 {/* Store Header */}
-                <div className="p-5">
+                <div className="px-5 pt-5">
                   {/* Top badge row: status, distance, rating */}
                   <div className="flex items-center gap-2 mb-2.5 flex-wrap">
                     {(() => {
@@ -906,7 +906,7 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, o
                   </p>
 
                   {/* Store Info */}
-                  <div className="space-y-2 mb-4">
+                  <div className="space-y-2 mb-2">
                     {/* Phone */}
                     {store.phone && (
                       <a
