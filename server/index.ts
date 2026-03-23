@@ -3012,8 +3012,13 @@ async function calculateStoreBusyness(storeId: string, today: string, nowUtc: Da
   let label: string;
   if (freeStaff > 0 && busyStaff === 0) {
     status = 'no_wait'; label = 'No Waiting Time';
-  } else if (freeStaff > 0 || waitMinutes <= 10) {
-    status = 'available'; label = waitMinutes > 0 ? `Available · ~${waitMinutes} min` : 'Available Now';
+  } else if (freeStaff > 0) {
+    status = 'available'; label = 'Available Now';
+  } else if (busyStaff > 0 && waitMinutes === 0) {
+    // All staff busy but can't estimate wait — show as medium
+    status = 'medium'; label = 'Moderately Busy';
+  } else if (waitMinutes <= 10) {
+    status = 'available'; label = `Available · ~${waitMinutes} min`;
   } else if (waitMinutes <= 25) {
     status = 'medium'; label = `Moderately Busy · ~${waitMinutes} min wait`;
   } else {
