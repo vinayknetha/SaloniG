@@ -952,12 +952,12 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, o
                             {/* Header row — clickable to expand weekly hours */}
                             <button
                               onClick={() => setExpandedHours(prev => { const next = new Set(prev); if (next.has(store.id)) next.delete(store.id); else next.add(store.id); return next; })}
-                              className="w-full px-3 py-2.5 flex items-center gap-1.5 hover:bg-slate-800/80 transition-colors"
+                              className={`w-full px-3 py-2.5 flex items-center gap-1.5 ${isDarkTheme ? 'hover:bg-slate-800/80' : 'hover:bg-gray-200/80'} transition-colors`}
                             >
                               <Clock className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
                               <span className={`text-[11px] ${t.textPrimary} font-semibold whitespace-nowrap`}>{DAY_LABELS[today]}</span>
                               {isOpenToday && (
-                                <span className="text-[11px] text-slate-400 whitespace-nowrap">
+                                <span className={`text-[11px] ${t.textMuted} whitespace-nowrap`}>
                                   {formatTime(todayHours?.open || store.openingTime)} – {formatTime(todayHours?.close || store.closingTime)}
                                 </span>
                               )}
