@@ -2263,10 +2263,15 @@ const App: React.FC = () => {
           body: JSON.stringify(updatedStore),
         });
         if (response.ok) {
-          const savedStore = await response.json();
+          const result = await response.json();
+          const serverData = result.data || result;
+          // Merge server response with the full store object to preserve fields
+          // not returned by the update endpoint (operatingHours, managers, etc.)
           setBarber(prev => ({
             ...prev,
-            stores: prev.stores.map(s => s.id === savedStore.id ? savedStore : s)
+            stores: prev.stores.map(s =>
+              s.id === updatedStore.id ? { ...s, ...updatedStore, ...serverData, id: updatedStore.id } : s
+            )
           }));
         } else {
           console.error('Failed to update store in API');
