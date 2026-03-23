@@ -13,16 +13,16 @@ export const createStoreSchema = z.object({
   isActive: z.boolean().default(true),
   managerName: z.string().max(100, 'Manager name must be less than 100 characters').optional(),
   // Location fields
-  latitude: z.number().min(-90).max(90).optional().nullable(),
-  longitude: z.number().min(-180).max(180).optional().nullable(),
+  latitude: z.union([z.number(), z.string().transform(Number)]).pipe(z.number().min(-90).max(90)).optional().nullable(),
+  longitude: z.union([z.number(), z.string().transform(Number)]).pipe(z.number().min(-180).max(180)).optional().nullable(),
   city: z.string().max(100).optional(),
   state: z.string().max(100).optional(),
   pincode: z.string().max(20).optional(),
   businessId: z.string().uuid('Invalid business ID')
 });
 
-// Update store schema (all fields optional)
-export const updateStoreSchema = createStoreSchema.partial();
+// Update store schema (all fields optional, passthrough extra fields from frontend)
+export const updateStoreSchema = createStoreSchema.partial().passthrough();
 
 // Store query params
 export const storeQuerySchema = paginationSchema.extend({
