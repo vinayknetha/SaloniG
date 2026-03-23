@@ -264,11 +264,15 @@ export const ClockPanel: React.FC<ClockPanelProps> = ({ state, onClockIn, onCloc
         <div className="flex flex-col">
           <span className="text-[10px] text-slate-500 uppercase font-black tracking-widest">{t('clock.shiftActive')}</span>
           <span className="text-xl sm:text-2xl font-mono text-indigo-400 font-bold">{formatDuration(elapsed)}</span>
-          {state.shiftStartTime && (
-            <span className="text-[10px] text-slate-400 font-medium">
-              {t('clock.clockedInAt')} {formatTimeIST(state.shiftStartTime)}
-            </span>
-          )}
+          {/* Role + Store */}
+          <span className="text-[10px] text-slate-400 font-medium flex items-center gap-1 mt-0.5">
+            <span className={`px-1.5 py-0 rounded text-[9px] font-bold ${
+              state.currentUser?.role === 'Manager' || state.currentUser?.role === 'Owner' || state.currentUser?.role === 'ShopIncharge'
+                ? 'bg-indigo-900/50 text-indigo-400'
+                : 'bg-slate-700 text-slate-300'
+            }`}>{state.currentUser?.role || 'Staff'}</span>
+            <span className="text-slate-500 truncate max-w-[120px] sm:max-w-none">{currentWorkingStoreName}</span>
+          </span>
         </div>
         <div className="h-10 w-px bg-slate-700 hidden sm:block" />
         <div className="flex flex-col">
@@ -304,7 +308,7 @@ export const ClockPanel: React.FC<ClockPanelProps> = ({ state, onClockIn, onCloc
               {geofenceStatus.isWithinGeofence ? (
                 <><MapPin className="w-3 h-3" /> {t('common:labels.inside')}</>
               ) : (
-                <><AlertTriangle className="w-3 h-3" /> {Math.round(geofenceStatus.distanceFromStoreMeters)}m {t('common:labels.away')}</>
+                <><AlertTriangle className="w-3 h-3" /> <span className="hidden sm:inline">{Math.round(geofenceStatus.distanceFromStoreMeters)}m</span> {t('common:labels.away')}</>
               )}
             </span>
           </div>

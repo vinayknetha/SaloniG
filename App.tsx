@@ -1008,7 +1008,7 @@ const App: React.FC = () => {
     setBarber(prev => ({
       ...prev,
       isLoggedIn: true,
-      currentUser: { ...employee, role: activeRole, storeId: assignedStoreId },
+      currentUser: { ...employee, role: activeRole, storeId: assignedStoreId, sessionVersion: (employee as any).sessionVersion || 0 },
       status: BarberStatus.IDLE,
       activeSession: restoredSession,
       parkedSessions: restoredParkedSessions
@@ -1613,6 +1613,55 @@ const App: React.FC = () => {
       toast.error('Error', 'Failed to clock out. Please try again.');
     }
   };
+
+  // Poll for session changes (role/store updates) every 60s when logged in
+  useEffect(() => {
+    if (!barber.isLoggedIn || !barber.currentUser) return;
+    const staffId = barber.currentUser.staffId || barber.currentUser.id;
+    const version = barber.sessionVersion ?? (barber.currentUser as any).sessionVersion ?? 0;
+
+    const checkSession = async () => {
+      if (document.hidden) return; // Skip if tab is not visible
+      try {
+        const res = await fetch(`/api/auth/session-check?staffId=${staffId}&version=${version}`);
+        if (!res.ok) return;
+        const json = await res.json();
+        const data = json.data || json;
+        if (!data.changed) return;
+
+        // Session changed — update currentUser
+        const newRole = data.role || barber.currentUser?.role;
+        const newStoreId = data.storeId || barber.currentUser?.storeId;
+        const newStoreName = data.storeName || barber.currentUser?.storeName;
+
+        setBarber(prev => ({
+          ...prev,
+          sessionVersion: data.sessionVersion,
+          currentUser: prev.currentUser ? {
+            ...prev.currentUser,
+            role: newRole,
+            roles: data.roles || prev.currentUser.roles,
+            storeId: newStoreId,
+            storeName: newStoreName,
+            canOpenStore: data.canOpenStore ?? prev.currentUser.canOpenStore,
+            canCloseStore: data.canCloseStore ?? prev.currentUser.canCloseStore,
+            sessionVersion: data.sessionVersion
+          } : prev.currentUser
+        }));
+
+        // Notify the user
+        if (newRole !== barber.currentUser?.role) {
+          toast.info('Role Updated', `Your role has been changed to ${newRole}`);
+        }
+        if (newStoreId !== barber.currentUser?.storeId) {
+          toast.info('Store Updated', `You have been assigned to ${newStoreName || 'a new store'}`);
+        }
+      } catch {}
+    };
+
+    const interval = setInterval(checkSession, 60000);
+    return () => clearInterval(interval);
+  }, [barber.isLoggedIn, barber.currentUser?.staffId, barber.sessionVersion, barber.currentUser?.role, barber.currentUser?.storeId]);
 
   const handleToggleBreak = async (breakReason?: string) => {
     const staffId = barber.currentUser?.staffId || barber.currentUser?.id;

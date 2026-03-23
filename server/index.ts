@@ -965,6 +965,37 @@ async function resolveStaffStore(staffId: string, fallbackStoreId: string): Prom
   return fallbackStoreId;
 }
 
+// Increment session_version to signal stale frontend sessions
+async function bumpSessionVersion(userId: string): Promise<void> {
+  try {
+    await pool.query('UPDATE users SET session_version = COALESCE(session_version, 0) + 1 WHERE user_id = $1', [userId]);
+  } catch (err) {
+    console.error('Failed to bump session_version:', err);
+  }
+}
+
+// Look up actual current role for a staff member from DB (not trusting frontend)
+async function resolveStaffRole(staffId: string): Promise<string> {
+  try {
+    const result = await pool.query(`
+      SELECT u.user_type, COALESCE(ssa.is_manager, false) as is_manager
+      FROM staff s
+      JOIN users u ON u.user_id = s.user_id
+      LEFT JOIN staff_store_assignments ssa ON ssa.staff_id = s.staff_id AND ssa.status = 'active'
+      WHERE s.staff_id = $1
+      ORDER BY ssa.is_manager DESC NULLS LAST LIMIT 1
+    `, [staffId]);
+    if (result.rows.length === 0) return 'Barber';
+    const { user_type, is_manager } = result.rows[0];
+    if (user_type === 'owner') return 'Owner';
+    if (user_type === 'shop_incharge') return 'ShopIncharge';
+    if (user_type === 'manager' || is_manager) return 'Manager';
+    if (user_type === 'accountant') return 'Accountant';
+    if (user_type === 'receptionist') return 'Receptionist';
+    return 'Barber';
+  } catch { return 'Barber'; }
+}
+
 // ============================================================================
 // DEBUG TEST ENDPOINT
 // ============================================================================
@@ -1015,7 +1046,8 @@ app.post('/api/auth/login', writeLimiter, validate(loginSchema), async (req, res
           COALESCE(ssa.store_id, (SELECT store_id FROM stores WHERE business_id = COALESCE(u.business_id, s.business_id) LIMIT 1)) as "storeId",
           COALESCE(st.store_name, (SELECT store_name FROM stores WHERE business_id = COALESCE(u.business_id, s.business_id) LIMIT 1)) as "storeName",
           COALESCE(be.onboarding_completed, TRUE) as "onboardingCompleted",
-          be.business_scale as "businessScale"
+          be.business_scale as "businessScale",
+          COALESCE(u.session_version, 0) as "sessionVersion"
         FROM users u
         LEFT JOIN staff s ON s.user_id = u.user_id AND s.status = 'active'
         LEFT JOIN staff_store_assignments ssa ON s.staff_id = ssa.staff_id AND ssa.status = 'active'
@@ -1110,7 +1142,8 @@ app.post('/api/auth/login', writeLimiter, validate(loginSchema), async (req, res
         canApproveAdvances,
         canViewAllStores,
         canConfirmClosing,
-        name: userData.displayName || `${authResult.user.firstName} ${authResult.user.lastName}`
+        name: userData.displayName || `${authResult.user.firstName} ${authResult.user.lastName}`,
+        sessionVersion: userData.sessionVersion || 0
       }, 'Login successful');
     }
 
@@ -1130,6 +1163,87 @@ app.post('/api/auth/login', writeLimiter, validate(loginSchema), async (req, res
   } catch (error) {
     console.error('Login error:', error);
     sendInternalError(res, 'Login failed');
+  }
+});
+
+// Session check — lightweight poll to detect role/store changes without full login
+app.get('/api/auth/session-check', async (req, res) => {
+  try {
+    const { staffId, version } = req.query;
+    if (!staffId) return sendBadRequest(res, 'staffId is required');
+
+    const versionNum = parseInt(version as string) || 0;
+
+    // Quick check — just compare version number
+    const quickCheck = await pool.query(
+      'SELECT u.session_version FROM users u JOIN staff s ON s.user_id = u.user_id WHERE s.staff_id = $1 AND s.status = \'active\' LIMIT 1',
+      [staffId]
+    );
+
+    if (quickCheck.rows.length === 0) {
+      return sendSuccess(res, { changed: false });
+    }
+
+    const currentVersion = quickCheck.rows[0].session_version || 0;
+    if (currentVersion === versionNum) {
+      return sendSuccess(res, { changed: false });
+    }
+
+    // Version changed — re-compute full user data (same logic as login)
+    const result = await pool.query(`
+      SELECT
+        u.user_id as "userId",
+        COALESCE(s.staff_id, u.user_id) as "staffId",
+        COALESCE(s.staff_id, u.user_id) as "id",
+        u.display_name as "displayName",
+        u.display_name as "name",
+        u.email, u.phone,
+        u.user_type as "userType",
+        COALESCE(u.business_id, s.business_id) as "businessId",
+        s.designation,
+        s.photo_url as "photoUrl",
+        COALESCE(s.can_open_store, FALSE) as "canOpenStore",
+        COALESCE(s.can_close_store, FALSE) as "canCloseStore",
+        COALESCE(ssa.is_manager, FALSE) as "isStoreManager",
+        COALESCE(ssa.store_id, (SELECT store_id FROM stores WHERE business_id = COALESCE(u.business_id, s.business_id) LIMIT 1)) as "storeId",
+        COALESCE(st.store_name, (SELECT store_name FROM stores WHERE business_id = COALESCE(u.business_id, s.business_id) LIMIT 1)) as "storeName",
+        COALESCE(u.session_version, 0) as "sessionVersion"
+      FROM users u
+      LEFT JOIN staff s ON s.user_id = u.user_id AND s.status = 'active'
+      LEFT JOIN staff_store_assignments ssa ON s.staff_id = ssa.staff_id AND ssa.status = 'active'
+      LEFT JOIN stores st ON ssa.store_id = st.store_id
+      WHERE s.staff_id = $1
+      LIMIT 1
+    `, [staffId]);
+
+    if (result.rows.length === 0) {
+      return sendSuccess(res, { changed: false });
+    }
+
+    const userData = result.rows[0];
+    const userType = userData.userType || 'employee';
+    const isStoreManager = userData.isStoreManager;
+
+    let role = 'Barber';
+    let roles: string[] = ['Barber'];
+    let canOpenStore = userData.canOpenStore || false;
+    let canCloseStore = userData.canCloseStore || false;
+
+    if (userType === 'owner') { role = 'Owner'; roles = ['Owner', 'Manager', 'Barber']; canOpenStore = true; canCloseStore = true; }
+    else if (userType === 'shop_incharge') { role = 'ShopIncharge'; roles = ['ShopIncharge', 'Manager', 'Barber']; canOpenStore = true; canCloseStore = true; }
+    else if (userType === 'manager' || isStoreManager) { role = 'Manager'; roles = ['Manager', 'Barber']; canOpenStore = true; canCloseStore = true; }
+    else if (userType === 'accountant') { role = 'Accountant'; roles = ['Accountant']; }
+    else if (userType === 'receptionist') { role = 'Receptionist'; roles = ['Receptionist']; }
+
+    sendSuccess(res, {
+      changed: true,
+      ...userData,
+      role, roles, canOpenStore, canCloseStore,
+      sessionVersion: currentVersion
+    });
+  } catch (error) {
+    console.error('Error checking session:', error);
+    sendSuccess(res, { changed: false }); // Fail silently — don't break the user's session
   }
 });
 
@@ -6938,6 +7052,10 @@ app.put('/api/stores/:storeId/manager', writeLimiter, async (req, res) => {
     // Return updated managers array
     const managers = managersResult.rows.map((r: any) => ({ userId: r.user_id, name: r.full_name }));
 
+    // Bump session version + fix pending cash requests role
+    await bumpSessionVersion(userId);
+    await pool.query("UPDATE cash_requests SET requester_role = 'Manager' WHERE requester_id = $1 AND UPPER(status) = 'PENDING'", [result.rows[0].staffId || staffId]);
+
     sendSuccess(res, { ...result.rows[0], managers }, 'Manager assigned successfully');
   } catch (error) {
     console.error('Error assigning manager:', error);
@@ -7007,6 +7125,9 @@ app.delete('/api/stores/:storeId/manager', writeLimiter, async (req, res) => {
     }
 
     const managers = managersResult.rows.map((r: any) => ({ userId: r.user_id, name: r.full_name }));
+
+    // Bump session version for the demoted user
+    if (userId) await bumpSessionVersion(userId as string);
 
     sendSuccess(res, { ...result.rows[0], managers }, 'Manager removed successfully');
   } catch (error) {
@@ -9652,13 +9773,16 @@ app.post('/api/cash-requests', async (req, res) => {
     const id = `cr_${Date.now()}`;
     const requestDate = Date.now();
 
+    // Resolve actual role from DB instead of trusting frontend (handles stale sessions)
+    const actualRole = requesterId ? await resolveStaffRole(requesterId) : (requesterRole || 'Barber');
+
     await pool.query(
       `INSERT INTO cash_requests (id, requester_id, requester_name, requester_role, store_id, amount, reason, status, request_date)
        VALUES ($1, $2, $3, $4, $5, $6, $7, 'PENDING', $8)`,
-      [id, requesterId, requesterName, requesterRole, storeId, amount, reason, requestDate]
+      [id, requesterId, requesterName, actualRole, storeId, amount, reason, requestDate]
     );
 
-    res.json({ id, requesterId, requesterName, requesterRole, storeId, amount, reason, status: 'PENDING', requestDate });
+    res.json({ id, requesterId, requesterName, requesterRole: actualRole, storeId, amount, reason, status: 'PENDING', requestDate });
 
     // Notify managers/owners about new cash advance request
     if (businessId && storeId) {
@@ -11194,6 +11318,12 @@ app.put('/api/staff/:id/store-assignment', async (req, res) => {
         [storeId, id]
       );
     }
+
+    // Bump session version so the affected user's frontend picks up the change
+    try {
+      const userResult = await pool.query('SELECT user_id FROM staff WHERE staff_id = $1', [id]);
+      if (userResult.rows[0]) await bumpSessionVersion(userResult.rows[0].user_id);
+    } catch {}
 
     res.json({ success: true, data: { staffId: id, storeId: storeId || null }, message: 'Store assignment updated successfully' });
   } catch (error) {

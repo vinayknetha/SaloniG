@@ -320,6 +320,7 @@ export interface BarberState {
   totalBreakTime: number; // ms
   breakStartTime?: number;
   breakReason?: string;
+  sessionVersion?: number;
   lastShiftCompletionTime?: number;
   activeSession?: ActiveSession;
   parkedSessions: ActiveSession[];
