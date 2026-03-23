@@ -749,12 +749,12 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, o
             {viewMode === 'list' && (
               <div className={`flex ${t.toggleBg} rounded-xl p-1 border ${t.borderSub}`}>
                 {([
-                  { key: 'distance' as const, icon: <Navigation className="w-3 h-3" />, label: 'Nearest' },
-                  { key: 'availability' as const, icon: <Zap className="w-3 h-3" />, label: 'Available' },
-                  { key: 'offers' as const, icon: <Star className="w-3 h-3" />, label: 'Offers' },
+                  { key: 'distance' as const, icon: <Navigation className="w-4 h-4" />, label: 'Nearest' },
+                  { key: 'availability' as const, icon: <Zap className="w-4 h-4" />, label: 'Available' },
+                  { key: 'offers' as const, icon: <Star className="w-4 h-4" />, label: 'Offers' },
                 ]).map(opt => (
                   <button key={opt.key} onClick={() => setSortMode(opt.key)}
-                    className={`flex items-center gap-1 px-2 py-1.5 rounded-lg text-[11px] font-bold transition-all ${
+                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium transition-all ${
                       sortMode === opt.key ? 'bg-indigo-600 text-white' : `${t.textMuted} ${t.hoverText}`
                     }`}>
                     {opt.icon}
