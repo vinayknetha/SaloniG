@@ -1,4 +1,4 @@
-import React, { useState, useEffect, lazy, Suspense, useRef } from 'react';
+import React, { useState, useEffect, useMemo, lazy, Suspense, useRef } from 'react';
 import { Store } from '../types';
 import { MapPin, Phone, Clock, Navigation, Search, ChevronRight, Scissors, Star, LogIn, Loader2, X, List, Map as MapIcon, Lightbulb, LightbulbOff, ClipboardList, Zap, Building2, ChevronDown } from 'lucide-react';
 
@@ -127,6 +127,7 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, o
   const [activeNav, setActiveNav] = useState<string | null>(null);
   const [expandedHours, setExpandedHours] = useState<Set<string>>(new Set());
   const [busyness, setBusyness] = useState<Record<string, any>>({});
+  const [sortMode, setSortMode] = useState<'distance' | 'availability' | 'offers'>('distance');
   const megaMenuRef = useRef<HTMLDivElement>(null);
 
   // Close mega menu on outside click
@@ -250,11 +251,40 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, o
     }
   }, [userLocation, stores.length]);
 
-  // Filter stores based on search query
-  const filteredStores = stores.filter(store =>
-    store.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    store.address.toLowerCase().includes(searchQuery.toLowerCase())
-  );
+  // Filter and sort stores
+  const filteredStores = useMemo(() => {
+    let filtered = stores.filter(store =>
+      store.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      store.address.toLowerCase().includes(searchQuery.toLowerCase())
+    );
+
+    if (sortMode === 'distance') {
+      // Already sorted by distance from geolocation effect
+      return filtered;
+    }
+
+    if (sortMode === 'availability') {
+      const statusOrder: Record<string, number> = { no_wait: 0, available: 1, medium: 2, busy: 3, closed: 4 };
+      return [...filtered].sort((a, b) => {
+        const ba = busyness[a.storeId || a.id];
+        const bb = busyness[b.storeId || b.id];
+        const oa = ba ? (statusOrder[ba.status] ?? 5) : 5;
+        const ob = bb ? (statusOrder[bb.status] ?? 5) : 5;
+        if (oa !== ob) return oa - ob;
+        return (ba?.waitMinutes || 0) - (bb?.waitMinutes || 0);
+      });
+    }
+
+    if (sortMode === 'offers') {
+      return [...filtered].sort((a, b) => {
+        const oa = busyness[a.storeId || a.id]?.offerCount || 0;
+        const ob = busyness[b.storeId || b.id]?.offerCount || 0;
+        return ob - oa; // Most offers first
+      });
+    }
+
+    return filtered;
+  }, [stores, searchQuery, sortMode, busyness]);
 
   return (
     <div className="min-h-screen bg-slate-950">
@@ -595,11 +625,22 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, o
               </button>
             </div>
 
-            {/* Distance sort indicator */}
-            {userLocation && !searchQuery && viewMode === 'list' && (
-              <div className="hidden sm:flex items-center gap-2 bg-slate-800 px-3 py-1.5 rounded-lg border border-slate-700">
-                <Navigation className="w-3.5 h-3.5 text-indigo-400" />
-                <span className="text-xs font-bold text-slate-300">Sorted by distance</span>
+            {/* Sort options */}
+            {viewMode === 'list' && (
+              <div className="flex bg-slate-800 rounded-xl p-1 border border-slate-700">
+                {([
+                  { key: 'distance' as const, icon: <Navigation className="w-3 h-3" />, label: 'Nearest' },
+                  { key: 'availability' as const, icon: <Zap className="w-3 h-3" />, label: 'Available' },
+                  { key: 'offers' as const, icon: <Star className="w-3 h-3" />, label: 'Offers' },
+                ]).map(opt => (
+                  <button key={opt.key} onClick={() => setSortMode(opt.key)}
+                    className={`flex items-center gap-1 px-2 py-1.5 rounded-lg text-[11px] font-bold transition-all ${
+                      sortMode === opt.key ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'
+                    }`}>
+                    {opt.icon}
+                    <span className="hidden sm:inline">{opt.label}</span>
+                  </button>
+                ))}
               </div>
             )}
           </div>

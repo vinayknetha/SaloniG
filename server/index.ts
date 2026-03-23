@@ -3029,7 +3029,14 @@ async function calculateStoreBusyness(storeId: string, today: string, nowUtc: Da
     ? `${freeStaff} of ${totalStaff} stylists free`
     : `All ${totalStaff} stylists occupied`;
 
-  return { status, label, waitMinutes, totalStaff, busyStaff, freeStaff, nextFreeAt, summary, updatedAt: nowUtc.toISOString() };
+  // Count active offers
+  const offersResult = await pool.query(
+    `SELECT count(*)::int as c FROM store_page_offers WHERE store_id = $1 AND is_active = true AND (valid_until IS NULL OR valid_until >= CURRENT_DATE)`,
+    [storeId]
+  );
+  const offerCount = offersResult.rows[0]?.c || 0;
+
+  return { status, label, waitMinutes, totalStaff, busyStaff, freeStaff, nextFreeAt, summary, offerCount, updatedAt: nowUtc.toISOString() };
 }
 
 // Public: Get busyness for a single store
