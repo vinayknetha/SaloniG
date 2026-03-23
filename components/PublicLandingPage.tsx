@@ -165,10 +165,10 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, o
         const result = await response.json();
         const storeData = result.data || result || [];
 
-        // Add isOpen status to each store
-        const storesWithStatus = storeData.map((store: Store) => ({
+        // Add isOpen status: prefer operational_status from DB, fallback to time-based check
+        const storesWithStatus = storeData.map((store: any) => ({
           ...store,
-          isOpen: isStoreOpen(store)
+          isOpen: store.operationalStatus === 'open' ? true : store.operationalStatus === 'closed' ? false : isStoreOpen(store)
         }));
 
         setStores(storesWithStatus);
@@ -733,7 +733,7 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, o
                       {(() => {
                         const today = getTodayDayName();
                         const todayHours = getStoreHoursForDay(store, today);
-                        const isCurrentlyOpen = store.operatingHours ? isStoreOpenNow(store) : store.isOpen;
+                        const isCurrentlyOpen = (store as any).operationalStatus === 'open' ? true : (store as any).operationalStatus === 'closed' ? false : (store.operatingHours ? isStoreOpenNow(store) : store.isOpen);
                         // Store is only "open today" if it has valid operating hours with a time
                         const hasValidHours = (todayHours?.open || store.openingTime) ? true : false;
                         const isOpenToday = hasValidHours && (todayHours?.isOpen !== false);
