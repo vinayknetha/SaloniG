@@ -1141,17 +1141,45 @@ app.get('/api/auth/check-business-name', async (req, res) => {
     if (!name || typeof name !== 'string' || name.trim().length < 2) {
       return res.json({ available: true });
     }
+    const normalized = `LOWER(REPLACE(REPLACE(REPLACE($1, ' ', ''), '-', ''), '''', ''))`;
+    const normalizedCol = (col: string) => `LOWER(REPLACE(REPLACE(REPLACE(${col}, ' ', ''), '-', ''), '''', ''))`;
+    // Check both business_entities AND stores tables
+    const bizResult = await pool.query(
+      `SELECT business_name as name FROM business_entities WHERE ${normalizedCol('business_name')} = ${normalized} AND status != 'rejected' LIMIT 1`,
+      [name.trim()]
+    );
+    if (bizResult.rows.length > 0) {
+      return res.json({ available: false, existing: bizResult.rows[0].name });
+    }
+    const storeResult = await pool.query(
+      `SELECT store_name as name FROM stores WHERE ${normalizedCol('store_name')} = ${normalized} AND is_active = true LIMIT 1`,
+      [name.trim()]
+    );
+    res.json({ available: storeResult.rows.length === 0, existing: storeResult.rows[0]?.name || null });
+  } catch (error) {
+    console.error('Error checking business name:', error);
+    res.json({ available: true });
+  }
+});
+
+// Check store name uniqueness
+app.get('/api/auth/check-store-name', async (req, res) => {
+  try {
+    const { name } = req.query;
+    if (!name || typeof name !== 'string' || name.trim().length < 2) {
+      return res.json({ available: true });
+    }
     const result = await pool.query(
-      `SELECT business_id, business_name FROM business_entities
-       WHERE LOWER(REPLACE(REPLACE(REPLACE(business_name, ' ', ''), '-', ''), '''', ''))
+      `SELECT store_name FROM stores
+       WHERE LOWER(REPLACE(REPLACE(REPLACE(store_name, ' ', ''), '-', ''), '''', ''))
            = LOWER(REPLACE(REPLACE(REPLACE($1, ' ', ''), '-', ''), '''', ''))
-       AND status != 'rejected'
+       AND is_active = true
        LIMIT 1`,
       [name.trim()]
     );
-    res.json({ available: result.rows.length === 0, existing: result.rows[0]?.business_name || null });
+    res.json({ available: result.rows.length === 0, existing: result.rows[0]?.store_name || null });
   } catch (error) {
-    console.error('Error checking business name:', error);
+    console.error('Error checking store name:', error);
     res.json({ available: true });
   }
 });

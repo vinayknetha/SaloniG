@@ -103,6 +103,8 @@ export const TenantOnboarding: React.FC<TenantOnboardingProps> = ({ onSuccess, o
   const [validationErrors, setValidationErrors] = useState<string[]>([]);
   const [businessNameStatus, setBusinessNameStatus] = useState<'idle' | 'checking' | 'available' | 'taken'>('idle');
   const [businessNameExisting, setBusinessNameExisting] = useState<string | null>(null);
+  const [storeNameStatus, setStoreNameStatus] = useState<'idle' | 'checking' | 'available' | 'taken'>('idle');
+  const [storeNameExisting, setStoreNameExisting] = useState<string | null>(null);
 
   // Debounced business name uniqueness check
   useEffect(() => {
@@ -120,6 +122,23 @@ export const TenantOnboarding: React.FC<TenantOnboardingProps> = ({ onSuccess, o
     }, 500);
     return () => clearTimeout(timer);
   }, [formData.businessName]);
+
+  // Debounced store name uniqueness check
+  useEffect(() => {
+    const name = formData.storeName.trim();
+    if (name.length < 2) { setStoreNameStatus('idle'); return; }
+    setStoreNameStatus('checking');
+    const timer = setTimeout(() => {
+      fetch(`/api/auth/check-store-name?name=${encodeURIComponent(name)}`)
+        .then(r => r.json())
+        .then(data => {
+          setStoreNameStatus(data.available ? 'available' : 'taken');
+          setStoreNameExisting(data.existing || null);
+        })
+        .catch(() => setStoreNameStatus('idle'));
+    }, 500);
+    return () => clearTimeout(timer);
+  }, [formData.storeName]);
 
   const steps: { key: Step; label: string; icon: React.ReactNode }[] = [
     { key: 'setup', label: 'Setup', icon: <Store className="w-4 h-4" /> },
@@ -780,13 +799,53 @@ export const TenantOnboarding: React.FC<TenantOnboardingProps> = ({ onSuccess, o
 
               <div className="space-y-2">
                 <label className="text-xs font-bold uppercase tracking-widest text-slate-500 ml-1">Store Name</label>
-                <input
-                  type="text"
-                  value={formData.storeName}
-                  onChange={(e) => updateField('storeName', e.target.value)}
-                  placeholder="e.g., Main Branch"
-                  className="w-full bg-slate-800/50 border border-slate-700 focus:border-indigo-500 rounded-2xl py-3 px-4 outline-none text-white transition-all placeholder:text-slate-600"
-                />
+                <div className="relative">
+                  <input
+                    type="text"
+                    value={formData.storeName}
+                    onChange={(e) => updateField('storeName', e.target.value)}
+                    placeholder="e.g., Main Branch"
+                    className={`w-full bg-slate-800/50 border rounded-2xl py-3 px-4 pr-10 outline-none text-white transition-all placeholder:text-slate-600 ${
+                      storeNameStatus === 'taken' ? 'border-red-500 focus:border-red-500' :
+                      storeNameStatus === 'available' ? 'border-green-500 focus:border-green-500' :
+                      'border-slate-700 focus:border-indigo-500'
+                    }`}
+                  />
+                  {formData.storeName.trim().length >= 2 && (
+                    <div className="absolute inset-y-0 right-0 pr-4 flex items-center pointer-events-none">
+                      {storeNameStatus === 'checking' && <Loader2 className="h-4 w-4 text-slate-400 animate-spin" />}
+                      {storeNameStatus === 'available' && <CheckCircle className="h-4 w-4 text-green-400" />}
+                      {storeNameStatus === 'taken' && <AlertCircle className="h-4 w-4 text-red-400" />}
+                    </div>
+                  )}
+                </div>
+                {storeNameStatus === 'taken' && (() => {
+                  const base = formData.storeName.trim();
+                  const suggestions = [
+                    `${base} - Main Branch`,
+                    `${base} - ${formData.storeCity || 'City'}`,
+                    `${base} Studio`,
+                    `${base} Salon`,
+                  ];
+                  return (
+                    <div className="bg-red-500/5 border border-red-500/20 rounded-xl p-3 space-y-2">
+                      <p className="text-xs text-red-400">
+                        "{storeNameExisting}" is already registered. Try adding your area or branch:
+                      </p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {suggestions.map((s, i) => (
+                          <button key={i} type="button" onClick={() => updateField('storeName', s)}
+                            className="px-2.5 py-1 bg-slate-800 hover:bg-indigo-600 text-slate-300 hover:text-white text-[11px] rounded-lg border border-slate-700 hover:border-indigo-500 transition-colors">
+                            {s}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })()}
+                {storeNameStatus === 'available' && formData.storeName.trim().length >= 2 && (
+                  <p className="text-xs text-green-400 ml-1">Name is available!</p>
+                )}
               </div>
 
               <div className="space-y-2">
