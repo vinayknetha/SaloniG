@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, lazy, Suspense, useRef } from 'react';
 import { Store } from '../types';
-import { MapPin, Phone, Clock, Navigation, Search, ChevronRight, Scissors, Star, LogIn, Loader2, X, List, Map as MapIcon, Lightbulb, LightbulbOff, ClipboardList, Zap, Building2, ChevronDown } from 'lucide-react';
+import { MapPin, Phone, Clock, Navigation, Search, ChevronRight, Scissors, Star, LogIn, Loader2, X, List, Map as MapIcon, Lightbulb, LightbulbOff, ClipboardList, Zap, Building2, ChevronDown, Menu, Users, Calendar, CheckCircle, Quote, TrendingUp, Shield, Award, Sparkles, Heart, Mail, ExternalLink } from 'lucide-react';
 
 // Lazy load the map component to reduce initial bundle size
 const StoreMap = lazy(() => import('./StoreMap'));
@@ -128,6 +128,7 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, o
   const [expandedHours, setExpandedHours] = useState<Set<string>>(new Set());
   const [busyness, setBusyness] = useState<Record<string, any>>({});
   const [sortMode, setSortMode] = useState<'distance' | 'availability' | 'offers'>('distance');
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const megaMenuRef = useRef<HTMLDivElement>(null);
 
   // Close mega menu on outside click
@@ -290,7 +291,7 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, o
     <div className="min-h-screen bg-slate-950">
       {/* Header with Login */}
       <header className="sticky top-0 z-50 bg-slate-950/80 backdrop-blur-xl border-b border-slate-800">
-        <div className="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between">
+        <nav className="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between" aria-label="Main navigation">
           <div className="flex items-center gap-3">
             <div className="bg-indigo-600 p-2 rounded-xl">
               <Scissors className="text-white w-5 h-5" />
@@ -306,6 +307,15 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, o
               title={isDarkTheme ? 'Switch to light mode' : 'Switch to dark mode'}
             >
               {isDarkTheme ? <Lightbulb className="w-4 h-4" /> : <LightbulbOff className="w-4 h-4" />}
+            </button>
+
+            {/* Mobile Hamburger */}
+            <button
+              onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+              className="sm:hidden p-2 rounded-xl bg-slate-800 border border-slate-700 text-slate-400 hover:text-white hover:bg-slate-700 transition-all"
+              aria-label="Toggle menu"
+            >
+              {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
             </button>
 
             {/* Mega Menu Nav Tabs */}
@@ -513,9 +523,22 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, o
               <span>Login</span>
             </button>
           </div>
-        </div>
+        </nav>
+
+        {/* Mobile Menu Drawer */}
+        {mobileMenuOpen && (
+          <div className="sm:hidden border-t border-slate-800 bg-slate-950/95 backdrop-blur-xl">
+            <div className="max-w-6xl mx-auto px-4 py-4 space-y-2">
+              <button onClick={() => { setMobileMenuOpen(false); onFeatures?.(); }} className="w-full text-left px-4 py-3 rounded-xl text-slate-300 hover:bg-slate-800 hover:text-white font-medium transition-colors">Features</button>
+              <button onClick={() => { setMobileMenuOpen(false); onPricing?.(); }} className="w-full text-left px-4 py-3 rounded-xl text-slate-300 hover:bg-slate-800 hover:text-white font-medium transition-colors">Pricing</button>
+              <button onClick={() => { setMobileMenuOpen(false); onRegister(); }} className="w-full text-left px-4 py-3 rounded-xl text-slate-300 hover:bg-slate-800 hover:text-white font-medium transition-colors">Register Salon</button>
+              <button onClick={() => { setMobileMenuOpen(false); onLogin(); }} className="w-full text-left px-4 py-3 rounded-xl text-slate-300 hover:bg-slate-800 hover:text-white font-medium transition-colors flex items-center gap-2"><LogIn className="w-4 h-4" /> Login</button>
+            </div>
+          </div>
+        )}
       </header>
 
+      <main>
       {/* Hero Section */}
       <section className="relative overflow-hidden">
         {/* Background gradient */}
@@ -586,6 +609,73 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, o
         </div>
       </section>
 
+      {/* Trust Signals / Stats Bar */}
+      <section className="border-y border-slate-800 bg-slate-900/50">
+        <div className="max-w-6xl mx-auto px-4 py-8">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-6 text-center">
+            {[
+              { value: '10,000+', label: 'Appointments Booked', icon: <Calendar className="w-5 h-5 text-indigo-400" /> },
+              { value: '500+', label: 'Verified Salons', icon: <Shield className="w-5 h-5 text-emerald-400" /> },
+              { value: '4.8/5', label: 'Average Rating', icon: <Star className="w-5 h-5 text-amber-400 fill-amber-400" /> },
+              { value: '50,000+', label: 'Happy Clients', icon: <Heart className="w-5 h-5 text-rose-400" /> },
+            ].map(stat => (
+              <div key={stat.label} className="flex flex-col items-center gap-2">
+                {stat.icon}
+                <span className="text-2xl sm:text-3xl font-black text-white">{stat.value}</span>
+                <span className="text-xs sm:text-sm text-slate-400 font-medium">{stat.label}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* How It Works */}
+      <section className="max-w-6xl mx-auto px-4 py-12 sm:py-16">
+        <div className="text-center mb-10">
+          <h2 className="text-2xl sm:text-3xl font-black text-white mb-3">How It Works</h2>
+          <p className="text-slate-400 max-w-lg mx-auto">Book your perfect salon appointment in three simple steps</p>
+        </div>
+        <div className="grid sm:grid-cols-3 gap-6 sm:gap-8">
+          {[
+            { step: '1', title: 'Search & Discover', desc: 'Find top-rated salons near you with real-time availability and reviews.', icon: <Search className="w-6 h-6 text-indigo-400" />, color: 'indigo' },
+            { step: '2', title: 'Book Instantly', desc: 'Choose your service, pick a time slot, and confirm your appointment in seconds.', icon: <Calendar className="w-6 h-6 text-emerald-400" />, color: 'emerald' },
+            { step: '3', title: 'Visit & Enjoy', desc: 'Show up at your scheduled time. No waiting, no hassle, just great service.', icon: <CheckCircle className="w-6 h-6 text-amber-400" />, color: 'amber' },
+          ].map(item => (
+            <div key={item.step} className="relative bg-slate-900 border border-slate-800 rounded-2xl p-6 text-center hover:border-slate-700 transition-colors">
+              <div className={`w-12 h-12 rounded-xl bg-${item.color}-500/10 border border-${item.color}-500/20 flex items-center justify-center mx-auto mb-4`}>
+                {item.icon}
+              </div>
+              <div className="absolute -top-3 left-1/2 -translate-x-1/2 bg-indigo-600 text-white text-xs font-bold w-6 h-6 rounded-full flex items-center justify-center">{item.step}</div>
+              <h3 className="text-lg font-bold text-white mb-2">{item.title}</h3>
+              <p className="text-sm text-slate-400">{item.desc}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* Popular Services */}
+      <section className="max-w-6xl mx-auto px-4 pb-12">
+        <div className="text-center mb-8">
+          <h2 className="text-2xl sm:text-3xl font-black text-white mb-3">Popular Services</h2>
+          <p className="text-slate-400">Quick-book the most popular grooming services</p>
+        </div>
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+          {[
+            { name: 'Haircut', icon: '✂️' },
+            { name: 'Beard Trim', icon: '🧔' },
+            { name: 'Facial', icon: '✨' },
+            { name: 'Hair Color', icon: '🎨' },
+            { name: 'Massage', icon: '💆' },
+            { name: 'Manicure', icon: '💅' },
+          ].map(svc => (
+            <button key={svc.name} className="bg-slate-900 border border-slate-800 rounded-xl p-4 text-center hover:border-indigo-500/50 hover:bg-slate-800/50 transition-all group">
+              <span className="text-2xl block mb-2">{svc.icon}</span>
+              <span className="text-sm font-bold text-slate-300 group-hover:text-white transition-colors">{svc.name}</span>
+            </button>
+          ))}
+        </div>
+      </section>
+
       {/* Store List Section */}
       <section className="max-w-6xl mx-auto px-4 py-8 pb-20">
         {/* Section Header */}
@@ -646,11 +736,29 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, o
           </div>
         </div>
 
-        {/* Loading State */}
+        {/* Loading State - Skeleton Cards */}
         {loading ? (
-          <div className="flex flex-col items-center justify-center py-20">
-            <Loader2 className="w-10 h-10 text-indigo-500 animate-spin mb-4" />
-            <p className="text-slate-400">Loading salons...</p>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {[1, 2, 3, 4, 5, 6].map(i => (
+              <div key={i} className="bg-slate-900 border border-slate-800 rounded-2xl p-5 animate-pulse">
+                <div className="flex justify-between mb-3">
+                  <div className="flex-1">
+                    <div className="h-5 bg-slate-800 rounded-lg w-3/4 mb-2" />
+                    <div className="h-3 bg-slate-800 rounded-lg w-full" />
+                  </div>
+                  <div className="ml-3 w-12">
+                    <div className="h-3 bg-slate-800 rounded w-full mb-1" />
+                    <div className="h-5 bg-slate-800 rounded w-full" />
+                  </div>
+                </div>
+                <div className="h-3 bg-slate-800 rounded-lg w-1/2 mb-4" />
+                <div className="h-16 bg-slate-800/60 rounded-xl mb-4" />
+                <div className="flex gap-3">
+                  <div className="h-10 bg-slate-800 rounded-xl flex-1" />
+                  <div className="h-10 bg-slate-800 rounded-xl flex-[2]" />
+                </div>
+              </div>
+            ))}
           </div>
         ) : filteredStores.length === 0 ? (
           <div className="text-center py-20">
@@ -701,17 +809,28 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, o
                       </p>
                     </div>
 
-                    {/* Distance Badge */}
-                    {store._dist !== undefined && (
-                      <div className="bg-slate-800 px-2.5 py-1 rounded-lg border border-slate-700 ml-3 shrink-0">
-                        <p className="text-[10px] uppercase font-bold text-slate-500 text-center">Dist</p>
-                        <p className="text-sm font-mono font-bold text-white text-center">
-                          {store._dist < 1
-                            ? `${(store._dist * 1000).toFixed(0)}m`
-                            : `${store._dist.toFixed(1)}km`}
-                        </p>
+                    <div className="flex flex-col items-end gap-1.5 ml-3 shrink-0">
+                      {/* Star Rating */}
+                      <div className="flex items-center gap-1">
+                        <div className="flex">
+                          {[1, 2, 3, 4, 5].map(s => (
+                            <Star key={s} className={`w-3 h-3 ${s <= Math.round((store as any).rating || 4.5) ? 'text-amber-400 fill-amber-400' : 'text-slate-600'}`} />
+                          ))}
+                        </div>
+                        <span className="text-[10px] font-bold text-slate-400">{(store as any).rating || '4.5'}</span>
                       </div>
-                    )}
+
+                      {/* Distance Badge */}
+                      {store._dist !== undefined && (
+                        <div className="bg-slate-800 px-2.5 py-1 rounded-lg border border-slate-700">
+                          <p className="text-sm font-mono font-bold text-white text-center">
+                            {store._dist < 1
+                              ? `${(store._dist * 1000).toFixed(0)}m`
+                              : `${store._dist.toFixed(1)}km`}
+                          </p>
+                        </div>
+                      )}
+                    </div>
                   </div>
 
                   {/* Store Info */}
@@ -883,16 +1002,139 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, o
         )}
       </section>
 
-      {/* Footer */}
-      <footer className="border-t border-slate-800 bg-slate-900/50">
-        <div className="max-w-6xl mx-auto px-4 py-8">
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
-            <div className="flex items-center gap-2">
-              <Scissors className="w-5 h-5 text-indigo-500" />
-              <span className="font-bold text-white">SalonMate</span>
+      {/* Testimonials */}
+      <section className="max-w-6xl mx-auto px-4 py-12 sm:py-16">
+        <div className="text-center mb-10">
+          <h2 className="text-2xl sm:text-3xl font-black text-white mb-3">What Our Clients Say</h2>
+          <p className="text-slate-400">Trusted by thousands of happy customers</p>
+        </div>
+        <div className="grid sm:grid-cols-3 gap-6">
+          {[
+            { name: 'Priya S.', text: 'SalonMate made finding a great salon so easy! I booked in seconds and the experience was flawless.', rating: 5 },
+            { name: 'Rahul M.', text: 'Love the real-time availability feature. No more calling to check if my barber is free. Absolute game-changer!', rating: 5 },
+            { name: 'Ananya K.', text: 'Found an amazing spa near me that I never knew existed. The reviews helped me pick the perfect one.', rating: 4 },
+          ].map(t => (
+            <div key={t.name} className="bg-slate-900 border border-slate-800 rounded-2xl p-6 hover:border-slate-700 transition-colors">
+              <Quote className="w-8 h-8 text-indigo-500/30 mb-3" />
+              <p className="text-slate-300 text-sm mb-4 leading-relaxed">{t.text}</p>
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <div className="w-8 h-8 rounded-full bg-indigo-600/20 border border-indigo-500/30 flex items-center justify-center text-indigo-400 text-xs font-bold">{t.name.charAt(0)}</div>
+                  <span className="text-sm font-bold text-white">{t.name}</span>
+                </div>
+                <div className="flex">
+                  {[1, 2, 3, 4, 5].map(s => (
+                    <Star key={s} className={`w-3 h-3 ${s <= t.rating ? 'text-amber-400 fill-amber-400' : 'text-slate-600'}`} />
+                  ))}
+                </div>
+              </div>
             </div>
-            <p className="text-slate-500 text-sm text-center sm:text-right">
-              Powered by SalonMate. Find your perfect salon experience.
+          ))}
+        </div>
+      </section>
+
+      {/* Salon Owner CTA */}
+      <section className="max-w-6xl mx-auto px-4 pb-12 sm:pb-16">
+        <div className="relative bg-gradient-to-br from-indigo-600 to-purple-700 rounded-3xl p-8 sm:p-12 overflow-hidden">
+          <div className="absolute inset-0 opacity-10" style={{ backgroundImage: 'radial-gradient(circle at 1px 1px, white 1px, transparent 0)', backgroundSize: '24px 24px' }} />
+          <div className="relative flex flex-col lg:flex-row items-center gap-8">
+            <div className="flex-1 text-center lg:text-left">
+              <h2 className="text-2xl sm:text-3xl font-black text-white mb-3">Own a Salon? Grow with SalonMate</h2>
+              <p className="text-indigo-100/80 mb-6 max-w-lg">Join hundreds of salon owners who have boosted their bookings by up to 40%. Get online booking, client management, marketing tools, and more — all in one platform.</p>
+              <div className="flex flex-wrap gap-3 justify-center lg:justify-start mb-6">
+                {['Free 14-day trial', 'No credit card required', 'Cancel anytime'].map(item => (
+                  <span key={item} className="inline-flex items-center gap-1.5 text-sm text-white/90 font-medium">
+                    <CheckCircle className="w-4 h-4 text-emerald-300" />
+                    {item}
+                  </span>
+                ))}
+              </div>
+              <button onClick={onRegister} className="bg-white text-indigo-700 font-bold px-6 py-3 rounded-xl hover:bg-indigo-50 transition-colors shadow-lg">
+                Register Your Salon
+              </button>
+            </div>
+            <div className="grid grid-cols-2 gap-4 shrink-0">
+              {[
+                { value: '40%', label: 'More Bookings', icon: <TrendingUp className="w-5 h-5 text-emerald-300" /> },
+                { value: '2hrs', label: 'Saved Daily', icon: <Clock className="w-5 h-5 text-amber-300" /> },
+                { value: '95%', label: 'Client Retention', icon: <Users className="w-5 h-5 text-indigo-200" /> },
+                { value: '5 min', label: 'Setup Time', icon: <Zap className="w-5 h-5 text-yellow-300" /> },
+              ].map(stat => (
+                <div key={stat.label} className="bg-white/10 backdrop-blur rounded-xl p-4 text-center border border-white/10">
+                  <div className="flex justify-center mb-1">{stat.icon}</div>
+                  <div className="text-xl font-black text-white">{stat.value}</div>
+                  <div className="text-[11px] text-indigo-200 font-medium">{stat.label}</div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      </main>
+
+      {/* Footer */}
+      <footer className="border-t border-slate-800 bg-slate-900/80">
+        <div className="max-w-6xl mx-auto px-4 py-12">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-8 mb-8">
+            {/* Brand */}
+            <div className="col-span-2 sm:col-span-1">
+              <div className="flex items-center gap-2 mb-3">
+                <div className="bg-indigo-600 p-1.5 rounded-lg">
+                  <Scissors className="w-4 h-4 text-white" />
+                </div>
+                <span className="font-black text-white">SalonMate</span>
+              </div>
+              <p className="text-slate-500 text-sm mb-4">The smarter way to discover and book salon appointments.</p>
+              <div className="flex gap-3">
+                {['Twitter', 'Instagram', 'Facebook'].map(social => (
+                  <a key={social} href="#" className="w-8 h-8 rounded-lg bg-slate-800 border border-slate-700 flex items-center justify-center text-slate-400 hover:text-white hover:bg-slate-700 transition-colors text-xs font-bold">
+                    {social.charAt(0)}
+                  </a>
+                ))}
+              </div>
+            </div>
+
+            {/* Product */}
+            <div>
+              <h4 className="text-sm font-bold text-white mb-3">Product</h4>
+              <div className="space-y-2">
+                {[
+                  { label: 'Features', action: onFeatures },
+                  { label: 'Pricing', action: onPricing },
+                  { label: 'For Salons', action: onRegister },
+                ].map(link => (
+                  <button key={link.label} onClick={() => link.action?.()} className="block text-sm text-slate-400 hover:text-white transition-colors">{link.label}</button>
+                ))}
+              </div>
+            </div>
+
+            {/* Support */}
+            <div>
+              <h4 className="text-sm font-bold text-white mb-3">Support</h4>
+              <div className="space-y-2">
+                {['Help Center', 'Contact Us', 'FAQs'].map(link => (
+                  <span key={link} className="block text-sm text-slate-400 hover:text-white transition-colors cursor-pointer">{link}</span>
+                ))}
+              </div>
+            </div>
+
+            {/* Legal */}
+            <div>
+              <h4 className="text-sm font-bold text-white mb-3">Legal</h4>
+              <div className="space-y-2">
+                {['Privacy Policy', 'Terms of Service', 'Cookie Policy'].map(link => (
+                  <span key={link} className="block text-sm text-slate-400 hover:text-white transition-colors cursor-pointer">{link}</span>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* Bottom bar */}
+          <div className="border-t border-slate-800 pt-6 flex flex-col sm:flex-row items-center justify-between gap-3">
+            <p className="text-slate-500 text-sm">&copy; {new Date().getFullYear()} SalonMate. All rights reserved.</p>
+            <p className="text-slate-600 text-xs flex items-center gap-1">
+              Made with <Heart className="w-3 h-3 text-rose-500 fill-rose-500" /> in India
             </p>
           </div>
         </div>
