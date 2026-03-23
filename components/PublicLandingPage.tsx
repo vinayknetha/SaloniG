@@ -761,33 +761,31 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, o
                             {/* Header row — clickable to expand weekly hours */}
                             <button
                               onClick={() => setExpandedHours(prev => { const next = new Set(prev); if (next.has(store.id)) next.delete(store.id); else next.add(store.id); return next; })}
-                              className="w-full p-3 flex items-center justify-between hover:bg-slate-800/80 transition-colors"
+                              className="w-full px-3 py-2.5 flex items-center gap-1.5 hover:bg-slate-800/80 transition-colors"
                             >
-                              <div className="flex items-center gap-2">
-                                <Clock className="w-4 h-4 text-indigo-400" />
-                                <span className="text-white font-medium text-sm">{today.charAt(0).toUpperCase() + today.slice(1)}</span>
-                                {isOpenToday && (
-                                  <span className="text-xs text-slate-400">
-                                    {formatTime(todayHours?.open || store.openingTime)} – {formatTime(todayHours?.close || store.closingTime)}
-                                  </span>
-                                )}
-                              </div>
-                              <div className="flex items-center gap-2">
+                              <Clock className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
+                              <span className="text-[11px] text-white font-semibold whitespace-nowrap">{DAY_LABELS[today]}</span>
+                              {isOpenToday && (
+                                <span className="text-[11px] text-slate-400 whitespace-nowrap">
+                                  {formatTime(todayHours?.open || store.openingTime)} – {formatTime(todayHours?.close || store.closingTime)}
+                                </span>
+                              )}
+                              <div className="flex items-center gap-1.5 ml-auto shrink-0">
                                 {isOpenToday ? (
                                   isCurrentlyOpen ? (
-                                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-green-500/15 text-green-400 border border-green-500/25 flex items-center gap-1">
+                                    <span className="px-2 py-0.5 rounded-full text-[9px] font-bold bg-green-500/15 text-green-400 border border-green-500/25 flex items-center gap-1 whitespace-nowrap">
                                       <span className="w-1.5 h-1.5 bg-green-400 rounded-full animate-pulse" />
                                       Open
                                     </span>
                                   ) : (
-                                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-400 border border-amber-500/25">
+                                    <span className="px-2 py-0.5 rounded-full text-[9px] font-bold bg-amber-500/15 text-amber-400 border border-amber-500/25 whitespace-nowrap">
                                       Opens {formatTime(todayHours?.open || store.openingTime)}
                                     </span>
                                   )
                                 ) : (
-                                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-red-500/10 text-red-400 border border-red-500/20">Closed</span>
+                                  <span className="px-2 py-0.5 rounded-full text-[9px] font-bold bg-red-500/10 text-red-400 border border-red-500/20 whitespace-nowrap">Closed</span>
                                 )}
-                                <ChevronDown className={`w-3.5 h-3.5 text-slate-500 transition-transform ${isExpanded ? 'rotate-180' : ''}`} />
+                                <ChevronDown className={`w-3 h-3 text-slate-500 transition-transform ${isExpanded ? 'rotate-180' : ''}`} />
                               </div>
                             </button>
 
