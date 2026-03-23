@@ -101,6 +101,25 @@ export const TenantOnboarding: React.FC<TenantOnboardingProps> = ({ onSuccess, o
   const [isSuccess, setIsSuccess] = useState(false);
   const [error, setError] = useState('');
   const [validationErrors, setValidationErrors] = useState<string[]>([]);
+  const [businessNameStatus, setBusinessNameStatus] = useState<'idle' | 'checking' | 'available' | 'taken'>('idle');
+  const [businessNameExisting, setBusinessNameExisting] = useState<string | null>(null);
+
+  // Debounced business name uniqueness check
+  useEffect(() => {
+    const name = formData.businessName.trim();
+    if (name.length < 2) { setBusinessNameStatus('idle'); return; }
+    setBusinessNameStatus('checking');
+    const timer = setTimeout(() => {
+      fetch(`/api/auth/check-business-name?name=${encodeURIComponent(name)}`)
+        .then(r => r.json())
+        .then(data => {
+          setBusinessNameStatus(data.available ? 'available' : 'taken');
+          setBusinessNameExisting(data.existing || null);
+        })
+        .catch(() => setBusinessNameStatus('idle'));
+    }, 500);
+    return () => clearTimeout(timer);
+  }, [formData.businessName]);
 
   const steps: { key: Step; label: string; icon: React.ReactNode }[] = [
     { key: 'setup', label: 'Setup', icon: <Store className="w-4 h-4" /> },
@@ -151,6 +170,14 @@ export const TenantOnboarding: React.FC<TenantOnboardingProps> = ({ onSuccess, o
     }
     if (formData.businessName.length < 2) {
       setError('Business name must be at least 2 characters');
+      return false;
+    }
+    if (businessNameStatus === 'taken') {
+      setError(`Business name "${businessNameExisting}" is already registered. Please choose a different name.`);
+      return false;
+    }
+    if (businessNameStatus === 'checking') {
+      setError('Please wait, checking business name availability...');
       return false;
     }
     return true;
@@ -549,9 +576,28 @@ export const TenantOnboarding: React.FC<TenantOnboardingProps> = ({ onSuccess, o
                     value={formData.businessName}
                     onChange={(e) => updateField('businessName', e.target.value)}
                     placeholder="e.g., Urban Cuts Salon"
-                    className="w-full bg-slate-800/50 border border-slate-700 focus:border-indigo-500 rounded-2xl py-4 pl-12 pr-4 outline-none text-white transition-all placeholder:text-slate-600"
+                    className={`w-full bg-slate-800/50 border rounded-2xl py-4 pl-12 pr-10 outline-none text-white transition-all placeholder:text-slate-600 ${
+                      businessNameStatus === 'taken' ? 'border-red-500 focus:border-red-500' :
+                      businessNameStatus === 'available' ? 'border-green-500 focus:border-green-500' :
+                      'border-slate-700 focus:border-indigo-500'
+                    }`}
                   />
+                  {formData.businessName.trim().length >= 2 && (
+                    <div className="absolute inset-y-0 right-0 pr-4 flex items-center pointer-events-none">
+                      {businessNameStatus === 'checking' && <Loader2 className="h-4 w-4 text-slate-400 animate-spin" />}
+                      {businessNameStatus === 'available' && <CheckCircle className="h-4 w-4 text-green-400" />}
+                      {businessNameStatus === 'taken' && <AlertCircle className="h-4 w-4 text-red-400" />}
+                    </div>
+                  )}
                 </div>
+                {businessNameStatus === 'taken' && (
+                  <p className="text-xs text-red-400 ml-1">
+                    "{businessNameExisting}" is already registered. Please choose a different name.
+                  </p>
+                )}
+                {businessNameStatus === 'available' && formData.businessName.trim().length >= 2 && (
+                  <p className="text-xs text-green-400 ml-1">Name is available!</p>
+                )}
               </div>
 
               <div className="space-y-2">

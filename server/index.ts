@@ -1134,6 +1134,28 @@ app.post('/api/auth/login', writeLimiter, validate(loginSchema), async (req, res
 });
 
 // Register endpoint - self-service business owner signup
+// Check business name uniqueness (normalized: stripped spaces, lowercase)
+app.get('/api/auth/check-business-name', async (req, res) => {
+  try {
+    const { name } = req.query;
+    if (!name || typeof name !== 'string' || name.trim().length < 2) {
+      return res.json({ available: true });
+    }
+    const result = await pool.query(
+      `SELECT business_id, business_name FROM business_entities
+       WHERE LOWER(REPLACE(REPLACE(REPLACE(business_name, ' ', ''), '-', ''), '''', ''))
+           = LOWER(REPLACE(REPLACE(REPLACE($1, ' ', ''), '-', ''), '''', ''))
+       AND status != 'rejected'
+       LIMIT 1`,
+      [name.trim()]
+    );
+    res.json({ available: result.rows.length === 0, existing: result.rows[0]?.business_name || null });
+  } catch (error) {
+    console.error('Error checking business name:', error);
+    res.json({ available: true });
+  }
+});
+
 app.post('/api/auth/register', writeLimiter, validate(registerSchema), async (req, res) => {
   try {
     const result = await authService.registerBusinessOwner({
