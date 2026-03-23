@@ -129,6 +129,9 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, o
   const [busyness, setBusyness] = useState<Record<string, any>>({});
   const [sortMode, setSortMode] = useState<'distance' | 'availability' | 'offers'>('distance');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [userCity, setUserCity] = useState<string | null>(null);
+  const [userPincode, setUserPincode] = useState<string | null>(null);
+  const [hasNearbySalons, setHasNearbySalons] = useState(true);
   const megaMenuRef = useRef<HTMLDivElement>(null);
 
   // Close mega menu on outside click
@@ -237,11 +240,24 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, o
     if (navigator.geolocation) {
       navigator.geolocation.getCurrentPosition(
         (position) => {
-          setUserLocation({
-            lat: position.coords.latitude,
-            lng: position.coords.longitude
-          });
+          const lat = position.coords.latitude;
+          const lng = position.coords.longitude;
+          setUserLocation({ lat, lng });
           setLocationLoading(false);
+
+          // Reverse geocode to get city and pincode
+          fetch(`https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&format=json&addressdetails=1`, {
+            headers: { 'Accept-Language': 'en' }
+          })
+            .then(r => r.json())
+            .then(data => {
+              const addr = data.address || {};
+              const city = addr.city || addr.town || addr.village || addr.suburb || addr.county || null;
+              const pincode = addr.postcode || null;
+              if (city) setUserCity(city);
+              if (pincode) setUserPincode(pincode);
+            })
+            .catch(() => {}); // Silently fail — city display is optional
         },
         (error) => {
           console.error('Location error:', error);
@@ -282,6 +298,10 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, o
         return a._dist - b._dist;
       });
       setStores(storesWithDistance);
+
+      // Check if any store is within 50km
+      const nearby = storesWithDistance.some(s => s._dist !== undefined && s._dist < 50);
+      setHasNearbySalons(nearby);
     }
   }, [userLocation, stores.length]);
 
@@ -617,23 +637,35 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, o
             </div>
 
             {/* Location Status */}
-            <div className="mt-4 flex items-center justify-center gap-2 text-sm">
-              {locationLoading ? (
-                <>
-                  <Loader2 className="w-4 h-4 text-indigo-400 animate-spin" />
-                  <span className="text-slate-400">Detecting your location...</span>
-                </>
-              ) : userLocation ? (
-                <>
-                  <Navigation className="w-4 h-4 text-green-400" />
-                  <span className="text-green-400">Showing salons near you</span>
-                </>
-              ) : locationError ? (
-                <>
-                  <MapPin className="w-4 h-4 text-amber-400" />
-                  <span className="text-amber-400">{locationError}</span>
-                </>
-              ) : null}
+            <div className="mt-4 flex flex-col items-center gap-1 text-sm">
+              <div className="flex items-center gap-2">
+                {locationLoading ? (
+                  <>
+                    <Loader2 className="w-4 h-4 text-indigo-400 animate-spin" />
+                    <span className={t.textMuted}>Detecting your location...</span>
+                  </>
+                ) : userLocation ? (
+                  <>
+                    <Navigation className="w-4 h-4 text-green-400" />
+                    <span className="text-green-400">
+                      {hasNearbySalons
+                        ? `Showing salons near ${userCity || 'you'}${userPincode ? ` (${userPincode})` : ''}`
+                        : `No salons found near ${userCity || 'your location'}${userPincode ? ` (${userPincode})` : ''}`
+                      }
+                    </span>
+                  </>
+                ) : locationError ? (
+                  <>
+                    <MapPin className="w-4 h-4 text-amber-400" />
+                    <span className="text-amber-400">{locationError}</span>
+                  </>
+                ) : null}
+              </div>
+              {userLocation && !hasNearbySalons && stores.length > 0 && (
+                <span className={`text-xs ${t.textMuted}`}>
+                  Showing all available salons instead
+                </span>
+              )}
             </div>
           </div>
         </div>
@@ -712,7 +744,7 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, o
         <div className="flex items-center justify-between mb-6">
           <div>
             <h2 className={`text-2xl font-bold ${t.textPrimary}`}>
-              {searchQuery ? 'Search Results' : 'Nearby Salons'}
+              {searchQuery ? 'Search Results' : hasNearbySalons && userCity ? `Salons in ${userCity}` : hasNearbySalons ? 'Nearby Salons' : 'All Salons'}
             </h2>
             <p className="text-slate-500 text-sm mt-1">
               {filteredStores.length} salon{filteredStores.length !== 1 ? 's' : ''} found
