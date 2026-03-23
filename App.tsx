@@ -657,7 +657,15 @@ const App: React.FC = () => {
         const cashRequests = requestsRes.ok ? await requestsRes.json() : [];
         const rawOps = opsRes.ok ? await opsRes.json() : [];
         // performedBy now comes from API (user display_name)
-        const cashOps = rawOps.map((op: any) => ({ ...op, performedBy: op.performedBy || op.recordedBy }));
+        const cashOps = rawOps.map((op: any) => {
+          // Use dateStr for timezone-safe local date parsing
+          let date = op.date;
+          if (op.dateStr) {
+            const [y, m, d] = op.dateStr.split('-').map(Number);
+            date = new Date(y, m - 1, d, 12, 0, 0).getTime(); // noon local time
+          }
+          return { ...op, date, performedBy: op.performedBy || op.recordedBy };
+        });
         setBarber(prev => ({ ...prev, cashRequests, cashOps }));
       } catch (error) {
         console.error('Failed to fetch cash data:', error);

@@ -9899,7 +9899,9 @@ app.get('/api/cash-ops', async (req, res) => {
     res.json(result.rows.map(row => ({
       ...row,
       amount: parseFloat(row.amount),
-      date: new Date(row.date).getTime() // Convert DATE to timestamp
+      // Return ISO date string for timezone-safe client parsing
+      dateStr: row.date instanceof Date ? row.date.toISOString().split('T')[0] : String(row.date).split('T')[0],
+      date: new Date(row.date).getTime(),
     })));
   } catch (error) {
     console.error('Error fetching cash ops:', error);
