@@ -7054,7 +7054,10 @@ app.put('/api/stores/:storeId/manager', writeLimiter, async (req, res) => {
 
     // Bump session version + fix pending cash requests role
     await bumpSessionVersion(userId);
-    await pool.query("UPDATE cash_requests SET requester_role = 'Manager' WHERE requester_id = $1 AND UPPER(status) = 'PENDING'", [result.rows[0].staffId || staffId]);
+    const promotedStaff = await pool.query('SELECT staff_id FROM staff WHERE user_id = $1 LIMIT 1', [userId]);
+    if (promotedStaff.rows[0]) {
+      await pool.query("UPDATE cash_requests SET requester_role = 'Manager' WHERE requester_id = $1 AND UPPER(status) = 'PENDING'", [promotedStaff.rows[0].staff_id]);
+    }
 
     sendSuccess(res, { ...result.rows[0], managers }, 'Manager assigned successfully');
   } catch (error) {
