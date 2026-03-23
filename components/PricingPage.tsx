@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Scissors, ArrowLeft, Check, X, ChevronDown, ChevronUp, Plus, Loader2 } from 'lucide-react';
+import { Scissors, ArrowLeft, Check, ChevronDown, ChevronUp, Plus, Loader2 } from 'lucide-react';
 
 interface PricingPageProps {
   onBack: () => void;
@@ -16,15 +16,6 @@ interface PlanData {
   features: string[];
   isHighlighted: boolean;
   sortOrder: number;
-}
-
-interface ComparisonRow {
-  id: string;
-  category: string;
-  featureName: string;
-  starterValue: string;
-  professionalValue: string;
-  enterpriseValue: string;
 }
 
 interface AddonData {
@@ -63,13 +54,11 @@ const formatPrice = (price: number) => {
 
 export const PricingPage: React.FC<PricingPageProps> = ({ onBack, onRegister }) => {
   const [isAnnual, setIsAnnual] = useState(false);
-  const [expandedCategories, setExpandedCategories] = useState<Set<string>>(new Set());
   const [expandedFaq, setExpandedFaq] = useState<Set<number>>(new Set());
   const [loading, setLoading] = useState(true);
 
   // Dynamic data from API
   const [plans, setPlans] = useState<PlanData[]>(defaultPlans);
-  const [comparison, setComparison] = useState<ComparisonRow[]>([]);
   const [addons, setAddons] = useState<AddonData[]>([]);
   const [faqs, setFaqs] = useState<FaqData[]>(defaultFaqs);
   const [settings, setSettings] = useState<Record<string, any>>({});
@@ -81,7 +70,6 @@ export const PricingPage: React.FC<PricingPageProps> = ({ onBack, onRegister }) 
         if (res.ok) {
           const data = await res.json();
           if (data.plans?.length) setPlans(data.plans);
-          if (data.comparison?.length) setComparison(data.comparison);
           if (data.addons?.length) setAddons(data.addons);
           if (data.faqs?.length) setFaqs(data.faqs);
           if (data.settings) setSettings(data.settings);
@@ -101,15 +89,6 @@ export const PricingPage: React.FC<PricingPageProps> = ({ onBack, onRegister }) 
   const ctaTitle = settings.pricing_cta_title ? String(settings.pricing_cta_title).replace(/^"|"$/g, '') : 'Start Your Free Trial';
   const ctaSubtitle = settings.pricing_cta_subtitle ? String(settings.pricing_cta_subtitle).replace(/^"|"$/g, '') : '14 days free. No credit card required. Cancel anytime.';
 
-  const toggleCategory = (cat: string) => {
-    setExpandedCategories(prev => {
-      const next = new Set(prev);
-      if (next.has(cat)) next.delete(cat);
-      else next.add(cat);
-      return next;
-    });
-  };
-
   const toggleFaq = (idx: number) => {
     setExpandedFaq(prev => {
       const next = new Set(prev);
@@ -124,18 +103,6 @@ export const PricingPage: React.FC<PricingPageProps> = ({ onBack, onRegister }) 
     return monthly;
   };
 
-  const renderCellValue = (value: string) => {
-    if (value === 'true') return <Check className="w-5 h-5 text-emerald-400 mx-auto" />;
-    if (value === 'false') return <X className="w-5 h-5 text-slate-600 mx-auto" />;
-    return <span className="text-slate-300 text-sm">{value}</span>;
-  };
-
-  // Group comparison by category
-  const comparisonCategories = comparison.reduce<Record<string, ComparisonRow[]>>((acc, row) => {
-    if (!acc[row.category]) acc[row.category] = [];
-    acc[row.category].push(row);
-    return acc;
-  }, {});
 
   if (loading) {
     return (
@@ -244,56 +211,7 @@ export const PricingPage: React.FC<PricingPageProps> = ({ onBack, onRegister }) 
         </div>
       </section>
 
-      {/* Feature Comparison Table */}
-      {Object.keys(comparisonCategories).length > 0 && (
-        <section className="max-w-6xl mx-auto px-4 pb-20">
-          <h2 className="text-3xl font-black text-white text-center mb-10">Compare Plans</h2>
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden">
-            {/* Table Header */}
-            <div className="grid grid-cols-4 gap-4 px-6 py-4 border-b border-slate-800 bg-slate-900/80">
-              <div className="text-slate-500 text-sm font-semibold">Feature</div>
-              <div className="text-center text-slate-400 text-sm font-semibold">{plans[0]?.name || 'Starter'}</div>
-              <div className="text-center text-indigo-400 text-sm font-semibold">{plans[1]?.name || 'Professional'}</div>
-              <div className="text-center text-slate-400 text-sm font-semibold">{plans[2]?.name || 'Enterprise'}</div>
-            </div>
-
-            {Object.entries(comparisonCategories).map(([category, rows]) => (
-              <div key={category}>
-                <button
-                  onClick={() => toggleCategory(category)}
-                  className="w-full grid grid-cols-4 gap-4 px-6 py-3 bg-slate-800/50 hover:bg-slate-800/80 transition-colors border-b border-slate-800"
-                >
-                  <div className="flex items-center gap-2 text-white font-semibold text-sm">
-                    {expandedCategories.has(category) ? (
-                      <ChevronUp className="w-4 h-4 text-slate-500" />
-                    ) : (
-                      <ChevronDown className="w-4 h-4 text-slate-500" />
-                    )}
-                    {category}
-                  </div>
-                  <div />
-                  <div />
-                  <div />
-                </button>
-                {expandedCategories.has(category) &&
-                  rows.map((row, idx) => (
-                    <div
-                      key={row.id}
-                      className={`grid grid-cols-4 gap-4 px-6 py-3 border-b border-slate-800/50 ${
-                        idx % 2 === 0 ? 'bg-slate-900/30' : 'bg-slate-900/60'
-                      }`}
-                    >
-                      <div className="text-slate-400 text-sm pl-6">{row.featureName}</div>
-                      <div className="text-center">{renderCellValue(row.starterValue)}</div>
-                      <div className="text-center">{renderCellValue(row.professionalValue)}</div>
-                      <div className="text-center">{renderCellValue(row.enterpriseValue)}</div>
-                    </div>
-                  ))}
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
+      {/* Compare Plans section removed - features are shown per plan card */}
 
       {/* Add-ons */}
       {addons.length > 0 && (
