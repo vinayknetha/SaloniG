@@ -4783,10 +4783,18 @@ app.put('/api/billing/:id', writeLimiter, async (req, res) => {
         `SELECT MAX(sdo.operation_date) as last_date FROM store_daily_operations sdo JOIN stores s ON s.store_id = sdo.store_id
          WHERE s.business_id = $1`, [businessId]
       );
-      allowedDate = lastSession.rows[0]?.last_date ? new Date(lastSession.rows[0].last_date).toISOString().split('T')[0] : todayBiz;
+      if (lastSession.rows[0]?.last_date) {
+        const ld = new Date(lastSession.rows[0].last_date);
+        allowedDate = `${ld.getUTCFullYear()}-${String(ld.getUTCMonth() + 1).padStart(2, '0')}-${String(ld.getUTCDate()).padStart(2, '0')}`;
+      } else {
+        allowedDate = todayBiz;
+      }
     }
 
-    const billDate = bill.business_date instanceof Date ? bill.business_date.toISOString().split('T')[0] : String(bill.business_date).split('T')[0];
+    // Use UTC-safe date extraction: node-pg returns DATE columns as JS Date at midnight UTC,
+    // but IST dates get shifted to previous day's 18:30 UTC. Use getUTC* methods to avoid this.
+    const bd = bill.business_date instanceof Date ? bill.business_date : new Date(bill.business_date);
+    const billDate = `${bd.getUTCFullYear()}-${String(bd.getUTCMonth() + 1).padStart(2, '0')}-${String(bd.getUTCDate()).padStart(2, '0')}`;
     if (billDate !== allowedDate) {
       return sendBadRequest(res, `Cannot edit past bills. This bill is from ${billDate}, editable date is ${allowedDate}.`);
     }
@@ -4862,9 +4870,13 @@ app.post('/api/billing/:id/void', writeLimiter, async (req, res) => {
     let allowedVoidDate = todayBiz;
     if (todaySess.rows.length === 0) {
       const lastSess = await pool.query(`SELECT MAX(sdo.operation_date) as d FROM store_daily_operations sdo JOIN stores s ON s.store_id = sdo.store_id WHERE s.business_id = $1`, [businessId]);
-      allowedVoidDate = lastSess.rows[0]?.d ? new Date(lastSess.rows[0].d).toISOString().split('T')[0] : todayBiz;
+      if (lastSess.rows[0]?.d) {
+        const ld = new Date(lastSess.rows[0].d);
+        allowedVoidDate = `${ld.getUTCFullYear()}-${String(ld.getUTCMonth() + 1).padStart(2, '0')}-${String(ld.getUTCDate()).padStart(2, '0')}`;
+      }
     }
-    const billDate = current.rows[0].business_date instanceof Date ? current.rows[0].business_date.toISOString().split('T')[0] : String(current.rows[0].business_date).split('T')[0];
+    const vbd = current.rows[0].business_date instanceof Date ? current.rows[0].business_date : new Date(current.rows[0].business_date);
+    const billDate = `${vbd.getUTCFullYear()}-${String(vbd.getUTCMonth() + 1).padStart(2, '0')}-${String(vbd.getUTCDate()).padStart(2, '0')}`;
     if (billDate !== allowedVoidDate) {
       return sendBadRequest(res, `Cannot void past bills. This bill is from ${billDate}, editable date is ${allowedVoidDate}.`);
     }
