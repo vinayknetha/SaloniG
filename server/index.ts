@@ -7461,7 +7461,7 @@ app.get('/api/dashboard/today-summary', async (req, res) => {
         LEFT JOIN store_daily_operations sdo ON sdo.store_id = s.store_id AND sdo.operation_date = $2::date
         WHERE s.business_id = $1 AND s.is_active = true
         ORDER BY s.store_name
-      `, [businessId, today]),
+      `, [businessId, today, btz]),
     ]);
 
     // Calculate per-store drawer balances
