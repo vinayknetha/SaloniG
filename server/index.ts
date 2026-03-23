@@ -9869,7 +9869,7 @@ app.get('/api/cash-ops', async (req, res) => {
     const { storeId, date, businessId } = req.query;
     // recorded_by stores staff_id, so join staff then users to get display_name
     let query = `SELECT co.id, co.store_id as "storeId", co.type, co.category, co.amount, co.description,
-                        co.recorded_by as "recordedBy", co.date,
+                        co.recorded_by as "recordedBy", co.date, co.created_at as "createdAt",
                         co.category_id as "categoryId", co.sub_category_id as "subCategoryId",
                         ec.name as "categoryName", esc.name as "subCategoryName",
                         u.display_name as "performedBy"
@@ -9899,9 +9899,9 @@ app.get('/api/cash-ops', async (req, res) => {
     res.json(result.rows.map(row => ({
       ...row,
       amount: parseFloat(row.amount),
-      // Return ISO date string for timezone-safe client parsing
       dateStr: row.date instanceof Date ? row.date.toISOString().split('T')[0] : String(row.date).split('T')[0],
       date: new Date(row.date).getTime(),
+      createdAt: row.createdAt ? new Date(row.createdAt).getTime() : null,
     })));
   } catch (error) {
     console.error('Error fetching cash ops:', error);

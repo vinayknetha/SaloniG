@@ -634,7 +634,7 @@ export const CashManagement: React.FC<CashManagementProps> = ({
         transactions.push({
           type: 'expense',
           id: String(op.id),
-          time: op.date,
+          time: op.createdAt || op.date,
           description: `${op.category}: ${op.description || 'No description'}`,
           person: op.performedBy || 'Unknown',
           amount: op.amount,
@@ -1833,7 +1833,7 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                            op.type === 'IN' ? 'bg-green-500/10 text-green-400 border-green-500/20' : 'bg-red-500/10 text-red-400 border-red-500/20'
                         }`}>{op.type === 'IN' ? 'Cash In' : 'Expense'}</span>
                      </div>
-                     <p className="text-[11px] text-slate-500 mt-0.5">{new Date(op.date).toLocaleDateString(undefined, { day: 'numeric', month: 'short', timeZone: tz })} {new Date(op.date).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit', timeZone: tz})}</p>
+                     <p className="text-[11px] text-slate-500 mt-0.5">{new Date(op.createdAt || op.date).toLocaleDateString(undefined, { day: 'numeric', month: 'short', timeZone: tz })} {new Date(op.createdAt || op.date).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit', timeZone: tz})}</p>
                   </div>
                   <p className={`text-base font-bold ${op.type === 'IN' ? 'text-green-400' : 'text-red-400'}`}>
                      {op.type === 'IN' ? '+' : '-'}{formatCurrency(op.amount)}

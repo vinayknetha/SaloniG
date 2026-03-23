@@ -285,6 +285,7 @@ export interface CashOp {
   recordedBy?: string; // staff_id of who recorded
   performedBy: string;
   date: number;
+  createdAt?: number; // actual creation timestamp
   categoryId?: string;
   subCategoryId?: string;
   categoryName?: string;
