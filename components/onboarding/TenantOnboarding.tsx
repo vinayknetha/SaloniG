@@ -47,11 +47,16 @@ const INDUSTRY_OPTIONS = [
   { value: 'beauty_parlor', label: 'Beauty Parlor' }
 ];
 
-interface PricingConfig {
-  pricePerStore: number;
-  includedEmployeesPerStore: number;
-  pricePerExtraEmployee: number;
-  trialDays: number;
+interface WebPlan {
+  id: string;
+  name: string;
+  slug: string;
+  monthlyPrice: number;
+  staffLimit: string;
+  description: string;
+  features: string[];
+  isHighlighted: boolean;
+  sortOrder: number;
 }
 
 export const TenantOnboarding: React.FC<TenantOnboardingProps> = ({ onSuccess, onBack }) => {
@@ -80,19 +85,17 @@ export const TenantOnboarding: React.FC<TenantOnboardingProps> = ({ onSuccess, o
   });
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
-  const [pricing, setPricing] = useState<PricingConfig>({
-    pricePerStore: 5000,
-    includedEmployeesPerStore: 5,
-    pricePerExtraEmployee: 500,
-    trialDays: 14
-  });
+  const [plans, setPlans] = useState<WebPlan[]>([]);
+  const [selectedPlanId, setSelectedPlanId] = useState<string | null>(null);
 
-  // Fetch pricing on mount
+  // Fetch plans on mount
   useEffect(() => {
-    fetch('/api/pricing')
+    fetch('/api/website/pricing')
       .then(res => res.json())
-      .then(data => setPricing(data))
-      .catch(err => console.error('Failed to fetch pricing:', err));
+      .then(data => {
+        if (data.plans) setPlans(data.plans);
+      })
+      .catch(err => console.error('Failed to fetch plans:', err));
   }, []);
   const [isLoading, setIsLoading] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
@@ -153,32 +156,19 @@ export const TenantOnboarding: React.FC<TenantOnboardingProps> = ({ onSuccess, o
     return true;
   };
 
-  // Calculate estimated monthly price
-  const calculatePrice = () => {
-    const storeCount = parseInt(formData.numberOfStores) || 1;
-    const employeeCount = parseInt(formData.numberOfEmployees) || 0;
-
-    const includedEmployees = storeCount * pricing.includedEmployeesPerStore;
-    const extraEmployees = Math.max(0, employeeCount - includedEmployees);
-
-    const storePrice = storeCount * pricing.pricePerStore;
-    const extraEmployeePrice = extraEmployees * pricing.pricePerExtraEmployee;
-
-    return {
-      storePrice,
-      extraEmployeePrice,
-      total: storePrice + extraEmployeePrice,
-      includedEmployees,
-      extraEmployees
-    };
-  };
-
   const formatCurrency = (amount: number) => {
     return new Intl.NumberFormat('en-IN', {
       style: 'currency',
       currency: 'INR',
       maximumFractionDigits: 0
     }).format(amount);
+  };
+
+  // Recommend plan based on scale
+  const getRecommendedSlug = () => {
+    if (formData.businessScale === 'multi_store') return 'expand';
+    if (formData.businessScale === 'small_team') return 'grow';
+    return 'start';
   };
 
   const validateOwnerStep = (): boolean => {
@@ -278,7 +268,11 @@ export const TenantOnboarding: React.FC<TenantOnboardingProps> = ({ onSuccess, o
       const response = await fetch('/api/auth/register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(formData)
+        body: JSON.stringify({
+          ...formData,
+          selectedPlanId: selectedPlanId || plans.find(p => p.slug === getRecommendedSlug())?.id || null,
+          selectedPlanName: selectedPlanId ? plans.find(p => p.id === selectedPlanId)?.name : plans.find(p => p.slug === getRecommendedSlug())?.name || null,
+        })
       });
 
       if (response.ok) {
@@ -490,57 +484,52 @@ export const TenantOnboarding: React.FC<TenantOnboardingProps> = ({ onSuccess, o
                 <p className="text-xs text-slate-500 ml-1">Total employees across all stores</p>
               </div>
 
-              {/* Pricing Card */}
-              {parseInt(formData.numberOfEmployees) > 0 && (
-                <div className="mt-6 bg-indigo-600 border border-indigo-500 rounded-2xl p-5">
-                  <div className="flex items-center justify-between mb-4">
-                    <h3 className="text-white font-bold">Estimated Monthly Cost</h3>
-                    {pricing.trialDays > 0 && (
-                      <span className="px-3 py-1 bg-green-500/20 text-green-300 text-xs font-bold rounded-full border border-green-500/30">
-                        {pricing.trialDays} Days Free Trial
-                      </span>
-                    )}
+              {/* Plan Selection */}
+              {plans.length > 0 && parseInt(formData.numberOfEmployees) > 0 && (
+                <div className="mt-6 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <label className="text-xs font-bold uppercase tracking-widest text-slate-500 ml-1">Select a Plan</label>
+                    <span className="px-3 py-1 bg-green-500/20 text-green-300 text-xs font-bold rounded-full border border-green-500/30">14 Days Free Trial</span>
                   </div>
-
-                  <div className="space-y-3">
-                    <div className="flex justify-between items-center text-sm">
-                      <span className="text-indigo-200">
-                        {formData.numberOfStores} {parseInt(formData.numberOfStores) > 1 ? 'Stores' : 'Store'} × {formatCurrency(pricing.pricePerStore)}
-                      </span>
-                      <span className="text-white font-medium">{formatCurrency(calculatePrice().storePrice)}</span>
-                    </div>
-
-                    <div className="flex justify-between items-center text-sm">
-                      <span className="text-indigo-200">
-                        Your employees: {formData.numberOfEmployees}
-                      </span>
-                      <span className="text-indigo-100 font-medium">{formData.numberOfEmployees} total</span>
-                    </div>
-
-                    <div className="flex justify-between items-center text-sm">
-                      <span className="text-indigo-200">
-                        Included free: {Math.min(parseInt(formData.numberOfEmployees) || 0, calculatePrice().includedEmployees)} of {calculatePrice().includedEmployees}
-                      </span>
-                      <span className="text-green-300 font-medium">Free</span>
-                    </div>
-
-                    {calculatePrice().extraEmployees > 0 && (
-                      <div className="flex justify-between items-center text-sm">
-                        <span className="text-indigo-200">
-                          {calculatePrice().extraEmployees} extra employees × {formatCurrency(pricing.pricePerExtraEmployee)}
-                        </span>
-                        <span className="text-white font-medium">{formatCurrency(calculatePrice().extraEmployeePrice)}</span>
-                      </div>
-                    )}
-
-                    <div className="border-t border-indigo-400/40 pt-3 mt-3">
-                      <div className="flex justify-between items-center">
-                        <span className="text-white font-bold">Total per month</span>
-                        <span className="text-2xl font-black text-white">{formatCurrency(calculatePrice().total)}</span>
-                      </div>
-                      <p className="text-xs text-indigo-200 mt-1">* GST extra as applicable</p>
-                    </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    {plans.filter(p => p.monthlyPrice > 0).map(plan => {
+                      const isRecommended = plan.slug === getRecommendedSlug();
+                      const isSelected = selectedPlanId === plan.id || (!selectedPlanId && isRecommended);
+                      return (
+                        <button
+                          key={plan.id}
+                          type="button"
+                          onClick={() => setSelectedPlanId(plan.id)}
+                          className={`relative p-4 rounded-xl text-left transition-all ${
+                            isSelected
+                              ? 'bg-indigo-600 border-2 border-indigo-400 ring-2 ring-indigo-500/30'
+                              : 'bg-slate-800/50 border-2 border-slate-700 hover:border-slate-600'
+                          }`}
+                        >
+                          {isRecommended && (
+                            <span className="absolute -top-2.5 left-3 px-2 py-0.5 bg-amber-500 text-black text-[10px] font-bold rounded-full uppercase">Recommended</span>
+                          )}
+                          <div className={`text-sm font-bold ${isSelected ? 'text-white' : 'text-slate-300'}`}>{plan.name}</div>
+                          <div className={`text-lg font-black mt-1 ${isSelected ? 'text-white' : 'text-slate-200'}`}>
+                            {formatCurrency(plan.monthlyPrice)}
+                            <span className={`text-xs font-normal ${isSelected ? 'text-indigo-200' : 'text-slate-500'}`}>/mo</span>
+                          </div>
+                          <div className={`text-[10px] mt-1 ${isSelected ? 'text-indigo-200' : 'text-slate-500'}`}>{plan.staffLimit}</div>
+                          <ul className={`mt-2 space-y-0.5 ${isSelected ? 'text-indigo-100' : 'text-slate-400'}`}>
+                            {(plan.features || []).slice(0, 3).map((f, i) => (
+                              <li key={i} className="text-[10px] flex items-start gap-1">
+                                <span className="mt-0.5">•</span> {f}
+                              </li>
+                            ))}
+                            {(plan.features || []).length > 3 && (
+                              <li className="text-[10px] italic">+{plan.features.length - 3} more</li>
+                            )}
+                          </ul>
+                        </button>
+                      );
+                    })}
                   </div>
+                  <p className="text-xs text-slate-500 ml-1">* GST extra as applicable. You can change your plan anytime.</p>
                 </div>
               )}
             </div>
@@ -818,11 +807,11 @@ export const TenantOnboarding: React.FC<TenantOnboardingProps> = ({ onSuccess, o
                       </div>
                       <span className="font-bold text-white">Free Trial</span>
                       <span className="px-2 py-0.5 bg-green-500/20 text-green-400 text-xs font-bold rounded-full">
-                        {pricing.trialDays} Days
+                        14 Days
                       </span>
                     </div>
                     <p className="text-slate-400 text-sm pl-8">
-                      Try all features free for {pricing.trialDays} days. No credit card required.
+                      Try all features free for 14 days. No credit card required.
                     </p>
                   </button>
 
@@ -849,7 +838,7 @@ export const TenantOnboarding: React.FC<TenantOnboardingProps> = ({ onSuccess, o
                       <span className="font-bold text-white">Paid Subscription</span>
                     </div>
                     <p className="text-slate-400 text-sm pl-8">
-                      Start with full access. Pay {formatCurrency(pricing.pricePerStore)}/month per store.
+                      Start with full access. {selectedPlanId && plans.find(p => p.id === selectedPlanId) ? `${formatCurrency(plans.find(p => p.id === selectedPlanId)!.monthlyPrice)}/month` : 'Select a plan in Setup step.'}
                     </p>
                   </button>
                 </div>
