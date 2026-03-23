@@ -158,6 +158,39 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, o
     }
   }, [isDarkTheme]);
 
+  // Theme-aware class helper
+  const t = {
+    // Backgrounds
+    pageBg: isDarkTheme ? 'bg-slate-950' : 'bg-gray-50',
+    headerBg: isDarkTheme ? 'bg-slate-950/80' : 'bg-white/80',
+    cardBg: isDarkTheme ? 'bg-slate-900' : 'bg-white',
+    cardBgSub: isDarkTheme ? 'bg-slate-800/60' : 'bg-gray-100',
+    inputBg: isDarkTheme ? 'bg-slate-900/80' : 'bg-white',
+    btnSecBg: isDarkTheme ? 'bg-slate-800' : 'bg-gray-100',
+    btnSecHoverBg: isDarkTheme ? 'hover:bg-slate-700' : 'hover:bg-gray-200',
+    toggleBg: isDarkTheme ? 'bg-slate-800' : 'bg-gray-200',
+    skeletonBg: isDarkTheme ? 'bg-slate-800' : 'bg-gray-200',
+    megaBg: isDarkTheme ? 'bg-slate-900' : 'bg-white',
+    footerBg: isDarkTheme ? 'bg-slate-900/80' : 'bg-gray-100',
+    sectionBg: isDarkTheme ? 'bg-slate-900/50' : 'bg-gray-100/80',
+    heroBg: isDarkTheme ? 'bg-slate-950' : 'bg-gray-50',
+    // Borders
+    border: isDarkTheme ? 'border-slate-800' : 'border-gray-200',
+    borderSub: isDarkTheme ? 'border-slate-700' : 'border-gray-300',
+    borderSubLight: isDarkTheme ? 'border-slate-700/50' : 'border-gray-200',
+    // Text
+    textPrimary: isDarkTheme ? 'text-white' : 'text-gray-900',
+    textSecondary: isDarkTheme ? 'text-slate-300' : 'text-gray-600',
+    textMuted: isDarkTheme ? 'text-slate-400' : 'text-gray-500',
+    textDim: isDarkTheme ? 'text-slate-500' : 'text-gray-400',
+    textDimmer: isDarkTheme ? 'text-slate-600' : 'text-gray-300',
+    placeholder: isDarkTheme ? 'placeholder-slate-500' : 'placeholder-gray-400',
+    // Misc
+    focusBorder: isDarkTheme ? 'focus:border-indigo-500' : 'focus:border-indigo-500',
+    shadow: isDarkTheme ? 'shadow-black/50' : 'shadow-gray-300/50',
+    hoverText: isDarkTheme ? 'hover:text-white' : 'hover:text-gray-900',
+  };
+
   // Fetch all stores from API
   useEffect(() => {
     const fetchStores = async () => {
@@ -288,22 +321,22 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, o
   }, [stores, searchQuery, sortMode, busyness]);
 
   return (
-    <div className="min-h-screen bg-slate-950">
+    <div className={`min-h-screen ${t.pageBg}`}>
       {/* Header with Login */}
-      <header className="sticky top-0 z-50 bg-slate-950/80 backdrop-blur-xl border-b border-slate-800">
+      <header className={`sticky top-0 z-50 ${t.headerBg} backdrop-blur-xl border-b ${t.border}`}>
         <nav className="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between" aria-label="Main navigation">
           <div className="flex items-center gap-3">
             <div className="bg-indigo-600 p-2 rounded-xl">
               <Scissors className="text-white w-5 h-5" />
             </div>
-            <span className="text-xl font-black tracking-tighter text-white">SalonMate</span>
+            <span className={`text-xl font-black tracking-tighter ${t.textPrimary}`}>SalonMate</span>
           </div>
 
           <div className="flex items-center gap-2">
             {/* Theme Toggle */}
             <button
               onClick={() => setIsDarkTheme(!isDarkTheme)}
-              className="p-2 rounded-xl bg-slate-800 border border-slate-700 text-slate-400 hover:text-yellow-400 hover:bg-slate-700 transition-all"
+              className={`p-2 rounded-xl ${t.toggleBg} border ${t.borderSub} ${t.textMuted} hover:text-yellow-400 ${t.btnSecHoverBg} transition-all`}
               title={isDarkTheme ? 'Switch to light mode' : 'Switch to dark mode'}
             >
               {isDarkTheme ? <Lightbulb className="w-4 h-4" /> : <LightbulbOff className="w-4 h-4" />}
@@ -312,7 +345,7 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, o
             {/* Mobile Hamburger */}
             <button
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="sm:hidden p-2 rounded-xl bg-slate-800 border border-slate-700 text-slate-400 hover:text-white hover:bg-slate-700 transition-all"
+              className={`sm:hidden p-2 rounded-xl ${t.toggleBg} border ${t.borderSub} ${t.textMuted} ${t.hoverText} ${t.btnSecHoverBg} transition-all`}
               aria-label="Toggle menu"
             >
               {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
@@ -332,7 +365,7 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, o
                     className={`hidden sm:flex items-center gap-1.5 px-3 py-2 rounded-xl font-bold text-sm transition-all ${
                       activeNav === tab.id
                         ? 'bg-indigo-600 text-white'
-                        : 'text-slate-300 hover:text-white hover:bg-slate-800'
+                        : `${t.textSecondary} ${t.hoverText} hover:bg-opacity-10 hover:bg-indigo-500`
                     }`}
                   >
                     {tab.label}
@@ -343,7 +376,7 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, o
 
               {/* Mega Menu Panels */}
               {activeNav && (
-                <div className="absolute top-full mt-2 left-1/2 -translate-x-1/2 w-[700px] bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl shadow-black/50 z-50 overflow-hidden">
+                <div className={`absolute top-full mt-2 left-1/2 -translate-x-1/2 w-[700px] ${t.megaBg} border ${t.borderSub} rounded-2xl shadow-2xl ${t.shadow} z-50 overflow-hidden`}>
                   {activeNav === 'product' && (
                     <div className="p-6">
                       <div className="grid grid-cols-2 gap-6">
@@ -360,11 +393,11 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, o
                               <button
                                 key={item.name}
                                 onClick={() => { setActiveNav(null); onFeatures?.(); }}
-                                className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-slate-800 transition-colors group text-left"
+                                className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-indigo-500/10 transition-colors group text-left"
                               >
                                 <span className="text-lg">{item.icon}</span>
                                 <div>
-                                  <p className="text-sm font-semibold text-white">{item.name}</p>
+                                  <p className={`text-sm font-semibold ${t.textPrimary}`}>{item.name}</p>
                                   <p className="text-xs text-slate-500">{item.desc}</p>
                                 </div>
                               </button>
@@ -384,11 +417,11 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, o
                               <button
                                 key={item.name}
                                 onClick={() => { setActiveNav(null); onFeatures?.(); }}
-                                className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-slate-800 transition-colors group text-left"
+                                className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-indigo-500/10 transition-colors group text-left"
                               >
                                 <span className="text-lg">{item.icon}</span>
                                 <div>
-                                  <p className="text-sm font-semibold text-white">{item.name}</p>
+                                  <p className={`text-sm font-semibold ${t.textPrimary}`}>{item.name}</p>
                                   <p className="text-xs text-slate-500">{item.desc}</p>
                                 </div>
                               </button>
@@ -428,7 +461,7 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, o
                           <button
                             key={biz.name}
                             onClick={() => { setActiveNav(null); onRegister?.(); }}
-                            className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl hover:bg-slate-800 transition-colors group text-left"
+                            className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl hover:bg-indigo-500/10 transition-colors group text-left"
                           >
                             <span className="text-lg">{biz.icon}</span>
                             <span className="text-sm font-medium text-slate-300 group-hover:text-white">{biz.name}</span>
@@ -461,11 +494,11 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, o
                               <button
                                 key={item.name}
                                 onClick={() => setActiveNav(null)}
-                                className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-slate-800 transition-colors group text-left"
+                                className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-indigo-500/10 transition-colors group text-left"
                               >
                                 <span className="text-lg">{item.icon}</span>
                                 <div>
-                                  <p className="text-sm font-semibold text-white">{item.name}</p>
+                                  <p className={`text-sm font-semibold ${t.textPrimary}`}>{item.name}</p>
                                   <p className="text-xs text-slate-500">{item.desc}</p>
                                 </div>
                               </button>
@@ -484,11 +517,11 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, o
                               <button
                                 key={item.name}
                                 onClick={() => setActiveNav(null)}
-                                className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-slate-800 transition-colors group text-left"
+                                className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-indigo-500/10 transition-colors group text-left"
                               >
                                 <span className="text-lg">{item.icon}</span>
                                 <div>
-                                  <p className="text-sm font-semibold text-white">{item.name}</p>
+                                  <p className={`text-sm font-semibold ${t.textPrimary}`}>{item.name}</p>
                                   <p className="text-xs text-slate-500">{item.desc}</p>
                                 </div>
                               </button>
@@ -504,7 +537,7 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, o
 
             <button
               onClick={onPricing}
-              className="hidden sm:flex items-center gap-2 text-slate-300 hover:text-white px-3 py-2 rounded-xl font-bold text-sm transition-all hover:bg-slate-800"
+              className={`hidden sm:flex items-center gap-2 ${t.textSecondary} ${t.hoverText} px-3 py-2 rounded-xl font-bold text-sm transition-all hover:bg-indigo-500/10`}
             >
               Pricing
             </button>
@@ -517,7 +550,7 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, o
             </button>
             <button
               onClick={onLogin}
-              className="flex items-center gap-2 bg-slate-800 hover:bg-slate-700 text-white px-4 py-2 rounded-xl font-bold text-sm border border-slate-700 transition-all hover:border-indigo-500"
+              className={`flex items-center gap-2 ${t.btnSecBg} ${t.btnSecHoverBg} ${t.textPrimary} px-4 py-2 rounded-xl font-bold text-sm border ${t.borderSub} transition-all hover:border-indigo-500`}
             >
               <LogIn className="w-4 h-4" />
               <span>Login</span>
@@ -527,12 +560,12 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, o
 
         {/* Mobile Menu Drawer */}
         {mobileMenuOpen && (
-          <div className="sm:hidden border-t border-slate-800 bg-slate-950/95 backdrop-blur-xl">
+          <div className={`sm:hidden border-t ${t.border} ${t.headerBg} backdrop-blur-xl`}>
             <div className="max-w-6xl mx-auto px-4 py-4 space-y-2">
-              <button onClick={() => { setMobileMenuOpen(false); onFeatures?.(); }} className="w-full text-left px-4 py-3 rounded-xl text-slate-300 hover:bg-slate-800 hover:text-white font-medium transition-colors">Features</button>
-              <button onClick={() => { setMobileMenuOpen(false); onPricing?.(); }} className="w-full text-left px-4 py-3 rounded-xl text-slate-300 hover:bg-slate-800 hover:text-white font-medium transition-colors">Pricing</button>
-              <button onClick={() => { setMobileMenuOpen(false); onRegister(); }} className="w-full text-left px-4 py-3 rounded-xl text-slate-300 hover:bg-slate-800 hover:text-white font-medium transition-colors">Register Salon</button>
-              <button onClick={() => { setMobileMenuOpen(false); onLogin(); }} className="w-full text-left px-4 py-3 rounded-xl text-slate-300 hover:bg-slate-800 hover:text-white font-medium transition-colors flex items-center gap-2"><LogIn className="w-4 h-4" /> Login</button>
+              <button onClick={() => { setMobileMenuOpen(false); onFeatures?.(); }} className={`w-full text-left px-4 py-3 rounded-xl ${t.textSecondary} hover:bg-indigo-500/10 ${t.hoverText} font-medium transition-colors`}>Features</button>
+              <button onClick={() => { setMobileMenuOpen(false); onPricing?.(); }} className={`w-full text-left px-4 py-3 rounded-xl ${t.textSecondary} hover:bg-indigo-500/10 ${t.hoverText} font-medium transition-colors`}>Pricing</button>
+              <button onClick={() => { setMobileMenuOpen(false); onRegister(); }} className={`w-full text-left px-4 py-3 rounded-xl ${t.textSecondary} hover:bg-indigo-500/10 ${t.hoverText} font-medium transition-colors`}>Register Salon</button>
+              <button onClick={() => { setMobileMenuOpen(false); onLogin(); }} className={`w-full text-left px-4 py-3 rounded-xl ${t.textSecondary} hover:bg-indigo-500/10 ${t.hoverText} font-medium transition-colors flex items-center gap-2`}><LogIn className="w-4 h-4" /> Login</button>
             </div>
           </div>
         )}
@@ -541,7 +574,7 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, o
       <main>
       {/* Hero Section */}
       <section className="relative overflow-hidden">
-        <div className="absolute inset-0 bg-slate-950" />
+        <div className={`absolute inset-0 ${t.pageBg}`} />
 
         <div className="relative max-w-6xl mx-auto px-4 py-16 sm:py-24">
           <div className="text-center max-w-3xl mx-auto">
@@ -550,14 +583,14 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, o
               <span className="text-sm font-bold text-indigo-300">Premium Grooming Services</span>
             </div>
 
-            <h1 className="text-4xl sm:text-5xl lg:text-6xl font-black text-white mb-4 leading-tight">
+            <h1 className={`text-4xl sm:text-5xl lg:text-6xl font-black ${t.textPrimary} mb-4 leading-tight`}>
               Find Your Perfect
               <span className="block text-indigo-400">
                 Salon Near You
               </span>
             </h1>
 
-            <p className="text-slate-400 text-lg sm:text-xl mb-8 max-w-xl mx-auto">
+            <p className={`${t.textMuted} text-lg sm:text-xl mb-8 max-w-xl mx-auto`}>
               Discover top-rated salons and barber shops. Book your appointment in seconds.
             </p>
 
@@ -571,7 +604,7 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, o
                 placeholder="Search by salon name or location..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full bg-slate-900/80 backdrop-blur border border-slate-700 rounded-2xl pl-12 pr-4 py-4 text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 transition-all text-lg"
+                className={`w-full ${t.inputBg} backdrop-blur border ${t.borderSub} rounded-2xl pl-12 pr-4 py-4 ${t.textPrimary} ${t.placeholder} focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 transition-all text-lg`}
               />
               {searchQuery && (
                 <button
@@ -607,7 +640,7 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, o
       </section>
 
       {/* Trust Signals / Stats Bar */}
-      <section className="border-y border-slate-800 bg-slate-900/50">
+      <section className={`border-y ${t.border} ${t.sectionBg}`}>
         <div className="max-w-6xl mx-auto px-4 py-8">
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-6 text-center">
             {[
@@ -618,8 +651,8 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, o
             ].map(stat => (
               <div key={stat.label} className="flex flex-col items-center gap-2">
                 {stat.icon}
-                <span className="text-2xl sm:text-3xl font-black text-white">{stat.value}</span>
-                <span className="text-xs sm:text-sm text-slate-400 font-medium">{stat.label}</span>
+                <span className={`text-2xl sm:text-3xl font-black ${t.textPrimary}`}>{stat.value}</span>
+                <span className={`text-xs sm:text-sm ${t.textMuted} font-medium`}>{stat.label}</span>
               </div>
             ))}
           </div>
@@ -629,8 +662,8 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, o
       {/* How It Works */}
       <section className="max-w-6xl mx-auto px-4 py-12 sm:py-16">
         <div className="text-center mb-10">
-          <h2 className="text-2xl sm:text-3xl font-black text-white mb-3">How It Works</h2>
-          <p className="text-slate-400 max-w-lg mx-auto">Book your perfect salon appointment in three simple steps</p>
+          <h2 className={`text-2xl sm:text-3xl font-black ${t.textPrimary} mb-3`}>How It Works</h2>
+          <p className={`${t.textMuted} max-w-lg mx-auto`}>Book your perfect salon appointment in three simple steps</p>
         </div>
         <div className="grid sm:grid-cols-3 gap-6 sm:gap-8">
           {[
@@ -638,13 +671,13 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, o
             { step: '2', title: 'Book Instantly', desc: 'Choose your service, pick a time slot, and confirm your appointment in seconds.', icon: <Calendar className="w-6 h-6 text-emerald-400" />, color: 'emerald' },
             { step: '3', title: 'Visit & Enjoy', desc: 'Show up at your scheduled time. No waiting, no hassle, just great service.', icon: <CheckCircle className="w-6 h-6 text-amber-400" />, color: 'amber' },
           ].map(item => (
-            <div key={item.step} className="relative bg-slate-900 border border-slate-800 rounded-2xl p-6 text-center hover:border-slate-700 transition-colors">
+            <div key={item.step} className={`relative ${t.cardBg} border ${t.border} rounded-2xl p-6 text-center hover:border-indigo-500/30 transition-colors`}>
               <div className={`w-12 h-12 rounded-xl bg-${item.color}-500/10 border border-${item.color}-500/20 flex items-center justify-center mx-auto mb-4`}>
                 {item.icon}
               </div>
               <div className="absolute -top-3 left-1/2 -translate-x-1/2 bg-indigo-600 text-white text-xs font-bold w-6 h-6 rounded-full flex items-center justify-center">{item.step}</div>
-              <h3 className="text-lg font-bold text-white mb-2">{item.title}</h3>
-              <p className="text-sm text-slate-400">{item.desc}</p>
+              <h3 className={`text-lg font-bold ${t.textPrimary} mb-2`}>{item.title}</h3>
+              <p className={`text-sm ${t.textMuted}`}>{item.desc}</p>
             </div>
           ))}
         </div>
@@ -653,8 +686,8 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, o
       {/* Popular Services */}
       <section className="max-w-6xl mx-auto px-4 pb-12">
         <div className="text-center mb-8">
-          <h2 className="text-2xl sm:text-3xl font-black text-white mb-3">Popular Services</h2>
-          <p className="text-slate-400">Quick-book the most popular grooming services</p>
+          <h2 className={`text-2xl sm:text-3xl font-black ${t.textPrimary} mb-3`}>Popular Services</h2>
+          <p className={t.textMuted}>Quick-book the most popular grooming services</p>
         </div>
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
           {[
@@ -665,9 +698,9 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, o
             { name: 'Massage', icon: '💆' },
             { name: 'Manicure', icon: '💅' },
           ].map(svc => (
-            <button key={svc.name} className="bg-slate-900 border border-slate-800 rounded-xl p-4 text-center hover:border-indigo-500/50 hover:bg-slate-800/50 transition-all group">
+            <button key={svc.name} className={`${t.cardBg} border ${t.border} rounded-xl p-4 text-center hover:border-indigo-500/50 transition-all group`}>
               <span className="text-2xl block mb-2">{svc.icon}</span>
-              <span className="text-sm font-bold text-slate-300 group-hover:text-white transition-colors">{svc.name}</span>
+              <span className={`text-sm font-bold ${t.textSecondary} group-hover:text-indigo-500 transition-colors`}>{svc.name}</span>
             </button>
           ))}
         </div>
@@ -678,7 +711,7 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, o
         {/* Section Header */}
         <div className="flex items-center justify-between mb-6">
           <div>
-            <h2 className="text-2xl font-bold text-white">
+            <h2 className={`text-2xl font-bold ${t.textPrimary}`}>
               {searchQuery ? 'Search Results' : 'Nearby Salons'}
             </h2>
             <p className="text-slate-500 text-sm mt-1">
@@ -687,13 +720,13 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, o
           </div>
           <div className="flex items-center gap-3">
             {/* View Toggle */}
-            <div className="flex bg-slate-800 rounded-xl p-1 border border-slate-700">
+            <div className={`flex ${t.toggleBg} rounded-xl p-1 border ${t.borderSub}`}>
               <button
                 onClick={() => setViewMode('list')}
                 className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium transition-all ${
                   viewMode === 'list'
                     ? 'bg-indigo-600 text-white'
-                    : 'text-slate-400 hover:text-white'
+                    : `${t.textMuted} ${t.hoverText}`
                 }`}
               >
                 <List className="w-4 h-4" />
@@ -704,7 +737,7 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, o
                 className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium transition-all ${
                   viewMode === 'map'
                     ? 'bg-indigo-600 text-white'
-                    : 'text-slate-400 hover:text-white'
+                    : `${t.textMuted} ${t.hoverText}`
                 }`}
               >
                 <MapIcon className="w-4 h-4" />
@@ -714,7 +747,7 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, o
 
             {/* Sort options */}
             {viewMode === 'list' && (
-              <div className="flex bg-slate-800 rounded-xl p-1 border border-slate-700">
+              <div className={`flex ${t.toggleBg} rounded-xl p-1 border ${t.borderSub}`}>
                 {([
                   { key: 'distance' as const, icon: <Navigation className="w-3 h-3" />, label: 'Nearest' },
                   { key: 'availability' as const, icon: <Zap className="w-3 h-3" />, label: 'Available' },
@@ -722,7 +755,7 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, o
                 ]).map(opt => (
                   <button key={opt.key} onClick={() => setSortMode(opt.key)}
                     className={`flex items-center gap-1 px-2 py-1.5 rounded-lg text-[11px] font-bold transition-all ${
-                      sortMode === opt.key ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'
+                      sortMode === opt.key ? 'bg-indigo-600 text-white' : `${t.textMuted} ${t.hoverText}`
                     }`}>
                     {opt.icon}
                     <span className="hidden sm:inline">{opt.label}</span>
@@ -737,7 +770,7 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, o
         {loading ? (
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {[1, 2, 3, 4, 5, 6].map(i => (
-              <div key={i} className="bg-slate-900 border border-slate-800 rounded-2xl p-5 animate-pulse">
+              <div key={i} className={`${t.cardBg} border ${t.border} rounded-2xl p-5 animate-pulse`}>
                 <div className="flex justify-between mb-3">
                   <div className="flex-1">
                     <div className="h-5 bg-slate-800 rounded-lg w-3/4 mb-2" />
@@ -762,7 +795,7 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, o
             <div className="w-16 h-16 bg-slate-800 rounded-full flex items-center justify-center mx-auto mb-4">
               <Scissors className="w-8 h-8 text-slate-600" />
             </div>
-            <h3 className="text-xl font-bold text-white mb-2">No salons found</h3>
+            <h3 className={`text-xl font-bold ${t.textPrimary} mb-2`}>No salons found</h3>
             <p className="text-slate-500">
               {searchQuery ? 'Try a different search term.' : 'No salons available at the moment.'}
             </p>
@@ -791,13 +824,13 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, o
             {filteredStores.map((store) => (
               <div
                 key={store.id}
-                className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden hover:border-indigo-500/50 transition-all group shadow-xl hover:shadow-indigo-500/10"
+                className={`${t.cardBg} border ${t.border} rounded-2xl overflow-hidden hover:border-indigo-500/50 transition-all group shadow-xl hover:shadow-indigo-500/10`}
               >
                 {/* Store Header */}
                 <div className="p-5">
                   <div className="flex justify-between items-start mb-3">
                     <div className="flex-1 min-w-0">
-                      <h3 className="text-lg font-bold text-white group-hover:text-indigo-400 transition-colors truncate">
+                      <h3 className={`text-lg font-bold ${t.textPrimary} group-hover:text-indigo-400 transition-colors truncate`}>
                         {store.name}
                       </h3>
                       <p className="text-slate-500 text-sm mt-1 flex items-start gap-1.5">
@@ -819,8 +852,8 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, o
 
                       {/* Distance Badge */}
                       {store._dist !== undefined && (
-                        <div className="bg-slate-800 px-2.5 py-1 rounded-lg border border-slate-700">
-                          <p className="text-sm font-mono font-bold text-white text-center">
+                        <div className={`${t.btnSecBg} px-2.5 py-1 rounded-lg border ${t.borderSub}`}>
+                          <p className={`text-sm font-mono font-bold ${t.textPrimary} text-center`}>
                             {store._dist < 1
                               ? `${(store._dist * 1000).toFixed(0)}m`
                               : `${store._dist.toFixed(1)}km`}
@@ -873,14 +906,14 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, o
                         const rotatedDays = store.operatingHours ? [...DAYS.slice(todayIdx), ...DAYS.slice(0, todayIdx)] : [];
 
                         return (
-                          <div className="bg-slate-800/60 rounded-xl border border-slate-700/50 overflow-hidden">
+                          <div className={`${t.cardBgSub} rounded-xl border ${t.borderSubLight} overflow-hidden`}>
                             {/* Header row — clickable to expand weekly hours */}
                             <button
                               onClick={() => setExpandedHours(prev => { const next = new Set(prev); if (next.has(store.id)) next.delete(store.id); else next.add(store.id); return next; })}
                               className="w-full px-3 py-2.5 flex items-center gap-1.5 hover:bg-slate-800/80 transition-colors"
                             >
                               <Clock className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
-                              <span className="text-[11px] text-white font-semibold whitespace-nowrap">{DAY_LABELS[today]}</span>
+                              <span className={`text-[11px] ${t.textPrimary} font-semibold whitespace-nowrap`}>{DAY_LABELS[today]}</span>
                               {isOpenToday && (
                                 <span className="text-[11px] text-slate-400 whitespace-nowrap">
                                   {formatTime(todayHours?.open || store.openingTime)} – {formatTime(todayHours?.close || store.closingTime)}
@@ -961,7 +994,7 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, o
                       href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(store.address)}`}
                       target="_blank"
                       rel="noreferrer"
-                      className="flex-1 bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold py-3 rounded-xl text-sm flex items-center justify-center gap-2 border border-slate-700 transition-colors"
+                      className={`flex-1 ${t.btnSecBg} ${t.btnSecHoverBg} ${t.textSecondary} font-bold py-3 rounded-xl text-sm flex items-center justify-center gap-2 border ${t.borderSub} transition-colors`}
                     >
                       <Navigation className="w-4 h-4" />
                       Directions
@@ -977,7 +1010,7 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, o
                   {onViewServices && (
                     <button
                       onClick={() => onViewServices(store)}
-                      className="w-full bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold py-2.5 rounded-xl text-sm flex items-center justify-center gap-2 border border-slate-700 transition-colors"
+                      className={`w-full ${t.btnSecBg} ${t.btnSecHoverBg} ${t.textSecondary} font-bold py-2.5 rounded-xl text-sm flex items-center justify-center gap-2 border ${t.borderSub} transition-colors`}
                     >
                       <ClipboardList className="w-4 h-4" />
                       View Services
@@ -986,7 +1019,7 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, o
                   {onViewStore && (
                     <button
                       onClick={() => onViewStore(store)}
-                      className="w-full bg-slate-800/50 hover:bg-slate-700 text-slate-400 font-bold py-2.5 rounded-xl text-sm flex items-center justify-center gap-2 border border-slate-700/50 transition-colors"
+                      className={`w-full ${t.btnSecBg} ${t.btnSecHoverBg} ${t.textMuted} font-bold py-2.5 rounded-xl text-sm flex items-center justify-center gap-2 border ${t.borderSubLight} transition-colors`}
                     >
                       <Building2 className="w-4 h-4" />
                       View Store
@@ -1002,8 +1035,8 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, o
       {/* Testimonials */}
       <section className="max-w-6xl mx-auto px-4 py-12 sm:py-16">
         <div className="text-center mb-10">
-          <h2 className="text-2xl sm:text-3xl font-black text-white mb-3">What Our Clients Say</h2>
-          <p className="text-slate-400">Trusted by thousands of happy customers</p>
+          <h2 className={`text-2xl sm:text-3xl font-black ${t.textPrimary} mb-3`}>What Our Clients Say</h2>
+          <p className={t.textMuted}>Trusted by thousands of happy customers</p>
         </div>
         <div className="grid sm:grid-cols-3 gap-6">
           {[
@@ -1011,13 +1044,13 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, o
             { name: 'Rahul M.', text: 'Love the real-time availability feature. No more calling to check if my barber is free. Absolute game-changer!', rating: 5 },
             { name: 'Ananya K.', text: 'Found an amazing spa near me that I never knew existed. The reviews helped me pick the perfect one.', rating: 4 },
           ].map(t => (
-            <div key={t.name} className="bg-slate-900 border border-slate-800 rounded-2xl p-6 hover:border-slate-700 transition-colors">
+            <div key={t.name} className={`${isDarkTheme ? 'bg-slate-900 border-slate-800' : 'bg-white border-gray-200'} border rounded-2xl p-6 hover:border-indigo-500/30 transition-colors`}>
               <Quote className="w-8 h-8 text-indigo-500/30 mb-3" />
-              <p className="text-slate-300 text-sm mb-4 leading-relaxed">{t.text}</p>
+              <p className={`${isDarkTheme ? 'text-slate-300' : 'text-gray-600'} text-sm mb-4 leading-relaxed`}>{t.text}</p>
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <div className="w-8 h-8 rounded-full bg-indigo-600/20 border border-indigo-500/30 flex items-center justify-center text-indigo-400 text-xs font-bold">{t.name.charAt(0)}</div>
-                  <span className="text-sm font-bold text-white">{t.name}</span>
+                  <span className={`text-sm font-bold ${isDarkTheme ? 'text-white' : 'text-gray-900'}`}>{t.name}</span>
                 </div>
                 <div className="flex">
                   {[1, 2, 3, 4, 5].map(s => (
@@ -1070,7 +1103,7 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, o
       </main>
 
       {/* Footer */}
-      <footer className="border-t border-slate-800 bg-slate-900/80">
+      <footer className={`border-t ${t.border} ${t.footerBg}`}>
         <div className="max-w-6xl mx-auto px-4 py-12">
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-8 mb-8">
             {/* Brand */}
@@ -1079,12 +1112,12 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, o
                 <div className="bg-indigo-600 p-1.5 rounded-lg">
                   <Scissors className="w-4 h-4 text-white" />
                 </div>
-                <span className="font-black text-white">SalonMate</span>
+                <span className={`font-black ${t.textPrimary}`}>SalonMate</span>
               </div>
-              <p className="text-slate-500 text-sm mb-4">The smarter way to discover and book salon appointments.</p>
+              <p className={`${t.textDim} text-sm mb-4`}>The smarter way to discover and book salon appointments.</p>
               <div className="flex gap-3">
                 {['Twitter', 'Instagram', 'Facebook'].map(social => (
-                  <a key={social} href="#" className="w-8 h-8 rounded-lg bg-slate-800 border border-slate-700 flex items-center justify-center text-slate-400 hover:text-white hover:bg-slate-700 transition-colors text-xs font-bold">
+                  <a key={social} href="#" className={`w-8 h-8 rounded-lg ${t.btnSecBg} border ${t.borderSub} flex items-center justify-center ${t.textMuted} ${t.hoverText} ${t.btnSecHoverBg} transition-colors text-xs font-bold`}>
                     {social.charAt(0)}
                   </a>
                 ))}
@@ -1093,41 +1126,41 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, o
 
             {/* Product */}
             <div>
-              <h4 className="text-sm font-bold text-white mb-3">Product</h4>
+              <h4 className={`text-sm font-bold ${t.textPrimary} mb-3`}>Product</h4>
               <div className="space-y-2">
                 {[
                   { label: 'Features', action: onFeatures },
                   { label: 'Pricing', action: onPricing },
                   { label: 'For Salons', action: onRegister },
                 ].map(link => (
-                  <button key={link.label} onClick={() => link.action?.()} className="block text-sm text-slate-400 hover:text-white transition-colors">{link.label}</button>
+                  <button key={link.label} onClick={() => link.action?.()} className="block text-sm ${t.textMuted} ${t.hoverText} transition-colors">{link.label}</button>
                 ))}
               </div>
             </div>
 
             {/* Support */}
             <div>
-              <h4 className="text-sm font-bold text-white mb-3">Support</h4>
+              <h4 className={`text-sm font-bold ${t.textPrimary} mb-3`}>Support</h4>
               <div className="space-y-2">
                 {['Help Center', 'Contact Us', 'FAQs'].map(link => (
-                  <span key={link} className="block text-sm text-slate-400 hover:text-white transition-colors cursor-pointer">{link}</span>
+                  <span key={link} className="block text-sm ${t.textMuted} ${t.hoverText} transition-colors cursor-pointer">{link}</span>
                 ))}
               </div>
             </div>
 
             {/* Legal */}
             <div>
-              <h4 className="text-sm font-bold text-white mb-3">Legal</h4>
+              <h4 className={`text-sm font-bold ${t.textPrimary} mb-3`}>Legal</h4>
               <div className="space-y-2">
                 {['Privacy Policy', 'Terms of Service', 'Cookie Policy'].map(link => (
-                  <span key={link} className="block text-sm text-slate-400 hover:text-white transition-colors cursor-pointer">{link}</span>
+                  <span key={link} className="block text-sm ${t.textMuted} ${t.hoverText} transition-colors cursor-pointer">{link}</span>
                 ))}
               </div>
             </div>
           </div>
 
           {/* Bottom bar */}
-          <div className="border-t border-slate-800 pt-6 flex flex-col sm:flex-row items-center justify-between gap-3">
+          <div className={`border-t ${t.border} pt-6 flex flex-col sm:flex-row items-center justify-between gap-3`}>
             <p className="text-slate-500 text-sm">&copy; {new Date().getFullYear()} SalonMate. All rights reserved.</p>
             <p className="text-slate-600 text-xs flex items-center gap-1">
               Made with <Heart className="w-3 h-3 text-rose-500 fill-rose-500" /> in India
