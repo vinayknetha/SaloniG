@@ -168,7 +168,7 @@ export const TenantOnboarding: React.FC<TenantOnboardingProps> = ({ onSuccess, o
   const getRecommendedSlug = () => {
     if (formData.businessScale === 'multi_store') return 'expand';
     if (formData.businessScale === 'small_team') return 'grow';
-    return 'start';
+    return 'starter';
   };
 
   const validateOwnerStep = (): boolean => {

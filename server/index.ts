@@ -3959,7 +3959,7 @@ app.put('/api/account/upgrade', writeLimiter, async (req, res) => {
       return sendBadRequest(res, 'Valid plan required: starter, professional, enterprise');
     }
 
-    const planOrder: Record<string, number> = { start: 1, starter: 1, grow: 2, professional: 2, expand: 3, enterprise: 4 };
+    const planOrder: Record<string, number> = { starter: 0, start: 1, grow: 2, professional: 2, expand: 3, enterprise: 4 };
 
     // Get current plan
     const current = await pool.query(
