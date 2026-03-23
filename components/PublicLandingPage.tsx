@@ -614,59 +614,69 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onLogin, o
               Discover top-rated salons and barber shops. Book your appointment in seconds.
             </p>
 
-            {/* Search Bar */}
-            <div className="relative max-w-xl mx-auto">
-              <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
-                <Search className="w-5 h-5 text-slate-500" />
+            {/* Search Bar with Location Tag */}
+            <div className={`relative max-w-xl mx-auto ${t.inputBg} backdrop-blur border ${t.borderSub} rounded-2xl focus-within:border-indigo-500 focus-within:ring-2 focus-within:ring-indigo-500/20 transition-all`}>
+              <div className="flex items-center gap-2 px-4 py-3">
+                <Search className={`w-5 h-5 shrink-0 ${t.textDim}`} />
+
+                {/* Location pill */}
+                {userCity && !searchQuery && (
+                  <span className="inline-flex items-center gap-1.5 bg-indigo-500/15 border border-indigo-500/25 text-indigo-400 rounded-full px-3 py-1 text-sm font-semibold shrink-0">
+                    <MapPin className="w-3.5 h-3.5" />
+                    {userCity}{userPincode ? `, ${userPincode}` : ''}
+                    <button
+                      onClick={() => { setUserCity(null); setUserPincode(null); setUserLocation(null); setHasNearbySalons(true); }}
+                      className="ml-0.5 hover:text-indigo-200 transition-colors"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </span>
+                )}
+
+                {/* Loading indicator inside search */}
+                {locationLoading && !userCity && (
+                  <span className="inline-flex items-center gap-1.5 text-sm shrink-0">
+                    <Loader2 className="w-3.5 h-3.5 text-indigo-400 animate-spin" />
+                    <span className={t.textDim}>Detecting...</span>
+                  </span>
+                )}
+
+                <input
+                  type="text"
+                  placeholder={userCity ? 'Search salons...' : 'Search by salon name or location...'}
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className={`flex-1 min-w-0 bg-transparent ${t.textPrimary} ${t.placeholder} focus:outline-none text-lg`}
+                />
+
+                {searchQuery && (
+                  <button
+                    onClick={() => setSearchQuery('')}
+                    className={`shrink-0 ${t.textDim} ${t.hoverText} transition-colors`}
+                  >
+                    <X className="w-5 h-5" />
+                  </button>
+                )}
               </div>
-              <input
-                type="text"
-                placeholder="Search by salon name or location..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className={`w-full ${t.inputBg} backdrop-blur border ${t.borderSub} rounded-2xl pl-12 pr-4 py-4 ${t.textPrimary} ${t.placeholder} focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 transition-all text-lg`}
-              />
-              {searchQuery && (
-                <button
-                  onClick={() => setSearchQuery('')}
-                  className="absolute inset-y-0 right-0 pr-4 flex items-center text-slate-500 hover:text-white"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              )}
             </div>
 
-            {/* Location Status */}
-            <div className="mt-4 flex flex-col items-center gap-1 text-sm">
-              <div className="flex items-center gap-2">
-                {locationLoading ? (
-                  <>
-                    <Loader2 className="w-4 h-4 text-indigo-400 animate-spin" />
-                    <span className={t.textMuted}>Detecting your location...</span>
-                  </>
-                ) : userLocation ? (
-                  <>
-                    <Navigation className="w-4 h-4 text-green-400" />
-                    <span className="text-green-400">
-                      {hasNearbySalons
-                        ? `Showing salons near ${userCity || 'you'}${userPincode ? ` (${userPincode})` : ''}`
-                        : `No salons found near ${userCity || 'your location'}${userPincode ? ` (${userPincode})` : ''}`
-                      }
-                    </span>
-                  </>
+            {/* Location Status — subtle hint below search */}
+            {!locationLoading && (
+              <div className="mt-3 flex items-center justify-center gap-2 text-sm">
+                {userLocation && userCity ? (
+                  <span className={t.textDim}>
+                    {hasNearbySalons ? `Showing salons near ${userCity}` : `No nearby salons — showing all locations`}
+                  </span>
                 ) : locationError ? (
                   <>
-                    <MapPin className="w-4 h-4 text-amber-400" />
-                    <span className="text-amber-400">{locationError}</span>
+                    <MapPin className="w-3.5 h-3.5 text-amber-400" />
+                    <span className="text-amber-400 text-xs">{locationError}</span>
                   </>
+                ) : !userLocation && !locationLoading ? (
+                  <span className={`text-xs ${t.textDim}`}>Enable location for nearby results</span>
                 ) : null}
               </div>
-              {userLocation && !hasNearbySalons && stores.length > 0 && (
-                <span className={`text-xs ${t.textMuted}`}>
-                  Showing all available salons instead
-                </span>
-              )}
-            </div>
+            )}
           </div>
         </div>
       </section>
