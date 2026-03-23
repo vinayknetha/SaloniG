@@ -6712,12 +6712,19 @@ app.put('/api/stores/:id', writeLimiter, validate(updateStoreSchema), async (req
       return sendBadRequest(res, 'Name and address are required');
     }
 
+    // Also support lookup by store_id (UUID) in addition to legacy_id
+    const isUUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
+    const whereCol = isUUID ? 'store_id' : 'legacy_id';
+
     const result = await pool.query(
-      `UPDATE stores SET store_name = $1, address_line1 = $2, store_phone = $3, is_active = $4, manager_name = $5,
-       latitude = $6, longitude = $7, city = $8, state = $9, pincode = $10, updated_at = CURRENT_TIMESTAMP
-       WHERE legacy_id = $11
+      `UPDATE stores SET store_name = $1, address_line1 = $2, store_phone = COALESCE($3, store_phone),
+       is_active = COALESCE($4, is_active), manager_name = COALESCE($5, manager_name),
+       latitude = COALESCE($6, latitude), longitude = COALESCE($7, longitude),
+       city = COALESCE($8, city), state = COALESCE($9, state), pincode = COALESCE($10, pincode),
+       updated_at = CURRENT_TIMESTAMP
+       WHERE ${whereCol} = $11
        RETURNING legacy_id as id, store_name as name, address_line1 as address, store_phone as phone, is_active as "isActive", manager_name as "managerName", store_id as "storeId", latitude, longitude, city, state, pincode`,
-      [name, address, phone || '', isActive, managerName || '', latitude || null, longitude || null, city || '', state || '', pincode || '', id]
+      [name, address, phone || null, isActive ?? null, managerName || null, latitude || null, longitude || null, city || null, state || null, pincode || null, id]
     );
 
     if (result.rows.length === 0) {
