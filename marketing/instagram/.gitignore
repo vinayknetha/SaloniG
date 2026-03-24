@@ -1,0 +1,17 @@
+# Ignore all image/video assets — only track markdown content plans
+*.png
+*.jpg
+*.jpeg
+*.gif
+*.webp
+*.mp4
+*.mov
+*.avi
+*.svg
+*.psd
+*.ai
+*.fig
+*.sketch
+assets/
+exports/
+drafts/
