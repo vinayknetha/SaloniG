@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=1080">
+<title>Post 01 - Public Store Page (1:1 Square - 1080x1080)</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap');
+
+  body {
+    width: 1080px;
+    height: 1080px;
+    font-family: 'Inter', -apple-system, sans-serif;
+    background: linear-gradient(160deg, #0f172a 0%, #1e1b4b 40%, #312e81 70%, #0f172a 100%);
+    color: white;
+    overflow: hidden;
+    position: relative;
+  }
+
+  body::before {
+    content: '';
+    position: absolute; inset: 0;
+    background-image: radial-gradient(circle at 1px 1px, rgba(255,255,255,0.03) 1px, transparent 0);
+    background-size: 40px 40px; z-index: 0;
+  }
+
+  .orb-1 {
+    position: absolute; width: 350px; height: 350px;
+    background: radial-gradient(circle, rgba(99,102,241,0.3) 0%, transparent 70%);
+    top: -80px; right: -80px; border-radius: 50%; z-index: 0;
+  }
+  .orb-2 {
+    position: absolute; width: 250px; height: 250px;
+    background: radial-gradient(circle, rgba(139,92,246,0.2) 0%, transparent 70%);
+    bottom: 100px; left: -60px; border-radius: 50%; z-index: 0;
+  }
+
+  .content {
+    position: relative; z-index: 1;
+    display: flex; height: 100%; padding: 48px;
+  }
+
+  /* Left column — text */
+  .left {
+    flex: 1; display: flex; flex-direction: column; justify-content: center;
+    padding-right: 32px;
+  }
+
+  .badge {
+    display: inline-flex; align-items: center; gap: 8px;
+    background: rgba(99,102,241,0.15); border: 1.5px solid rgba(99,102,241,0.3);
+    border-radius: 50px; padding: 8px 18px;
+    font-size: 14px; font-weight: 700; color: #a5b4fc; width: fit-content;
+    margin-bottom: 24px;
+  }
+  .badge-dot { width: 7px; height: 7px; background: #818cf8; border-radius: 50%; }
+
+  .hook {
+    font-size: 42px; font-weight: 900; line-height: 1.12; margin-bottom: 16px;
+  }
+  .hook .highlight { color: #818cf8; }
+
+  .subtext {
+    font-size: 18px; font-weight: 500; color: #94a3b8;
+    line-height: 1.5; margin-bottom: 32px;
+  }
+
+  .features { display: flex; flex-direction: column; gap: 8px; }
+  .feature-item {
+    display: flex; align-items: center; gap: 8px;
+    font-size: 15px; font-weight: 600; color: #cbd5e1;
+  }
+  .feature-check {
+    width: 22px; height: 22px;
+    background: rgba(34,197,94,0.15); border: 1.5px solid rgba(34,197,94,0.3);
+    border-radius: 5px;
+    display: flex; align-items: center; justify-content: center;
+    color: #4ade80; font-size: 12px; font-weight: 900;
+  }
+
+  .logo {
+    display: flex; align-items: center; gap: 8px; margin-top: 28px;
+  }
+  .logo-icon {
+    width: 34px; height: 34px; background: #4f46e5; border-radius: 10px;
+    display: flex; align-items: center; justify-content: center; font-size: 17px;
+  }
+  .logo-text { font-size: 19px; font-weight: 900; letter-spacing: -0.5px; }
+
+  /* Right column — phone */
+  .right {
+    display: flex; align-items: center; justify-content: center;
+  }
+  .phone {
+    width: 320px; height: 580px;
+    background: #1e293b; border-radius: 36px; border: 3px solid #334155;
+    overflow: hidden;
+    box-shadow: 0 30px 60px rgba(0,0,0,0.5), 0 0 80px rgba(99,102,241,0.12);
+    position: relative;
+  }
+  .phone-notch {
+    position: absolute; top: 0; left: 50%; transform: translateX(-50%);
+    width: 140px; height: 26px; background: #0f172a;
+    border-radius: 0 0 18px 18px; z-index: 2;
+  }
+  .phone-screen { padding: 36px 16px 16px; height: 100%; overflow: hidden; }
+
+  .store-hero {
+    width: 100%; height: 110px;
+    background: linear-gradient(135deg, #4338ca, #6366f1);
+    border-radius: 14px; margin-bottom: 12px;
+    display: flex; align-items: flex-end; padding: 12px; position: relative;
+  }
+  .store-hero-text { font-size: 14px; font-weight: 800; }
+  .store-hero-badge {
+    position: absolute; top: 10px; right: 10px;
+    background: rgba(34,197,94,0.2); border: 1px solid rgba(34,197,94,0.4);
+    color: #4ade80; font-size: 9px; font-weight: 700;
+    padding: 3px 8px; border-radius: 16px;
+    display: flex; align-items: center; gap: 3px;
+  }
+  .store-hero-dot { width: 4px; height: 4px; background: #4ade80; border-radius: 50%; }
+
+  .store-section { margin-bottom: 10px; }
+  .store-section-title {
+    font-size: 9px; font-weight: 800; color: #64748b;
+    text-transform: uppercase; letter-spacing: 1px; margin-bottom: 6px;
+  }
+  .team-row { display: flex; gap: 6px; }
+  .team-card {
+    flex: 1; background: #0f172a; border-radius: 10px;
+    padding: 8px; text-align: center; border: 1px solid #1e293b;
+  }
+  .team-avatar {
+    width: 30px; height: 30px;
+    background: linear-gradient(135deg, #6366f1, #8b5cf6);
+    border-radius: 50%; margin: 0 auto 4px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 12px; font-weight: 700;
+  }
+  .team-name { font-size: 9px; font-weight: 700; }
+  .team-role { font-size: 7px; color: #64748b; font-weight: 600; }
+  .team-stars { font-size: 7px; color: #fbbf24; margin-top: 2px; }
+
+  .service-row { display: flex; gap: 5px; flex-wrap: wrap; }
+  .service-pill {
+    background: #0f172a; border: 1px solid #1e293b; border-radius: 7px;
+    padding: 5px 10px; font-size: 9px; font-weight: 600; color: #cbd5e1;
+    display: flex; gap: 8px;
+  }
+  .service-price { color: #818cf8; font-weight: 700; }
+
+  .book-btn {
+    width: 100%; background: linear-gradient(135deg, #4f46e5, #6366f1);
+    border-radius: 12px; padding: 12px; font-size: 13px; font-weight: 800;
+    text-align: center; margin-top: 10px;
+    box-shadow: 0 6px 20px rgba(99,102,241,0.3);
+  }
+</style>
+</head>
+<body>
+  <div class="orb-1"></div>
+  <div class="orb-2"></div>
+  <div class="content">
+    <div class="left">
+      <div class="badge"><span class="badge-dot"></span> SalonMate</div>
+      <h1 class="hook">Your salon<br>deserves more<br>than a <span class="highlight">Google<br>listing.</span></h1>
+      <p class="subtext">Stunning store page with gallery, team, hours, offers & booking.</p>
+      <div class="features">
+        <div class="feature-item"><span class="feature-check">&#10003;</span> No website needed</div>
+        <div class="feature-item"><span class="feature-check">&#10003;</span> 5-minute setup</div>
+        <div class="feature-item"><span class="feature-check">&#10003;</span> 14-day free trial</div>
+      </div>
+      <div class="logo">
+        <div class="logo-icon">&#9986;</div>
+        <span class="logo-text">SalonMate</span>
+      </div>
+    </div>
+    <div class="right">
+      <div class="phone">
+        <div class="phone-notch"></div>
+        <div class="phone-screen">
+          <div class="store-hero">
+            <div class="store-hero-badge"><span class="store-hero-dot"></span> Open Now</div>
+            <span class="store-hero-text">Like Me Salon</span>
+          </div>
+          <div class="store-section">
+            <div class="store-section-title">Services</div>
+            <div class="service-row">
+              <div class="service-pill">Haircut <span class="service-price">&#8377;300</span></div>
+              <div class="service-pill">Beard <span class="service-price">&#8377;150</span></div>
+              <div class="service-pill">Facial <span class="service-price">&#8377;500</span></div>
+            </div>
+          </div>
+          <div class="store-section">
+            <div class="store-section-title">Our Team</div>
+            <div class="team-row">
+              <div class="team-card">
+                <div class="team-avatar">S</div>
+                <div class="team-name">Sachin</div>
+                <div class="team-role">Stylist</div>
+                <div class="team-stars">&#9733;&#9733;&#9733;&#9733;&#9733;</div>
+              </div>
+              <div class="team-card">
+                <div class="team-avatar">R</div>
+                <div class="team-name">Rihan</div>
+                <div class="team-role">Color</div>
+                <div class="team-stars">&#9733;&#9733;&#9733;&#9733;&#9734;</div>
+              </div>
+              <div class="team-card">
+                <div class="team-avatar">N</div>
+                <div class="team-name">Nawab</div>
+                <div class="team-role">Beard</div>
+                <div class="team-stars">&#9733;&#9733;&#9733;&#9733;&#9733;</div>
+              </div>
+            </div>
+          </div>
+          <div class="book-btn">Book Now &rarr;</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

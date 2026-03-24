@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=1080">
+<title>Post 01 - Public Store Page (4:5 Portrait - 1080x1350)</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap');
+
+  body {
+    width: 1080px;
+    height: 1350px;
+    font-family: 'Inter', -apple-system, sans-serif;
+    background: linear-gradient(160deg, #0f172a 0%, #1e1b4b 40%, #312e81 70%, #0f172a 100%);
+    color: white;
+    overflow: hidden;
+    position: relative;
+  }
+
+  /* Subtle grid pattern overlay */
+  body::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background-image: radial-gradient(circle at 1px 1px, rgba(255,255,255,0.03) 1px, transparent 0);
+    background-size: 40px 40px;
+    z-index: 0;
+  }
+
+  /* Glow orbs */
+  .orb-1 {
+    position: absolute;
+    width: 400px; height: 400px;
+    background: radial-gradient(circle, rgba(99,102,241,0.3) 0%, transparent 70%);
+    top: -100px; right: -100px;
+    border-radius: 50%;
+    z-index: 0;
+  }
+  .orb-2 {
+    position: absolute;
+    width: 300px; height: 300px;
+    background: radial-gradient(circle, rgba(139,92,246,0.2) 0%, transparent 70%);
+    bottom: 200px; left: -80px;
+    border-radius: 50%;
+    z-index: 0;
+  }
+
+  .content {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    padding: 60px 56px;
+  }
+
+  /* Top badge */
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    background: rgba(99,102,241,0.15);
+    border: 1.5px solid rgba(99,102,241,0.3);
+    border-radius: 50px;
+    padding: 10px 22px;
+    font-size: 18px;
+    font-weight: 700;
+    color: #a5b4fc;
+    width: fit-content;
+    margin-bottom: 36px;
+  }
+  .badge-dot {
+    width: 8px; height: 8px;
+    background: #818cf8;
+    border-radius: 50%;
+  }
+
+  /* Hook text */
+  .hook {
+    font-size: 52px;
+    font-weight: 900;
+    line-height: 1.15;
+    color: white;
+    margin-bottom: 20px;
+    max-width: 700px;
+  }
+  .hook .highlight {
+    color: #818cf8;
+  }
+
+  /* Subtext */
+  .subtext {
+    font-size: 22px;
+    font-weight: 500;
+    color: #94a3b8;
+    line-height: 1.5;
+    max-width: 650px;
+    margin-bottom: 44px;
+  }
+
+  /* Phone mockup */
+  .phone-container {
+    flex: 1;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    position: relative;
+  }
+  .phone {
+    width: 380px;
+    height: 680px;
+    background: #1e293b;
+    border-radius: 40px;
+    border: 3px solid #334155;
+    overflow: hidden;
+    box-shadow: 0 40px 80px rgba(0,0,0,0.5), 0 0 120px rgba(99,102,241,0.15);
+    position: relative;
+  }
+  .phone-notch {
+    position: absolute;
+    top: 0;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 160px;
+    height: 30px;
+    background: #0f172a;
+    border-radius: 0 0 20px 20px;
+    z-index: 2;
+  }
+  .phone-screen {
+    padding: 40px 20px 20px;
+    height: 100%;
+    overflow: hidden;
+  }
+
+  /* Store page mockup inside phone */
+  .store-hero {
+    width: 100%;
+    height: 140px;
+    background: linear-gradient(135deg, #4338ca, #6366f1);
+    border-radius: 16px;
+    margin-bottom: 16px;
+    display: flex;
+    align-items: flex-end;
+    padding: 14px;
+    position: relative;
+  }
+  .store-hero-text {
+    font-size: 16px;
+    font-weight: 800;
+    color: white;
+  }
+  .store-hero-badge {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    background: rgba(34,197,94,0.2);
+    border: 1px solid rgba(34,197,94,0.4);
+    color: #4ade80;
+    font-size: 10px;
+    font-weight: 700;
+    padding: 4px 10px;
+    border-radius: 20px;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .store-hero-dot {
+    width: 5px; height: 5px;
+    background: #4ade80;
+    border-radius: 50%;
+  }
+
+  .store-section {
+    margin-bottom: 12px;
+  }
+  .store-section-title {
+    font-size: 11px;
+    font-weight: 800;
+    color: #64748b;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    margin-bottom: 8px;
+  }
+
+  /* Team cards */
+  .team-row {
+    display: flex;
+    gap: 8px;
+  }
+  .team-card {
+    flex: 1;
+    background: #0f172a;
+    border-radius: 12px;
+    padding: 10px;
+    text-align: center;
+    border: 1px solid #1e293b;
+  }
+  .team-avatar {
+    width: 36px; height: 36px;
+    background: linear-gradient(135deg, #6366f1, #8b5cf6);
+    border-radius: 50%;
+    margin: 0 auto 6px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 14px;
+    font-weight: 700;
+  }
+  .team-name {
+    font-size: 10px;
+    font-weight: 700;
+    color: white;
+  }
+  .team-role {
+    font-size: 8px;
+    color: #64748b;
+    font-weight: 600;
+  }
+  .team-stars {
+    font-size: 8px;
+    color: #fbbf24;
+    margin-top: 2px;
+  }
+
+  /* Book Now button */
+  .book-btn {
+    width: 100%;
+    background: linear-gradient(135deg, #4f46e5, #6366f1);
+    color: white;
+    border: none;
+    border-radius: 14px;
+    padding: 14px;
+    font-size: 15px;
+    font-weight: 800;
+    text-align: center;
+    margin-top: 12px;
+    box-shadow: 0 8px 24px rgba(99,102,241,0.3);
+  }
+
+  /* Service pills */
+  .service-row {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .service-pill {
+    background: #0f172a;
+    border: 1px solid #1e293b;
+    border-radius: 8px;
+    padding: 6px 12px;
+    font-size: 10px;
+    font-weight: 600;
+    color: #cbd5e1;
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .service-price {
+    color: #818cf8;
+    font-weight: 700;
+  }
+
+  /* Bottom section */
+  .bottom {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    padding-top: 20px;
+  }
+
+  /* Features list */
+  .features {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .feature-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 17px;
+    font-weight: 600;
+    color: #cbd5e1;
+  }
+  .feature-check {
+    width: 24px; height: 24px;
+    background: rgba(34,197,94,0.15);
+    border: 1.5px solid rgba(34,197,94,0.3);
+    border-radius: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #4ade80;
+    font-size: 14px;
+    font-weight: 900;
+  }
+
+  /* Logo */
+  .logo {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .logo-icon {
+    width: 40px; height: 40px;
+    background: #4f46e5;
+    border-radius: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 20px;
+  }
+  .logo-text {
+    font-size: 22px;
+    font-weight: 900;
+    color: white;
+    letter-spacing: -0.5px;
+  }
+</style>
+</head>
+<body>
+  <div class="orb-1"></div>
+  <div class="orb-2"></div>
+
+  <div class="content">
+    <!-- Top Badge -->
+    <div class="badge">
+      <span class="badge-dot"></span>
+      SalonMate Feature
+    </div>
+
+    <!-- Hook -->
+    <h1 class="hook">
+      Your salon deserves<br>
+      more than just a<br>
+      <span class="highlight">Google listing.</span>
+    </h1>
+
+    <!-- Subtext -->
+    <p class="subtext">
+      Get a stunning store page with gallery, team profiles, live hours, offers & instant booking.
+    </p>
+
+    <!-- Phone Mockup -->
+    <div class="phone-container">
+      <div class="phone">
+        <div class="phone-notch"></div>
+        <div class="phone-screen">
+          <!-- Store Hero -->
+          <div class="store-hero">
+            <div class="store-hero-badge">
+              <span class="store-hero-dot"></span> Open Now
+            </div>
+            <span class="store-hero-text">Like Me Salon</span>
+          </div>
+
+          <!-- Services -->
+          <div class="store-section">
+            <div class="store-section-title">Services</div>
+            <div class="service-row">
+              <div class="service-pill">Haircut <span class="service-price">&#8377;300</span></div>
+              <div class="service-pill">Beard Trim <span class="service-price">&#8377;150</span></div>
+              <div class="service-pill">Facial <span class="service-price">&#8377;500</span></div>
+            </div>
+          </div>
+
+          <!-- Team -->
+          <div class="store-section">
+            <div class="store-section-title">Our Team</div>
+            <div class="team-row">
+              <div class="team-card">
+                <div class="team-avatar">S</div>
+                <div class="team-name">Sachin</div>
+                <div class="team-role">Sr. Stylist</div>
+                <div class="team-stars">&#9733;&#9733;&#9733;&#9733;&#9733;</div>
+              </div>
+              <div class="team-card">
+                <div class="team-avatar">R</div>
+                <div class="team-name">Rihan</div>
+                <div class="team-role">Hair Color</div>
+                <div class="team-stars">&#9733;&#9733;&#9733;&#9733;&#9734;</div>
+              </div>
+              <div class="team-card">
+                <div class="team-avatar">N</div>
+                <div class="team-name">Nawab</div>
+                <div class="team-role">Beard Expert</div>
+                <div class="team-stars">&#9733;&#9733;&#9733;&#9733;&#9733;</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Book Now -->
+          <div class="book-btn">Book Now &rarr;</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Bottom -->
+    <div class="bottom">
+      <div class="features">
+        <div class="feature-item"><span class="feature-check">&#10003;</span> No website needed</div>
+        <div class="feature-item"><span class="feature-check">&#10003;</span> Setup in 5 minutes</div>
+        <div class="feature-item"><span class="feature-check">&#10003;</span> 14-day free trial</div>
+      </div>
+      <div class="logo">
+        <div class="logo-icon">&#9986;</div>
+        <span class="logo-text">SalonMate</span>
+      </div>
+    </div>
+  </div>
+</body>
+</html>
