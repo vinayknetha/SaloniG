@@ -2,221 +2,232 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=1080">
-<title>Post 01 - Public Store Page (1:1 Square - 1080x1080)</title>
+<title>Post 01 v2 - Public Store Page (1:1 Square - 1080x1080)</title>
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
   @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap');
 
   body {
-    width: 1080px;
-    height: 1080px;
+    width: 1080px; height: 1080px;
     font-family: 'Inter', -apple-system, sans-serif;
-    background: linear-gradient(160deg, #0f172a 0%, #1e1b4b 40%, #312e81 70%, #0f172a 100%);
-    color: white;
-    overflow: hidden;
-    position: relative;
+    background: #0c0f1a; color: white; overflow: hidden; position: relative;
+  }
+  .glow-tr {
+    position: absolute; width: 450px; height: 450px;
+    background: radial-gradient(circle, rgba(79,70,229,0.16) 0%, transparent 65%);
+    top: -100px; right: -60px; border-radius: 50%;
   }
 
-  body::before {
-    content: '';
-    position: absolute; inset: 0;
-    background-image: radial-gradient(circle at 1px 1px, rgba(255,255,255,0.03) 1px, transparent 0);
-    background-size: 40px 40px; z-index: 0;
-  }
-
-  .orb-1 {
-    position: absolute; width: 350px; height: 350px;
-    background: radial-gradient(circle, rgba(99,102,241,0.3) 0%, transparent 70%);
-    top: -80px; right: -80px; border-radius: 50%; z-index: 0;
-  }
-  .orb-2 {
-    position: absolute; width: 250px; height: 250px;
-    background: radial-gradient(circle, rgba(139,92,246,0.2) 0%, transparent 70%);
-    bottom: 100px; left: -60px; border-radius: 50%; z-index: 0;
-  }
-
-  .content {
+  .layout {
     position: relative; z-index: 1;
-    display: flex; height: 100%; padding: 48px;
+    display: flex; height: 100%; padding: 44px 44px 40px;
   }
 
-  /* Left column — text */
   .left {
-    flex: 1; display: flex; flex-direction: column; justify-content: center;
-    padding-right: 32px;
+    width: 420px; display: flex; flex-direction: column;
+    justify-content: center; padding-right: 20px; flex-shrink: 0;
   }
 
-  .badge {
-    display: inline-flex; align-items: center; gap: 8px;
-    background: rgba(99,102,241,0.15); border: 1.5px solid rgba(99,102,241,0.3);
-    border-radius: 50px; padding: 8px 18px;
-    font-size: 14px; font-weight: 700; color: #a5b4fc; width: fit-content;
-    margin-bottom: 24px;
+  .tag {
+    display: inline-flex; align-items: center; gap: 7px;
+    background: rgba(99,102,241,0.12); border: 1.5px solid rgba(99,102,241,0.25);
+    border-radius: 40px; padding: 7px 16px; width: fit-content;
+    font-size: 13px; font-weight: 700; color: #a5b4fc; margin-bottom: 20px;
   }
-  .badge-dot { width: 7px; height: 7px; background: #818cf8; border-radius: 50%; }
+  .tag-dot { width: 6px; height: 6px; background: #818cf8; border-radius: 50%; }
 
-  .hook {
-    font-size: 42px; font-weight: 900; line-height: 1.12; margin-bottom: 16px;
+  .headline {
+    font-size: 38px; font-weight: 900; line-height: 1.08;
+    margin-bottom: 14px; letter-spacing: -0.8px;
   }
-  .hook .highlight { color: #818cf8; }
+  .headline em { font-style: normal; color: #818cf8; }
 
-  .subtext {
-    font-size: 18px; font-weight: 500; color: #94a3b8;
-    line-height: 1.5; margin-bottom: 32px;
+  .sub {
+    font-size: 16px; font-weight: 500; color: #94a3b8;
+    line-height: 1.45; margin-bottom: 24px;
   }
 
-  .features { display: flex; flex-direction: column; gap: 8px; }
-  .feature-item {
+  .proofs { display: flex; flex-direction: column; gap: 7px; margin-bottom: 22px; }
+  .proof {
     display: flex; align-items: center; gap: 8px;
-    font-size: 15px; font-weight: 600; color: #cbd5e1;
+    font-size: 14px; font-weight: 600; color: #cbd5e1;
   }
-  .feature-check {
-    width: 22px; height: 22px;
-    background: rgba(34,197,94,0.15); border: 1.5px solid rgba(34,197,94,0.3);
-    border-radius: 5px;
+  .proof-icon {
+    width: 20px; height: 20px; border-radius: 5px;
+    background: rgba(34,197,94,0.12); border: 1.5px solid rgba(34,197,94,0.25);
     display: flex; align-items: center; justify-content: center;
-    color: #4ade80; font-size: 12px; font-weight: 900;
+    color: #4ade80; font-size: 11px; font-weight: 900; flex-shrink: 0;
   }
 
-  .logo {
-    display: flex; align-items: center; gap: 8px; margin-top: 28px;
+  .cta-btn {
+    display: inline-flex; align-items: center; gap: 7px;
+    background: linear-gradient(135deg, #4f46e5, #6366f1);
+    color: white; border-radius: 14px;
+    padding: 15px 30px; font-size: 17px; font-weight: 800; width: fit-content;
+    box-shadow: 0 6px 24px rgba(99,102,241,0.3);
   }
-  .logo-icon {
-    width: 34px; height: 34px; background: #4f46e5; border-radius: 10px;
-    display: flex; align-items: center; justify-content: center; font-size: 17px;
-  }
-  .logo-text { font-size: 19px; font-weight: 900; letter-spacing: -0.5px; }
 
-  /* Right column — phone */
+  .brand {
+    display: flex; align-items: center; gap: 7px; margin-top: 18px;
+  }
+  .brand-icon {
+    width: 24px; height: 24px; background: #4f46e5; border-radius: 7px;
+    display: flex; align-items: center; justify-content: center; font-size: 12px;
+  }
+  .brand-name { font-size: 14px; font-weight: 800; color: #475569; }
+
   .right {
-    display: flex; align-items: center; justify-content: center;
+    flex: 1; display: flex; align-items: center; justify-content: center;
   }
+
   .phone {
-    width: 320px; height: 580px;
-    background: #1e293b; border-radius: 36px; border: 3px solid #334155;
+    width: 420px; height: 780px;
+    background: #151b2e; border-radius: 40px; border: 3px solid #1e293b;
     overflow: hidden;
-    box-shadow: 0 30px 60px rgba(0,0,0,0.5), 0 0 80px rgba(99,102,241,0.12);
+    box-shadow: 0 30px 80px rgba(0,0,0,0.55), 0 0 60px rgba(99,102,241,0.06);
     position: relative;
   }
   .phone-notch {
     position: absolute; top: 0; left: 50%; transform: translateX(-50%);
-    width: 140px; height: 26px; background: #0f172a;
-    border-radius: 0 0 18px 18px; z-index: 2;
+    width: 150px; height: 28px; background: #0c0f1a;
+    border-radius: 0 0 20px 20px; z-index: 3;
   }
-  .phone-screen { padding: 36px 16px 16px; height: 100%; overflow: hidden; }
+  .phone-screen {
+    padding: 38px 18px 18px; height: 100%; overflow: hidden;
+    display: flex; flex-direction: column;
+  }
 
-  .store-hero {
-    width: 100%; height: 110px;
-    background: linear-gradient(135deg, #4338ca, #6366f1);
-    border-radius: 14px; margin-bottom: 12px;
-    display: flex; align-items: flex-end; padding: 12px; position: relative;
+  .sp-cover {
+    width: 100%; height: 140px;
+    background: linear-gradient(135deg, #1e1b4b, #312e81, #4338ca);
+    border-radius: 16px; margin-bottom: 10px; position: relative; overflow: hidden;
   }
-  .store-hero-text { font-size: 14px; font-weight: 800; }
-  .store-hero-badge {
-    position: absolute; top: 10px; right: 10px;
-    background: rgba(34,197,94,0.2); border: 1px solid rgba(34,197,94,0.4);
-    color: #4ade80; font-size: 9px; font-weight: 700;
-    padding: 3px 8px; border-radius: 16px;
-    display: flex; align-items: center; gap: 3px;
+  .sp-cover::before {
+    content: ''; position: absolute; inset: 0;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Crect x='20' y='30' width='60' height='80' rx='8' fill='rgba(255,255,255,0.06)'/%3E%3Crect x='90' y='20' width='50' height='50' rx='25' fill='rgba(255,255,255,0.04)'/%3E%3C/svg%3E") repeat;
   }
-  .store-hero-dot { width: 4px; height: 4px; background: #4ade80; border-radius: 50%; }
+  .sp-cover-name { position: absolute; bottom: 12px; left: 14px; font-size: 17px; font-weight: 800; z-index: 1; }
+  .sp-cover-sub {
+    position: absolute; bottom: 34px; left: 14px;
+    font-size: 10px; font-weight: 600; color: rgba(255,255,255,0.55); z-index: 1;
+  }
+  .sp-open {
+    position: absolute; top: 10px; right: 10px; z-index: 1;
+    background: rgba(34,197,94,0.2); border: 1px solid rgba(34,197,94,0.35);
+    color: #4ade80; font-size: 10px; font-weight: 700;
+    padding: 4px 10px; border-radius: 16px;
+    display: flex; align-items: center; gap: 4px;
+  }
+  .sp-dot { width: 5px; height: 5px; background: #4ade80; border-radius: 50%; }
+  .sp-rating {
+    position: absolute; top: 10px; left: 10px; z-index: 1;
+    background: rgba(0,0,0,0.4); padding: 4px 8px; border-radius: 10px;
+    font-size: 11px; font-weight: 700; color: #fbbf24;
+  }
 
-  .store-section { margin-bottom: 10px; }
-  .store-section-title {
-    font-size: 9px; font-weight: 800; color: #64748b;
+  .sp-offer {
+    background: rgba(245,158,11,0.08); border: 1px solid rgba(245,158,11,0.18);
+    border-radius: 10px; padding: 8px 12px; margin-bottom: 10px;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .sp-offer-badge {
+    background: #f59e0b; color: #0c0f1a; font-size: 11px; font-weight: 800;
+    padding: 3px 8px; border-radius: 6px;
+  }
+  .sp-offer-text { font-size: 11px; font-weight: 600; color: #fcd34d; }
+
+  .sp-title {
+    font-size: 9px; font-weight: 800; color: #475569;
     text-transform: uppercase; letter-spacing: 1px; margin-bottom: 6px;
   }
-  .team-row { display: flex; gap: 6px; }
-  .team-card {
-    flex: 1; background: #0f172a; border-radius: 10px;
-    padding: 8px; text-align: center; border: 1px solid #1e293b;
+
+  .sp-services { display: flex; flex-direction: column; gap: 5px; margin-bottom: 10px; }
+  .sp-svc {
+    background: #0f1424; border: 1px solid #1e293b; border-radius: 10px;
+    padding: 8px 12px; display: flex; align-items: center; justify-content: space-between;
   }
-  .team-avatar {
-    width: 30px; height: 30px;
+  .sp-svc-left { display: flex; align-items: center; gap: 8px; }
+  .sp-svc-thumb {
+    width: 30px; height: 30px; border-radius: 8px;
+    display: flex; align-items: center; justify-content: center; font-size: 15px;
+  }
+  .sp-svc-thumb.cut { background: rgba(99,102,241,0.15); }
+  .sp-svc-thumb.beard { background: rgba(245,158,11,0.12); }
+  .sp-svc-thumb.spa { background: rgba(236,72,153,0.12); }
+  .sp-svc-name { font-size: 12px; font-weight: 700; color: #e2e8f0; }
+  .sp-svc-dur { font-size: 9px; color: #64748b; }
+  .sp-svc-price { font-size: 13px; font-weight: 800; color: #818cf8; }
+
+  .sp-stylist {
+    background: #0f1424; border: 1px solid #1e293b; border-radius: 12px;
+    padding: 10px 12px; margin-bottom: 10px;
+    display: flex; align-items: center; gap: 10px;
+  }
+  .sp-stylist-avatar {
+    width: 40px; height: 40px; border-radius: 12px;
     background: linear-gradient(135deg, #6366f1, #8b5cf6);
-    border-radius: 50%; margin: 0 auto 4px;
     display: flex; align-items: center; justify-content: center;
-    font-size: 12px; font-weight: 700;
+    font-size: 17px; font-weight: 800; flex-shrink: 0;
   }
-  .team-name { font-size: 9px; font-weight: 700; }
-  .team-role { font-size: 7px; color: #64748b; font-weight: 600; }
-  .team-stars { font-size: 7px; color: #fbbf24; margin-top: 2px; }
-
-  .service-row { display: flex; gap: 5px; flex-wrap: wrap; }
-  .service-pill {
-    background: #0f172a; border: 1px solid #1e293b; border-radius: 7px;
-    padding: 5px 10px; font-size: 9px; font-weight: 600; color: #cbd5e1;
-    display: flex; gap: 8px;
+  .sp-stylist-name { font-size: 12px; font-weight: 800; }
+  .sp-stylist-role { font-size: 10px; color: #64748b; font-weight: 600; }
+  .sp-stylist-stars { font-size: 10px; color: #fbbf24; }
+  .sp-stylist-badge {
+    background: rgba(34,197,94,0.12); border: 1px solid rgba(34,197,94,0.2);
+    color: #4ade80; font-size: 9px; font-weight: 700;
+    padding: 3px 8px; border-radius: 6px; margin-left: auto;
   }
-  .service-price { color: #818cf8; font-weight: 700; }
 
-  .book-btn {
-    width: 100%; background: linear-gradient(135deg, #4f46e5, #6366f1);
-    border-radius: 12px; padding: 12px; font-size: 13px; font-weight: 800;
-    text-align: center; margin-top: 10px;
-    box-shadow: 0 6px 20px rgba(99,102,241,0.3);
+  .sp-book {
+    background: linear-gradient(135deg, #4f46e5, #6366f1);
+    border-radius: 14px; padding: 14px; font-size: 14px; font-weight: 800;
+    text-align: center; box-shadow: 0 6px 20px rgba(99,102,241,0.3);
+    margin-top: auto;
   }
 </style>
 </head>
 <body>
-  <div class="orb-1"></div>
-  <div class="orb-2"></div>
-  <div class="content">
+  <div class="glow-tr"></div>
+  <div class="layout">
     <div class="left">
-      <div class="badge"><span class="badge-dot"></span> SalonMate</div>
-      <h1 class="hook">Your salon<br>deserves more<br>than a <span class="highlight">Google<br>listing.</span></h1>
-      <p class="subtext">Stunning store page with gallery, team, hours, offers & booking.</p>
-      <div class="features">
-        <div class="feature-item"><span class="feature-check">&#10003;</span> No website needed</div>
-        <div class="feature-item"><span class="feature-check">&#10003;</span> 5-minute setup</div>
-        <div class="feature-item"><span class="feature-check">&#10003;</span> 14-day free trial</div>
+      <div class="tag"><span class="tag-dot"></span> SalonMate</div>
+      <h1 class="headline">Your salon needs<br>more than a<br><em>Google listing.</em></h1>
+      <p class="sub">Gallery, staff, offers, timings<br>& instant booking — one page.</p>
+      <div class="proofs">
+        <div class="proof"><span class="proof-icon">&#10003;</span> No website needed</div>
+        <div class="proof"><span class="proof-icon">&#10003;</span> 5-minute setup</div>
+        <div class="proof"><span class="proof-icon">&#10003;</span> 14-day free trial</div>
       </div>
-      <div class="logo">
-        <div class="logo-icon">&#9986;</div>
-        <span class="logo-text">SalonMate</span>
-      </div>
+      <div class="cta-btn">Start Free Trial <span>&rarr;</span></div>
+      <div class="brand"><div class="brand-icon">&#9986;</div><span class="brand-name">SalonMate</span></div>
     </div>
     <div class="right">
       <div class="phone">
         <div class="phone-notch"></div>
         <div class="phone-screen">
-          <div class="store-hero">
-            <div class="store-hero-badge"><span class="store-hero-dot"></span> Open Now</div>
-            <span class="store-hero-text">Like Me Salon</span>
+          <div class="sp-cover">
+            <div class="sp-rating">&#9733; 4.8</div>
+            <div class="sp-open"><span class="sp-dot"></span> Open</div>
+            <div class="sp-cover-sub">&#9986; Unisex Salon &bull; Kozhikode</div>
+            <div class="sp-cover-name">Like Me Salon</div>
           </div>
-          <div class="store-section">
-            <div class="store-section-title">Services</div>
-            <div class="service-row">
-              <div class="service-pill">Haircut <span class="service-price">&#8377;300</span></div>
-              <div class="service-pill">Beard <span class="service-price">&#8377;150</span></div>
-              <div class="service-pill">Facial <span class="service-price">&#8377;500</span></div>
-            </div>
+          <div class="sp-offer">
+            <span class="sp-offer-badge">20% OFF</span>
+            <span class="sp-offer-text">Facial &amp; hair spa combo</span>
           </div>
-          <div class="store-section">
-            <div class="store-section-title">Our Team</div>
-            <div class="team-row">
-              <div class="team-card">
-                <div class="team-avatar">S</div>
-                <div class="team-name">Sachin</div>
-                <div class="team-role">Stylist</div>
-                <div class="team-stars">&#9733;&#9733;&#9733;&#9733;&#9733;</div>
-              </div>
-              <div class="team-card">
-                <div class="team-avatar">R</div>
-                <div class="team-name">Rihan</div>
-                <div class="team-role">Color</div>
-                <div class="team-stars">&#9733;&#9733;&#9733;&#9733;&#9734;</div>
-              </div>
-              <div class="team-card">
-                <div class="team-avatar">N</div>
-                <div class="team-name">Nawab</div>
-                <div class="team-role">Beard</div>
-                <div class="team-stars">&#9733;&#9733;&#9733;&#9733;&#9733;</div>
-              </div>
-            </div>
+          <div class="sp-title">Services</div>
+          <div class="sp-services">
+            <div class="sp-svc"><div class="sp-svc-left"><div class="sp-svc-thumb cut">&#9986;</div><div><div class="sp-svc-name">Premium Haircut</div><div class="sp-svc-dur">30 min</div></div></div><div class="sp-svc-price">&#8377;350</div></div>
+            <div class="sp-svc"><div class="sp-svc-left"><div class="sp-svc-thumb beard">&#128104;</div><div><div class="sp-svc-name">Beard Styling</div><div class="sp-svc-dur">20 min</div></div></div><div class="sp-svc-price">&#8377;200</div></div>
+            <div class="sp-svc"><div class="sp-svc-left"><div class="sp-svc-thumb spa">&#10024;</div><div><div class="sp-svc-name">Hair Spa</div><div class="sp-svc-dur">45 min</div></div></div><div class="sp-svc-price">&#8377;799</div></div>
           </div>
-          <div class="book-btn">Book Now &rarr;</div>
+          <div class="sp-title">Top Stylist</div>
+          <div class="sp-stylist">
+            <div class="sp-stylist-avatar">S</div>
+            <div><div class="sp-stylist-name">Sachin Saini</div><div class="sp-stylist-role">Senior Stylist</div><div class="sp-stylist-stars">&#9733;&#9733;&#9733;&#9733;&#9733;</div></div>
+            <div class="sp-stylist-badge">Available</div>
+          </div>
+          <div class="sp-book">Book Now &rarr;</div>
         </div>
       </div>
     </div>
