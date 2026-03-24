@@ -1,4 +1,5 @@
 # Post 03: Staff Profiles & Star Employee Board
+> Design system: [posts/DESIGN-SYSTEM.md](posts/DESIGN-SYSTEM.md)
 
 ## Progress
 - [ ] Designed
@@ -6,21 +7,21 @@
 - [ ] Scheduled
 - [ ] Posted
 
-**Post Date:**
-**Platform:** Instagram Feed
+## Ad Angle
+Show salon owners that staff recognition drives loyalty — for both employees and customers.
 
----
+## Variants
+- Badge: Feature Showcase
+- Headline: Your best barber deserves to be **famous**
+- Sub: Every team member gets their own profile on your store page
+- Bullets: Photo & specialization badges · Star ratings & reviews · Customers request their favorite stylist
+- CTA: Tag a barber who deserves their own profile page
 
-## Details
+## Phone UI Focus
+Staff profile card (dark premium theme) showing photo, name, designation, specialization badges (e.g., "Hair Coloring", "Beard Specialist"), and star rating. Multiple cards stacked/fanned to show team variety.
 
-**Type:** Single Image
-**Pillar:** Feature Showcase
-**Audience:** B2B (Salon Owners) + Staff
-
----
-
-## Hook
-> Your best barber deserves to be famous.
+## Trust Line
+When your staff feels valued, they stay. When customers find their go-to stylist, they keep coming back. Win-win-win.
 
 ## Caption
 Every team member gets their own profile on your store page — photo, specializations, ratings.
@@ -29,25 +30,5 @@ Customers can discover AND request their favorite stylist. Your team gets recogn
 
 When your staff feels valued, they stay. When customers find their go-to stylist, they keep coming back.
 
-Win-win-win.
-
-## CTA
-Tag a barber who deserves their own profile page
-
-## Visual Direction
-- Staff profile card design (dark premium theme)
-- Show: profile photo, name, designation, specialization badges (e.g., "Hair Coloring", "Beard Specialist"), star rating
-- Multiple cards stacked or fanned out to show team variety
-- SalonMate UI style — rounded corners, subtle glow effects
-- Aspect ratio: 1:1 (1080x1080)
-- Style: premium, dark background, spotlight on the profile card
-
 ## Hashtags
-```
 #SalonStaff #BarberLife #HairStylist #TeamRecognition #SalonMate #BeautyProfessional #SalonOwner #BarberShop #StaffAppreciation #SalonTeam
-```
-
-## Notes
-- Use real staff names/photos with permission, or create sample profiles
-- Great engagement post — barbers will tag themselves and share
-- Consider running this as a series: "Meet the Team" posts for partner salons

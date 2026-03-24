@@ -1,4 +1,5 @@
 # Post 14: From Paper Register to Digital Dashboard
+> Design system: [posts/DESIGN-SYSTEM.md](posts/DESIGN-SYSTEM.md)
 
 ## Progress
 - [ ] Designed
@@ -6,55 +7,28 @@
 - [ ] Scheduled
 - [ ] Posted
 
-**Post Date:**
-**Platform:** Instagram Feed
+## Ad Angle
+Before/after transformation story that's instantly relatable for traditional salon owners still using notebooks and WhatsApp.
 
----
+## Variants
+- Badge: Social Proof
+- Headline: This salon owner replaced 3 **notebooks** with 1 app
+- Sub: Same salon. 10x the clarity.
+- Bullets: Paper register → real-time dashboard · Manual cash counting → auto tracking · WhatsApp bookings → online booking
+- CTA: Ready to upgrade? 14-day free trial — link in bio
 
-## Details
+## Phone UI Focus
+Horizontal split: Left (faded/desaturated) — messy paper registers, WhatsApp chats, calculator, pencil. Right (bright/vibrant) — SalonMate dashboard on tablet showing clean revenue charts, staff list, today's summary.
 
-**Type:** Single Image (Before/After)
-**Pillar:** Social Proof / Trust
-**Audience:** B2B (Salon Owners)
-
----
-
-## Hook
-> This salon owner replaced 3 notebooks with 1 app.
-
-## Caption
-Before SalonMate:
-- Paper appointment book
-- Manual cash counting
-- WhatsApp for bookings
-- Excel for staff attendance
-
-After SalonMate:
-- Everything in one dashboard
-- Real revenue tracking
-- Zero paper
-
-Same salon. 10x the clarity.
-
+## Trust Line
 The difference isn't technology. It's visibility. When you can see your numbers, you can grow your business.
 
-## CTA
-Ready to upgrade? 14-day free trial — link in bio
+## Caption
+Before SalonMate: Paper appointment book. Manual cash counting. WhatsApp for bookings. Excel for staff attendance.
 
-## Visual Direction
-- Horizontal split image
-- Left side (faded/desaturated): messy paper registers, WhatsApp chat screenshots, calculator, pencil
-- Right side (bright/vibrant): SalonMate dashboard on tablet showing clean revenue charts, staff list, today's summary
-- Divider: arrow or "to" element
-- "Before | After" labels
-- Aspect ratio: 1:1 (1080x1080)
+After SalonMate: Everything in one dashboard. Real revenue tracking. Zero paper.
+
+Same salon. 10x the clarity. The difference isn't technology. It's visibility. When you can see your numbers, you can grow your business.
 
 ## Hashtags
-```
 #DigitalTransformation #SalonUpgrade #SalonMate #ModernSalon #SalonTech #GoodbyePaper #SalonBusiness #SmartSalon #SalonOwner #BusinessUpgrade
-```
-
-## Notes
-- Very relatable for traditional salon owners
-- Could use actual photos from partner salons (with permission)
-- Strong visual contrast drives the message home

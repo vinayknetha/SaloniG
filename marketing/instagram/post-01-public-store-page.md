@@ -1,51 +1,60 @@
-# Post 01: Public Store Page Launch
+# Post 01: Public Store Page
+
+> Design system: [posts/DESIGN-SYSTEM.md](posts/DESIGN-SYSTEM.md)
 
 ## Progress
-- [ ] Designed
-- [ ] Captioned
+- [x] Designed
+- [x] Captioned
 - [ ] Scheduled
 - [ ] Posted
 
-**Post Date:**
-**Platform:** Instagram Feed
+---
+
+## Variants (3 Ad Angles)
+
+### Variant A — Awareness (Cold Audience) ★ 8.5/10
+- **Badge:** Built for Salons
+- **Headline:** Your salon needs more than a **Google listing.**
+- **Sub:** Gallery, staff, offers, timings & booking — all in one page.
+- **Bullets:** Get discovered faster · 5-minute setup · Start free for 14 days
+- **File:** `posts/post-01/post-01-portrait-4x5.png`
+
+### Variant B — Outcome (Lead Gen) ★ 9.1/10 — STRONGEST
+- **Badge:** More Bookings
+- **Headline:** Turn your salon into a **bookable storefront.**
+- **Sub:** Clients discover, trust & book your salon — all from one page.
+- **Bullets:** More bookings, less calls · Better online visibility · Zero website hassle
+- **File:** `posts/post-01/post-01-variant-outcome.png`
+
+### Variant C — Trial Push (Retargeting) ★ 9.0/10
+- **Badge:** 5-Minute Setup
+- **Headline:** Launch your salon page in **5 minutes.**
+- **Sub:** No developer. No website builder. Just your salon, online & bookable.
+- **Bullets:** Show services & staff · Instant booking enabled · Free for 14 days
+- **File:** `posts/post-01/post-01-variant-trial.png`
 
 ---
 
-## Details
+## CTA
+Start Free Trial →
 
-**Type:** Single Image
-**Pillar:** Feature Showcase
-**Audience:** B2B (Salon Owners)
+## Trust Line
+No credit card · Cancel anytime
 
----
-
-## Hook
-> Your salon deserves more than just a Google listing.
+## Phone UI
+Like Me Salon · Kozhikode · ★ 4.8 · Open Now
+20% OFF first visit · Services: Haircut ₹350, Beard ₹200, Hair Spa ₹799
+Top Stylist: Sachin Saini (Senior Stylist, ★★★★★, Available)
+Book Now →
 
 ## Caption
-Every salon on SalonMate gets a stunning public store page — gallery, team profiles, live hours, offers, and a Book Now button.
+Your salon deserves more than a basic Google listing.
+
+SalonMate gives every salon a stunning public store page — gallery, team profiles, live hours, offers, and a Book Now button.
 
 No website needed. No developer needed. Just your salon, looking professional online in 5 minutes.
 
-Your customers are searching for you right now. What will they find?
-
-## CTA
-DM us "STORE PAGE" to see a live example
-
-## Visual Direction
-- Phone mockup (iPhone frame) showing a real SalonMate store page
-- Visible sections: hero gallery, team member cards, Book Now button, operating hours
-- Background: clean white-to-indigo gradient
-- SalonMate logo watermark bottom-right
-- Aspect ratio: 1:1 (1080x1080)
-- Style: premium, minimal, clean typography
-
 ## Hashtags
 ```
-#SalonMarketing #SalonWebsite #BeautySalonOnline #SalonMate #DigitalSalon #SalonBranding #BeautyBusiness #SalonTech #OnlinePresence #SalonOwner
+#SalonMarketing #SalonWebsite #SalonMate #DigitalSalon #SalonBranding #BeautyBusiness #SalonTech #OnlinePresence #SalonOwner #BuiltForSalons
 ```
-
-## Notes
-- Use an actual screenshot from the live product (https://salonig-qa.netlify.app/)
-- Show a salon with a filled-out gallery and team section for maximum impact
-- Consider creating a version with Malayalam text for Kerala market

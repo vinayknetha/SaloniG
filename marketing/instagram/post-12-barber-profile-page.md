@@ -1,4 +1,5 @@
 # Post 12: Your Barber Has a Profile Page Now
+> Design system: [posts/DESIGN-SYSTEM.md](posts/DESIGN-SYSTEM.md)
 
 ## Progress
 - [ ] Designed
@@ -6,21 +7,21 @@
 - [ ] Scheduled
 - [ ] Posted
 
-**Post Date:**
-**Platform:** Instagram Feed
+## Ad Angle
+B2C angle — let customers know they can find and book their specific favorite stylist, driving organic shares from barbers themselves.
 
----
+## Variants
+- Badge: Customer Experience
+- Headline: Found the best barber? Now you can book **them** specifically.
+- Sub: Every stylist has a profile — specialties, work, availability
+- Bullets: No more hoping your favorite is free · Book the exact person you trust · See their specializations & ratings
+- CTA: Find your stylist — link in bio
 
-## Details
+## Phone UI Focus
+Stylist profile card in SalonMate UI: photo, name, designation, specialization badges, star rating, "Book This Stylist" button. Show 2-3 different stylist cards for variety. Premium dark theme with indigo accents.
 
-**Type:** Single Image
-**Pillar:** Customer Experience
-**Audience:** B2C (Customers)
-
----
-
-## Hook
-> Found the best barber? Now you can book THEM specifically.
+## Trust Line
+Get exactly the service you want, from exactly the person you trust.
 
 ## Caption
 On SalonMate, every stylist has a profile — their specialties, their work, their availability.
@@ -29,22 +30,5 @@ No more showing up and hoping your favorite is free. No more "sorry, he's on lea
 
 Find them. Book them. Get exactly the service you want, from exactly the person you trust.
 
-## CTA
-Find your stylist — link in bio
-
-## Visual Direction
-- Stylist profile card in SalonMate UI style
-- Show: photo, name, designation, specialization badges, star rating
-- "Book This Stylist" button visible
-- Premium dark theme with indigo accents
-- Maybe show 2-3 different stylist cards to show variety
-- Aspect ratio: 1:1 (1080x1080)
-
 ## Hashtags
-```
 #MyBarber #FavoriteStylist #SalonMate #BookYourBarber #HairStylist #GroomingGoals #PersonalBarber #SalonBooking #TrustedStylist #HairCare
-```
-
-## Notes
-- Great for organic reach — stylists/barbers will share when they see their profile featured
-- Consider tagging real barbers from partner salons

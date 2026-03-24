@@ -1,53 +1,56 @@
 # Post 02: Real-Time Busyness Indicator
 
+> Design system: [posts/DESIGN-SYSTEM.md](posts/DESIGN-SYSTEM.md)
+
 ## Progress
 - [ ] Designed
 - [ ] Captioned
 - [ ] Scheduled
 - [ ] Posted
 
-**Post Date:**
-**Platform:** Instagram Feed
+---
+
+## Ad Angle
+**Feature showcase + B2C crossover.** Show salon owners and customers that SalonMate eliminates the "how busy are you?" guessing game with live busyness status.
+
+## Variants
+
+### Variant A — B2B (Salon Owners)
+- **Badge:** Smart Booking
+- **Headline:** Customers hate waiting. **Now they don't have to.**
+- **Sub:** Real-time busyness status on your store page. Fewer no-shows, happier clients.
+- **Bullets:** Live "Available Now" status · Fewer walk-away customers · Automatic, zero effort
+- **CTA:** Start Free Trial →
+
+### Variant B — B2C (Customers)
+- **Badge:** No More Waiting
+- **Headline:** Check if your salon is **busy before you go.**
+- **Sub:** See real-time availability, today's hours, and how far it is from you.
+- **Bullets:** See busyness live · Walk in with confidence · No calls needed
+- **CTA:** Find Your Salon →
 
 ---
 
-## Details
+## Phone UI Focus
+Store page showing the busyness indicator prominently:
+- Cover: salon name, Open Now badge, ★ 4.8
+- **Large busyness banner:** "Available Now — No Wait" (green) or "Moderately Busy — ~15 min" (amber)
+- Staff availability: "3 of 5 stylists free"
+- Today's hours: Mon 9:00 AM – 9:00 PM
+- Progress bar showing time elapsed in business day
+- Book Now button
 
-**Type:** Single Image (Split Screen)
-**Pillar:** Feature Showcase
-**Audience:** B2B + B2C
-
----
-
-## Hook
-> Customers hate waiting. Now they don't have to.
+## Trust Line
+No credit card · Cancel anytime
 
 ## Caption
-SalonMate shows real-time busyness status on your store page — "Available Now", "Moderately Busy", "Long Wait".
+Your customers hate waiting. But they also hate calling to ask "how busy are you?"
 
-Customers pick the right time. You get fewer no-shows and happier clients.
+SalonMate shows real-time busyness on your store page — "Available Now", "Moderately Busy", "Long Wait."
 
-No more "how busy are you?" phone calls. No more walk-ins walking out because of the queue.
-
-Smart salons let customers decide when to come. The rest keep losing them.
-
-## CTA
-Start your 14-day free trial — link in bio
-
-## Visual Direction
-- Split screen layout (left/right or top/bottom)
-- Left: Customer phone showing store card with green "Available Now" badge
-- Right: Inside a salon — happy customer being served immediately, no waiting
-- Subtle divider line or "vs" element between the two sides
-- Green accent color for the "Available Now" elements
-- Aspect ratio: 1:1 (1080x1080)
-- Style: clean, modern, real-world + digital blend
+Customers pick the right time. You get fewer no-shows and zero wasted visits.
 
 ## Hashtags
 ```
-#NoMoreWaiting #SalonTech #SmartBooking #SalonManagement #BeautySalon #CustomerExperience #SalonMate #RealTime #SalonOwner #WalkIn
+#NoMoreWaiting #SalonTech #SmartBooking #SalonManagement #SalonMate #CustomerExperience #RealTime #SalonOwner #WalkIn #BeautySalon
 ```
-
-## Notes
-- The busyness indicator is a real feature — show actual UI from the product
-- Could also work as a short reel showing the status changing in real-time

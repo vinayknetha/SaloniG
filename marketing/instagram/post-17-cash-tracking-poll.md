@@ -1,4 +1,5 @@
 # Post 17: Poll — How Do You Track Cash in Your Salon?
+> Design system: [posts/DESIGN-SYSTEM.md](posts/DESIGN-SYSTEM.md)
 
 ## Progress
 - [ ] Designed
@@ -6,51 +7,31 @@
 - [ ] Scheduled
 - [ ] Posted
 
-**Post Date:**
-**Platform:** Instagram Story
+## Ad Angle
+Story-based engagement that drives DMs and direct conversations — poll results can be repurposed as a feed post.
 
----
-
-## Details
-
-**Type:** Story with Poll Sticker
-**Pillar:** Engagement
-**Audience:** B2B (Salon Owners)
-
----
-
-## Hook
-> Be honest...
-
-## Story Flow
-
+## Variants (Instagram Story — 3 frames)
 **Story 1 (Poll):**
-"How do you track cash in your salon?"
-- A) Paper notebook
-- B) Excel sheet
-- C) I don't (yikes)
-- D) SalonMate
+- Headline: How do you track **cash** in your salon?
+- Options: A) Paper notebook · B) Excel sheet · C) I don't (yikes) · D) SalonMate
 
-**Story 2 (Follow-up — post after results):**
-"If you picked A, B, or C..."
-"DM us. We'll fix that in 5 minutes."
-Swipe up / link to free trial
+**Story 2 (Follow-up):**
+- Headline: If you picked A, B, or C...
+- Sub: DM us. We'll fix that in 5 minutes.
+- CTA: Swipe up / link to free trial
 
 **Story 3 (Social proof):**
-"Here's how [Salon Name] tracks cash now:"
-Screenshot of SalonMate cash management dashboard
+- Show: SalonMate cash management dashboard screenshot
+- Sub: Here's how [Salon Name] tracks cash now
 
-## Visual Direction
-- Clean background with salon-related imagery (blurred salon interior)
-- Bold text for the question
-- Use Instagram's built-in poll sticker
-- Follow-up stories: darker premium background with SalonMate screenshots
-- Style: conversational, fun, low-pressure
+## Phone UI Focus
+Use Instagram's built-in poll sticker on Story 1. Follow-up stories show SalonMate cash management dashboard on dark premium background.
+
+## Trust Line
+Be honest...
+
+## Caption
+N/A (Story format — no feed caption needed)
 
 ## Hashtags
 N/A (Stories don't use hashtags — use location tag instead)
-
-## Notes
-- Stories drive DMs and direct conversations
-- Follow up personally with everyone who responds
-- Results can be screenshot and reposted as a feed post ("72% of salon owners still use paper!")
