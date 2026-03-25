@@ -31,6 +31,8 @@ interface StaffPerformanceReportProps {
   stores?: Store[];
   staff?: Employee[];
   onBack?: () => void;
+  employeeMode?: boolean;
+  forcedStaffId?: string;
 }
 
 interface ServiceItem {
@@ -162,8 +164,8 @@ function getInitials(name: string) {
   return name.split(' ').map(w => w[0]).join('').toUpperCase().slice(0, 2);
 }
 
-export const StaffPerformanceReport: React.FC<StaffPerformanceReportProps> = ({ businessId, stores, staff, onBack }) => {
-  const [selectedStaffId, setSelectedStaffId] = useState<string>('');
+export const StaffPerformanceReport: React.FC<StaffPerformanceReportProps> = ({ businessId, stores, staff, onBack, employeeMode = false, forcedStaffId }) => {
+  const [selectedStaffId, setSelectedStaffId] = useState<string>(forcedStaffId || '');
   const [preset, setPreset] = useState<Preset>('thisMonth');
   const [startDate, setStartDate] = useState(() => {
     const { start } = getPresetDates('thisMonth');
@@ -254,13 +256,13 @@ export const StaffPerformanceReport: React.FC<StaffPerformanceReportProps> = ({ 
           </button>
         )}
         <div className="flex-1">
-          <h1 className="text-xl sm:text-2xl font-black text-white">Staff Performance Report</h1>
-          <p className="text-slate-400 text-xs sm:text-sm">Individual staff analytics &amp; breakdown</p>
+          <h1 className="text-xl sm:text-2xl font-black text-white">{employeeMode ? 'My Performance' : 'Staff Performance Report'}</h1>
+          <p className="text-slate-400 text-xs sm:text-sm">{employeeMode ? 'Your analytics & breakdown' : 'Individual staff analytics & breakdown'}</p>
         </div>
       </div>
 
-      {/* Staff Selector */}
-      <div>
+      {/* Staff Selector — hidden in employee mode */}
+      {!employeeMode && <div>
         <label className="text-xs text-slate-400 mb-2 block">Select Staff Member</label>
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
           {staff?.map(member => {
@@ -291,7 +293,7 @@ export const StaffPerformanceReport: React.FC<StaffPerformanceReportProps> = ({ 
             );
           })}
         </div>
-      </div>
+      </div>}
 
       {/* Date Presets */}
       <div className="flex flex-wrap gap-2">
@@ -383,8 +385,8 @@ export const StaffPerformanceReport: React.FC<StaffPerformanceReportProps> = ({ 
         </div>
       )}
 
-      {/* No staff selected — show comparison */}
-      {!selectedStaffId && (
+      {/* No staff selected — show comparison (hidden in employee mode) */}
+      {!selectedStaffId && !employeeMode && (
         <div className="space-y-4">
           {comparisonLoading ? (
             <div className="flex justify-center py-16"><Loader2 className="w-8 h-8 text-violet-500 animate-spin" /></div>
@@ -668,8 +670,8 @@ export const StaffPerformanceReport: React.FC<StaffPerformanceReportProps> = ({ 
                 </div>
               )}
 
-              {/* Salary & Earnings Analysis */}
-              {salaryData && (
+              {/* Salary & Earnings Analysis — hidden in employee mode */}
+              {salaryData && !employeeMode && (
                 <div className="bg-slate-800/60 rounded-2xl border border-slate-700/50 p-4 space-y-4">
                   <h3 className="text-sm font-bold text-white flex items-center gap-2">
                     <IndianRupee className="w-4 h-4 text-emerald-400" />
@@ -771,8 +773,8 @@ export const StaffPerformanceReport: React.FC<StaffPerformanceReportProps> = ({ 
                     </div>
                   )}
 
-                  {/* Revenue Trend Chart */}
-                  {data.dailyData.length > 1 && (() => {
+                  {/* Revenue Trend Chart — hidden in employee mode */}
+                  {!employeeMode && data.dailyData.length > 1 && (() => {
                     const dailySalaryCost = salaryData.payType === 'monthly' ? Math.round(salaryData.baseSalary / 30)
                       : salaryData.payType === 'daily' ? (salaryData.dailyRate || 0)
                       : 0;

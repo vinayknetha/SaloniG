@@ -65,6 +65,18 @@ export const BarberPanel: React.FC<BarberPanelProps> = ({
       view: 'staffDailySummary',
     },
     {
+      id: 'myPerformance',
+      label: 'My Performance',
+      description: 'Your analytics',
+      icon: TrendingUp,
+      color: 'from-violet-600 to-violet-700',
+      iconBg: 'bg-violet-500/20',
+      iconColor: 'text-violet-400',
+      borderColor: 'border-violet-500/30',
+      hoverBorder: 'hover:border-violet-400/60',
+      view: 'myPerformance',
+    },
+    {
       id: 'work',
       label: t('navigation.work'),
       description: 'Shift & clients',
