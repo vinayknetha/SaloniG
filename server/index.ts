@@ -9856,18 +9856,26 @@ app.post('/api/cash-requests', async (req, res) => {
 
     res.json({ id, requesterId, requesterName, requesterRole: actualRole, storeId, amount, reason, status: 'PENDING', requestDate });
 
-    // Notify managers/owners about new cash advance request
+    // Notify approvers (managers at same store + all business owners) about new cash advance request
     if (businessId && storeId) {
       try {
-        const managers = await pool.query(
-          `SELECT s.user_id FROM staff s WHERE s.store_id = $1 AND s.status = 'active'
-           AND (s.designation ILIKE '%owner%' OR s.designation ILIKE '%manager%')
-           AND s.user_id != $2`,
-          [storeId, requesterId]
-        );
-        for (const mgr of managers.rows) {
+        const approvers = await pool.query(`
+          SELECT DISTINCT u.user_id FROM users u
+          LEFT JOIN staff s ON s.user_id = u.user_id AND s.status = 'active'
+          LEFT JOIN staff_store_assignments ssa ON ssa.staff_id = s.staff_id AND ssa.status = 'active'
+          WHERE u.business_id = $1
+            AND u.user_id != $2::uuid
+            AND u.status = 'active'
+            AND (
+              u.user_type = 'owner'
+              OR (u.user_type IN ('manager', 'shop_incharge') AND (s.primary_store_id = $3 OR ssa.store_id = $3))
+              OR (s.primary_store_id = $3 AND (s.designation ILIKE '%owner%' OR s.designation ILIKE '%manager%' OR s.designation ILIKE '%incharge%'))
+              OR (ssa.store_id = $3 AND ssa.is_manager = true)
+            )
+        `, [businessId, requesterId, storeId]);
+        for (const approver of approvers.rows) {
           createInAppNotification({
-            businessId, recipientUserId: mgr.user_id,
+            businessId, recipientUserId: approver.user_id,
             title: 'New Cash Advance Request',
             body: `${requesterName} requested ₹${amount} advance${reason ? ': ' + reason : ''}`,
             type: 'cash_advance', entityType: 'cash_request', entityId: id
