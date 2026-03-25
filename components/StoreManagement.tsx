@@ -1,7 +1,7 @@
 
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Store, Employee } from '../types';
-import { Store as StoreIcon, MapPin, Phone, Plus, Edit2, Power, X, Save, Building2, User, Users, Check, Search, Clock, Settings, Scissors, Loader2, IndianRupee, Navigation, RefreshCw, ExternalLink, Package, AlertTriangle, Minus, KeyRound } from 'lucide-react';
+import { Store as StoreIcon, MapPin, Phone, Plus, Edit2, Power, X, Save, Building2, User, Users, Check, Search, Clock, Settings, Scissors, Loader2, IndianRupee, Navigation, RefreshCw, ExternalLink, Package, AlertTriangle, Minus, KeyRound, ChevronRight } from 'lucide-react';
 import { useToast } from '../src/contexts';
 import { geocodeAddress, getStaticMapUrl, isValidCoordinate, GEOCODE_DEBOUNCE_MS } from '../src/utils/geocoding';
 import { isGoogleMapsUrl, isShortMapsUrl, parseCoordsFromMapsUrl } from '../src/utils/parseGoogleMapsUrl';
@@ -49,6 +49,7 @@ interface StoreManagementProps {
   onUpdateStore: (store: Store) => void;
   onUpdateStaffStore: (employeeId: string, storeId: string | undefined) => void;
   onViewEmployee?: (employee: Employee) => void;
+  onNavigate?: (view: string) => void;
 }
 
 type EditTab = 'profile' | 'timings' | 'config' | 'services' | 'products' | 'manager' | 'openclose';
@@ -76,7 +77,7 @@ interface AvailableManager {
   isCurrentManager: boolean;
 }
 
-export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff, businessId, onAddStore, onUpdateStore, onUpdateStaffStore, onViewEmployee }) => {
+export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff, businessId, onAddStore, onUpdateStore, onUpdateStaffStore, onViewEmployee, onNavigate }) => {
   const toast = useToast();
   const { tz } = useTimezone();
   // Store Modal State
@@ -1451,9 +1452,19 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff,
                     />
                   </div>
 
-                  <p className="text-sm text-slate-400 mb-4">
-                    Manage product inventory for this store. Set stock levels for each product.
-                  </p>
+                  <div className="flex items-center justify-between mb-4">
+                    <p className="text-sm text-slate-400">
+                      Product stock levels for this store (view only).
+                    </p>
+                    {onNavigate && (
+                      <button
+                        onClick={() => { setEditingStore(null); onNavigate('productsCatalog'); }}
+                        className="text-xs font-bold text-violet-400 hover:text-violet-300 flex items-center gap-1 shrink-0"
+                      >
+                        Manage in Products <ChevronRight className="w-3 h-3" />
+                      </button>
+                    )}
+                  </div>
 
                   {/* Products List */}
                   {loadingProducts ? (
@@ -1494,56 +1505,19 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff,
                                     <IndianRupee className="w-3 h-3" />
                                     {product.sellingPrice}
                                   </span>
-                                  {isEditing ? (
-                                    <div className="flex items-center gap-2">
-                                      <input
-                                        type="number"
-                                        value={stockInputValue}
-                                        onChange={(e) => setStockInputValue(e.target.value)}
-                                        className="w-20 px-2 py-1 bg-slate-900 border border-violet-500 rounded-lg text-white text-center text-sm"
-                                        placeholder="0"
-                                        autoFocus
-                                      />
-                                      <button
-                                        onClick={() => updateProductStock(
-                                          editingStore.storeId || editingStore.id,
-                                          product.id,
-                                          parseInt(stockInputValue) || 0
-                                        )}
-                                        className="p-1.5 bg-violet-600 hover:bg-violet-500 rounded-lg text-white"
-                                      >
-                                        <Check className="w-4 h-4" />
-                                      </button>
-                                      <button
-                                        onClick={() => {
-                                          setEditingProductStock(null);
-                                          setStockInputValue('');
-                                        }}
-                                        className="p-1.5 bg-slate-700 hover:bg-slate-600 rounded-lg text-white"
-                                      >
-                                        <X className="w-4 h-4" />
-                                      </button>
-                                    </div>
-                                  ) : (
-                                    <div
-                                      onClick={() => {
-                                        setEditingProductStock(product.id);
-                                        setStockInputValue(currentStock.toString());
-                                      }}
-                                      className={`flex items-center gap-2 px-3 py-1.5 rounded-lg cursor-pointer transition-all ${
-                                        isLowStock
-                                          ? 'bg-amber-600/30 hover:bg-amber-600/50'
-                                          : 'bg-slate-700 hover:bg-slate-600'
-                                      }`}
-                                    >
-                                      {isLowStock && <AlertTriangle className="w-3.5 h-3.5 text-amber-400" />}
-                                      <span className={`font-bold ${isLowStock ? 'text-amber-400' : 'text-white'}`}>
-                                        {currentStock}
-                                      </span>
-                                      <span className="text-slate-500 text-xs">{product.unit || 'pcs'}</span>
-                                      <Edit2 className="w-3.5 h-3.5 text-slate-400" />
-                                    </div>
-                                  )}
+                                  <div
+                                    className={`flex items-center gap-2 px-3 py-1.5 rounded-lg ${
+                                      isLowStock
+                                        ? 'bg-amber-600/30'
+                                        : 'bg-slate-700'
+                                    }`}
+                                  >
+                                    {isLowStock && <AlertTriangle className="w-3.5 h-3.5 text-amber-400" />}
+                                    <span className={`font-bold ${isLowStock ? 'text-amber-400' : 'text-white'}`}>
+                                      {currentStock}
+                                    </span>
+                                    <span className="text-slate-500 text-xs">{product.unit || 'pcs'}</span>
+                                  </div>
                                 </div>
                               </div>
                             </div>
