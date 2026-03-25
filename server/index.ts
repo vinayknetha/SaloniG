@@ -977,7 +977,8 @@ async function bumpSessionVersion(userId: string): Promise<void> {
 // Look up actual current role for a staff member from DB (not trusting frontend)
 async function resolveStaffRole(staffId: string): Promise<string> {
   try {
-    const result = await pool.query(`
+    // Try staff table first, fall back to users table (owners may not have a staff record)
+    let result = await pool.query(`
       SELECT u.user_type, s.designation, COALESCE(ssa.is_manager, false) as is_manager
       FROM staff s
       JOIN users u ON u.user_id = s.user_id
@@ -985,7 +986,12 @@ async function resolveStaffRole(staffId: string): Promise<string> {
       WHERE s.staff_id = $1
       ORDER BY ssa.is_manager DESC NULLS LAST LIMIT 1
     `, [staffId]);
-    if (result.rows.length === 0) return 'Barber';
+    if (result.rows.length === 0) {
+      // staffId might be a user_id (owners without staff record)
+      const userResult = await pool.query(`SELECT user_type, NULL as designation, false as is_manager FROM users WHERE user_id = $1`, [staffId]);
+      if (userResult.rows.length > 0) result = userResult;
+      else return 'Barber';
+    }
     const { user_type, designation, is_manager } = result.rows[0];
     const desig = (designation || '').toLowerCase();
     if (user_type === 'owner' || desig.includes('owner')) return 'Owner';
@@ -9741,7 +9747,7 @@ app.get('/api/cash-requests', async (req, res) => {
                         cr.processed_by as "processedBy",
                         COALESCE(u1.display_name, u2.display_name) as "processedByName",
                         sdo.operation_date as "businessDate",
-                        req_user.user_type as "requesterUserType",
+                        COALESCE(req_user.user_type, req_user_direct.user_type) as "requesterUserType",
                         req_staff.designation as "requesterDesignation"
                  FROM cash_requests cr
                  LEFT JOIN users u1 ON cr.processed_by = u1.user_id
@@ -9752,7 +9758,8 @@ app.get('/api/cash-requests', async (req, res) => {
                    AND (sdo.closed_at IS NULL OR to_timestamp(COALESCE(cr.processed_at, cr.request_date) / 1000) <= sdo.closed_at)
                  LEFT JOIN users u2 ON s.user_id = u2.user_id
                  LEFT JOIN staff req_staff ON cr.requester_id = req_staff.staff_id
-                 LEFT JOIN users req_user ON req_staff.user_id = req_user.user_id`;
+                 LEFT JOIN users req_user ON req_staff.user_id = req_user.user_id
+                 LEFT JOIN users req_user_direct ON cr.requester_id = req_user_direct.user_id`;
     const params: string[] = [];
     const conditions: string[] = [];
 
