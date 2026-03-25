@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import {
   ArrowLeft, Loader2, Search, Plus, Edit2, Trash2, X, Save,
   Phone, Mail, MapPin, Package, IndianRupee, Truck, Building2,
-  ChevronLeft, ChevronRight, Calendar, FileText, Check, AlertCircle
+  ChevronLeft, ChevronRight, Calendar, FileText, Check, AlertCircle, ShoppingCart, Store as StoreIcon
 } from 'lucide-react';
 import type { Store } from '../types';
 import { useToast } from '../src/contexts';
@@ -225,6 +225,7 @@ export const VendorDirectory: React.FC<VendorDirectoryProps> = ({ businessId, st
     const stats = selectedVendor.stats;
 
     return (
+      <>
       <div className="space-y-4 animate-in fade-in duration-300">
         {/* Header */}
         <div className="flex items-center gap-3">
@@ -305,66 +306,162 @@ export const VendorDirectory: React.FC<VendorDirectoryProps> = ({ businessId, st
           </div>
         </div>
 
-        {/* Tabs */}
-        <div className="flex gap-1 bg-slate-900/50 rounded-xl p-1 border border-slate-700/50">
-          {(['products', 'orders'] as const).map(tab => (
-            <button
-              key={tab}
-              onClick={() => setDetailTab(tab)}
-              className={`flex-1 py-2 text-xs font-bold rounded-lg transition-all capitalize ${
-                detailTab === tab
-                  ? 'bg-orange-600 text-white'
-                  : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              {tab} ({tab === 'products' ? selectedVendor.products.length : selectedVendor.orders.length})
-            </button>
-          ))}
+        {/* ─── Products Section ─── */}
+        <div>
+          <div className="flex items-center gap-2 mb-2">
+            <Package className="w-4 h-4 text-orange-400" />
+            <h3 className="text-sm font-black text-white uppercase tracking-wider">Products ({selectedVendor.products.length})</h3>
+          </div>
+          {selectedVendor.products.length === 0 ? (
+            <p className="text-center text-slate-500 py-6 text-sm bg-slate-800/30 rounded-xl border border-slate-700/30">No products linked to this vendor</p>
+          ) : (
+            <div className="space-y-2">
+              {selectedVendor.products.map(p => (
+                <div key={p.productId} className="bg-slate-800/50 rounded-xl px-4 py-3 border border-slate-700/30">
+                  <div className="flex items-center justify-between">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2 mb-0.5">
+                        <h4 className="text-sm font-bold text-white truncate">{p.name}</h4>
+                        {!p.isActive && <span className="text-[9px] text-red-400 bg-red-500/10 px-1.5 py-0.5 rounded font-bold shrink-0">INACTIVE</span>}
+                      </div>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        {p.category && <span className="text-[10px] text-slate-400">{p.category}</span>}
+                        {p.category && p.brand && <span className="text-[10px] text-slate-600">·</span>}
+                        {p.brand && <span className="text-[10px] text-orange-400/70">{p.brand}</span>}
+                        {p.sku && <span className="text-[10px] font-mono bg-slate-700/50 text-slate-400 px-1.5 py-0.5 rounded">{p.sku}</span>}
+                      </div>
+                    </div>
+                    <span className="text-sm font-black text-emerald-400 shrink-0 ml-3">₹{parseFloat(String(p.sellingPrice)).toLocaleString('en-IN')}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
 
-        {/* Tab Content */}
-        {detailTab === 'products' ? (
-          <div className="space-y-2">
-            {selectedVendor.products.length === 0 ? (
-              <p className="text-center text-slate-500 py-8 text-sm">No products linked to this vendor</p>
-            ) : (
-              selectedVendor.products.map(p => (
-                <div key={p.productId} className="flex items-center justify-between bg-slate-800/50 rounded-xl px-4 py-3 border border-slate-700/30">
-                  <div className="min-w-0">
-                    <h4 className="text-sm font-bold text-white truncate">{p.name}</h4>
-                    <p className="text-xs text-slate-500">{[p.category, p.brand].filter(Boolean).join(' · ')}</p>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm font-bold text-emerald-400">₹{parseFloat(String(p.sellingPrice)).toLocaleString('en-IN')}</span>
-                    {!p.isActive && <span className="text-[10px] text-red-400 bg-red-500/10 px-1.5 py-0.5 rounded">Inactive</span>}
-                  </div>
-                </div>
-              ))
-            )}
+        {/* ─── Orders Section ─── */}
+        <div>
+          <div className="flex items-center gap-2 mb-2">
+            <ShoppingCart className="w-4 h-4 text-orange-400" />
+            <h3 className="text-sm font-black text-white uppercase tracking-wider">Orders ({selectedVendor.orders.length})</h3>
           </div>
-        ) : (
-          <div className="space-y-2">
-            {selectedVendor.orders.length === 0 ? (
-              <p className="text-center text-slate-500 py-8 text-sm">No orders from this vendor yet</p>
-            ) : (
-              selectedVendor.orders.map(o => (
+          {selectedVendor.orders.length === 0 ? (
+            <p className="text-center text-slate-500 py-6 text-sm bg-slate-800/30 rounded-xl border border-slate-700/30">No orders from this vendor yet</p>
+          ) : (
+            <div className="space-y-2">
+              {selectedVendor.orders.map(o => (
                 <div key={o.orderId} className="bg-slate-800/50 rounded-xl px-4 py-3 border border-slate-700/30">
-                  <div className="flex items-center justify-between mb-1">
+                  <div className="flex items-center justify-between mb-1.5">
                     <h4 className="text-sm font-bold text-white truncate">{o.productName}</h4>
-                    <span className="text-sm font-bold text-emerald-400">₹{parseFloat(String(o.totalAmount)).toLocaleString('en-IN')}</span>
+                    <span className="text-sm font-black text-emerald-400 shrink-0 ml-3">₹{parseFloat(String(o.totalAmount)).toLocaleString('en-IN')}</span>
                   </div>
-                  <div className="flex items-center gap-3 text-xs text-slate-500">
-                    <span>{new Date(o.orderDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</span>
-                    <span>Qty: {o.quantity}</span>
-                    <span>@ ₹{parseFloat(String(o.unitPrice)).toLocaleString('en-IN')}</span>
-                    {o.storeName && <span>{o.storeName}</span>}
+                  <div className="flex items-center gap-2 flex-wrap text-xs">
+                    <span className="text-slate-400 bg-slate-700/50 px-2 py-0.5 rounded">
+                      {new Date(o.orderDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
+                    </span>
+                    <span className="text-slate-400">Qty: <span className="text-white font-bold">{o.quantity}</span></span>
+                    <span className="text-slate-400">@ ₹{parseFloat(String(o.unitPrice)).toLocaleString('en-IN')}</span>
+                    {o.storeName && (
+                      <span className="text-orange-400/70 flex items-center gap-1">
+                        <StoreIcon className="w-3 h-3" /> {o.storeName}
+                      </span>
+                    )}
                   </div>
+                  {o.notes && <p className="text-[10px] text-slate-500 italic mt-1.5 border-t border-slate-700/30 pt-1.5">{o.notes}</p>}
                 </div>
-              ))
-            )}
-          </div>
-        )}
+              ))}
+            </div>
+          )}
+        </div>
       </div>
+
+      {/* ─── Add/Edit Modal (also available in detail view) ─── */}
+      {isModalOpen && (
+        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
+          <div className="w-full sm:max-w-lg bg-slate-900 border border-slate-700/50 rounded-t-2xl sm:rounded-2xl max-h-[90vh] overflow-y-auto">
+            <div className="sticky top-0 bg-slate-900 flex items-center justify-between p-4 border-b border-slate-700/50 z-10">
+              <h3 className="text-lg font-black text-white">
+                {editingVendor ? 'Edit Vendor' : 'Add Vendor'}
+              </h3>
+              <button onClick={() => setIsModalOpen(false)} className="p-2 hover:bg-slate-800 rounded-xl">
+                <X className="w-5 h-5 text-slate-400" />
+              </button>
+            </div>
+            <div className="p-4 space-y-3">
+              <div>
+                <label className="text-xs font-bold text-slate-400 uppercase tracking-wider">Name *</label>
+                <input type="text" value={formData.name} onChange={e => setFormData(f => ({ ...f, name: e.target.value }))}
+                  className="w-full mt-1 px-3 py-2.5 bg-slate-800 border border-slate-700 rounded-xl text-sm text-white focus:outline-none focus:border-orange-500" placeholder="Vendor name" />
+              </div>
+              <div>
+                <label className="text-xs font-bold text-slate-400 uppercase tracking-wider">Contact Person</label>
+                <input type="text" value={formData.contactName} onChange={e => setFormData(f => ({ ...f, contactName: e.target.value }))}
+                  className="w-full mt-1 px-3 py-2.5 bg-slate-800 border border-slate-700 rounded-xl text-sm text-white focus:outline-none focus:border-orange-500" placeholder="Contact person name" />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-xs font-bold text-slate-400 uppercase tracking-wider">Phone</label>
+                  <input type="tel" value={formData.phone} onChange={e => setFormData(f => ({ ...f, phone: e.target.value }))}
+                    className="w-full mt-1 px-3 py-2.5 bg-slate-800 border border-slate-700 rounded-xl text-sm text-white focus:outline-none focus:border-orange-500" placeholder="Phone number" />
+                </div>
+                <div>
+                  <label className="text-xs font-bold text-slate-400 uppercase tracking-wider">Email</label>
+                  <input type="email" value={formData.email} onChange={e => setFormData(f => ({ ...f, email: e.target.value }))}
+                    className="w-full mt-1 px-3 py-2.5 bg-slate-800 border border-slate-700 rounded-xl text-sm text-white focus:outline-none focus:border-orange-500" placeholder="Email address" />
+                </div>
+              </div>
+              <div>
+                <label className="text-xs font-bold text-slate-400 uppercase tracking-wider">Address</label>
+                <textarea value={formData.address} onChange={e => setFormData(f => ({ ...f, address: e.target.value }))}
+                  className="w-full mt-1 px-3 py-2.5 bg-slate-800 border border-slate-700 rounded-xl text-sm text-white focus:outline-none focus:border-orange-500 resize-none" rows={2} placeholder="Street address" />
+              </div>
+              <div className="grid grid-cols-3 gap-3">
+                <div>
+                  <label className="text-xs font-bold text-slate-400 uppercase tracking-wider">City</label>
+                  <input type="text" value={formData.city} onChange={e => setFormData(f => ({ ...f, city: e.target.value }))}
+                    className="w-full mt-1 px-3 py-2.5 bg-slate-800 border border-slate-700 rounded-xl text-sm text-white focus:outline-none focus:border-orange-500" />
+                </div>
+                <div>
+                  <label className="text-xs font-bold text-slate-400 uppercase tracking-wider">State</label>
+                  <input type="text" value={formData.state} onChange={e => setFormData(f => ({ ...f, state: e.target.value }))}
+                    className="w-full mt-1 px-3 py-2.5 bg-slate-800 border border-slate-700 rounded-xl text-sm text-white focus:outline-none focus:border-orange-500" />
+                </div>
+                <div>
+                  <label className="text-xs font-bold text-slate-400 uppercase tracking-wider">Pincode</label>
+                  <input type="text" value={formData.pincode} onChange={e => setFormData(f => ({ ...f, pincode: e.target.value }))}
+                    className="w-full mt-1 px-3 py-2.5 bg-slate-800 border border-slate-700 rounded-xl text-sm text-white focus:outline-none focus:border-orange-500" />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-xs font-bold text-slate-400 uppercase tracking-wider">GST Number</label>
+                  <input type="text" value={formData.gstNumber} onChange={e => setFormData(f => ({ ...f, gstNumber: e.target.value }))}
+                    className="w-full mt-1 px-3 py-2.5 bg-slate-800 border border-slate-700 rounded-xl text-sm text-white focus:outline-none focus:border-orange-500" placeholder="GSTIN" />
+                </div>
+                <div>
+                  <label className="text-xs font-bold text-slate-400 uppercase tracking-wider">Payment Terms</label>
+                  <input type="text" value={formData.paymentTerms} onChange={e => setFormData(f => ({ ...f, paymentTerms: e.target.value }))}
+                    className="w-full mt-1 px-3 py-2.5 bg-slate-800 border border-slate-700 rounded-xl text-sm text-white focus:outline-none focus:border-orange-500" placeholder="e.g., Net 30" />
+                </div>
+              </div>
+              <div>
+                <label className="text-xs font-bold text-slate-400 uppercase tracking-wider">Notes</label>
+                <textarea value={formData.notes} onChange={e => setFormData(f => ({ ...f, notes: e.target.value }))}
+                  className="w-full mt-1 px-3 py-2.5 bg-slate-800 border border-slate-700 rounded-xl text-sm text-white focus:outline-none focus:border-orange-500 resize-none" rows={2} placeholder="Internal notes..." />
+              </div>
+            </div>
+            <div className="sticky bottom-0 bg-slate-900 p-4 border-t border-slate-700/50 flex gap-3">
+              <button onClick={() => setIsModalOpen(false)} className="flex-1 py-2.5 text-sm font-bold text-slate-400 bg-slate-800 rounded-xl hover:bg-slate-700 transition-colors">Cancel</button>
+              <button onClick={handleSave} disabled={saving}
+                className="flex-1 py-2.5 text-sm font-bold text-white bg-orange-600 rounded-xl hover:bg-orange-500 transition-colors disabled:opacity-50 flex items-center justify-center gap-2">
+                {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+                {saving ? 'Saving...' : 'Save'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      </>
     );
   }
 
