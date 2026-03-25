@@ -978,7 +978,7 @@ async function bumpSessionVersion(userId: string): Promise<void> {
 async function resolveStaffRole(staffId: string): Promise<string> {
   try {
     const result = await pool.query(`
-      SELECT u.user_type, COALESCE(ssa.is_manager, false) as is_manager
+      SELECT u.user_type, s.designation, COALESCE(ssa.is_manager, false) as is_manager
       FROM staff s
       JOIN users u ON u.user_id = s.user_id
       LEFT JOIN staff_store_assignments ssa ON ssa.staff_id = s.staff_id AND ssa.status = 'active'
@@ -986,12 +986,13 @@ async function resolveStaffRole(staffId: string): Promise<string> {
       ORDER BY ssa.is_manager DESC NULLS LAST LIMIT 1
     `, [staffId]);
     if (result.rows.length === 0) return 'Barber';
-    const { user_type, is_manager } = result.rows[0];
-    if (user_type === 'owner') return 'Owner';
-    if (user_type === 'shop_incharge') return 'ShopIncharge';
-    if (user_type === 'manager' || is_manager) return 'Manager';
-    if (user_type === 'accountant') return 'Accountant';
-    if (user_type === 'receptionist') return 'Receptionist';
+    const { user_type, designation, is_manager } = result.rows[0];
+    const desig = (designation || '').toLowerCase();
+    if (user_type === 'owner' || desig === 'owner') return 'Owner';
+    if (user_type === 'shop_incharge' || desig === 'shop_incharge' || desig === 'shopincharge') return 'ShopIncharge';
+    if (user_type === 'manager' || is_manager || desig === 'manager') return 'Manager';
+    if (user_type === 'accountant' || desig === 'accountant') return 'Accountant';
+    if (user_type === 'receptionist' || desig === 'receptionist') return 'Receptionist';
     return 'Barber';
   } catch { return 'Barber'; }
 }
@@ -9737,7 +9738,9 @@ app.get('/api/cash-requests', async (req, res) => {
                         cr.status, cr.request_date as "requestDate", cr.processed_at as "processedAt",
                         cr.processed_by as "processedBy",
                         COALESCE(u1.display_name, u2.display_name) as "processedByName",
-                        sdo.operation_date as "businessDate"
+                        sdo.operation_date as "businessDate",
+                        req_user.user_type as "requesterUserType",
+                        req_staff.designation as "requesterDesignation"
                  FROM cash_requests cr
                  LEFT JOIN users u1 ON cr.processed_by = u1.user_id
                  LEFT JOIN staff s ON cr.processed_by = s.staff_id
@@ -9745,7 +9748,9 @@ app.get('/api/cash-requests', async (req, res) => {
                    AND sdo.opened_at IS NOT NULL
                    AND to_timestamp(COALESCE(cr.processed_at, cr.request_date) / 1000) >= sdo.opened_at
                    AND (sdo.closed_at IS NULL OR to_timestamp(COALESCE(cr.processed_at, cr.request_date) / 1000) <= sdo.closed_at)
-                 LEFT JOIN users u2 ON s.user_id = u2.user_id`;
+                 LEFT JOIN users u2 ON s.user_id = u2.user_id
+                 LEFT JOIN staff req_staff ON cr.requester_id = req_staff.staff_id
+                 LEFT JOIN users req_user ON req_staff.user_id = req_user.user_id`;
     const params: string[] = [];
     const conditions: string[] = [];
 
@@ -9768,11 +9773,21 @@ app.get('/api/cash-requests', async (req, res) => {
     query += ' ORDER BY cr.request_date DESC';
     
     const result = await pool.query(query, params);
-    res.json(result.rows.map(row => ({
+    res.json(result.rows.map(row => {
+      // Resolve role from live DB data instead of stale stored value
+      let liveRole = row.requesterRole;
+      const ut = row.requesterUserType;
+      const desig = (row.requesterDesignation || '').toLowerCase();
+      if (ut === 'owner' || desig === 'owner') liveRole = 'Owner';
+      else if (ut === 'shop_incharge' || desig === 'shop_incharge' || desig === 'shopincharge') liveRole = 'ShopIncharge';
+      else if (ut === 'manager' || desig === 'manager') liveRole = 'Manager';
+      else if (ut === 'accountant' || desig === 'accountant') liveRole = 'Accountant';
+      else if (ut === 'receptionist' || desig === 'receptionist') liveRole = 'Receptionist';
+      return {
       id: row.id,
       requesterId: row.requesterId,
       requesterName: row.requesterName,
-      requesterRole: row.requesterRole,
+      requesterRole: liveRole,
       storeId: row.storeId,
       amount: parseFloat(row.amount),
       reason: row.reason,
@@ -9780,7 +9795,7 @@ app.get('/api/cash-requests', async (req, res) => {
       requestDate: parseInt(row.requestDate),
       processedAt: row.processedAt ? parseInt(row.processedAt) : undefined,
       processedBy: row.processedByName || null // Return the processor's name, not UUID
-    })));
+    };}));
   } catch (error) {
     console.error('Error fetching cash requests:', error);
     res.status(500).json({ error: 'Failed to fetch cash requests' });
