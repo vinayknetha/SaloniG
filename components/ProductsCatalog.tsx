@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { Package, Search, Plus, Edit2, X, Save, Loader2, IndianRupee, AlertTriangle, Trash2, BarChart3, ChevronDown, ChevronRight, Store, Minus, PlusCircle, SortAsc, SortDesc, LayoutGrid, List, Tag, Filter, Truck, ArrowLeft, Calendar, Clock, ShoppingCart } from 'lucide-react';
+import { Package, Search, Plus, Edit2, X, Save, Loader2, IndianRupee, AlertTriangle, Trash2, BarChart3, ChevronDown, ChevronRight, Store, Minus, PlusCircle, SortAsc, SortDesc, LayoutGrid, List, Tag, Filter, Truck, ArrowLeft, Calendar, Clock, ShoppingCart, Copy } from 'lucide-react';
 import { useToast } from '../src/contexts';
 
 interface Product {
@@ -67,6 +67,7 @@ export const ProductsCatalog: React.FC<ProductsCatalogProps> = ({ businessId, is
   const toast = useToast();
   const [products, setProducts] = useState<Product[]>([]);
   const [inventory, setInventory] = useState<Record<string, InventoryItem[]>>({});
+  const [allStores, setAllStores] = useState<{ storeId: string; storeName: string }[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
@@ -170,6 +171,18 @@ export const ProductsCatalog: React.FC<ProductsCatalogProps> = ({ businessId, is
     }
     fetchProducts();
   }, [businessId, fetchProducts]);
+
+  // Fetch all stores for dropdowns
+  useEffect(() => {
+    if (!businessId) return;
+    fetch(`/api/stores?businessId=${businessId}`)
+      .then(r => r.ok ? r.json() : { data: [] })
+      .then(resp => {
+        const list = resp.data || resp.stores || resp || [];
+        setAllStores(list.map((s: any) => ({ storeId: s.storeId || s.store_id || s.id, storeName: s.name || s.storeName || s.store_name })));
+      })
+      .catch(() => {});
+  }, [businessId]);
 
   // Fetch vendors for dropdown
   useEffect(() => {
@@ -417,6 +430,27 @@ export const ProductsCatalog: React.FC<ProductsCatalogProps> = ({ businessId, is
     setIsModalOpen(true);
   };
 
+  const handleDuplicate = (product: Product) => {
+    setEditingProduct(null);
+    setFormData({
+      name: `${product.name} (Copy)`,
+      description: product.description || '',
+      category: product.category || '',
+      brand: product.brand || '',
+      sku: '',
+      unit: product.unit || 'piece',
+      mrp: product.mrp,
+      sellingPrice: product.sellingPrice,
+      costPrice: product.costPrice || 0,
+      hsnCode: product.hsnCode || '',
+      gstRate: product.gstRate || 18,
+      barcode: '',
+      isActive: product.isActive,
+      vendorId: product.vendorId || ''
+    });
+    setIsModalOpen(true);
+  };
+
   const handleSave = async () => {
     if (!formData.name || !formData.mrp || !formData.sellingPrice) {
       toast.error('Please fill in required fields');
@@ -610,8 +644,16 @@ export const ProductsCatalog: React.FC<ProductsCatalogProps> = ({ businessId, is
                 <button
                   onClick={() => handleOpenModal(product)}
                   className="p-1.5 text-slate-400 hover:text-violet-400 hover:bg-slate-700 rounded-lg transition-all"
+                  title="Edit"
                 >
                   <Edit2 className="w-4 h-4" />
+                </button>
+                <button
+                  onClick={() => handleDuplicate(product)}
+                  className="p-1.5 text-slate-400 hover:text-violet-400 hover:bg-slate-700 rounded-lg transition-all"
+                  title="Duplicate"
+                >
+                  <Copy className="w-4 h-4" />
                 </button>
                 <button
                   onClick={() => openDeleteConfirm(product.id, product.name)}
@@ -1536,7 +1578,7 @@ export const ProductsCatalog: React.FC<ProductsCatalogProps> = ({ businessId, is
                   <label className="text-xs font-bold text-slate-400 uppercase tracking-wider">Store</label>
                   {!isOwner && userStoreId ? (
                     <div className="w-full mt-1 px-3 py-2.5 bg-slate-800/50 border border-slate-700 rounded-xl text-sm text-slate-300">
-                      {getStoreInventory(detailProduct.id).find(i => i.storeId === userStoreId)?.storeName || 'Your store'}
+                      {allStores.find(s => s.storeId === userStoreId)?.storeName || 'Your store'}
                     </div>
                   ) : (
                     <select
@@ -1544,9 +1586,9 @@ export const ProductsCatalog: React.FC<ProductsCatalogProps> = ({ businessId, is
                       onChange={e => setOrderForm(f => ({ ...f, storeId: e.target.value }))}
                       className="w-full mt-1 px-3 py-2.5 bg-slate-800 border border-slate-700 rounded-xl text-sm text-white focus:outline-none focus:border-violet-500"
                     >
-                      <option value="">No store</option>
-                      {getStoreInventory(detailProduct.id).map(item => (
-                        <option key={item.storeId} value={item.storeId}>{item.storeName}</option>
+                      <option value="">Select store</option>
+                      {allStores.map(store => (
+                        <option key={store.storeId} value={store.storeId}>{store.storeName}</option>
                       ))}
                     </select>
                   )}
@@ -1582,7 +1624,7 @@ export const ProductsCatalog: React.FC<ProductsCatalogProps> = ({ businessId, is
                       onChange={e => setOrderForm(f => ({ ...f, autoAdjustStock: e.target.checked }))}
                       className="w-4 h-4 text-violet-600 bg-slate-900 border-slate-700 rounded focus:ring-violet-500"
                     />
-                    <span className="text-sm text-slate-300">Auto-adjust stock (+{orderForm.quantity || 0} to {getStoreInventory(detailProduct.id).find(i => i.storeId === orderForm.storeId)?.storeName || 'store'})</span>
+                    <span className="text-sm text-slate-300">Auto-adjust stock (+{orderForm.quantity || 0} to {allStores.find(s => s.storeId === orderForm.storeId)?.storeName || 'store'})</span>
                   </label>
                   <p className="text-xs text-amber-400/80">This order will also be recorded as a "Supplies" expense in the Expenses Report.</p>
                 </>
@@ -1636,16 +1678,16 @@ export const ProductsCatalog: React.FC<ProductsCatalogProps> = ({ businessId, is
 
               <div>
                 <label className="block text-sm font-medium text-slate-300 mb-2">Adjustment Amount</label>
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-1.5">
                   <button
                     onClick={() => setAdjustmentValue(prev => prev - 10)}
-                    className="px-3 py-2 bg-red-900/50 hover:bg-red-900/70 text-red-400 rounded-lg font-medium transition-all"
+                    className="px-2.5 py-2 bg-red-900/50 hover:bg-red-900/70 text-red-400 rounded-lg text-sm font-medium transition-all shrink-0"
                   >
                     -10
                   </button>
                   <button
                     onClick={() => setAdjustmentValue(prev => prev - 1)}
-                    className="px-3 py-2 bg-red-900/50 hover:bg-red-900/70 text-red-400 rounded-lg font-medium transition-all"
+                    className="px-2.5 py-2 bg-red-900/50 hover:bg-red-900/70 text-red-400 rounded-lg text-sm font-medium transition-all shrink-0"
                   >
                     -1
                   </button>
@@ -1653,17 +1695,17 @@ export const ProductsCatalog: React.FC<ProductsCatalogProps> = ({ businessId, is
                     type="number"
                     value={adjustmentValue}
                     onChange={(e) => setAdjustmentValue(parseFloat(e.target.value) || 0)}
-                    className="flex-1 px-4 py-2 bg-slate-900 border border-slate-700 rounded-xl text-white text-center font-bold text-lg focus:outline-none focus:border-violet-500"
+                    className="min-w-0 flex-1 px-2 py-2 bg-slate-900 border border-slate-700 rounded-xl text-white text-center font-bold text-lg focus:outline-none focus:border-violet-500"
                   />
                   <button
                     onClick={() => setAdjustmentValue(prev => prev + 1)}
-                    className="px-3 py-2 bg-emerald-900/50 hover:bg-emerald-900/70 text-emerald-400 rounded-lg font-medium transition-all"
+                    className="px-2.5 py-2 bg-emerald-900/50 hover:bg-emerald-900/70 text-emerald-400 rounded-lg text-sm font-medium transition-all shrink-0"
                   >
                     +1
                   </button>
                   <button
                     onClick={() => setAdjustmentValue(prev => prev + 10)}
-                    className="px-3 py-2 bg-emerald-900/50 hover:bg-emerald-900/70 text-emerald-400 rounded-lg font-medium transition-all"
+                    className="px-2.5 py-2 bg-emerald-900/50 hover:bg-emerald-900/70 text-emerald-400 rounded-lg text-sm font-medium transition-all shrink-0"
                   >
                     +10
                   </button>
