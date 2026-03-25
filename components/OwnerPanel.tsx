@@ -66,14 +66,20 @@ export const OwnerPanel: React.FC<OwnerPanelProps> = ({
     const businessId = currentUser?.businessId;
     if (!businessId) return;
 
-    fetch(`/api/dashboard/today-summary?businessId=${businessId}`)
-      .then(res => res.json())
-      .then(json => {
-        if (json.success && json.data) {
-          setTodayStats(prev => ({ ...prev, ...json.data }));
-        }
-      })
-      .catch(err => console.error('Failed to fetch today summary:', err));
+    const fetchSummary = () => {
+      fetch(`/api/dashboard/today-summary?businessId=${businessId}`)
+        .then(res => res.json())
+        .then(json => {
+          if (json.success && json.data) {
+            setTodayStats(prev => ({ ...prev, ...json.data }));
+          }
+        })
+        .catch(err => console.error('Failed to fetch today summary:', err));
+    };
+
+    fetchSummary();
+    const interval = setInterval(fetchSummary, 30000); // Refresh every 30s
+    return () => clearInterval(interval);
   }, [currentUser?.businessId]);
 
   // Active staff
@@ -169,7 +175,8 @@ export const OwnerPanel: React.FC<OwnerPanelProps> = ({
       id: 'cash',
       label: t('navigation.cash'),
       description: 'Cash & expenses',
-      stat: `Cash: ₹${todayStats.totalDrawerBalance.toLocaleString('en-IN')}`,
+      stat: `Net Cash: ₹${todayStats.totalDrawerBalance.toLocaleString('en-IN')}`,
+      stat2: `Total Sales: ₹${(todayStats.revenue || 0).toLocaleString('en-IN')}`,
       icon: Wallet,
       color: 'from-teal-600 to-teal-700',
       iconBg: 'bg-teal-500/20',
@@ -476,11 +483,18 @@ export const OwnerPanel: React.FC<OwnerPanelProps> = ({
                     <ChevronRight className="w-4 h-4 text-slate-600 group-hover:text-slate-400 transition-colors mt-0.5 flex-shrink-0" />
                   </div>
 
-                  {action.stat && (
-                    <div className="mt-2.5">
-                      <span className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full ${action.iconBg} ${action.iconColor}`}>
-                        {action.stat}
-                      </span>
+                  {(action.stat || action.stat2) && (
+                    <div className="mt-2.5 flex flex-wrap gap-1.5">
+                      {action.stat && (
+                        <span className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full ${action.iconBg} ${action.iconColor}`}>
+                          {action.stat}
+                        </span>
+                      )}
+                      {action.stat2 && (
+                        <span className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400`}>
+                          {action.stat2}
+                        </span>
+                      )}
                     </div>
                   )}
                 </div>
