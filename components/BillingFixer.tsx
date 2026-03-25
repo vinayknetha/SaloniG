@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { ArrowLeft, Search, Loader2, Pencil, X, Check, Ban, Banknote, Smartphone, CreditCard, Globe, Clock, ChevronLeft, ChevronRight, CalendarDays, History, ArrowRight } from 'lucide-react';
+import { ArrowLeft, Search, Loader2, Pencil, X, Check, Ban, Banknote, Smartphone, CreditCard, Globe, Clock, ChevronLeft, ChevronRight, CalendarDays, History, ArrowRight, Receipt, Percent, Tag } from 'lucide-react';
 import { useToast } from '../src/contexts/ToastContext';
 
 interface BillingFixerProps {
@@ -23,6 +23,10 @@ interface Bill {
   businessDate: string;
   storeId: string;
   storeName: string;
+  receiptNumber?: string;
+  discountPercentage?: number;
+  discountAmount?: number;
+  discountReason?: string;
 }
 
 const PAYMENT_METHODS = [
@@ -58,6 +62,9 @@ export const BillingFixer: React.FC<BillingFixerProps> = ({ businessId, stores, 
   const [editTip, setEditTip] = useState('');
   const [editClientName, setEditClientName] = useState('');
   const [editReason, setEditReason] = useState('');
+  const [editDiscountPct, setEditDiscountPct] = useState('');
+  const [editDiscountAmt, setEditDiscountAmt] = useState('');
+  const [editDiscountReason, setEditDiscountReason] = useState('');
   const [voidReason, setVoidReason] = useState('');
 
   const formatDateStr = (d: Date) => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
@@ -108,6 +115,9 @@ export const BillingFixer: React.FC<BillingFixerProps> = ({ businessId, stores, 
     setEditAmount(String(bill.totalAmount));
     setEditTip(String(bill.tipAmount || 0));
     setEditClientName(bill.clientName || '');
+    setEditDiscountPct(String(bill.discountPercentage || 0));
+    setEditDiscountAmt(String(bill.discountAmount || 0));
+    setEditDiscountReason(bill.discountReason || '');
     setEditReason('');
   };
 
@@ -132,6 +142,9 @@ export const BillingFixer: React.FC<BillingFixerProps> = ({ businessId, stores, 
           totalAmount: parseFloat(editAmount),
           tipAmount: parseFloat(editTip),
           clientName: editClientName,
+          discountPercentage: parseFloat(editDiscountPct) || 0,
+          discountAmount: parseFloat(editDiscountAmt) || 0,
+          discountReason: editDiscountReason,
           reason: editReason,
           editedBy: userId,
           businessId,
@@ -140,6 +153,7 @@ export const BillingFixer: React.FC<BillingFixerProps> = ({ businessId, stores, 
       const data = await res.json();
       if (res.ok && data.success) {
         setEditingBill(null);
+        toast.success('Bill Updated', 'Changes saved and receipt updated');
         await fetchBills();
       } else {
         toast.error(data.message || 'Failed to save changes');
@@ -167,7 +181,10 @@ export const BillingFixer: React.FC<BillingFixerProps> = ({ businessId, stores, 
   };
 
   const formatTime = (t: string) => new Date(t).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true });
+  const formatDate = (t: string) => new Date(t).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
   const bdDisplay = businessDate ? new Date(businessDate + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) : 'Today';
+
+  const canEdit = editableDate && formatDateStr(selectedDate) === editableDate;
 
   return (
     <div className="max-w-3xl mx-auto space-y-4 animate-in fade-in slide-in-from-bottom-4 duration-500">
@@ -203,7 +220,7 @@ export const BillingFixer: React.FC<BillingFixerProps> = ({ businessId, stores, 
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500" />
           <input
             value={searchQuery} onChange={e => setSearchQuery(e.target.value)}
-            placeholder="Search client, employee, phone..."
+            placeholder="Search client, employee, receipt #..."
             className="w-full bg-slate-800 border border-slate-700 rounded-xl py-2.5 pl-10 pr-4 text-sm text-white placeholder-slate-500 focus:border-indigo-500 outline-none"
           />
         </div>
@@ -256,19 +273,44 @@ export const BillingFixer: React.FC<BillingFixerProps> = ({ businessId, stores, 
             const PayIcon = PAYMENT_METHODS.find(p => p.id === bill.paymentMethod)?.icon || Banknote;
             const payColor = PAYMENT_METHODS.find(p => p.id === bill.paymentMethod)?.color || 'text-slate-400';
             return (
-              <div key={bill.id} className="bg-slate-900 border border-slate-800 rounded-xl p-4 hover:border-slate-700 transition-colors">
+              <div key={bill.id}
+                onClick={() => canEdit ? openEdit(bill) : undefined}
+                className={`bg-slate-900 border border-slate-800 rounded-xl p-4 transition-colors ${canEdit ? 'hover:border-indigo-500/40 cursor-pointer' : ''}`}>
                 <div className="flex items-start justify-between">
                   <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2 mb-1">
-                      <span className="font-bold text-white text-sm">{bill.clientName || 'Guest'}</span>
+                    {/* Receipt number + time row */}
+                    <div className="flex items-center gap-2 mb-1.5">
+                      {bill.receiptNumber ? (
+                        <span className="text-[11px] font-mono font-bold text-indigo-400 bg-indigo-500/10 px-2 py-0.5 rounded-md flex items-center gap-1">
+                          <Receipt className="w-3 h-3" />
+                          {bill.receiptNumber}
+                        </span>
+                      ) : (
+                        <span className="text-[10px] text-slate-600 bg-slate-800 px-2 py-0.5 rounded-md">No receipt</span>
+                      )}
                       <span className="text-[10px] text-slate-500">{formatTime(bill.endTime)}</span>
                       {bill.isEdited && <span className="text-[9px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-400 font-bold">EDITED</span>}
                     </div>
+                    {/* Client name */}
+                    <div className="flex items-center gap-2 mb-1">
+                      <span className="font-bold text-white text-sm">{bill.clientName || 'Guest'}</span>
+                    </div>
+                    {/* Services */}
                     <div className="flex flex-wrap gap-1 mb-1.5">
-                      {(bill.services || []).map((s, i) => (
+                      {(bill.services || []).map((s: any, i: number) => (
                         <span key={i} className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400">{s.name} {formatINR(s.price)}</span>
                       ))}
                     </div>
+                    {/* Discount badge */}
+                    {(bill.discountPercentage > 0 || bill.discountAmount > 0) && (
+                      <div className="flex items-center gap-1 mb-1.5">
+                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-400 flex items-center gap-1">
+                          <Tag className="w-2.5 h-2.5" />
+                          {bill.discountPercentage > 0 ? `${bill.discountPercentage}% off` : ''} {bill.discountAmount > 0 ? `(-${formatINR(bill.discountAmount)})` : ''}
+                        </span>
+                      </div>
+                    )}
+                    {/* Meta row */}
                     <div className="flex items-center gap-3 text-xs text-slate-500">
                       <span>{bill.employeeName}</span>
                       <span>·</span>
@@ -281,13 +323,13 @@ export const BillingFixer: React.FC<BillingFixerProps> = ({ businessId, stores, 
                   </div>
                   <div className="flex items-center gap-1.5 ml-3">
                     <span className="text-lg font-black text-white">{formatINR(bill.totalAmount)}</span>
-                    <button onClick={() => { setAuditBill(bill); fetchAuditLog(bill.id); }}
+                    <button onClick={(e) => { e.stopPropagation(); setAuditBill(bill); fetchAuditLog(bill.id); }}
                       className="p-2 bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white rounded-lg border border-slate-700 transition-colors"
                       title="Change History">
                       <History className="w-3.5 h-3.5" />
                     </button>
-                    {editableDate && formatDateStr(selectedDate) === editableDate ? (
-                      <button onClick={() => openEdit(bill)}
+                    {canEdit ? (
+                      <button onClick={(e) => { e.stopPropagation(); openEdit(bill); }}
                         className="p-2 bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-400 rounded-lg border border-indigo-500/20 transition-colors"
                         title="Edit Bill">
                         <Pencil className="w-3.5 h-3.5" />
@@ -307,52 +349,115 @@ export const BillingFixer: React.FC<BillingFixerProps> = ({ businessId, stores, 
         </div>
       )}
 
-      {/* Edited badge on bill cards */}
-      {/* Edit Modal */}
+      {/* Edit Receipt Modal */}
       {editingBill && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm">
-          <div className="bg-slate-900 w-full max-w-md rounded-2xl shadow-2xl border border-slate-700 overflow-hidden">
-            <div className="p-4 border-b border-slate-800 flex items-center justify-between">
-              <h3 className="font-bold text-white">Edit Bill</h3>
-              <button onClick={() => setEditingBill(null)} className="p-1 text-slate-400 hover:text-white"><X className="w-5 h-5" /></button>
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+          <div className="bg-white w-full max-w-sm rounded-2xl shadow-2xl overflow-hidden max-h-[90vh] flex flex-col">
+            {/* Receipt-style header */}
+            <div className="bg-gradient-to-r from-indigo-600 to-violet-600 px-4 py-3 text-center flex-shrink-0">
+              <h2 className="text-lg font-black text-white">Edit Receipt</h2>
+              {editingBill.receiptNumber && (
+                <p className="text-indigo-100 text-xs font-mono font-bold">{editingBill.receiptNumber}</p>
+              )}
+              <p className="text-indigo-200/70 text-[10px]">{editingBill.storeName}</p>
             </div>
-            <div className="p-4 space-y-4 max-h-[70vh] overflow-y-auto">
-              {/* Client */}
-              <div>
-                <label className="text-xs text-slate-500 uppercase font-bold block mb-1">Client Name</label>
+
+            {/* Receipt body */}
+            <div className="p-4 overflow-y-auto flex-1">
+              {/* Receipt meta (read-only) */}
+              <div className="border-b border-dashed border-slate-300 pb-2 mb-3">
+                {editingBill.receiptNumber && (
+                  <div className="flex justify-between text-xs mb-1">
+                    <span className="text-slate-500">Receipt #</span>
+                    <span className="text-slate-800 font-bold font-mono">{editingBill.receiptNumber}</span>
+                  </div>
+                )}
+                <div className="flex justify-between text-xs mb-1">
+                  <span className="text-slate-500">Date</span>
+                  <span className="text-slate-800 font-medium">{formatDate(editingBill.endTime)} {formatTime(editingBill.endTime)}</span>
+                </div>
+                <div className="flex justify-between text-xs">
+                  <span className="text-slate-500">Staff</span>
+                  <span className="text-slate-800 font-medium">{editingBill.employeeName}</span>
+                </div>
+              </div>
+
+              {/* Client name (editable) */}
+              <div className="border-b border-dashed border-slate-300 pb-3 mb-3">
+                <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">Client</label>
                 <input value={editClientName} onChange={e => setEditClientName(e.target.value)}
-                  className="w-full bg-slate-800 border border-slate-600 focus:border-indigo-500 rounded-xl py-2 px-3 text-white text-sm outline-none" />
+                  className="w-full bg-slate-100 border border-slate-200 focus:border-indigo-400 rounded-lg py-1.5 px-2.5 text-slate-800 text-sm outline-none font-bold" />
               </div>
 
-              {/* Amount + Tip */}
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-xs text-slate-500 uppercase font-bold block mb-1">Amount (₹)</label>
-                  <input type="number" value={editAmount} onChange={e => { setEditAmount(e.target.value); handlePaymentChange(editPayment); }}
-                    className="w-full bg-slate-800 border border-slate-600 focus:border-indigo-500 rounded-xl py-2 px-3 text-white text-sm outline-none" />
+              {/* Services (read-only) */}
+              <div className="border-b border-dashed border-slate-300 pb-2 mb-3">
+                <h4 className="text-[10px] font-bold text-slate-400 uppercase mb-2">Services</h4>
+                {(editingBill.services || []).length > 0 ? (editingBill.services || []).map((svc: any, idx: number) => (
+                  <div key={idx} className="flex justify-between text-xs mb-1">
+                    <span className="text-slate-700">{idx + 1}. {svc.name}</span>
+                    <span className="text-slate-800 font-medium">₹{Number(svc.price || 0).toFixed(0)}</span>
+                  </div>
+                )) : (
+                  <p className="text-xs text-slate-400">No services listed</p>
+                )}
+              </div>
+
+              {/* Discount (editable) */}
+              <div className="border-b border-dashed border-slate-300 pb-3 mb-3">
+                <h4 className="text-[10px] font-bold text-slate-400 uppercase mb-2 flex items-center gap-1">
+                  <Percent className="w-3 h-3" /> Discount
+                </h4>
+                <div className="grid grid-cols-2 gap-2 mb-2">
+                  <div>
+                    <label className="text-[10px] text-slate-400 block mb-0.5">Percentage (%)</label>
+                    <input type="number" value={editDiscountPct} onChange={e => setEditDiscountPct(e.target.value)}
+                      className="w-full bg-slate-100 border border-slate-200 focus:border-indigo-400 rounded-lg py-1.5 px-2.5 text-slate-800 text-sm outline-none" />
+                  </div>
+                  <div>
+                    <label className="text-[10px] text-slate-400 block mb-0.5">Amount (₹)</label>
+                    <input type="number" value={editDiscountAmt} onChange={e => setEditDiscountAmt(e.target.value)}
+                      className="w-full bg-slate-100 border border-slate-200 focus:border-indigo-400 rounded-lg py-1.5 px-2.5 text-slate-800 text-sm outline-none" />
+                  </div>
                 </div>
                 <div>
-                  <label className="text-xs text-slate-500 uppercase font-bold block mb-1">Tip (₹)</label>
-                  <input type="number" value={editTip} onChange={e => setEditTip(e.target.value)}
-                    className="w-full bg-slate-800 border border-slate-600 focus:border-indigo-500 rounded-xl py-2 px-3 text-white text-sm outline-none" />
+                  <label className="text-[10px] text-slate-400 block mb-0.5">Discount Reason</label>
+                  <input value={editDiscountReason} onChange={e => setEditDiscountReason(e.target.value)}
+                    placeholder="e.g., Loyalty customer, coupon"
+                    className="w-full bg-slate-100 border border-slate-200 focus:border-indigo-400 rounded-lg py-1.5 px-2.5 text-slate-800 text-sm outline-none placeholder-slate-400" />
                 </div>
               </div>
 
-              {/* Payment Method */}
-              <div>
-                <label className="text-xs text-slate-500 uppercase font-bold block mb-2">Payment Method</label>
+              {/* Amount + Tip (editable) */}
+              <div className="border-b border-dashed border-slate-300 pb-3 mb-3">
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">Total Amount (₹)</label>
+                    <input type="number" value={editAmount} onChange={e => { setEditAmount(e.target.value); handlePaymentChange(editPayment); }}
+                      className="w-full bg-slate-100 border border-slate-200 focus:border-indigo-400 rounded-lg py-1.5 px-2.5 text-slate-800 text-sm outline-none font-bold" />
+                  </div>
+                  <div>
+                    <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">Tip (₹)</label>
+                    <input type="number" value={editTip} onChange={e => setEditTip(e.target.value)}
+                      className="w-full bg-slate-100 border border-slate-200 focus:border-indigo-400 rounded-lg py-1.5 px-2.5 text-slate-800 text-sm outline-none" />
+                  </div>
+                </div>
+              </div>
+
+              {/* Payment Method (editable) */}
+              <div className="border-b border-dashed border-slate-300 pb-3 mb-3">
+                <h4 className="text-[10px] font-bold text-slate-400 uppercase mb-2">Payment Method</h4>
                 <div className="grid grid-cols-2 gap-2">
                   {PAYMENT_METHODS.map(pm => {
                     const Icon = pm.icon;
                     const isSelected = editPayment === pm.id;
                     return (
                       <button key={pm.id} onClick={() => handlePaymentChange(pm.id)}
-                        className={`p-3 rounded-xl border flex items-center gap-2 transition-all ${
-                          isSelected ? 'bg-indigo-500/10 border-indigo-500/30' : 'bg-slate-800 border-slate-700 hover:border-slate-600'
+                        className={`p-2 rounded-lg border flex items-center gap-2 transition-all text-sm ${
+                          isSelected ? 'bg-indigo-50 border-indigo-300 text-indigo-700 font-bold' : 'bg-white border-slate-200 text-slate-500 hover:border-slate-300'
                         }`}>
-                        <Icon className={`w-4 h-4 ${isSelected ? 'text-indigo-400' : 'text-slate-500'}`} />
-                        <span className={`text-sm font-medium ${isSelected ? 'text-white' : 'text-slate-400'}`}>{pm.label}</span>
-                        {isSelected && <Check className="w-4 h-4 text-indigo-400 ml-auto" />}
+                        <Icon className={`w-4 h-4 ${isSelected ? 'text-indigo-500' : 'text-slate-400'}`} />
+                        {pm.label}
+                        {isSelected && <Check className="w-3.5 h-3.5 text-indigo-500 ml-auto" />}
                       </button>
                     );
                   })}
@@ -360,38 +465,42 @@ export const BillingFixer: React.FC<BillingFixerProps> = ({ businessId, stores, 
               </div>
 
               {/* Split Payments */}
-              <div>
-                <label className="text-xs text-slate-500 uppercase font-bold block mb-2">Split Payment (₹)</label>
+              <div className="border-b border-dashed border-slate-300 pb-3 mb-3">
+                <h4 className="text-[10px] font-bold text-slate-400 uppercase mb-2">Split Payment (₹)</h4>
                 <div className="grid grid-cols-2 gap-2">
                   {PAYMENT_METHODS.map(pm => (
                     <div key={pm.id} className="flex items-center gap-2">
-                      <span className={`text-xs w-14 ${pm.color}`}>{pm.label}</span>
+                      <span className="text-[10px] w-12 text-slate-500 font-medium">{pm.label}</span>
                       <input type="number" value={editSplitPayments[pm.id] || 0}
                         onChange={e => setEditSplitPayments(prev => ({ ...prev, [pm.id]: parseFloat(e.target.value) || 0 }))}
-                        className="flex-1 bg-slate-800 border border-slate-700 rounded-lg py-1.5 px-2 text-white text-sm outline-none" />
+                        className="flex-1 bg-slate-100 border border-slate-200 rounded-lg py-1 px-2 text-slate-800 text-sm outline-none" />
                     </div>
                   ))}
                 </div>
               </div>
 
-              {/* Reason */}
-              <div>
-                <label className="text-xs text-slate-500 uppercase font-bold block mb-1">Reason for Change *</label>
+              {/* Reason for change (required) */}
+              <div className="mb-3">
+                <label className="text-[10px] font-bold text-red-400 uppercase block mb-1">Reason for Change *</label>
                 <input value={editReason} onChange={e => setEditReason(e.target.value)}
                   placeholder="e.g., Wrong payment method — was UPI not CASH"
-                  className="w-full bg-slate-800 border border-slate-600 focus:border-indigo-500 rounded-xl py-2 px-3 text-white text-sm outline-none" />
+                  className="w-full bg-slate-100 border border-slate-200 focus:border-indigo-400 rounded-lg py-1.5 px-2.5 text-slate-800 text-sm outline-none placeholder-slate-400" />
               </div>
 
               {/* Void option */}
               <button onClick={() => { setEditingBill(null); setVoidingBill(editingBill); }}
-                className="w-full py-2 text-red-400 hover:text-red-300 text-xs font-bold flex items-center justify-center gap-1.5">
+                className="w-full py-2 text-red-500 hover:text-red-600 text-xs font-bold flex items-center justify-center gap-1.5">
                 <Ban className="w-3.5 h-3.5" /> Void / Cancel This Bill
               </button>
             </div>
-            <div className="p-4 border-t border-slate-800 flex gap-3">
-              <button onClick={() => setEditingBill(null)} className="flex-1 py-2.5 bg-slate-800 hover:bg-slate-700 text-white font-bold rounded-xl border border-slate-700">Cancel</button>
+
+            {/* Footer actions */}
+            <div className="p-3 bg-slate-50 border-t border-slate-200 flex-shrink-0 flex gap-2">
+              <button onClick={() => setEditingBill(null)} className="flex-1 py-2.5 bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold rounded-xl transition-colors text-sm">
+                Cancel
+              </button>
               <button onClick={saveEdit} disabled={saving || !editReason.trim()}
-                className="flex-1 py-2.5 bg-indigo-600 hover:bg-indigo-500 disabled:bg-slate-700 text-white font-bold rounded-xl flex items-center justify-center gap-2">
+                className="flex-1 py-2.5 bg-indigo-600 hover:bg-indigo-500 disabled:bg-slate-300 disabled:text-slate-400 text-white font-bold rounded-xl flex items-center justify-center gap-2 transition-colors text-sm">
                 {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />} Save Changes
               </button>
             </div>
@@ -406,7 +515,10 @@ export const BillingFixer: React.FC<BillingFixerProps> = ({ businessId, stores, 
             <div className="p-4 border-b border-slate-800 flex items-center justify-between">
               <div>
                 <h3 className="font-bold text-white">Change History</h3>
-                <p className="text-xs text-slate-500">{auditBill.clientName} — {formatINR(auditBill.totalAmount)}</p>
+                <p className="text-xs text-slate-500">
+                  {auditBill.receiptNumber && <span className="text-indigo-400 font-mono mr-2">{auditBill.receiptNumber}</span>}
+                  {auditBill.clientName} — {formatINR(auditBill.totalAmount)}
+                </p>
               </div>
               <button onClick={() => { setAuditBill(null); setAuditLog([]); }} className="p-1 text-slate-400 hover:text-white"><X className="w-5 h-5" /></button>
             </div>
@@ -440,8 +552,14 @@ export const BillingFixer: React.FC<BillingFixerProps> = ({ businessId, stores, 
                       if (before.client_name !== after.client_name) {
                         diffs.push({ field: 'Client', from: before.client_name, to: after.client_name });
                       }
+                      if (String(before.discount_percentage || 0) !== String(after.discount_percentage || 0)) {
+                        diffs.push({ field: 'Discount %', from: `${before.discount_percentage || 0}%`, to: `${after.discount_percentage || 0}%` });
+                      }
+                      if (String(before.discount_amount || 0) !== String(after.discount_amount || 0)) {
+                        diffs.push({ field: 'Discount ₹', from: `₹${before.discount_amount || 0}`, to: `₹${after.discount_amount || 0}` });
+                      }
                       if (JSON.stringify(before.split_payments) !== JSON.stringify(after.split_payments)) {
-                        diffs.push({ field: 'Split Payments', from: JSON.stringify(before.split_payments), to: JSON.stringify(after.split_payments) });
+                        diffs.push({ field: 'Split', from: JSON.stringify(before.split_payments), to: JSON.stringify(after.split_payments) });
                       }
                       if (before.status !== after.status) {
                         diffs.push({ field: 'Status', from: before.status, to: after.status });
@@ -499,7 +617,10 @@ export const BillingFixer: React.FC<BillingFixerProps> = ({ businessId, stores, 
                 <Ban className="w-7 h-7 text-red-400" />
               </div>
               <h3 className="text-lg font-bold text-white">Void Bill?</h3>
-              <p className="text-slate-400 text-sm mt-1">{voidingBill.clientName} — {formatINR(voidingBill.totalAmount)}</p>
+              <p className="text-slate-400 text-sm mt-1">
+                {voidingBill.receiptNumber && <span className="text-indigo-400 font-mono mr-1">{voidingBill.receiptNumber}</span>}
+                {voidingBill.clientName} — {formatINR(voidingBill.totalAmount)}
+              </p>
             </div>
             <div className="mb-4">
               <label className="text-xs text-slate-500 uppercase font-bold block mb-1">Reason *</label>

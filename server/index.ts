@@ -4834,9 +4834,14 @@ app.get('/api/billing/search', async (req, res) => {
                         sh.split_payments as "splitPayments", sh.services,
                         sh.end_time as "endTime", sh.business_date as "businessDate",
                         sh.store_id as "storeId", st.store_name as "storeName",
+                        r.receipt_number as "receiptNumber",
+                        sh.discount_percentage as "discountPercentage",
+                        sh.discount_amount_checkout as "discountAmount",
+                        sh.discount_reason_checkout as "discountReason",
                         EXISTS(SELECT 1 FROM bill_audit_log bal WHERE bal.bill_id = sh.id) as "isEdited"
                  FROM service_history sh
                  LEFT JOIN stores st ON st.store_id = sh.store_id
+                 LEFT JOIN receipts r ON r.appointment_id = sh.id
                  WHERE sh.is_deleted = false AND sh.status = 'completed'
                    AND st.business_id = $1
                    AND sh.business_date = $2::date`;
@@ -4861,14 +4866,14 @@ app.get('/api/billing/search', async (req, res) => {
 app.put('/api/billing/:id', writeLimiter, async (req, res) => {
   try {
     const { id } = req.params;
-    const { paymentMethod, splitPayments, totalAmount, tipAmount, clientName, reason, editedBy, businessId } = req.body;
+    const { paymentMethod, splitPayments, totalAmount, tipAmount, clientName, reason, editedBy, businessId, discountPercentage, discountAmount, discountReason } = req.body;
 
     if (!reason) return sendBadRequest(res, 'Reason is required for billing edits');
 
     // Get current bill with business_date
     const current = await pool.query(
       `SELECT sh.id, sh.client_name, sh.total_amount, sh.tip_amount, sh.payment_method, sh.split_payments, sh.store_id,
-              sh.business_date
+              sh.business_date, sh.discount_percentage, sh.discount_amount_checkout, sh.discount_reason_checkout
        FROM service_history sh WHERE sh.id = $1`,
       [id]
     );
@@ -4939,6 +4944,18 @@ app.put('/api/billing/:id', writeLimiter, async (req, res) => {
       paramIdx++; updates.push(`client_name = $${paramIdx}`); values.push(clientName);
       changes.push(`clientName: ${bill.client_name} → ${clientName}`);
     }
+    if (discountPercentage !== undefined && parseFloat(discountPercentage) !== parseFloat(bill.discount_percentage || 0)) {
+      paramIdx++; updates.push(`discount_percentage = $${paramIdx}`); values.push(parseFloat(discountPercentage));
+      changes.push(`discountPercentage: ${bill.discount_percentage || 0} → ${discountPercentage}`);
+    }
+    if (discountAmount !== undefined && parseFloat(discountAmount) !== parseFloat(bill.discount_amount_checkout || 0)) {
+      paramIdx++; updates.push(`discount_amount_checkout = $${paramIdx}`); values.push(parseFloat(discountAmount));
+      changes.push(`discountAmount: ${bill.discount_amount_checkout || 0} → ${discountAmount}`);
+    }
+    if (discountReason !== undefined && discountReason !== (bill.discount_reason_checkout || '')) {
+      paramIdx++; updates.push(`discount_reason_checkout = $${paramIdx}`); values.push(discountReason);
+      changes.push(`discountReason updated`);
+    }
 
     if (updates.length === 0) return sendBadRequest(res, 'No changes to apply');
 
@@ -4947,13 +4964,29 @@ app.put('/api/billing/:id', writeLimiter, async (req, res) => {
     await pool.query(`UPDATE service_history SET ${updates.join(', ')} WHERE id = $${paramIdx}`, values);
 
     // Audit log
+    const prevValues = { payment_method: bill.payment_method, split_payments: bill.split_payments, total_amount: bill.total_amount, tip_amount: bill.tip_amount, client_name: bill.client_name, discount_percentage: bill.discount_percentage, discount_amount: bill.discount_amount_checkout, discount_reason: bill.discount_reason_checkout };
+    const newValues = { payment_method: paymentMethod || bill.payment_method, split_payments: splitPayments || bill.split_payments, total_amount: totalAmount ?? bill.total_amount, tip_amount: tipAmount ?? bill.tip_amount, client_name: clientName || bill.client_name, discount_percentage: discountPercentage ?? bill.discount_percentage, discount_amount: discountAmount ?? bill.discount_amount_checkout, discount_reason: discountReason ?? bill.discount_reason_checkout };
     await pool.query(`
       INSERT INTO bill_audit_log (bill_id, business_id, store_id, action_type, action_by, previous_value, new_value, reason)
       VALUES ($1, $2, $3, 'billing_fix', $4, $5, $6, $7)
-    `, [id, businessId || null, bill.store_id, editedBy || null,
-        JSON.stringify({ payment_method: bill.payment_method, split_payments: bill.split_payments, total_amount: bill.total_amount, tip_amount: bill.tip_amount, client_name: bill.client_name }),
-        JSON.stringify({ payment_method: paymentMethod || bill.payment_method, split_payments: splitPayments || bill.split_payments, total_amount: totalAmount || bill.total_amount, tip_amount: tipAmount || bill.tip_amount, client_name: clientName || bill.client_name }),
-        reason]);
+    `, [id, businessId || null, bill.store_id, editedBy || null, JSON.stringify(prevValues), JSON.stringify(newValues), reason]);
+
+    // Sync changes to receipts table so printed/viewed receipts reflect the fix
+    try {
+      await pool.query(`
+        UPDATE receipts SET
+          amount = COALESCE($2, amount),
+          payment_method = COALESCE($3, payment_method),
+          customer_name = COALESCE($4, customer_name),
+          discount_percentage = COALESCE($5, discount_percentage),
+          discount_amount = COALESCE($6, discount_amount),
+          discount_reason = COALESCE($7, discount_reason),
+          updated_at = CURRENT_TIMESTAMP
+        WHERE appointment_id = $1
+      `, [id, totalAmount ?? null, paymentMethod ?? null, clientName ?? null, discountPercentage != null ? parseFloat(discountPercentage) : null, discountAmount != null ? parseFloat(discountAmount) : null, discountReason ?? null]);
+    } catch (receiptSyncErr) {
+      console.error('Error syncing receipt (non-fatal):', receiptSyncErr);
+    }
 
     res.json({ success: true, changes });
   } catch (error) {
