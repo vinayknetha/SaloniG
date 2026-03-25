@@ -81,6 +81,8 @@ export const CashManagement: React.FC<CashManagementProps> = ({
   // Modal States
   const [isRequestModalOpen, setIsRequestModalOpen] = useState(false);
   const [isOpModalOpen, setIsOpModalOpen] = useState(false);
+  const [isOwnerCashInOpen, setIsOwnerCashInOpen] = useState(false);
+  const [cashInForm, setCashInForm] = useState({ amount: '', receivedBy: '', notes: '' });
   const [receiptModal, setReceiptModal] = useState<{ open: boolean; session: ActiveSession | null; receipt: any | null; loading: boolean }>({ open: false, session: null, receipt: null, loading: false });
   const [filterPayment, setFilterPayment] = useState<string>('all');
   const [filterBarber, setFilterBarber] = useState<string>('all');
@@ -144,7 +146,13 @@ export const CashManagement: React.FC<CashManagementProps> = ({
   };
 
   const [requestForm, setRequestForm] = useState({ amount: '', reason: '', storeId: '' });
-  const [opForm, setOpForm] = useState({ type: 'OUT' as 'IN' | 'OUT', category: '', amount: '', description: '', categoryId: '', subCategoryId: '' });
+  const [opForm, setOpForm] = useState({ type: 'OUT' as 'IN' | 'OUT', category: '', amount: '', description: '', categoryId: '', subCategoryId: '', isProductPurchase: false, productId: '', vendorId: '', quantity: '' });
+  const [productsList, setProductsList] = useState<{ productId: string; name: string; brand: string; sku: string; costPrice: number; vendorId: string; vendorName: string }[]>([]);
+  const [vendorsList, setVendorsList] = useState<{ vendorId: string; name: string; contactName: string }[]>([]);
+  const [productSearch, setProductSearch] = useState('');
+  const [vendorSearch, setVendorSearch] = useState('');
+  const [showProductDropdown, setShowProductDropdown] = useState(false);
+  const [showVendorDropdown, setShowVendorDropdown] = useState(false);
 
   // Edit expense modal state
   const [editingOp, setEditingOp] = useState<CashOp | null>(null);
@@ -189,6 +197,44 @@ export const CashManagement: React.FC<CashManagementProps> = ({
     };
     fetchCashSettings();
   }, [currentUser.businessId]);
+
+  // Fetch products and vendors for product purchase mode
+  useEffect(() => {
+    if (!isOpModalOpen || !currentUser.businessId) return;
+    const fetchProductsAndVendors = async () => {
+      try {
+        const [prodRes, vendRes] = await Promise.all([
+          fetch(`/api/products?businessId=${currentUser.businessId}`),
+          fetch(`/api/vendors?businessId=${currentUser.businessId}`)
+        ]);
+        if (prodRes.ok) {
+          const prodData = await prodRes.json();
+          const prods = (prodData.products || prodData || []).map((p: any) => ({
+            productId: p.productId || p.product_id || p.id,
+            name: p.name,
+            brand: p.brand || '',
+            sku: p.sku || '',
+            costPrice: parseFloat(p.costPrice || p.cost_price || 0),
+            vendorId: p.vendorId || p.vendor_id || '',
+            vendorName: p.vendorName || p.vendor_name || '',
+          }));
+          setProductsList(prods);
+        }
+        if (vendRes.ok) {
+          const vendData = await vendRes.json();
+          const vends = (vendData.vendors || vendData || []).map((v: any) => ({
+            vendorId: v.vendorId || v.vendor_id || v.id,
+            name: v.name,
+            contactName: v.contactName || v.contact_name || '',
+          }));
+          setVendorsList(vends);
+        }
+      } catch (err) {
+        console.error('Error fetching products/vendors:', err);
+      }
+    };
+    fetchProductsAndVendors();
+  }, [isOpModalOpen, currentUser.businessId]);
 
   // Fetch expense categories
   useEffect(() => {
@@ -955,9 +1001,45 @@ export const CashManagement: React.FC<CashManagementProps> = ({
       date: Date.now(),
       categoryId: opForm.categoryId || undefined,
       subCategoryId: opForm.subCategoryId || undefined,
+      productId: opForm.isProductPurchase && opForm.productId ? opForm.productId : undefined,
+      vendorId: opForm.isProductPurchase && opForm.vendorId ? opForm.vendorId : undefined,
+      quantity: opForm.isProductPurchase && opForm.quantity ? parseFloat(opForm.quantity) : undefined,
     });
     setIsOpModalOpen(false);
-    setOpForm({ type: 'OUT', category: '', amount: '', description: '', categoryId: '', subCategoryId: '' });
+    setOpForm({ type: 'OUT', category: '', amount: '', description: '', categoryId: '', subCategoryId: '', isProductPurchase: false, productId: '', vendorId: '', quantity: '' });
+    setProductSearch('');
+    setVendorSearch('');
+  };
+
+  const submitOwnerCashIn = () => {
+    const amount = parseFloat(cashInForm.amount);
+    if (!amount || amount <= 0) {
+      toast.warning('Invalid Amount', 'Please enter a valid amount.');
+      return;
+    }
+    if (!effectiveStoreId) {
+      toast.warning('No Store', 'Please select a store first.');
+      return;
+    }
+    const receivedByStaff = staff.find(s => (s.staffId || s.id) === cashInForm.receivedBy);
+    const desc = [
+      receivedByStaff ? `Received by ${receivedByStaff.name}` : '',
+      cashInForm.notes
+    ].filter(Boolean).join('. ');
+
+    onAddOp({
+      id: `op_${Date.now()}`,
+      type: 'IN',
+      amount,
+      category: 'Owner Cash-In',
+      description: desc,
+      storeId: effectiveStoreId,
+      performedBy: currentUser.name,
+      date: Date.now(),
+    });
+    setIsOwnerCashInOpen(false);
+    setCashInForm({ amount: '', receivedBy: '', notes: '' });
+    toast.success('Cash Added', `₹${amount.toLocaleString('en-IN')} added to store drawer`);
   };
 
   // Helper for Modal display
@@ -1555,9 +1637,16 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                   <h3 className="text-xl font-bold text-white">{t('advances.title')}</h3>
                   <p className="text-slate-400 text-sm">{t('advances.subtitle')}</p>
                </div>
-               <button onClick={() => setIsRequestModalOpen(true)} className="bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2.5 rounded-xl font-bold flex items-center gap-2 shadow-lg">
-                  <HandCoins className="w-5 h-5" /> {t('advances.requestAdvance')}
-               </button>
+               <div className="flex items-center gap-2">
+                  {(isOwner || isManager) && (
+                    <button onClick={() => setIsOwnerCashInOpen(true)} className="bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-2.5 rounded-xl font-bold flex items-center gap-2 shadow-lg">
+                      <ArrowDownCircle className="w-5 h-5" /> Owner Cash-In
+                    </button>
+                  )}
+                  <button onClick={() => setIsRequestModalOpen(true)} className="bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2.5 rounded-xl font-bold flex items-center gap-2 shadow-lg">
+                    <HandCoins className="w-5 h-5" /> {t('advances.requestAdvance')}
+                  </button>
+               </div>
             </div>
 
             {/* Filter bar */}
@@ -2415,6 +2504,85 @@ export const CashManagement: React.FC<CashManagementProps> = ({
         </div>
       )}
 
+      {/* Owner Cash-In Modal */}
+      {isOwnerCashInOpen && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="bg-slate-900 w-full max-w-sm rounded-3xl shadow-2xl border border-emerald-500/30 p-6">
+            <div className="flex justify-between items-center mb-6">
+              <div>
+                <h3 className="text-xl font-bold text-white">Owner Cash-In</h3>
+                <p className="text-xs text-slate-400 mt-0.5">Add cash to store drawer</p>
+              </div>
+              <button onClick={() => setIsOwnerCashInOpen(false)} className="text-slate-500 hover:text-white"><X className="w-5 h-5" /></button>
+            </div>
+
+            <div className="space-y-4">
+              {/* Store (if multi-store) */}
+              {stores.filter(s => s.isActive).length > 1 && (
+                <div>
+                  <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Store</label>
+                  <div className="w-full bg-slate-800/50 border border-slate-700 rounded-xl py-3 px-4 text-white text-sm">
+                    {stores.find(s => (s.storeId || s.id) === effectiveStoreId)?.name || 'Current store'}
+                  </div>
+                </div>
+              )}
+
+              {/* Amount */}
+              <div>
+                <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Amount (₹)</label>
+                <input
+                  type="number"
+                  min="1"
+                  onKeyDown={(e) => ['-', 'e'].includes(e.key) && e.preventDefault()}
+                  value={cashInForm.amount}
+                  onChange={e => setCashInForm(f => ({ ...f, amount: e.target.value }))}
+                  className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-emerald-500 outline-none text-lg font-mono"
+                  placeholder="0.00"
+                  autoFocus
+                />
+              </div>
+
+              {/* Received By */}
+              <div>
+                <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Received By (Responsibility)</label>
+                <select
+                  value={cashInForm.receivedBy}
+                  onChange={e => setCashInForm(f => ({ ...f, receivedBy: e.target.value }))}
+                  className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-emerald-500 outline-none appearance-none"
+                >
+                  <option value="">Select staff...</option>
+                  {staff
+                    .filter(s => s.storeId === effectiveStoreId || !effectiveStoreId)
+                    .map(s => (
+                      <option key={s.staffId || s.id} value={s.staffId || s.id}>{s.name}</option>
+                    ))
+                  }
+                </select>
+              </div>
+
+              {/* Notes */}
+              <div>
+                <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Notes (optional)</label>
+                <input
+                  type="text"
+                  value={cashInForm.notes}
+                  onChange={e => setCashInForm(f => ({ ...f, notes: e.target.value }))}
+                  className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-emerald-500 outline-none text-sm"
+                  placeholder="e.g., For store expenses, change money"
+                />
+              </div>
+
+              <button
+                onClick={submitOwnerCashIn}
+                className="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-black py-3 rounded-xl mt-2 shadow-lg flex items-center justify-center gap-2"
+              >
+                <ArrowDownCircle className="w-5 h-5" /> Add Cash to Drawer
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Receipt Modal - fetches from DB API */}
       {receiptModal.loading && (
         <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/80 backdrop-blur-sm">
@@ -2506,6 +2674,158 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                     </div>
                   );
                 })()}
+                {/* Product Purchase Toggle — only for Cash OUT */}
+                {opForm.type === 'OUT' && (
+                  <div className="flex items-center gap-3 bg-slate-800/50 rounded-xl p-3 border border-slate-700/50">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const toggled = !opForm.isProductPurchase;
+                        setOpForm({...opForm, isProductPurchase: toggled, productId: '', vendorId: '', quantity: ''});
+                        setProductSearch('');
+                        setVendorSearch('');
+                      }}
+                      className={`relative w-10 h-5 rounded-full transition-colors ${opForm.isProductPurchase ? 'bg-indigo-600' : 'bg-slate-600'}`}
+                    >
+                      <span className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white transition-transform ${opForm.isProductPurchase ? 'translate-x-5' : ''}`} />
+                    </button>
+                    <span className="text-sm text-slate-300 font-semibold">Product Purchase</span>
+                  </div>
+                )}
+
+                {/* Product Purchase Fields */}
+                {opForm.type === 'OUT' && opForm.isProductPurchase && (
+                  <div className="space-y-3 bg-slate-800/30 rounded-xl p-3 border border-indigo-500/20">
+                    {/* Product Selector */}
+                    <div className="relative">
+                      <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Product</label>
+                      <input
+                        type="text"
+                        value={productSearch}
+                        onChange={e => { setProductSearch(e.target.value); setShowProductDropdown(true); }}
+                        onFocus={() => setShowProductDropdown(true)}
+                        className="w-full bg-slate-800 border border-slate-700 rounded-xl py-2.5 px-4 text-white focus:border-indigo-500 outline-none text-sm"
+                        placeholder="Search product by name, brand, SKU..."
+                      />
+                      {opForm.productId && (
+                        <button type="button" onClick={() => { setOpForm({...opForm, productId: '', vendorId: '', quantity: '', amount: ''}); setProductSearch(''); }} className="absolute right-3 top-8 text-slate-400 hover:text-white">
+                          <X className="w-4 h-4" />
+                        </button>
+                      )}
+                      {showProductDropdown && !opForm.productId && (
+                        <div className="absolute z-50 mt-1 w-full bg-slate-800 border border-slate-700 rounded-xl shadow-xl max-h-48 overflow-y-auto">
+                          {productsList
+                            .filter(p => {
+                              const q = productSearch.toLowerCase();
+                              return !q || p.name.toLowerCase().includes(q) || p.brand.toLowerCase().includes(q) || p.sku.toLowerCase().includes(q);
+                            })
+                            .slice(0, 20)
+                            .map(p => (
+                              <button
+                                type="button"
+                                key={p.productId}
+                                onClick={() => {
+                                  setOpForm({
+                                    ...opForm,
+                                    productId: p.productId,
+                                    vendorId: p.vendorId || opForm.vendorId,
+                                    amount: p.costPrice && opForm.quantity ? String(p.costPrice * parseFloat(opForm.quantity || '1')) : opForm.amount,
+                                  });
+                                  setProductSearch(p.name + (p.brand ? ` (${p.brand})` : ''));
+                                  setShowProductDropdown(false);
+                                  if (p.vendorId) {
+                                    const v = vendorsList.find(v => v.vendorId === p.vendorId);
+                                    if (v) setVendorSearch(v.name);
+                                  }
+                                }}
+                                className="w-full text-left px-4 py-2 hover:bg-slate-700 transition-colors border-b border-slate-700/50 last:border-0"
+                              >
+                                <span className="text-sm text-white font-medium">{p.name}</span>
+                                {p.brand && <span className="text-xs text-slate-400 ml-2">{p.brand}</span>}
+                                {p.costPrice > 0 && <span className="text-xs text-emerald-400 ml-2">₹{p.costPrice}</span>}
+                              </button>
+                            ))}
+                          {productsList.filter(p => { const q = productSearch.toLowerCase(); return !q || p.name.toLowerCase().includes(q) || p.brand.toLowerCase().includes(q) || p.sku.toLowerCase().includes(q); }).length === 0 && (
+                            <div className="px-4 py-3 text-sm text-slate-400 text-center">No products found</div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Vendor Selector */}
+                    <div className="relative">
+                      <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Pay to Vendor</label>
+                      <input
+                        type="text"
+                        value={vendorSearch}
+                        onChange={e => { setVendorSearch(e.target.value); setShowVendorDropdown(true); }}
+                        onFocus={() => setShowVendorDropdown(true)}
+                        className="w-full bg-slate-800 border border-slate-700 rounded-xl py-2.5 px-4 text-white focus:border-indigo-500 outline-none text-sm"
+                        placeholder="Search vendor..."
+                      />
+                      {opForm.vendorId && (
+                        <button type="button" onClick={() => { setOpForm({...opForm, vendorId: ''}); setVendorSearch(''); }} className="absolute right-3 top-8 text-slate-400 hover:text-white">
+                          <X className="w-4 h-4" />
+                        </button>
+                      )}
+                      {showVendorDropdown && !opForm.vendorId && (
+                        <div className="absolute z-50 mt-1 w-full bg-slate-800 border border-slate-700 rounded-xl shadow-xl max-h-48 overflow-y-auto">
+                          {vendorsList
+                            .filter(v => {
+                              const q = vendorSearch.toLowerCase();
+                              return !q || v.name.toLowerCase().includes(q) || v.contactName.toLowerCase().includes(q);
+                            })
+                            .slice(0, 20)
+                            .map(v => (
+                              <button
+                                type="button"
+                                key={v.vendorId}
+                                onClick={() => {
+                                  setOpForm({...opForm, vendorId: v.vendorId});
+                                  setVendorSearch(v.name);
+                                  setShowVendorDropdown(false);
+                                }}
+                                className="w-full text-left px-4 py-2 hover:bg-slate-700 transition-colors border-b border-slate-700/50 last:border-0"
+                              >
+                                <span className="text-sm text-white font-medium">{v.name}</span>
+                                {v.contactName && <span className="text-xs text-slate-400 ml-2">{v.contactName}</span>}
+                              </button>
+                            ))}
+                          {vendorsList.filter(v => { const q = vendorSearch.toLowerCase(); return !q || v.name.toLowerCase().includes(q) || v.contactName.toLowerCase().includes(q); }).length === 0 && (
+                            <div className="px-4 py-3 text-sm text-slate-400 text-center">No vendors found</div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Quantity + auto-calculated amount */}
+                    <div>
+                      <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Quantity</label>
+                      <input
+                        type="number"
+                        required
+                        min="1"
+                        step="1"
+                        value={opForm.quantity}
+                        onKeyDown={(e) => ['-', 'e'].includes(e.key) && e.preventDefault()}
+                        onChange={e => {
+                          const qty = e.target.value;
+                          const selectedProduct = productsList.find(p => p.productId === opForm.productId);
+                          const newAmount = selectedProduct?.costPrice && qty ? String(selectedProduct.costPrice * parseFloat(qty)) : opForm.amount;
+                          setOpForm({...opForm, quantity: qty, amount: newAmount});
+                        }}
+                        className="w-full bg-slate-800 border border-slate-700 rounded-xl py-2.5 px-4 text-white focus:border-indigo-500 outline-none text-sm font-mono"
+                        placeholder="Enter quantity"
+                      />
+                    </div>
+                    {opForm.productId && opForm.quantity && (
+                      <div className="text-xs text-slate-400 px-1">
+                        Unit cost: ₹{(productsList.find(p => p.productId === opForm.productId)?.costPrice || 0).toLocaleString('en-IN')} × {opForm.quantity} = <span className="text-amber-400 font-semibold">₹{opForm.amount ? parseFloat(opForm.amount).toLocaleString('en-IN') : '0'}</span>
+                      </div>
+                    )}
+                  </div>
+                )}
+
                 <div>
                    <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">{t('expenses.description')}</label>
                    <input type="text" value={opForm.description} onChange={e=>setOpForm({...opForm, description: e.target.value})} className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none" placeholder={t('expenses.descriptionPlaceholder')} />

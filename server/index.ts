@@ -8188,19 +8188,33 @@ app.get('/api/reports/staff-performance', async (req, res) => {
       });
     }
 
+    // Compute unique clients, walk-in/booking counts, active days from service_history (not in DB function)
+    const clientStatsRes = await pool.query(`
+      SELECT
+        COUNT(DISTINCT CASE WHEN client_phone IS NOT NULL AND client_phone != '' THEN client_phone ELSE client_name END) as unique_clients,
+        COUNT(DISTINCT business_date) as active_days,
+        COUNT(*) FILTER (WHERE session_type IS NULL OR session_type = 'WALK_IN' OR session_type = '') as walk_in_count,
+        COUNT(*) FILTER (WHERE session_type = 'BOOKING' OR session_type = 'APPOINTMENT') as booking_count
+      FROM service_history
+      WHERE employee_id = $1 AND is_deleted = false AND status = 'completed'
+        AND business_date >= $2::date AND business_date <= $3::date
+        ${storeId ? 'AND store_id = $4' : ''}
+    `, storeId ? [staffId, startDate || defaultStart, endDate || defaultEnd, storeId] : [staffId, startDate || defaultStart, endDate || defaultEnd]);
+    const cs = clientStatsRes.rows[0] || {};
+
     sendSuccess(res, {
       totalSessions: row.total_sessions || 0,
       totalRevenue: parseFloat(row.total_revenue) || 0,
       totalTips: parseFloat(row.total_tips) || 0,
       avgTicket: parseFloat(row.avg_ticket) || 0,
-      uniqueClients: row.unique_clients || 0,
-      activeDays: row.active_days || 0,
+      uniqueClients: parseInt(cs.unique_clients) || 0,
+      activeDays: parseInt(cs.active_days) || 0,
       cashAmount: parseFloat(row.cash_amount) || 0,
       upiAmount: parseFloat(row.upi_amount) || 0,
       onlineAmount: parseFloat(row.online_amount) || 0,
       cardAmount: parseFloat(row.card_amount) || 0,
-      walkInCount: row.walk_in_count || 0,
-      bookingCount: row.booking_count || 0,
+      walkInCount: parseInt(cs.walk_in_count) || 0,
+      bookingCount: parseInt(cs.booking_count) || 0,
       servicesBreakdown: row.services_breakdown || [],
       dailyData: (row.daily_data || []).map((d: any) => ({
         ...d,
@@ -10295,7 +10309,7 @@ app.get('/api/cash-ops', async (req, res) => {
 
 app.post('/api/cash-ops', async (req, res) => {
   try {
-    const { storeId: requestedStoreId, type, category, amount, description, recordedBy, businessId, categoryId, subCategoryId } = req.body;
+    const { storeId: requestedStoreId, type, category, amount, description, recordedBy, businessId, categoryId, subCategoryId, productId, vendorId, quantity } = req.body;
 
     if (!businessId) {
       return res.status(400).json({ error: 'businessId is required' });
@@ -10342,11 +10356,47 @@ app.post('/api/cash-ops', async (req, res) => {
     // Let the database auto-generate the id (SERIAL)
     // operation_type is NOT NULL, so set it same as type
     const result = await pool.query(
-      `INSERT INTO cash_ops (store_id, type, operation_type, category, amount, description, recorded_by, date, category_id, sub_category_id)
-       VALUES ($1, $2, $2, $3, $4, $5, $6, $7, $8, $9)
+      `INSERT INTO cash_ops (store_id, type, operation_type, category, amount, description, recorded_by, date, category_id, sub_category_id, product_id, vendor_id, quantity)
+       VALUES ($1, $2, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
        RETURNING id`,
-      [storeId, type, resolvedCategory, amount, description, recordedBy, dateForDb, categoryId || null, subCategoryId || null]
+      [storeId, type, resolvedCategory, amount, description, recordedBy, dateForDb, categoryId || null, subCategoryId || null, productId || null, vendorId || null, quantity || null]
     );
+
+    const id = result.rows[0].id;
+
+    // Product purchase: update inventory + create stock movement + product order
+    if (productId && type === 'OUT' && quantity && parseFloat(quantity) > 0) {
+      const qty = parseFloat(quantity);
+      const unitPrice = qty > 0 ? parseFloat(amount) / qty : 0;
+
+      // Upsert product_inventory: increase current_stock
+      const invRes = await pool.query(
+        `INSERT INTO product_inventory (inventory_id, product_id, store_id, current_stock, last_restocked_at)
+         VALUES (gen_random_uuid(), $1, $2, $3, NOW())
+         ON CONFLICT (product_id, store_id)
+         DO UPDATE SET current_stock = product_inventory.current_stock + $3,
+                       last_restocked_at = NOW(),
+                       updated_at = NOW()
+         RETURNING current_stock`,
+        [productId, storeId, qty]
+      );
+      const newStock = invRes.rows[0]?.current_stock || qty;
+      const stockBefore = newStock - qty;
+
+      // Insert stock_movements audit record
+      await pool.query(
+        `INSERT INTO stock_movements (movement_id, product_id, store_id, business_id, movement_type, quantity, unit_price, total_value, reference_type, reference_id, stock_before, stock_after, notes, created_by, created_at)
+         VALUES (gen_random_uuid(), $1, $2, $3, 'purchase', $4, $5, $6, 'cash_expense', $7, $8, $9, $10, $11, NOW())`,
+        [productId, storeId, businessId, qty, unitPrice, parseFloat(amount), id, stockBefore, newStock, description || 'Product purchase via cash out', recordedBy || null]
+      );
+
+      // Insert product_orders record
+      await pool.query(
+        `INSERT INTO product_orders (order_id, business_id, vendor_id, product_id, store_id, order_date, quantity, unit_price, notes, created_by)
+         VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+        [businessId, vendorId || null, productId, storeId, dateForDb, qty, unitPrice, description || 'Product purchase via cash out', recordedBy || null]
+      );
+    }
 
     // Fetch category/subcategory names for response
     let categoryName = resolvedCategory;
@@ -10356,8 +10406,19 @@ app.post('/api/cash-ops', async (req, res) => {
       if (subRow.rows.length > 0) subCategoryName = subRow.rows[0].name;
     }
 
-    const id = result.rows[0].id;
-    res.json({ id, storeId, type, category: resolvedCategory, amount, description, recordedBy, date: dateTimestamp, categoryId, subCategoryId, categoryName, subCategoryName });
+    // Fetch product/vendor names for response
+    let productName = null;
+    let vendorName = null;
+    if (productId) {
+      const pRow = await pool.query('SELECT name FROM products WHERE product_id = $1', [productId]);
+      if (pRow.rows.length > 0) productName = pRow.rows[0].name;
+    }
+    if (vendorId) {
+      const vRow = await pool.query('SELECT name FROM vendors WHERE vendor_id = $1', [vendorId]);
+      if (vRow.rows.length > 0) vendorName = vRow.rows[0].name;
+    }
+
+    res.json({ id, storeId, type, category: resolvedCategory, amount, description, recordedBy, date: dateTimestamp, categoryId, subCategoryId, categoryName, subCategoryName, productId, vendorId, quantity, productName, vendorName });
   } catch (error) {
     console.error('Error creating cash operation:', error);
     res.status(500).json({ error: 'Failed to create cash operation' });
@@ -10587,7 +10648,7 @@ app.get('/api/staff', async (req, res) => {
              s.certifications, s.pay_type as "payType", s.base_salary as "baseSalary",
              s.hourly_rate as "hourlyRate", s.daily_rate as "dailyRate",
              s.commission_enabled as "commissionEnabled", s.commission_percentage as "commissionPercentage",
-             s.commission_type as "commissionType",
+             s.product_commission_percentage as "productCommissionPercentage", s.commission_type as "commissionType",
              s.commission_target as "commissionTarget",
              s.commission_rate_above_target as "commissionRateAboveTarget",
              s.commission_rate_below_target as "commissionRateBelowTarget",
@@ -10689,7 +10750,7 @@ app.get('/api/staff/:id', async (req, res) => {
              s.certifications, s.pay_type as "payType", s.base_salary as "baseSalary",
              s.hourly_rate as "hourlyRate", s.daily_rate as "dailyRate",
              s.commission_enabled as "commissionEnabled", s.commission_percentage as "commissionPercentage",
-             s.commission_type as "commissionType",
+             s.product_commission_percentage as "productCommissionPercentage", s.commission_type as "commissionType",
              s.commission_target as "commissionTarget",
              s.commission_rate_above_target as "commissionRateAboveTarget",
              s.commission_rate_below_target as "commissionRateBelowTarget",
@@ -10841,7 +10902,7 @@ app.post('/api/staff', async (req, res) => {
       employmentType, hireDate, confirmationDate, probationEndDate, terminationDate, terminationReason,
       reportsTo, defaultShiftStart, defaultShiftEnd, weeklyOffDays, specializations, skillLevel,
       certifications, payType, baseSalary, hourlyRate, dailyRate, commissionEnabled, commissionPercentage,
-      commissionType, commissionTarget, commissionRateAboveTarget, commissionRateBelowTarget,
+      productCommissionPercentage, commissionType, commissionTarget, commissionRateAboveTarget, commissionRateBelowTarget,
       revenueSharePercentage, tipEligible, tipPoolParticipant, bankName, bankAccountNumber, bankIfscCode,
       bankAccountHolderName, resumeUrl, idProofUrl, addressProofUrl, photoUrl, status, primaryStoreId,
       businessId, password, canOpenStore, canCloseStore, cashAdvanceLimit
@@ -10946,11 +11007,11 @@ app.post('/api/staff', async (req, res) => {
         commission_rate_below_target, revenue_share_percentage,
         tip_eligible, tip_pool_participant, bank_name,
         bank_account_number, bank_ifsc_code, bank_account_holder_name, resume_url, id_proof_url,
-        address_proof_url, photo_url, status, can_open_store, can_close_store, cash_advance_limit
+        address_proof_url, photo_url, status, can_open_store, can_close_store, cash_advance_limit, product_commission_percentage
       ) VALUES (
         $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20,
         $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35, $36, $37, $38,
-        $39, $40, $41, $42, $43
+        $39, $40, $41, $42, $43, $44
       ) RETURNING staff_id as id, employee_code as "employeeCode"`,
       [
         userId, businessId, employeeCode || `SM-STF-${Date.now().toString().slice(-6)}`,
@@ -10968,7 +11029,7 @@ app.post('/api/staff', async (req, res) => {
         tipEligible ?? true, tipPoolParticipant ?? false, bankName || null,
         bankAccountNumber || null, bankIfscCode || null, bankAccountHolderName || null,
         resumeUrl || null, idProofUrl || null, addressProofUrl || null, photoUrl || null,
-        status || 'active', canOpenStore ?? true, canCloseStore ?? true, cashAdvanceLimit || null
+        status || 'active', canOpenStore ?? true, canCloseStore ?? true, cashAdvanceLimit || null, productCommissionPercentage ?? 0
       ]
     );
 
@@ -11028,7 +11089,7 @@ app.put('/api/staff/:id', async (req, res) => {
       employmentType, hireDate, confirmationDate, probationEndDate, terminationDate, terminationReason,
       reportsTo, defaultShiftStart, defaultShiftEnd, weeklyOffDays, specializations, skillLevel,
       certifications, payType, baseSalary, hourlyRate, dailyRate, commissionEnabled, commissionPercentage,
-      commissionType, commissionTarget, commissionRateAboveTarget, commissionRateBelowTarget,
+      productCommissionPercentage, commissionType, commissionTarget, commissionRateAboveTarget, commissionRateBelowTarget,
       revenueSharePercentage, tipEligible, tipPoolParticipant, bankName, bankAccountNumber, bankIfscCode,
       bankAccountHolderName, resumeUrl, idProofUrl, addressProofUrl, photoUrl, status, primaryStoreId,
       canOpenStore, canCloseStore, businessId, cashAdvanceLimit
@@ -11100,8 +11161,8 @@ app.put('/api/staff/:id', async (req, res) => {
           tip_eligible = $27, tip_pool_participant = $28, bank_name = $29, bank_account_number = $30,
           bank_ifsc_code = $31, bank_account_holder_name = $32, resume_url = $33, id_proof_url = $34,
           address_proof_url = $35, photo_url = $36, status = $37, can_open_store = $38, can_close_store = $39,
-          cash_advance_limit = $40, updated_at = CURRENT_TIMESTAMP
-         WHERE staff_id = $41`,
+          cash_advance_limit = $40, product_commission_percentage = $41, updated_at = CURRENT_TIMESTAMP
+         WHERE staff_id = $42`,
         [
           designation || null, department || 'hair', employmentType || 'full_time',
           hireDate || null, confirmationDate || null, probationEndDate || null, terminationDate || null,
@@ -11116,7 +11177,7 @@ app.put('/api/staff/:id', async (req, res) => {
           tipEligible ?? true, tipPoolParticipant ?? false, bankName || null,
           bankAccountNumber || null, bankIfscCode || null, bankAccountHolderName || null,
           resumeUrl || null, idProofUrl || null, addressProofUrl || null, photoUrl || null,
-          status || 'active', canOpenStore ?? false, canCloseStore ?? false, cashAdvanceLimit || null, id
+          status || 'active', canOpenStore ?? false, canCloseStore ?? false, cashAdvanceLimit || null, productCommissionPercentage ?? 0, id
         ]
       );
     }

@@ -2570,7 +2570,10 @@ const App: React.FC = () => {
             recordedBy: barber.currentUser?.staffId, // Send staff ID (UUID), not user ID
             businessId: barber.currentUser?.businessId,
             categoryId: op.categoryId,
-            subCategoryId: op.subCategoryId
+            subCategoryId: op.subCategoryId,
+            productId: op.productId,
+            vendorId: op.vendorId,
+            quantity: op.quantity
           })
         });
         if (response.ok) {
@@ -3179,6 +3182,15 @@ const App: React.FC = () => {
                 staff={barber.staff}
                 onBack={() => setViewMode('dashboard')}
              />
+        ) : viewMode === 'myPerformance' ? (
+             <StaffPerformanceReport
+                businessId={barber.currentUser?.businessId}
+                stores={barber.stores}
+                staff={barber.staff}
+                onBack={() => setViewMode('dashboard')}
+                employeeMode={true}
+                forcedStaffId={barber.currentUser?.staffId || barber.currentUser?.id}
+             />
         ) : viewMode === 'clientDirectory' && isOwner ? (
              <ClientDirectory
                 businessId={barber.currentUser?.businessId}
@@ -3413,6 +3425,7 @@ const App: React.FC = () => {
                    setSelectedEmployeeForView(employee);
                    setViewMode('staff');
                 }}
+                onNavigate={(view) => setViewMode(view as any)}
              />
         ) : viewMode === 'work' && !isOwner ? (
              <div className="animate-in fade-in duration-500 space-y-4">

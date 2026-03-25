@@ -92,6 +92,7 @@ BEGIN
           'storeName', store_name,
           'totalAmount', store_total,
           'approvedAmount', store_approved,
+          'rejectedAmount', store_rejected,
           'count', store_count
         ) ORDER BY store_total DESC
       ),
@@ -101,6 +102,7 @@ BEGIN
       SELECT store_id, store_name,
              SUM(amount) AS store_total,
              SUM(CASE WHEN UPPER(status) = 'APPROVED' THEN amount ELSE 0 END) AS store_approved,
+             SUM(CASE WHEN UPPER(status) = 'REJECTED' THEN amount ELSE 0 END) AS store_rejected,
              COUNT(*)::int AS store_count
       FROM requests
       GROUP BY store_id, store_name

@@ -35,6 +35,7 @@ interface StoreItem {
   storeName: string;
   totalAmount: number;
   approvedAmount: number;
+  rejectedAmount: number;
   count: number;
 }
 
@@ -439,6 +440,7 @@ export const StaffAdvanceReport: React.FC<StaffAdvanceReportProps> = ({ business
                       <th className="text-left px-3 py-2 text-xs text-slate-400 font-semibold">Store</th>
                       <th className="text-right px-3 py-2 text-xs text-slate-400 font-semibold">Total</th>
                       <th className="text-right px-3 py-2 text-xs text-slate-400 font-semibold">Approved</th>
+                      <th className="text-right px-3 py-2 text-xs text-slate-400 font-semibold">Rejected</th>
                       <th className="text-right px-3 py-2 text-xs text-slate-400 font-semibold">Count</th>
                     </tr>
                   </thead>
@@ -448,6 +450,7 @@ export const StaffAdvanceReport: React.FC<StaffAdvanceReportProps> = ({ business
                         <td className="px-3 py-2 text-slate-200">{s.storeName}</td>
                         <td className="px-3 py-2 text-right text-white font-semibold">{formatINR(s.totalAmount)}</td>
                         <td className="px-3 py-2 text-right text-emerald-400">{formatINR(s.approvedAmount)}</td>
+                        <td className="px-3 py-2 text-right text-red-400">{formatINR(s.rejectedAmount)}</td>
                         <td className="px-3 py-2 text-right text-slate-400">{s.count}</td>
                       </tr>
                     ))}

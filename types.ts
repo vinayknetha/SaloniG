@@ -290,6 +290,11 @@ export interface CashOp {
   subCategoryId?: string;
   categoryName?: string;
   subCategoryName?: string;
+  productId?: string;
+  vendorId?: string;
+  quantity?: number;
+  productName?: string;
+  vendorName?: string;
 }
 
 export interface ExpenseCategory {
