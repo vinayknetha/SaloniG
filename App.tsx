@@ -1445,13 +1445,18 @@ const App: React.FC = () => {
       const result = await response.json();
       const clockData = result.data;
 
+      // Clear any stale active session from previous shift (server already cleared it on clock-in)
+      SessionPersistence.clearLocalStorage();
+
       setBarber(prev => ({
         ...prev,
         status: BarberStatus.CLOCKED_IN,
         shiftStartTime: clockData.clockInTime,
         lastClockIn: clockData.clockInTime,
-        activeClockId: clockData.clockId
+        activeClockId: clockData.clockId,
+        activeSession: undefined,
       }));
+      setSelectedClient(null);
 
       toast.success('Clocked In', 'Your shift has started');
     } catch (error) {

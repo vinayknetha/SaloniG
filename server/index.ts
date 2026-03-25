@@ -19486,6 +19486,19 @@ app.post('/api/clock/in', writeLimiter, async (req, res) => {
 
     const row = result.rows[0];
 
+    // Clear any leftover active sessions from previous shifts (prevents stale session restoration)
+    try {
+      const deletedSessions = await pool.query(
+        `DELETE FROM active_sessions WHERE staff_id = $1 AND status = 'active' RETURNING session_id`,
+        [staffId]
+      );
+      if (deletedSessions.rowCount && deletedSessions.rowCount > 0) {
+        console.log(`Cleared ${deletedSessions.rowCount} stale active session(s) on clock-in for staff ${staffId}`);
+      }
+    } catch (sessionClearError) {
+      console.error('Error clearing stale sessions on clock-in (non-fatal):', sessionClearError);
+    }
+
     // Create/update tracking session for Live Map
     try {
       // End any existing active tracking sessions for this staff member
@@ -19625,7 +19638,16 @@ app.post('/api/clock/out', writeLimiter, async (req, res) => {
       `, [staffId]);
     } catch (trackingError) {
       console.error('Error ending tracking session (non-fatal):', trackingError);
-      // Don't fail the clock-out if tracking session update fails
+    }
+
+    // Clear any active sessions on clock-out (server-side safety net)
+    try {
+      await pool.query(
+        `DELETE FROM active_sessions WHERE staff_id = $1`,
+        [staffId]
+      );
+    } catch (sessionClearError) {
+      console.error('Error clearing sessions on clock-out (non-fatal):', sessionClearError);
     }
 
     // Check if this was the last employee clocked in at this store
