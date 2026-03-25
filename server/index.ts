@@ -4972,13 +4972,18 @@ app.put('/api/billing/:id', writeLimiter, async (req, res) => {
     paramIdx++; values.push(id);
     await pool.query(`UPDATE service_history SET ${updates.join(', ')} WHERE id = $${paramIdx}`, values);
 
-    // Audit log
+    // Audit log — action_by has FK to staff table, so resolve to a valid staff_id (or null for owners without staff record)
+    let auditActionBy = editedBy || null;
+    if (auditActionBy) {
+      const staffCheck = await pool.query('SELECT staff_id FROM staff WHERE staff_id = $1', [auditActionBy]);
+      if (staffCheck.rows.length === 0) auditActionBy = null;
+    }
     const prevValues = { payment_method: bill.payment_method, split_payments: bill.split_payments, total_amount: bill.total_amount, tip_amount: bill.tip_amount, client_name: bill.client_name, discount_percentage: bill.discount_percentage, discount_amount: bill.discount_amount_checkout, discount_reason: bill.discount_reason_checkout };
     const newValues = { payment_method: paymentMethod || bill.payment_method, split_payments: splitPayments || bill.split_payments, total_amount: totalAmount ?? bill.total_amount, tip_amount: tipAmount ?? bill.tip_amount, client_name: clientName || bill.client_name, discount_percentage: discountPercentage ?? bill.discount_percentage, discount_amount: discountAmount ?? bill.discount_amount_checkout, discount_reason: discountReason ?? bill.discount_reason_checkout };
     await pool.query(`
       INSERT INTO bill_audit_log (bill_id, business_id, store_id, action_type, action_by, previous_value, new_value, reason)
       VALUES ($1, $2, $3, 'billing_fix', $4, $5, $6, $7)
-    `, [id, businessId || null, bill.store_id, editedBy || null, JSON.stringify(prevValues), JSON.stringify(newValues), reason]);
+    `, [id, businessId || null, bill.store_id, auditActionBy, JSON.stringify(prevValues), JSON.stringify(newValues), reason]);
 
     // Sync changes to receipts table so printed/viewed receipts reflect the fix
     try {
@@ -5039,10 +5044,16 @@ app.post('/api/billing/:id/void', writeLimiter, async (req, res) => {
 
     await pool.query(`UPDATE service_history SET status = 'cancelled', is_deleted = true, updated_at = CURRENT_TIMESTAMP WHERE id = $1`, [id]);
 
+    // action_by has FK to staff table — validate before inserting
+    let voidActionBy = voidedBy || null;
+    if (voidActionBy) {
+      const staffCheck = await pool.query('SELECT staff_id FROM staff WHERE staff_id = $1', [voidActionBy]);
+      if (staffCheck.rows.length === 0) voidActionBy = null;
+    }
     await pool.query(`
       INSERT INTO bill_audit_log (bill_id, business_id, store_id, action_type, action_by, previous_value, new_value, reason)
       VALUES ($1, $2, $3, 'voided', $4, $5, $6, $7)
-    `, [id, businessId || null, current.rows[0].store_id, voidedBy || null,
+    `, [id, businessId || null, current.rows[0].store_id, voidActionBy,
         JSON.stringify({ status: current.rows[0].status, total_amount: current.rows[0].total_amount }),
         JSON.stringify({ status: 'cancelled' }), reason]);
 
