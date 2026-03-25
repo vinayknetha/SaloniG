@@ -163,6 +163,7 @@ const initialFormData: StaffFormData = {
   dailyRate: '',
   commissionEnabled: true,
   commissionPercentage: '',
+  productCommissionPercentage: '',
   commissionType: 'percentage_of_service',
   commissionTarget: '',
   commissionRateAboveTarget: '',
@@ -525,6 +526,7 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({ staff, stores,
       dailyRate: employee.dailyRate?.toString() || '',
       commissionEnabled: employee.commissionEnabled ?? true,
       commissionPercentage: employee.commissionPercentage?.toString() || '',
+      productCommissionPercentage: (employee as any).productCommissionPercentage?.toString() || '',
       commissionType: employee.commissionType || 'percentage_of_service',
       commissionTarget: employee.commissionTarget?.toString() || '',
       commissionRateAboveTarget: employee.commissionRateAboveTarget?.toString() || '',
@@ -714,6 +716,7 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({ staff, stores,
         dailyRate: formData.dailyRate ? parseFloat(formData.dailyRate) : undefined,
         commissionEnabled: formData.commissionEnabled,
         commissionPercentage: formData.commissionPercentage ? parseFloat(formData.commissionPercentage) : undefined,
+        productCommissionPercentage: formData.productCommissionPercentage ? parseFloat(formData.productCommissionPercentage) : 0,
         commissionType: formData.commissionType,
         commissionTarget: formData.commissionTarget ? parseFloat(formData.commissionTarget) : undefined,
         commissionRateAboveTarget: formData.commissionRateAboveTarget ? parseFloat(formData.commissionRateAboveTarget) : undefined,
@@ -788,6 +791,7 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({ staff, stores,
         dailyRate: formData.dailyRate ? parseFloat(formData.dailyRate) : undefined,
         commissionEnabled: formData.commissionEnabled,
         commissionPercentage: formData.commissionPercentage ? parseFloat(formData.commissionPercentage) : undefined,
+        productCommissionPercentage: formData.productCommissionPercentage ? parseFloat(formData.productCommissionPercentage) : 0,
         commissionType: formData.commissionType,
         commissionTarget: formData.commissionTarget ? parseFloat(formData.commissionTarget) : undefined,
         commissionRateAboveTarget: formData.commissionRateAboveTarget ? parseFloat(formData.commissionRateAboveTarget) : undefined,
@@ -1596,29 +1600,43 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({ staff, stores,
                     </button>
                   </div>
                   {formData.commissionEnabled && (
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      <div>
-                        <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Commission Type</label>
-                        <select
-                          value={formData.commissionType}
-                          onChange={e => setFormData({...formData, commissionType: e.target.value as CommissionType})}
-                          className="w-full bg-slate-900 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none"
-                        >
-                          {COMMISSION_TYPES.map(c => <option key={c.value} value={c.value}>{c.label}</option>)}
-                        </select>
+                    <div className="space-y-3">
+                      <p className="text-[10px] text-slate-500 uppercase tracking-wider font-bold">Commission Rates (set to 0 to disable)</p>
+                      <div className="flex items-center justify-between bg-slate-900/50 rounded-xl px-4 py-3 border border-slate-700/50">
+                        <div className="flex items-center gap-2">
+                          <span className="w-2 h-2 rounded-full bg-indigo-400"></span>
+                          <span className="text-sm text-white font-medium">Services Commission</span>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <input
+                            type="number"
+                            min="0"
+                            max="100"
+                            value={formData.commissionPercentage}
+                            onChange={e => setFormData({...formData, commissionPercentage: e.target.value})}
+                            className="w-16 bg-slate-800 border border-slate-700 rounded-lg py-1.5 px-2 text-white text-center text-sm focus:border-indigo-500 outline-none"
+                            placeholder="10"
+                          />
+                          <span className="text-xs text-slate-400">%</span>
+                        </div>
                       </div>
-                      <div>
-                        <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Default Commission %</label>
-                        <input
-                          type="number"
-                          min="0"
-                          max="100"
-                          value={formData.commissionPercentage}
-                          onChange={e => setFormData({...formData, commissionPercentage: e.target.value})}
-                          className="w-full bg-slate-900 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none"
-                          placeholder="10"
-                        />
-                        <p className="text-xs text-slate-500 mt-1">Used when no target is set</p>
+                      <div className="flex items-center justify-between bg-slate-900/50 rounded-xl px-4 py-3 border border-slate-700/50">
+                        <div className="flex items-center gap-2">
+                          <span className="w-2 h-2 rounded-full bg-emerald-400"></span>
+                          <span className="text-sm text-white font-medium">Products Commission</span>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <input
+                            type="number"
+                            min="0"
+                            max="100"
+                            value={formData.productCommissionPercentage}
+                            onChange={e => setFormData({...formData, productCommissionPercentage: e.target.value})}
+                            className="w-16 bg-slate-800 border border-slate-700 rounded-lg py-1.5 px-2 text-white text-center text-sm focus:border-emerald-500 outline-none"
+                            placeholder="0"
+                          />
+                          <span className="text-xs text-slate-400">%</span>
+                        </div>
                       </div>
                     </div>
                   )}
