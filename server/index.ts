@@ -988,11 +988,11 @@ async function resolveStaffRole(staffId: string): Promise<string> {
     if (result.rows.length === 0) return 'Barber';
     const { user_type, designation, is_manager } = result.rows[0];
     const desig = (designation || '').toLowerCase();
-    if (user_type === 'owner' || desig === 'owner') return 'Owner';
-    if (user_type === 'shop_incharge' || desig === 'shop_incharge' || desig === 'shopincharge') return 'ShopIncharge';
-    if (user_type === 'manager' || is_manager || desig === 'manager') return 'Manager';
-    if (user_type === 'accountant' || desig === 'accountant') return 'Accountant';
-    if (user_type === 'receptionist' || desig === 'receptionist') return 'Receptionist';
+    if (user_type === 'owner' || desig.includes('owner')) return 'Owner';
+    if (user_type === 'shop_incharge' || desig.includes('shop_incharge') || desig.includes('shopincharge') || desig.includes('incharge')) return 'ShopIncharge';
+    if (user_type === 'manager' || is_manager || desig.includes('manager')) return 'Manager';
+    if (user_type === 'accountant' || desig.includes('accountant')) return 'Accountant';
+    if (user_type === 'receptionist' || desig.includes('receptionist')) return 'Receptionist';
     return 'Barber';
   } catch { return 'Barber'; }
 }
@@ -1074,7 +1074,8 @@ app.post('/api/auth/login', writeLimiter, validate(loginSchema), async (req, res
         pool.query('UPDATE users SET business_id = $1 WHERE user_id = $2 AND business_id IS NULL', [userData.businessId, userData.userId]).catch(() => {});
       }
 
-      // Determine role from user_type and designation
+      // Determine role from user_type and designation (designation is a fallback for misconfigured user_type)
+      const designationLower = (userData.designation || '').toLowerCase();
       let role = 'Barber';
       let roles = ['Barber'];
       let canOpenStore = userData.canOpenStore || false;
@@ -1084,7 +1085,7 @@ app.post('/api/auth/login', writeLimiter, validate(loginSchema), async (req, res
       let canViewAllStores = false;
       let canConfirmClosing = false;
 
-      if (userType === 'owner') {
+      if (userType === 'owner' || designationLower.includes('owner')) {
         role = 'Owner';
         roles = ['Owner', 'Manager', 'Barber'];
         canOpenStore = true;
@@ -1225,16 +1226,17 @@ app.get('/api/auth/session-check', async (req, res) => {
     const userType = userData.userType || 'employee';
     const isStoreManager = userData.isStoreManager;
 
+    const desigLower = (userData.designation || '').toLowerCase();
     let role = 'Barber';
     let roles: string[] = ['Barber'];
     let canOpenStore = userData.canOpenStore || false;
     let canCloseStore = userData.canCloseStore || false;
 
-    if (userType === 'owner') { role = 'Owner'; roles = ['Owner', 'Manager', 'Barber']; canOpenStore = true; canCloseStore = true; }
-    else if (userType === 'shop_incharge') { role = 'ShopIncharge'; roles = ['ShopIncharge', 'Manager', 'Barber']; canOpenStore = true; canCloseStore = true; }
-    else if (userType === 'manager' || isStoreManager) { role = 'Manager'; roles = ['Manager', 'Barber']; canOpenStore = true; canCloseStore = true; }
-    else if (userType === 'accountant') { role = 'Accountant'; roles = ['Accountant']; }
-    else if (userType === 'receptionist') { role = 'Receptionist'; roles = ['Receptionist']; }
+    if (userType === 'owner' || desigLower.includes('owner')) { role = 'Owner'; roles = ['Owner', 'Manager', 'Barber']; canOpenStore = true; canCloseStore = true; }
+    else if (userType === 'shop_incharge' || desigLower.includes('incharge')) { role = 'ShopIncharge'; roles = ['ShopIncharge', 'Manager', 'Barber']; canOpenStore = true; canCloseStore = true; }
+    else if (userType === 'manager' || isStoreManager || desigLower.includes('manager')) { role = 'Manager'; roles = ['Manager', 'Barber']; canOpenStore = true; canCloseStore = true; }
+    else if (userType === 'accountant' || desigLower.includes('accountant')) { role = 'Accountant'; roles = ['Accountant']; }
+    else if (userType === 'receptionist' || desigLower.includes('receptionist')) { role = 'Receptionist'; roles = ['Receptionist']; }
 
     sendSuccess(res, {
       changed: true,
@@ -9778,11 +9780,11 @@ app.get('/api/cash-requests', async (req, res) => {
       let liveRole = row.requesterRole;
       const ut = row.requesterUserType;
       const desig = (row.requesterDesignation || '').toLowerCase();
-      if (ut === 'owner' || desig === 'owner') liveRole = 'Owner';
-      else if (ut === 'shop_incharge' || desig === 'shop_incharge' || desig === 'shopincharge') liveRole = 'ShopIncharge';
-      else if (ut === 'manager' || desig === 'manager') liveRole = 'Manager';
-      else if (ut === 'accountant' || desig === 'accountant') liveRole = 'Accountant';
-      else if (ut === 'receptionist' || desig === 'receptionist') liveRole = 'Receptionist';
+      if (ut === 'owner' || desig.includes('owner')) liveRole = 'Owner';
+      else if (ut === 'shop_incharge' || desig.includes('shop_incharge') || desig.includes('shopincharge') || desig.includes('incharge')) liveRole = 'ShopIncharge';
+      else if (ut === 'manager' || desig.includes('manager')) liveRole = 'Manager';
+      else if (ut === 'accountant' || desig.includes('accountant')) liveRole = 'Accountant';
+      else if (ut === 'receptionist' || desig.includes('receptionist')) liveRole = 'Receptionist';
       return {
       id: row.id,
       requesterId: row.requesterId,
