@@ -11,6 +11,7 @@ const POSTS = [
       { html: 'post-01-square-1x1.html',   w: 1080, h: 1080 },
       { html: 'post-01-variant-outcome.html', w: 1080, h: 1350 },
       { html: 'post-01-variant-trial.html',   w: 1080, h: 1350 },
+      { html: 'post-01-final-outcome.html',   w: 1080, h: 1350 },
     ]
   }
 ];

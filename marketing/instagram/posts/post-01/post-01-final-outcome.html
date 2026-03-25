@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Post 01 FINAL — Outcome-Led "Bookable Storefront" (4:5 - 1080x1350)</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap');
+
+  body {
+    width: 1080px; height: 1350px;
+    font-family: 'Inter', -apple-system, sans-serif;
+    background: #060911;
+    color: white; overflow: hidden; position: relative;
+  }
+
+  /* Background: dark navy → deep violet with subtle texture */
+  body::before {
+    content: ''; position: absolute; inset: 0;
+    background:
+      radial-gradient(ellipse at 65% 40%, rgba(67,56,202,0.12) 0%, transparent 55%),
+      radial-gradient(ellipse at 20% 80%, rgba(99,102,241,0.06) 0%, transparent 45%),
+      linear-gradient(170deg, #060911 0%, #0a0e1a 30%, #0d1025 60%, #0f0c20 100%);
+    z-index: 0;
+  }
+  /* Subtle noise texture */
+  body::after {
+    content: ''; position: absolute; inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.015'/%3E%3C/svg%3E");
+    z-index: 0; pointer-events: none;
+  }
+
+  .layout {
+    position: relative; z-index: 1;
+    display: flex; height: 100%;
+    padding: 50px 44px 42px;
+  }
+
+  /* ===== LEFT COLUMN ===== */
+  .left {
+    width: 415px; display: flex; flex-direction: column;
+    justify-content: center; flex-shrink: 0;
+    padding-right: 12px;
+  }
+
+  /* Badge pill */
+  .badge {
+    display: inline-flex; align-items: center; gap: 7px;
+    background: rgba(99,102,241,0.08);
+    border: 1.5px solid rgba(99,102,241,0.18);
+    border-radius: 40px; padding: 7px 16px; width: fit-content;
+    font-size: 13px; font-weight: 700; color: #a5b4fc;
+    margin-bottom: 22px; letter-spacing: 0.2px;
+  }
+  .badge::before {
+    content: ''; width: 6px; height: 6px;
+    background: #818cf8; border-radius: 50%;
+    box-shadow: 0 0 6px rgba(129,140,248,0.5);
+  }
+
+  /* Headline */
+  .h1 {
+    font-size: 44px; font-weight: 900; line-height: 1.06;
+    letter-spacing: -1.2px; margin-bottom: 16px;
+    color: #f1f5f9;
+  }
+  .h1 em {
+    font-style: normal;
+    color: #a5b4fc;
+  }
+
+  /* Subtext */
+  .sub {
+    font-size: 17.5px; font-weight: 500; color: #64748b;
+    line-height: 1.5; margin-bottom: 26px;
+  }
+
+  /* Proof bullets */
+  .proofs { display: flex; flex-direction: column; gap: 8px; margin-bottom: 28px; }
+  .proof {
+    display: flex; align-items: center; gap: 9px;
+    font-size: 15px; font-weight: 600; color: #94a3b8;
+  }
+  .proof-check {
+    width: 20px; height: 20px; border-radius: 6px;
+    background: rgba(99,102,241,0.08);
+    border: 1.5px solid rgba(99,102,241,0.2);
+    display: flex; align-items: center; justify-content: center;
+    color: #818cf8; font-size: 10px; font-weight: 900; flex-shrink: 0;
+  }
+
+  /* CTA button */
+  .cta {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    background: linear-gradient(135deg, #4f46e5 0%, #6366f1 100%);
+    color: white; border-radius: 14px;
+    padding: 17px 36px; font-size: 18px; font-weight: 800;
+    width: fit-content; letter-spacing: -0.3px;
+    box-shadow:
+      0 4px 16px rgba(99,102,241,0.3),
+      0 0 40px rgba(99,102,241,0.1);
+  }
+
+  /* Trust line */
+  .trust {
+    margin-top: 12px;
+    font-size: 12px; font-weight: 600; color: #334155;
+    display: flex; align-items: center; gap: 6px;
+  }
+  .trust .sep { width: 3px; height: 3px; background: #1e293b; border-radius: 50%; }
+
+  /* Brand mark */
+  .brand {
+    display: flex; align-items: center; gap: 6px;
+    margin-top: 22px;
+  }
+  .brand-icon {
+    width: 20px; height: 20px; background: rgba(79,70,229,0.3);
+    border-radius: 5px; display: flex; align-items: center;
+    justify-content: center; font-size: 10px;
+  }
+  .brand-name {
+    font-size: 12px; font-weight: 800; color: #334155;
+    letter-spacing: -0.2px;
+  }
+
+  /* ===== RIGHT COLUMN — PHONE ===== */
+  .right {
+    flex: 1; display: flex; align-items: center;
+    justify-content: center; margin-left: -20px;
+  }
+
+  .phone {
+    width: 510px; height: 960px;
+    background: #0f1420;
+    border-radius: 46px;
+    border: 2px solid rgba(30,41,59,0.8);
+    overflow: hidden;
+    box-shadow:
+      0 50px 100px rgba(0,0,0,0.7),
+      0 0 1px rgba(255,255,255,0.04),
+      inset 0 1px 0 rgba(255,255,255,0.03);
+    position: relative;
+  }
+  .phone-notch {
+    position: absolute; top: 0; left: 50%; transform: translateX(-50%);
+    width: 150px; height: 28px; background: #060911;
+    border-radius: 0 0 18px 18px; z-index: 3;
+  }
+  /* Status bar dots */
+  .phone-status {
+    position: absolute; top: 6px; right: 20px; z-index: 4;
+    display: flex; gap: 4px; align-items: center;
+    font-size: 10px; font-weight: 600; color: rgba(255,255,255,0.3);
+  }
+  .phone-screen {
+    padding: 40px 20px 20px; height: 100%; overflow: hidden;
+    display: flex; flex-direction: column;
+  }
+
+  /* ===== STORE PAGE UI ===== */
+
+  /* Cover — realistic salon interior */
+  .cover {
+    width: 100%; height: 175px;
+    border-radius: 16px; margin-bottom: 10px;
+    position: relative; overflow: hidden;
+    background: linear-gradient(155deg, #1a1230 0%, #1c1535 25%, #18122e 50%, #141028 75%, #100e22 100%);
+  }
+  /* Salon interior simulation: warm lights, mirrors, chairs */
+  .cover::before {
+    content: ''; position: absolute; inset: 0;
+    background:
+      /* Warm ceiling lights */
+      radial-gradient(ellipse at 25% 15%, rgba(251,191,36,0.12) 0%, transparent 35%),
+      radial-gradient(ellipse at 60% 10%, rgba(251,191,36,0.08) 0%, transparent 30%),
+      radial-gradient(ellipse at 85% 20%, rgba(251,191,36,0.06) 0%, transparent 25%),
+      /* Mirror reflections */
+      radial-gradient(ellipse at 20% 55%, rgba(200,210,255,0.06) 0%, transparent 30%),
+      radial-gradient(ellipse at 50% 50%, rgba(200,210,255,0.04) 0%, transparent 25%),
+      radial-gradient(ellipse at 80% 60%, rgba(200,210,255,0.05) 0%, transparent 28%),
+      /* Salon chair silhouettes */
+      radial-gradient(ellipse at 15% 75%, rgba(255,255,255,0.035) 0%, transparent 18%),
+      radial-gradient(ellipse at 40% 78%, rgba(255,255,255,0.03) 0%, transparent 16%),
+      radial-gradient(ellipse at 65% 72%, rgba(255,255,255,0.035) 0%, transparent 18%),
+      radial-gradient(ellipse at 88% 76%, rgba(255,255,255,0.025) 0%, transparent 15%),
+      /* Shelf / counter line */
+      linear-gradient(180deg, transparent 38%, rgba(255,255,255,0.02) 38%, rgba(255,255,255,0.02) 40%, transparent 40%),
+      /* Floor reflection */
+      linear-gradient(180deg, transparent 85%, rgba(255,255,255,0.015) 100%);
+  }
+  .cover::after {
+    content: ''; position: absolute; inset: 0;
+    background: linear-gradient(180deg, rgba(6,9,17,0.15) 0%, transparent 30%, transparent 55%, rgba(6,9,17,0.6) 100%);
+  }
+
+  .cover-rating {
+    position: absolute; top: 10px; left: 10px; z-index: 1;
+    background: rgba(0,0,0,0.5); backdrop-filter: blur(8px);
+    padding: 4px 9px; border-radius: 8px;
+    font-size: 11px; font-weight: 700; color: #fbbf24;
+    display: flex; align-items: center; gap: 3px;
+  }
+  .cover-open {
+    position: absolute; top: 10px; right: 10px; z-index: 1;
+    background: rgba(22,101,52,0.3); backdrop-filter: blur(6px);
+    border: 1px solid rgba(34,197,94,0.25);
+    color: #4ade80; font-size: 10px; font-weight: 700;
+    padding: 3px 9px; border-radius: 12px;
+    display: flex; align-items: center; gap: 4px;
+  }
+  .cover-dot { width: 5px; height: 5px; background: #4ade80; border-radius: 50%; }
+  .cover-info {
+    position: absolute; bottom: 0; left: 0; right: 0; z-index: 1;
+    padding: 12px 14px;
+  }
+  .cover-cat {
+    font-size: 10px; font-weight: 600; color: rgba(255,255,255,0.45);
+    margin-bottom: 3px; letter-spacing: 0.3px;
+  }
+  .cover-name {
+    font-size: 19px; font-weight: 800; color: white;
+    text-shadow: 0 2px 8px rgba(0,0,0,0.4);
+  }
+
+  /* Offer strip */
+  .offer {
+    background: rgba(245,158,11,0.06);
+    border: 1px solid rgba(245,158,11,0.12);
+    border-radius: 10px; padding: 8px 12px; margin-bottom: 10px;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .offer-tag {
+    background: linear-gradient(135deg, #f59e0b, #d97706);
+    color: #0c0f1a; font-size: 10px; font-weight: 800;
+    padding: 3px 8px; border-radius: 5px; white-space: nowrap;
+    letter-spacing: 0.3px;
+  }
+  .offer-text { font-size: 11px; font-weight: 600; color: #fbbf24; }
+
+  /* Section label */
+  .sec {
+    font-size: 9px; font-weight: 800; color: #334155;
+    text-transform: uppercase; letter-spacing: 1.3px;
+    margin-bottom: 6px;
+  }
+
+  /* Services list */
+  .services { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; }
+  .svc {
+    background: #0a0e18; border: 1px solid rgba(30,41,59,0.6);
+    border-radius: 11px; padding: 9px 12px;
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .svc-left { display: flex; align-items: center; gap: 9px; }
+  .svc-icon {
+    width: 32px; height: 32px; border-radius: 9px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 14px;
+  }
+  .svc-icon.i1 { background: rgba(99,102,241,0.1); }
+  .svc-icon.i2 { background: rgba(245,158,11,0.08); }
+  .svc-icon.i3 { background: rgba(236,72,153,0.08); }
+  .svc-name { font-size: 12.5px; font-weight: 700; color: #cbd5e1; }
+  .svc-dur { font-size: 9px; color: #3d4a66; font-weight: 500; }
+  .svc-price { font-size: 13px; font-weight: 800; color: #818cf8; }
+
+  /* Stylist card */
+  .stylist {
+    background: #0a0e18; border: 1px solid rgba(30,41,59,0.6);
+    border-radius: 12px; padding: 10px 12px; margin-bottom: 10px;
+    display: flex; align-items: center; gap: 10px;
+  }
+  /* Realistic avatar — human face simulation */
+  .avatar {
+    width: 44px; height: 44px; border-radius: 12px;
+    flex-shrink: 0; position: relative; overflow: hidden;
+    background: linear-gradient(145deg, #2d2057 0%, #3730a3 40%, #4f46e5 100%);
+  }
+  /* Face silhouette: head circle + shoulder curve */
+  .avatar::before {
+    content: ''; position: absolute;
+    width: 18px; height: 18px; border-radius: 50%;
+    background: rgba(255,255,255,0.15);
+    top: 5px; left: 50%; transform: translateX(-50%);
+  }
+  .avatar::after {
+    content: ''; position: absolute;
+    width: 30px; height: 16px;
+    background: rgba(255,255,255,0.1);
+    border-radius: 50% 50% 0 0;
+    bottom: 0; left: 50%; transform: translateX(-50%);
+  }
+  .sty-info { flex: 1; }
+  .sty-name { font-size: 12.5px; font-weight: 800; color: #e2e8f0; }
+  .sty-role { font-size: 9.5px; color: #3d4a66; font-weight: 600; }
+  .sty-stars {
+    font-size: 9px; color: #fbbf24; margin-top: 1px;
+    letter-spacing: 1px;
+    display: flex; align-items: center; gap: 3px;
+  }
+  .sty-stars span { color: #fbbf24; font-weight: 700; font-size: 10px; }
+  .avail {
+    background: rgba(34,197,94,0.08);
+    border: 1px solid rgba(34,197,94,0.15);
+    color: #4ade80; font-size: 9px; font-weight: 700;
+    padding: 3px 8px; border-radius: 6px; white-space: nowrap;
+    align-self: flex-start;
+  }
+
+  /* Book Now */
+  .book {
+    background: linear-gradient(135deg, #4f46e5 0%, #6366f1 100%);
+    color: white; border-radius: 13px; padding: 14px;
+    font-size: 14.5px; font-weight: 800; text-align: center;
+    letter-spacing: -0.2px;
+    box-shadow: 0 4px 16px rgba(99,102,241,0.2);
+    margin-top: auto;
+  }
+</style>
+</head>
+<body>
+  <div class="layout">
+    <!-- LEFT -->
+    <div class="left">
+      <div class="badge">More Bookings</div>
+
+      <h1 class="h1">
+        Turn your salon<br>
+        into a <em>bookable<br>
+        storefront.</em>
+      </h1>
+
+      <p class="sub">
+        Clients discover, trust &amp; book<br>
+        your salon — all from one page.
+      </p>
+
+      <div class="proofs">
+        <div class="proof"><span class="proof-check">&#10003;</span> More bookings, less calls</div>
+        <div class="proof"><span class="proof-check">&#10003;</span> Better online visibility</div>
+        <div class="proof"><span class="proof-check">&#10003;</span> Zero website hassle</div>
+      </div>
+
+      <div class="cta">Start Free Trial &rarr;</div>
+
+      <div class="trust">
+        <span>No credit card</span>
+        <span class="sep"></span>
+        <span>Cancel anytime</span>
+      </div>
+
+      <div class="brand">
+        <div class="brand-icon">&#9986;</div>
+        <span class="brand-name">SalonMate</span>
+      </div>
+    </div>
+
+    <!-- RIGHT -->
+    <div class="right">
+      <div class="phone">
+        <div class="phone-notch"></div>
+        <div class="phone-status">9:41</div>
+        <div class="phone-screen">
+
+          <!-- Cover -->
+          <div class="cover">
+            <div class="cover-rating">&#9733; 4.8</div>
+            <div class="cover-open"><span class="cover-dot"></span> Open</div>
+            <div class="cover-info">
+              <div class="cover-cat">Premium Unisex Salon &bull; Kozhikode</div>
+              <div class="cover-name">Like Me Salon</div>
+            </div>
+          </div>
+
+          <!-- Offer -->
+          <div class="offer">
+            <span class="offer-tag">20% OFF</span>
+            <span class="offer-text">First visit hair spa</span>
+          </div>
+
+          <!-- Services -->
+          <div class="sec">Popular Services</div>
+          <div class="services">
+            <div class="svc">
+              <div class="svc-left">
+                <div class="svc-icon i1">&#9986;</div>
+                <div><div class="svc-name">Premium Haircut</div><div class="svc-dur">30 min</div></div>
+              </div>
+              <div class="svc-price">&#8377;350</div>
+            </div>
+            <div class="svc">
+              <div class="svc-left">
+                <div class="svc-icon i2">&#128136;</div>
+                <div><div class="svc-name">Beard Styling</div><div class="svc-dur">20 min</div></div>
+              </div>
+              <div class="svc-price">&#8377;200</div>
+            </div>
+            <div class="svc">
+              <div class="svc-left">
+                <div class="svc-icon i3">&#10024;</div>
+                <div><div class="svc-name">Hair Spa</div><div class="svc-dur">45 min</div></div>
+              </div>
+              <div class="svc-price">&#8377;799</div>
+            </div>
+          </div>
+
+          <!-- Stylist -->
+          <div class="sec">Top Stylist</div>
+          <div class="stylist">
+            <div class="avatar"></div>
+            <div class="sty-info">
+              <div class="sty-name">Sachin Saini</div>
+              <div class="sty-role">Senior Hair Stylist</div>
+              <div class="sty-stars">&#9733;&#9733;&#9733;&#9733;&#9733; <span>5.0</span></div>
+            </div>
+            <div class="avail">Available</div>
+          </div>
+
+          <!-- Book -->
+          <div class="book">Book Now &rarr;</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>
