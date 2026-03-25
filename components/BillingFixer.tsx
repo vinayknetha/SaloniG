@@ -220,7 +220,7 @@ export const BillingFixer: React.FC<BillingFixerProps> = ({ businessId, stores, 
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500" />
           <input
             value={searchQuery} onChange={e => setSearchQuery(e.target.value)}
-            placeholder="Search client, employee, receipt #..."
+            placeholder="Search client, employee, receipt #, amount, service..."
             className="w-full bg-slate-800 border border-slate-700 rounded-xl py-2.5 pl-10 pr-4 text-sm text-white placeholder-slate-500 focus:border-indigo-500 outline-none"
           />
         </div>
@@ -467,24 +467,16 @@ export const BillingFixer: React.FC<BillingFixerProps> = ({ businessId, stores, 
               {/* Split Payments */}
               <div className="border-b border-dashed border-slate-300 pb-3 mb-3">
                 <h4 className="text-[10px] font-bold text-slate-400 uppercase mb-2">Split Payment (₹)</h4>
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-4 gap-1.5">
                   {PAYMENT_METHODS.map(pm => (
-                    <div key={pm.id} className="flex items-center gap-2">
-                      <span className="text-[10px] w-12 text-slate-500 font-medium">{pm.label}</span>
+                    <div key={pm.id} className="flex flex-col items-center gap-0.5">
+                      <span className="text-[9px] text-slate-500 font-medium">{pm.label}</span>
                       <input type="number" value={editSplitPayments[pm.id] || 0}
                         onChange={e => setEditSplitPayments(prev => ({ ...prev, [pm.id]: parseFloat(e.target.value) || 0 }))}
-                        className="flex-1 bg-slate-100 border border-slate-200 rounded-lg py-1 px-2 text-slate-800 text-sm outline-none" />
+                        className="w-full bg-slate-100 border border-slate-200 rounded-lg py-1 px-1.5 text-slate-800 text-xs text-center outline-none" />
                     </div>
                   ))}
                 </div>
-              </div>
-
-              {/* Reason for change (required) */}
-              <div className="mb-3">
-                <label className="text-[10px] font-bold text-red-400 uppercase block mb-1">Reason for Change *</label>
-                <input value={editReason} onChange={e => setEditReason(e.target.value)}
-                  placeholder="e.g., Wrong payment method — was UPI not CASH"
-                  className="w-full bg-slate-100 border border-slate-200 focus:border-indigo-400 rounded-lg py-1.5 px-2.5 text-slate-800 text-sm outline-none placeholder-slate-400" />
               </div>
 
               {/* Void option */}
@@ -494,15 +486,33 @@ export const BillingFixer: React.FC<BillingFixerProps> = ({ businessId, stores, 
               </button>
             </div>
 
-            {/* Footer actions */}
-            <div className="p-3 bg-slate-50 border-t border-slate-200 flex-shrink-0 flex gap-2">
-              <button onClick={() => setEditingBill(null)} className="flex-1 py-2.5 bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold rounded-xl transition-colors text-sm">
-                Cancel
-              </button>
-              <button onClick={saveEdit} disabled={saving || !editReason.trim()}
-                className="flex-1 py-2.5 bg-indigo-600 hover:bg-indigo-500 disabled:bg-slate-300 disabled:text-slate-400 text-white font-bold rounded-xl flex items-center justify-center gap-2 transition-colors text-sm">
-                {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />} Save Changes
-              </button>
+            {/* Sticky footer: reason + actions — always visible */}
+            <div className="p-3 bg-slate-50 border-t border-slate-200 flex-shrink-0 space-y-2">
+              <div>
+                <label className="text-[10px] font-bold text-red-500 uppercase block mb-1">Reason for Change *</label>
+                <input id="edit-reason-input" value={editReason} onChange={e => setEditReason(e.target.value)}
+                  placeholder="e.g., Wrong payment method — was UPI not CASH"
+                  className={`w-full bg-white border rounded-lg py-1.5 px-2.5 text-slate-800 text-sm outline-none placeholder-slate-400 transition-colors ${
+                    !editReason.trim() ? 'border-red-300 focus:border-red-400' : 'border-slate-200 focus:border-indigo-400'
+                  }`} />
+              </div>
+              <div className="flex gap-2">
+                <button onClick={() => setEditingBill(null)} className="flex-1 py-2.5 bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold rounded-xl transition-colors text-sm">
+                  Cancel
+                </button>
+                <button onClick={() => {
+                    if (!editReason.trim()) {
+                      document.getElementById('edit-reason-input')?.focus();
+                      return;
+                    }
+                    saveEdit();
+                  }} disabled={saving}
+                  className={`flex-1 py-2.5 font-bold rounded-xl flex items-center justify-center gap-2 transition-colors text-sm ${
+                    !editReason.trim() ? 'bg-slate-300 text-slate-400' : 'bg-indigo-600 hover:bg-indigo-500 text-white'
+                  }`}>
+                  {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />} Save Changes
+                </button>
+              </div>
             </div>
           </div>
         </div>

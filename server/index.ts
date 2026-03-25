@@ -4859,7 +4859,8 @@ app.get('/api/billing/search', async (req, res) => {
     if (storeId) { params.push(storeId); query += ` AND sh.store_id = $${params.length}`; }
     if (search) {
       params.push(`%${search}%`);
-      query += ` AND (LOWER(sh.client_name) LIKE LOWER($${params.length}) OR LOWER(sh.employee_name) LIKE LOWER($${params.length}) OR sh.client_phone LIKE $${params.length})`;
+      const s = params.length;
+      query += ` AND (LOWER(sh.client_name) LIKE LOWER($${s}) OR LOWER(sh.employee_name) LIKE LOWER($${s}) OR sh.client_phone LIKE $${s} OR LOWER(r.receipt_number) LIKE LOWER($${s}) OR CAST(sh.total_amount AS TEXT) LIKE $${s} OR EXISTS (SELECT 1 FROM jsonb_array_elements(sh.services) svc WHERE LOWER(svc->>'name') LIKE LOWER($${s})))`;
     }
     query += ' ORDER BY sh.end_time DESC LIMIT 500';
 
