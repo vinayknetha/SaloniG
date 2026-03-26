@@ -1783,7 +1783,16 @@ const App: React.FC = () => {
         toast.info('Offline Mode', 'Session saved locally. Will sync when network is available.');
       }
     } else {
-      console.log('Session persisted successfully');
+      // Update local session ID with server-generated UUID
+      if (syncResult.sessionId && syncResult.sessionId !== initialSession.id) {
+        setBarber(prev => prev.activeSession?.id === initialSession.id
+          ? { ...prev, activeSession: { ...prev.activeSession!, id: syncResult.sessionId! } }
+          : prev
+        );
+        console.log('Session persisted with server ID:', syncResult.sessionId);
+      } else {
+        console.log('Session persisted successfully');
+      }
     }
   };
 

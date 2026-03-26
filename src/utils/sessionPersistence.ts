@@ -22,6 +22,7 @@ interface StoredSession {
 interface SyncResult {
   success: boolean;
   error?: string;
+  sessionId?: string;
 }
 
 /**
@@ -162,9 +163,15 @@ export async function syncToServer(
     });
 
     if (response.ok) {
+      const data = await response.json();
+      // Update session ID with server-generated UUID if available
+      if (data.sessionId && session.id !== data.sessionId) {
+        session.id = data.sessionId;
+        console.log('[SessionPersistence] Updated session ID to server UUID:', data.sessionId);
+      }
       saveToLocalStorage(session, staffId, storeId, 'synced');
       console.log('[SessionPersistence] Synced to server successfully');
-      return { success: true };
+      return { success: true, sessionId: data.sessionId };
     } else {
       const error = await response.json();
       console.error('[SessionPersistence] Server sync failed:', error);
