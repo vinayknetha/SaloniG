@@ -27,6 +27,7 @@ import {
   Megaphone,
   FileEdit,
   Globe,
+  PieChart,
 } from 'lucide-react';
 import { Employee, Store } from '../types';
 
@@ -199,6 +200,18 @@ export const OwnerPanel: React.FC<OwnerPanelProps> = ({
       borderColor: 'border-lime-500/30',
       hoverBorder: 'hover:border-lime-400/60',
       view: 'paymentReport',
+    },
+    {
+      id: 'profitLoss',
+      label: 'Profit & Loss',
+      description: 'Business P&L report',
+      icon: PieChart,
+      color: 'from-cyan-600 to-cyan-700',
+      iconBg: 'bg-cyan-500/20',
+      iconColor: 'text-cyan-400',
+      borderColor: 'border-cyan-500/30',
+      hoverBorder: 'hover:border-cyan-400/60',
+      view: 'profitLoss',
     },
     {
       id: 'ownerDailyReport',

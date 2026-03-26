@@ -62,6 +62,7 @@ import { CustomerKiosk } from './components/CustomerKiosk';
 import { HelpCenter } from './components/HelpCenter';
 import { StaffDailySummary } from './components/StaffDailySummary';
 import { PaymentReport } from './components/PaymentReport';
+import { ProfitLossReport } from './components/ProfitLossReport';
 import { OwnerDailyReport } from './components/OwnerDailyReport';
 import { ExpensesReport } from './components/ExpensesReport';
 import { StaffAdvanceReport } from './components/StaffAdvanceReport';
@@ -3153,6 +3154,12 @@ const App: React.FC = () => {
              />
         ) : viewMode === 'paymentReport' && isOwner ? (
              <PaymentReport
+                businessId={barber.currentUser?.businessId}
+                stores={barber.stores}
+                onBack={() => setViewMode('dashboard')}
+             />
+        ) : viewMode === 'profitLoss' && isOwner ? (
+             <ProfitLossReport
                 businessId={barber.currentUser?.businessId}
                 stores={barber.stores}
                 onBack={() => setViewMode('dashboard')}

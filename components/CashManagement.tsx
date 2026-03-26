@@ -153,6 +153,9 @@ export const CashManagement: React.FC<CashManagementProps> = ({
   const [vendorSearch, setVendorSearch] = useState('');
   const [showProductDropdown, setShowProductDropdown] = useState(false);
   const [showVendorDropdown, setShowVendorDropdown] = useState(false);
+  const [salaryStaffList, setSalaryStaffList] = useState<{ staffId: string; name: string; payType: string; baseSalary: number; commissionTotal: number; totalPayout: number }[]>([]);
+  const [showSalaryDropdown, setShowSalaryDropdown] = useState(false);
+  const [selectedSalaryStaff, setSelectedSalaryStaff] = useState('');
 
   // Edit expense modal state
   const [editingOp, setEditingOp] = useState<CashOp | null>(null);
@@ -304,6 +307,38 @@ export const CashManagement: React.FC<CashManagementProps> = ({
 
   const effectiveStoreId = (isOwner || canViewAllStores) ? selectedStoreId : (currentUser.storeId || 'st1');
   const showAggregate = (isOwner || canViewAllStores) && !selectedStoreId;
+
+  // Detect Salaries category and fetch staff salary data
+  const isSalaryCategory = (() => {
+    if (opForm.categoryId === 'a0000000-0000-0000-0000-000000000004') return true;
+    const cat = expenseCategories.find(c => c.id === opForm.categoryId);
+    return cat?.name?.toLowerCase() === 'salaries';
+  })();
+
+  useEffect(() => {
+    if (!isSalaryCategory || !effectiveStoreId || !currentUser.businessId) {
+      setSalaryStaffList([]);
+      return;
+    }
+    const fetchSalaryStaff = async () => {
+      try {
+        const now = new Date();
+        const month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+        const res = await fetch(`/api/stores/${effectiveStoreId}/staff-salary-summary?businessId=${currentUser.businessId}&month=${month}`);
+        if (res.ok) {
+          const json = await res.json();
+          setSalaryStaffList((json.data || json || []).map((s: any) => ({
+            staffId: s.staffId, name: s.name, payType: s.payType,
+            baseSalary: s.baseSalary || 0, commissionTotal: s.commissionTotal || 0,
+            totalPayout: s.totalPayout || 0,
+          })));
+        }
+      } catch (err) {
+        console.error('Error fetching salary staff:', err);
+      }
+    };
+    fetchSalaryStaff();
+  }, [isSalaryCategory, effectiveStoreId, currentUser.businessId]);
 
   // Fetch opening balance for selected store
   useEffect(() => {
@@ -1009,6 +1044,7 @@ export const CashManagement: React.FC<CashManagementProps> = ({
     setOpForm({ type: 'OUT', category: '', amount: '', description: '', categoryId: '', subCategoryId: '', isProductPurchase: false, productId: '', vendorId: '', quantity: '' });
     setProductSearch('');
     setVendorSearch('');
+    setSelectedSalaryStaff('');
   };
 
   const submitOwnerCashIn = () => {
@@ -2632,16 +2668,12 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                 </div>
 
                 <div>
-                   <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">{t('advances.amountLabel')}</label>
-                   <input type="number" required min="0.01" step="0.01" onKeyDown={(e) => ['-', 'e'].includes(e.key) && e.preventDefault()} value={opForm.amount} onChange={e=>setOpForm({...opForm, amount: e.target.value})} className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none font-mono" placeholder="0.00" />
-                </div>
-                <div>
                    <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">{t('expenses.category')}</label>
                    {expenseCategories.length > 0 ? (
                      <select
                        required
                        value={opForm.categoryId}
-                       onChange={e => setOpForm({...opForm, categoryId: e.target.value, subCategoryId: '', category: ''})}
+                       onChange={e => { setOpForm({...opForm, categoryId: e.target.value, subCategoryId: '', category: ''}); setSelectedSalaryStaff(''); }}
                        className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none appearance-none"
                      >
                        <option value="">{t('expenses.selectCategory', 'Select category...')}</option>
@@ -2674,6 +2706,66 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                     </div>
                   );
                 })()}
+                {/* Salary Staff Selector — when Salaries category is selected */}
+                {opForm.type === 'OUT' && isSalaryCategory && salaryStaffList.length > 0 && (
+                  <div className="space-y-2 bg-slate-800/30 rounded-xl p-3 border border-blue-500/20">
+                    <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 block">Select Employee</label>
+                    <div className="relative">
+                      <select
+                        value={selectedSalaryStaff}
+                        onChange={e => {
+                          const sid = e.target.value;
+                          setSelectedSalaryStaff(sid);
+                          setShowSalaryDropdown(false);
+                          if (sid) {
+                            const staff = salaryStaffList.find(s => s.staffId === sid);
+                            if (staff) {
+                              const salaryLabel = staff.baseSalary > 0 ? `Salary: ₹${staff.baseSalary.toLocaleString('en-IN')}` : '';
+                              const commLabel = staff.commissionTotal > 0 ? `Commission: ₹${staff.commissionTotal.toLocaleString('en-IN')}` : '';
+                              const parts = [salaryLabel, commLabel].filter(Boolean).join(' + ');
+                              const desc = `Name: ${staff.name}, ${parts}`;
+                              setOpForm({
+                                ...opForm,
+                                amount: String(staff.totalPayout),
+                                description: desc,
+                              });
+                            }
+                          } else {
+                            setOpForm({ ...opForm, amount: '', description: '' });
+                          }
+                        }}
+                        className="w-full bg-slate-800 border border-slate-700 rounded-xl py-2.5 px-4 text-white focus:border-blue-500 outline-none appearance-none text-sm"
+                      >
+                        <option value="">Select staff member...</option>
+                        {salaryStaffList.map(s => (
+                          <option key={s.staffId} value={s.staffId}>
+                            {s.name} — ₹{s.totalPayout.toLocaleString('en-IN')}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    {selectedSalaryStaff && (() => {
+                      const staff = salaryStaffList.find(s => s.staffId === selectedSalaryStaff);
+                      if (!staff) return null;
+                      return (
+                        <div className="flex items-center gap-3 text-xs px-1">
+                          {staff.baseSalary > 0 && (
+                            <span className="text-blue-400">Salary: ₹{staff.baseSalary.toLocaleString('en-IN')}</span>
+                          )}
+                          {staff.commissionTotal > 0 && (
+                            <span className="text-emerald-400">Commission: ₹{staff.commissionTotal.toLocaleString('en-IN')}</span>
+                          )}
+                          <span className="text-white font-bold">Total: ₹{staff.totalPayout.toLocaleString('en-IN')}</span>
+                        </div>
+                      );
+                    })()}
+                  </div>
+                )}
+
+                <div>
+                   <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">{t('advances.amountLabel')}</label>
+                   <input type="number" required min="0.01" step="0.01" onKeyDown={(e) => ['-', 'e'].includes(e.key) && e.preventDefault()} value={opForm.amount} onChange={e=>setOpForm({...opForm, amount: e.target.value})} className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none font-mono" placeholder="0.00" />
+                </div>
                 {/* Product Purchase Toggle — only for Cash OUT */}
                 {opForm.type === 'OUT' && (
                   <div className="flex items-center gap-3 bg-slate-800/50 rounded-xl p-3 border border-slate-700/50">

@@ -8155,6 +8155,79 @@ app.get('/api/reports/staff-advances', async (req, res) => {
   }
 });
 
+// Profit & Loss Report
+app.get('/api/reports/profit-loss', async (req, res) => {
+  try {
+    const { businessId, startDate, endDate, storeId } = req.query;
+    if (!businessId) return sendBadRequest(res, 'businessId is required');
+
+    const now = new Date();
+    const defaultStart = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
+    const defaultEnd = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+
+    let btz = 'Asia/Kolkata';
+    try { btz = await timezoneService.getBusinessTimezone(businessId as string); } catch {}
+
+    const result = await pool.query(
+      `SELECT * FROM get_profit_loss_report($1, $2::date, $3::date, $4, $5)`,
+      [businessId, startDate || defaultStart, endDate || defaultEnd, storeId || null, btz]
+    );
+
+    const row = result.rows[0];
+    if (!row) {
+      return sendSuccess(res, {});
+    }
+
+    sendSuccess(res, {
+      serviceRevenue: parseFloat(row.service_revenue) || 0,
+      productRevenue: parseFloat(row.product_revenue) || 0,
+      totalTips: parseFloat(row.total_tips) || 0,
+      totalDiscounts: parseFloat(row.total_discounts) || 0,
+      totalTaxCollected: parseFloat(row.total_tax_collected) || 0,
+      grossRevenue: parseFloat(row.gross_revenue) || 0,
+      netRevenue: parseFloat(row.net_revenue) || 0,
+      totalSessions: row.total_sessions || 0,
+      payCash: parseFloat(row.pay_cash) || 0,
+      payUpi: parseFloat(row.pay_upi) || 0,
+      payCard: parseFloat(row.pay_card) || 0,
+      payOnline: parseFloat(row.pay_online) || 0,
+      payCredit: parseFloat(row.pay_credit) || 0,
+      totalExpenses: parseFloat(row.total_expenses) || 0,
+      expenseCount: row.expense_count || 0,
+      expenseCategories: row.expense_categories || [],
+      productCogs: parseFloat(row.product_cogs) || 0,
+      totalCashIn: parseFloat(row.total_cash_in) || 0,
+      cashInCount: row.cash_in_count || 0,
+      totalCashOut: parseFloat(row.total_cash_out) || 0,
+      cashOutCount: row.cash_out_count || 0,
+      avgOpeningCash: parseFloat(row.avg_opening_cash) || 0,
+      avgClosingCash: parseFloat(row.avg_closing_cash) || 0,
+      advancesDisbursed: parseFloat(row.advances_disbursed) || 0,
+      advancesDisbursedCount: row.advances_disbursed_count || 0,
+      advancesRecovered: parseFloat(row.advances_recovered) || 0,
+      outstandingAdvances: parseFloat(row.outstanding_advances) || 0,
+      totalCommissions: parseFloat(row.total_commissions) || 0,
+      commissionCount: row.commission_count || 0,
+      grossProfit: parseFloat(row.gross_profit) || 0,
+      operatingExpenses: parseFloat(row.operating_expenses) || 0,
+      netProfit: parseFloat(row.net_profit) || 0,
+      profitMargin: parseFloat(row.profit_margin) || 0,
+      prevGrossRevenue: parseFloat(row.prev_gross_revenue) || 0,
+      prevNetRevenue: parseFloat(row.prev_net_revenue) || 0,
+      prevTotalExpenses: parseFloat(row.prev_total_expenses) || 0,
+      prevNetProfit: parseFloat(row.prev_net_profit) || 0,
+      storeBreakdown: row.store_breakdown || [],
+      revenueByStore: row.revenue_by_store || [],
+      expenseByStore: row.expense_by_store || [],
+      advanceByStore: row.advance_by_store || [],
+      topExpenses: row.top_expenses || [],
+    });
+  } catch (error) {
+    console.error('Error fetching profit-loss report:', error);
+    sendInternalError(res, 'Failed to fetch profit-loss report');
+  }
+});
+
 // Staff Performance Report
 app.get('/api/reports/staff-performance', async (req, res) => {
   try {
@@ -11606,6 +11679,66 @@ app.get('/api/services', async (req, res) => {
 });
 
 // Get staff/barbers for a specific store (public endpoint for booking)
+// Staff salary summary for a store (used by Salary expense auto-fill)
+app.get('/api/stores/:storeId/staff-salary-summary', async (req, res) => {
+  try {
+    const { storeId } = req.params;
+    const { businessId, month } = req.query;
+    if (!businessId) return sendBadRequest(res, 'businessId is required');
+
+    // Default to current month
+    const now = new Date();
+    const monthStr = (month as string) || `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    const monthStart = `${monthStr}-01`;
+    // End of month
+    const [y, m] = monthStr.split('-').map(Number);
+    const monthEnd = `${y}-${String(m).padStart(2, '0')}-${String(new Date(y, m, 0).getDate()).padStart(2, '0')}`;
+
+    const result = await pool.query(`
+      SELECT
+        s.staff_id,
+        COALESCE(u.display_name, s.full_name, 'Staff') AS name,
+        s.pay_type,
+        COALESCE(s.base_salary, 0) AS base_salary,
+        COALESCE(s.daily_rate, 0) AS daily_rate,
+        COALESCE(s.commission_percentage, 0) AS commission_percentage,
+        COALESCE((
+          SELECT SUM(ce.commission_amount)
+          FROM commission_entries ce
+          WHERE ce.staff_id = s.staff_id
+            AND ce.store_id = $1
+            AND ce.entry_date BETWEEN $3::date AND $4::date
+            AND ce.status IN ('pending', 'approved', 'paid')
+            AND ce.is_deleted = false
+        ), 0) AS commission_total
+      FROM staff s
+      LEFT JOIN users u ON s.user_id = u.user_id
+      JOIN staff_store_assignments ssa ON s.staff_id = ssa.staff_id
+      WHERE ssa.store_id = $1
+        AND ssa.status = 'active'
+        AND s.business_id = $2
+        AND s.is_deleted = false
+      ORDER BY COALESCE(u.display_name, s.full_name)
+    `, [storeId, businessId, monthStart, monthEnd]);
+
+    const data = result.rows.map(r => ({
+      staffId: r.staff_id,
+      name: r.name,
+      payType: r.pay_type,
+      baseSalary: parseFloat(r.base_salary) || 0,
+      dailyRate: parseFloat(r.daily_rate) || 0,
+      commissionPercentage: parseFloat(r.commission_percentage) || 0,
+      commissionTotal: parseFloat(r.commission_total) || 0,
+      totalPayout: (parseFloat(r.base_salary) || 0) + (parseFloat(r.commission_total) || 0),
+    }));
+
+    sendSuccess(res, data);
+  } catch (error) {
+    console.error('Error fetching staff salary summary:', error);
+    sendInternalError(res, 'Failed to fetch staff salary summary');
+  }
+});
+
 app.get('/api/stores/:storeId/staff', async (req, res) => {
   try {
     const { storeId } = req.params;
