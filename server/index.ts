@@ -11710,7 +11710,8 @@ app.get('/api/stores/:storeId/staff-salary-summary', async (req, res) => {
             AND ce.entry_date BETWEEN $3::date AND $4::date
             AND ce.status IN ('pending', 'approved', 'paid')
             AND ce.is_deleted = false
-        ), 0) AS commission_total
+        ), 0) AS commission_total,
+        COALESCE((SELECT eb.advance_balance FROM employee_balances eb WHERE eb.staff_id = s.staff_id), 0) AS advance_balance
       FROM staff s
       LEFT JOIN users u ON s.user_id = u.user_id
       JOIN staff_store_assignments ssa ON s.staff_id = ssa.staff_id
@@ -11729,7 +11730,9 @@ app.get('/api/stores/:storeId/staff-salary-summary', async (req, res) => {
       dailyRate: parseFloat(r.daily_rate) || 0,
       commissionPercentage: parseFloat(r.commission_percentage) || 0,
       commissionTotal: parseFloat(r.commission_total) || 0,
+      advanceBalance: parseFloat(r.advance_balance) || 0,
       totalPayout: (parseFloat(r.base_salary) || 0) + (parseFloat(r.commission_total) || 0),
+      netPayout: (parseFloat(r.base_salary) || 0) + (parseFloat(r.commission_total) || 0) - (parseFloat(r.advance_balance) || 0),
     }));
 
     sendSuccess(res, data);
@@ -20463,8 +20466,8 @@ app.post('/api/products', async (req, res) => {
       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
       RETURNING product_id as "productId"
     `, [
-      businessId, name, description, category, brand, sku, unit || 'piece',
-      mrp, sellingPrice, costPrice, hsnCode, gstRate || 18.00, barcode, imageUrl, createdBy,
+      businessId, name, description, category, brand, sku || null, unit || 'piece',
+      mrp, sellingPrice, costPrice, hsnCode, gstRate || 18.00, barcode || null, imageUrl, createdBy,
       vendorId || null
     ]);
 

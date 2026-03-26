@@ -153,7 +153,7 @@ export const CashManagement: React.FC<CashManagementProps> = ({
   const [vendorSearch, setVendorSearch] = useState('');
   const [showProductDropdown, setShowProductDropdown] = useState(false);
   const [showVendorDropdown, setShowVendorDropdown] = useState(false);
-  const [salaryStaffList, setSalaryStaffList] = useState<{ staffId: string; name: string; payType: string; baseSalary: number; commissionTotal: number; totalPayout: number }[]>([]);
+  const [salaryStaffList, setSalaryStaffList] = useState<{ staffId: string; name: string; payType: string; baseSalary: number; commissionTotal: number; advanceBalance: number; totalPayout: number; netPayout: number }[]>([]);
   const [showSalaryDropdown, setShowSalaryDropdown] = useState(false);
   const [selectedSalaryStaff, setSelectedSalaryStaff] = useState('');
 
@@ -330,7 +330,8 @@ export const CashManagement: React.FC<CashManagementProps> = ({
           setSalaryStaffList((json.data || json || []).map((s: any) => ({
             staffId: s.staffId, name: s.name, payType: s.payType,
             baseSalary: s.baseSalary || 0, commissionTotal: s.commissionTotal || 0,
-            totalPayout: s.totalPayout || 0,
+            advanceBalance: s.advanceBalance || 0, totalPayout: s.totalPayout || 0,
+            netPayout: s.netPayout || 0,
           })));
         }
       } catch (err) {
@@ -2720,13 +2721,19 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                           if (sid) {
                             const staff = salaryStaffList.find(s => s.staffId === sid);
                             if (staff) {
-                              const salaryLabel = staff.baseSalary > 0 ? `Salary: ₹${staff.baseSalary.toLocaleString('en-IN')}` : '';
-                              const commLabel = staff.commissionTotal > 0 ? `Commission: ₹${staff.commissionTotal.toLocaleString('en-IN')}` : '';
-                              const parts = [salaryLabel, commLabel].filter(Boolean).join(' + ');
-                              const desc = `Name: ${staff.name}, ${parts}`;
+                              const now = new Date();
+                              const monthName = now.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
+                              const todayStr = now.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+                              const gross = staff.totalPayout;
+                              const adv = staff.advanceBalance;
+                              const net = Math.max(0, gross - adv);
+                              let desc = `${monthName} Salary, ${staff.name}: Salary: ₹${staff.baseSalary.toLocaleString('en-IN')}`;
+                              if (staff.commissionTotal > 0) desc += ` + Commission: ₹${staff.commissionTotal.toLocaleString('en-IN')}`;
+                              if (adv > 0) desc += ` - Cash Advance: ₹${adv.toLocaleString('en-IN')}`;
+                              desc += ` = ₹${net.toLocaleString('en-IN')} (Paid: ${todayStr})`;
                               setOpForm({
                                 ...opForm,
-                                amount: String(staff.totalPayout),
+                                amount: String(net),
                                 description: desc,
                               });
                             }
@@ -2739,7 +2746,7 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                         <option value="">Select staff member...</option>
                         {salaryStaffList.map(s => (
                           <option key={s.staffId} value={s.staffId}>
-                            {s.name} — ₹{s.totalPayout.toLocaleString('en-IN')}
+                            {s.name} — Net: ₹{Math.max(0, s.netPayout).toLocaleString('en-IN')}{s.advanceBalance > 0 ? ` (Adv: ₹${s.advanceBalance.toLocaleString('en-IN')})` : ''}
                           </option>
                         ))}
                       </select>
@@ -2747,15 +2754,21 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                     {selectedSalaryStaff && (() => {
                       const staff = salaryStaffList.find(s => s.staffId === selectedSalaryStaff);
                       if (!staff) return null;
+                      const net = Math.max(0, staff.totalPayout - staff.advanceBalance);
                       return (
-                        <div className="flex items-center gap-3 text-xs px-1">
-                          {staff.baseSalary > 0 && (
-                            <span className="text-blue-400">Salary: ₹{staff.baseSalary.toLocaleString('en-IN')}</span>
+                        <div className="space-y-1 text-xs px-1">
+                          <div className="flex items-center gap-3">
+                            {staff.baseSalary > 0 && (
+                              <span className="text-blue-400">Salary: ₹{staff.baseSalary.toLocaleString('en-IN')}</span>
+                            )}
+                            {staff.commissionTotal > 0 && (
+                              <span className="text-emerald-400">+ Commission: ₹{staff.commissionTotal.toLocaleString('en-IN')}</span>
+                            )}
+                          </div>
+                          {staff.advanceBalance > 0 && (
+                            <div className="text-red-400">− Cash Advance: ₹{staff.advanceBalance.toLocaleString('en-IN')}</div>
                           )}
-                          {staff.commissionTotal > 0 && (
-                            <span className="text-emerald-400">Commission: ₹{staff.commissionTotal.toLocaleString('en-IN')}</span>
-                          )}
-                          <span className="text-white font-bold">Total: ₹{staff.totalPayout.toLocaleString('en-IN')}</span>
+                          <div className="text-white font-bold">Net Payout: ₹{net.toLocaleString('en-IN')}</div>
                         </div>
                       );
                     })()}
