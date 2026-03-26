@@ -101,10 +101,8 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
   const canOpenStore = currentUser?.canOpenStore ||
     currentUser?.role === 'Owner' ||
     currentUser?.role === 'Manager' ||
-    currentUser?.role === 'ShopIncharge' ||
     currentUser?.roles?.includes('Owner') ||
-    currentUser?.roles?.includes('Manager') ||
-    currentUser?.roles?.includes('ShopIncharge');
+    currentUser?.roles?.includes('Manager');
   const canCloseStore = currentUser?.canCloseStore !== false;
 
   // Check if user can view cash amounts (Store Manager, Owner, Admin only)

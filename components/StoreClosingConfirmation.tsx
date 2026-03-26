@@ -164,7 +164,6 @@ export const StoreClosingConfirmation: React.FC<StoreClosingConfirmationProps> =
   const canConfirm = currentUser.canConfirmClosing ||
     currentUser.role === 'Owner' ||
     currentUser.role === 'Manager' ||
-    currentUser.role === 'ShopIncharge' ||
     currentUser.role === 'Accountant';
 
   if (loading) {

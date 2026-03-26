@@ -65,7 +65,7 @@ export const CashManagement: React.FC<CashManagementProps> = ({
   const [activeTab, setActiveTab] = useState<'overview' | 'advances' | 'expenses' | 'galla'>(initialTab || 'overview');
   const [selectedDate, setSelectedDate] = useState(new Date());
   const [selectedStoreId, setSelectedStoreId] = useState<string | null>(() => {
-    // Managers/ShopIncharge: always default to their assigned store
+    // Managers: always default to their assigned store
     // Owners: default to store only if initialTab is set (otherwise show aggregate)
     const role = currentUser.role?.toLowerCase() || '';
     const roles = (currentUser.roles || []).map((r: string) => r.toLowerCase());
@@ -298,7 +298,6 @@ export const CashManagement: React.FC<CashManagementProps> = ({
     isOwner,
     isManager,
     isAccountant,
-    isShopIncharge,
     canViewOpeningCash,
     canApproveAdvances,
     canConfirmClosing,
@@ -444,13 +443,13 @@ export const CashManagement: React.FC<CashManagementProps> = ({
       .finally(() => setGallaHistoryLoading(false));
   }, [activeTab, selectedStoreId, currentUser.businessId]);
 
-  // Check if there are other approvers (managers/owners/shop_incharge) in the system besides current user
+  // Check if there are other approvers (managers/owners) in the system besides current user
   const otherApprovers = useMemo(() => {
     return staff.filter(s =>
       s.id !== currentUser.id &&
       s.staffId !== currentUser.staffId &&
-      (s.role === 'Owner' || s.role === 'Manager' || s.role === 'ShopIncharge' ||
-       s.roles?.includes('Owner') || s.roles?.includes('Manager') || s.roles?.includes('ShopIncharge') ||
+      (s.role === 'Owner' || s.role === 'Manager' ||
+       s.roles?.includes('Owner') || s.roles?.includes('Manager') ||
        s.canApproveAdvances)
     );
   }, [staff, currentUser.id, currentUser.staffId]);
@@ -468,7 +467,7 @@ export const CashManagement: React.FC<CashManagementProps> = ({
   const viewSessions = useMemo(() => {
     if (showAggregate) return dailyHistory;
     let filtered = dailyHistory.filter(h => h.storeId === effectiveStoreId);
-    if (!isOwner && !isManager && !isShopIncharge) {
+    if (!isOwner && !isManager) {
       filtered = filtered.filter(h => h.employeeId === currentUser.id);
     }
     return filtered;
@@ -505,7 +504,7 @@ export const CashManagement: React.FC<CashManagementProps> = ({
     if (showAggregate) return filtered;
     filtered = filtered.filter(o => o.storeId === effectiveStoreId);
     // Barber sees only their own expenses (match by staff_id or name as fallback)
-    if (!isOwner && !isManager && !isAccountant && !isShopIncharge) {
+    if (!isOwner && !isManager && !isAccountant) {
       filtered = filtered.filter(o =>
         o.recordedBy === currentUser.staffId ||
         o.recordedBy === currentUser.id ||
@@ -513,7 +512,7 @@ export const CashManagement: React.FC<CashManagementProps> = ({
       );
     }
     return filtered;
-  }, [ops, selectedDate, showAggregate, effectiveStoreId, isOwner, isManager, isAccountant, isShopIncharge, currentUser.name, currentUser.staffId, currentUser.id]);
+  }, [ops, selectedDate, showAggregate, effectiveStoreId, isOwner, isManager, isAccountant, currentUser.name, currentUser.staffId, currentUser.id]);
 
   // 2b. Filtered & grouped advances for new advance tab views
   const filteredAdvances = useMemo(() => {
@@ -1574,7 +1573,7 @@ export const CashManagement: React.FC<CashManagementProps> = ({
          const renderAdvanceCard = (req: CashRequest, compact?: boolean) => {
             const isHighValue = req.amount > highValueAdvanceThreshold;
             const isOwnerRequest = req.requesterRole?.toUpperCase() === 'OWNER';
-            const isManagerRequest = req.requesterRole?.toUpperCase() === 'MANAGER' || req.requesterRole?.toUpperCase() === 'SHOPINCHARGE';
+            const isManagerRequest = req.requesterRole?.toUpperCase() === 'MANAGER';
             const isSelfRequest = req.requesterId === currentUser.id ||
                                  req.requesterId === currentUser.staffId ||
                                  (req.requesterName && currentUser.name && req.requesterName.toLowerCase() === currentUser.name.toLowerCase());
@@ -1583,7 +1582,7 @@ export const CashManagement: React.FC<CashManagementProps> = ({
             // Find the store manager for this request's store
             const reqStoreManagers = staff.filter(s =>
               (s.storeId === req.storeId || (s as any).managedStores?.some((ms: any) => ms.storeId === req.storeId)) &&
-              (s.isManager || s.role === 'Manager' || s.role === 'ShopIncharge' || s.roles?.includes('Manager') || s.roles?.includes('ShopIncharge'))
+              (s.isManager || s.role === 'Manager' || s.roles?.includes('Manager'))
             );
             const storeManagerName = reqStoreManagers.length > 0 ? reqStoreManagers[0].name : 'Manager';
             // Check if requester is the store manager (even if their designation says "Barber" etc.)

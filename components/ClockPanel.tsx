@@ -267,8 +267,7 @@ export const ClockPanel: React.FC<ClockPanelProps> = ({ state, onClockIn, onCloc
           {/* Role + Store */}
           <span className="text-[10px] text-slate-400 font-medium flex items-center gap-1 mt-0.5">
             <span className={`px-1.5 py-0 rounded text-[9px] font-bold ${
-              state.currentUser?.role === 'Manager' || state.currentUser?.role === 'Owner' || state.currentUser?.role === 'ShopIncharge'
-                ? 'bg-indigo-900/50 text-indigo-400'
+              state.currentUser?.role === 'Manager' || state.currentUser?.role === 'Owner'                ? 'bg-indigo-900/50 text-indigo-400'
                 : 'bg-slate-700 text-slate-300'
             }`}>{state.currentUser?.role || 'Staff'}</span>
             <span className="text-slate-500 truncate max-w-[120px] sm:max-w-none">{currentWorkingStoreName}</span>
