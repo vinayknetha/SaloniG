@@ -13191,6 +13191,7 @@ app.post('/api/active-session', async (req, res) => {
     }
 
     const { sessionId: existingSessionId } = req.body;
+    let serverSessionId: string | null = existingSessionId || null;
 
     if (existingSessionId) {
       // Update existing session
@@ -13215,6 +13216,7 @@ app.post('/api/active-session', async (req, res) => {
 
       if (existingActive.rows.length > 0) {
         // Update existing active session
+        serverSessionId = existingActive.rows[0].session_id;
         await pool.query(`
           UPDATE active_sessions SET
             store_id = $2, client_id = $3, client_name = $4, client_phone = $5, client_email = $6,
@@ -13222,29 +13224,31 @@ app.post('/api/active-session', async (req, res) => {
             total_amount = $11, tip_amount = $12, split_payments = $13, notes = $14, updated_at = CURRENT_TIMESTAMP
           WHERE session_id = $1
         `, [
-          existingActive.rows[0].session_id, effectiveStoreId, clientId || null, clientName, clientPhone, clientEmail, clientGender,
+          serverSessionId, effectiveStoreId, clientId || null, clientName, clientPhone, clientEmail, clientGender,
           sessionType || 'WALK_IN', JSON.stringify(services || []),
           startTime ? new Date(startTime).toISOString() : new Date().toISOString(),
           totalAmount || 0, tipAmount || 0, splitPayments ? JSON.stringify(splitPayments) : null, notes
         ]);
       } else {
-        // Insert new session
-        await pool.query(`
+        // Insert new session and return the generated UUID
+        const insertResult = await pool.query(`
           INSERT INTO active_sessions (
             staff_id, store_id, client_id, client_name, client_phone, client_email, client_gender,
             session_type, services, start_time, total_amount, tip_amount, split_payments, notes, status
           ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, 'active')
+          RETURNING session_id
         `, [
           staffId, effectiveStoreId, clientId || null, clientName, clientPhone, clientEmail, clientGender,
           sessionType || 'WALK_IN', JSON.stringify(services || []),
           startTime ? new Date(startTime).toISOString() : new Date().toISOString(),
           totalAmount || 0, tipAmount || 0, splitPayments ? JSON.stringify(splitPayments) : null, notes
         ]);
+        serverSessionId = insertResult.rows[0]?.session_id || null;
       }
     }
 
     console.log('Active session saved successfully for staffId:', staffId, 'at store:', effectiveStoreId);
-    res.json({ success: true, storeId: effectiveStoreId });
+    res.json({ success: true, storeId: effectiveStoreId, sessionId: serverSessionId });
   } catch (error: any) {
     // If table doesn't exist, log a clear message
     if (error.code === '42P01') {
@@ -13301,10 +13305,22 @@ app.post('/api/active-session/park', async (req, res) => {
       return res.status(400).json({ error: 'Maximum 3 parked sessions allowed. Complete a parked session first.' });
     }
 
+    let result;
     if (sessionId) {
-      await pool.query(`UPDATE active_sessions SET status = 'parked', updated_at = CURRENT_TIMESTAMP WHERE session_id = $1`, [sessionId]);
+      result = await pool.query(`UPDATE active_sessions SET status = 'parked', updated_at = CURRENT_TIMESTAMP WHERE session_id = $1 AND status = 'active' RETURNING session_id`, [sessionId]);
+      // Fallback: if sessionId didn't match (client-side ID mismatch), try by staffId
+      if (result.rowCount === 0 && staffId) {
+        result = await pool.query(`UPDATE active_sessions SET status = 'parked', updated_at = CURRENT_TIMESTAMP WHERE staff_id = $1 AND status = 'active' RETURNING session_id`, [staffId]);
+        if (result.rowCount > 0) {
+          console.log('Park: sessionId mismatch, fell back to staffId. Client sent:', sessionId, 'DB had:', result.rows[0].session_id);
+        }
+      }
     } else {
-      await pool.query(`UPDATE active_sessions SET status = 'parked', updated_at = CURRENT_TIMESTAMP WHERE staff_id = $1 AND status = 'active'`, [staffId]);
+      result = await pool.query(`UPDATE active_sessions SET status = 'parked', updated_at = CURRENT_TIMESTAMP WHERE staff_id = $1 AND status = 'active' RETURNING session_id`, [staffId]);
+    }
+
+    if (result.rowCount === 0) {
+      return res.status(404).json({ error: 'No active session found to park' });
     }
 
     res.json({ success: true });
