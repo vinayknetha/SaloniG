@@ -234,8 +234,8 @@ export const ProductsCatalog: React.FC<ProductsCatalogProps> = ({ businessId, is
   };
 
   const handleLogOrder = async () => {
-    if (!detailProduct || !orderForm.vendorId || !orderForm.quantity || !orderForm.unitPrice) {
-      toast.error('Please fill vendor, quantity, and unit price');
+    if (!detailProduct || !orderForm.vendorId || !orderForm.quantity || !orderForm.unitPrice || !orderForm.storeId) {
+      toast.error('Please fill vendor, store, quantity, and unit price');
       return;
     }
     setOrderSaving(true);
