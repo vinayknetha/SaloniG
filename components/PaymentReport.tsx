@@ -96,6 +96,7 @@ export const PaymentReport: React.FC<PaymentReportProps> = ({ businessId, stores
   const [data, setData] = useState<ReportData>(emptyData);
   const [loading, setLoading] = useState(true);
   const [storeDropdownOpen, setStoreDropdownOpen] = useState(false);
+  const [plData, setPlData] = useState({ expenses: 0, expenseCount: 0, advances: 0, advanceCount: 0 });
 
   const fetchReport = useCallback(async () => {
     if (!businessId) return;
@@ -141,6 +142,38 @@ export const PaymentReport: React.FC<PaymentReportProps> = ({ businessId, stores
   }, [businessId, startDate, endDate, storeId]);
 
   useEffect(() => { fetchReport(); }, [fetchReport]);
+
+  // Fetch expenses + advances for P&L card
+  useEffect(() => {
+    if (!businessId) return;
+    const fetchPL = async () => {
+      try {
+        const params = new URLSearchParams({ businessId, startDate, endDate });
+        if (storeId) params.set('storeId', storeId);
+        const [expRes, advRes] = await Promise.all([
+          fetch(`/api/reports/expenses?${params}`),
+          fetch(`/api/reports/staff-advances?${params}`),
+        ]);
+        let expenses = 0, expenseCount = 0, advances = 0, advanceCount = 0;
+        if (expRes.ok) {
+          const ej = await expRes.json();
+          const ed = ej.data || ej;
+          expenses = parseFloat(ed.totalExpenses) || 0;
+          expenseCount = ed.totalCount || 0;
+        }
+        if (advRes.ok) {
+          const aj = await advRes.json();
+          const ad = aj.data || aj;
+          advances = parseFloat(ad.approvedTotal) || 0;
+          advanceCount = ad.approvedCount || 0;
+        }
+        setPlData({ expenses, expenseCount, advances, advanceCount });
+      } catch {
+        setPlData({ expenses: 0, expenseCount: 0, advances: 0, advanceCount: 0 });
+      }
+    };
+    fetchPL();
+  }, [businessId, startDate, endDate, storeId]);
 
   const handlePreset = (p: Preset) => {
     setPreset(p);
@@ -347,6 +380,62 @@ export const PaymentReport: React.FC<PaymentReportProps> = ({ businessId, stores
               </div>
             </div>
           </div>
+
+          {/* Profit & Loss Summary */}
+          {(data.totalRevenue > 0 || plData.expenses > 0 || plData.advances > 0) && (() => {
+            const totalOut = plData.expenses + plData.advances;
+            const netProfit = data.totalRevenue - totalOut;
+            const isPositive = netProfit >= 0;
+            return (
+              <div className="bg-slate-800/60 rounded-2xl border border-slate-700/50 p-4">
+                <h3 className="text-xs font-bold text-white uppercase tracking-wider mb-3">Profit & Loss</h3>
+                <div className="space-y-2">
+                  {/* Revenue row */}
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm text-slate-300">Revenue</span>
+                    <span className="text-sm font-bold text-emerald-400">+ {formatINR(data.totalRevenue)}</span>
+                  </div>
+                  {/* Expenses row */}
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm text-slate-300">Store Expenses <span className="text-[10px] text-slate-500">({plData.expenseCount})</span></span>
+                    <span className="text-sm font-bold text-red-400">- {formatINR(plData.expenses)}</span>
+                  </div>
+                  {/* Advances row */}
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm text-slate-300">Cash Advances <span className="text-[10px] text-slate-500">({plData.advanceCount} approved)</span></span>
+                    <span className="text-sm font-bold text-red-400">- {formatINR(plData.advances)}</span>
+                  </div>
+                  {/* Divider */}
+                  <div className="border-t border-slate-700 pt-2 mt-1">
+                    <div className="flex items-center justify-between">
+                      <span className="text-sm font-bold text-white">Net Profit</span>
+                      <span className={`text-lg font-black ${isPositive ? 'text-emerald-400' : 'text-red-400'}`}>
+                        {isPositive ? '+' : ''}{formatINR(netProfit)}
+                      </span>
+                    </div>
+                    {data.totalRevenue > 0 && (
+                      <div className="mt-2 h-2 bg-slate-700 rounded-full overflow-hidden flex">
+                        <div className="h-full bg-emerald-500 rounded-l-full" style={{ width: `${Math.max(2, ((data.totalRevenue - totalOut) / data.totalRevenue) * 100)}%` }} />
+                        {plData.expenses > 0 && (
+                          <div className="h-full bg-orange-500" style={{ width: `${(plData.expenses / data.totalRevenue) * 100}%` }} />
+                        )}
+                        {plData.advances > 0 && (
+                          <div className="h-full bg-red-500 rounded-r-full" style={{ width: `${(plData.advances / data.totalRevenue) * 100}%` }} />
+                        )}
+                      </div>
+                    )}
+                    {data.totalRevenue > 0 && (
+                      <div className="flex items-center gap-3 mt-1.5 text-[10px] text-slate-500">
+                        <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-sm bg-emerald-500 inline-block" /> Profit {Math.round(((data.totalRevenue - totalOut) / data.totalRevenue) * 100)}%</span>
+                        <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-sm bg-orange-500 inline-block" /> Expenses {Math.round((plData.expenses / data.totalRevenue) * 100)}%</span>
+                        <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-sm bg-red-500 inline-block" /> Advances {Math.round((plData.advances / data.totalRevenue) * 100)}%</span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
 
           {/* Payment Method Cards */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3">
