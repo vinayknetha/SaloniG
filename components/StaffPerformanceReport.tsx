@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   ArrowLeft,
   Loader2,
@@ -181,6 +181,7 @@ export const StaffPerformanceReport: React.FC<StaffPerformanceReportProps> = ({ 
   const [comparisonData, setComparisonData] = useState<{ staffId: string; name: string; revenue: number; tips: number; sessions: number; daysPresent: number; payType: string; baseSalary: number; dailyRate: number; hourlyRate: number }[]>([]);
   const [comparisonLoading, setComparisonLoading] = useState(false);
   const [chartFullscreen, setChartFullscreen] = useState(false);
+  const [serviceSortBy, setServiceSortBy] = useState<'count' | 'revenue' | 'name'>('count');
 
   const selectedStaff = staff?.find(s => (s.staffId || s.id) === selectedStaffId);
 
@@ -240,8 +241,16 @@ export const StaffPerformanceReport: React.FC<StaffPerformanceReportProps> = ({ 
     ? stores?.find(s => (s.storeId || s.id) === storeId)?.name || 'Store'
     : 'All Stores';
 
-  const maxServiceCount = data.servicesBreakdown.length > 0
-    ? Math.max(...data.servicesBreakdown.map(s => s.count))
+  const sortedServices = useMemo(() => {
+    const list = [...data.servicesBreakdown];
+    if (serviceSortBy === 'count') list.sort((a, b) => b.count - a.count);
+    else if (serviceSortBy === 'revenue') list.sort((a, b) => b.revenue - a.revenue);
+    else list.sort((a, b) => a.name.localeCompare(b.name));
+    return list;
+  }, [data.servicesBreakdown, serviceSortBy]);
+
+  const maxServiceValue = sortedServices.length > 0
+    ? Math.max(...sortedServices.map(s => serviceSortBy === 'revenue' ? s.revenue : s.count))
     : 0;
 
   const hasAttendance = data.attendanceSummary.daysPresent > 0;
@@ -648,24 +657,45 @@ export const StaffPerformanceReport: React.FC<StaffPerformanceReportProps> = ({ 
               </div>
 
               {/* Services Breakdown */}
-              {data.servicesBreakdown.length > 0 && (
+              {sortedServices.length > 0 && (
                 <div className="bg-slate-800/60 rounded-2xl border border-slate-700/50 p-4">
-                  <h3 className="text-sm font-bold text-white mb-3">Services Breakdown</h3>
+                  <div className="flex items-center justify-between mb-3">
+                    <h3 className="text-sm font-bold text-white">Services Breakdown</h3>
+                    <div className="flex gap-1 bg-slate-900/50 rounded-lg p-0.5">
+                      {([['count', 'Count'], ['revenue', 'Revenue'], ['name', 'Name']] as const).map(([key, label]) => (
+                        <button
+                          key={key}
+                          onClick={() => setServiceSortBy(key)}
+                          className={`px-2 py-1 rounded-md text-[10px] font-bold transition-colors ${
+                            serviceSortBy === key
+                              ? 'bg-violet-600 text-white'
+                              : 'text-slate-400 hover:text-white'
+                          }`}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                   <div className="space-y-2.5">
-                    {data.servicesBreakdown.map((svc, i) => (
-                      <div key={i}>
-                        <div className="flex justify-between items-center mb-1">
-                          <span className="text-xs text-slate-200 font-medium truncate mr-2">{svc.name}</span>
-                          <span className="text-xs text-slate-400 whitespace-nowrap">{svc.count}x &middot; {formatINR(svc.revenue)}</span>
+                    {sortedServices.map((svc, i) => {
+                      const barValue = serviceSortBy === 'revenue' ? svc.revenue : svc.count;
+                      const barPct = maxServiceValue > 0 ? (barValue / maxServiceValue) * 100 : 0;
+                      return (
+                        <div key={i}>
+                          <div className="flex justify-between items-center mb-1">
+                            <span className="text-xs text-slate-200 font-medium truncate mr-2">{svc.name}</span>
+                            <span className="text-xs text-slate-400 whitespace-nowrap">{svc.count}x &middot; {formatINR(svc.revenue)}</span>
+                          </div>
+                          <div className="h-1.5 bg-slate-700 rounded-full overflow-hidden">
+                            <div
+                              className="h-full bg-violet-500 rounded-full transition-all"
+                              style={{ width: `${barPct}%` }}
+                            />
+                          </div>
                         </div>
-                        <div className="h-1.5 bg-slate-700 rounded-full overflow-hidden">
-                          <div
-                            className="h-full bg-violet-500 rounded-full transition-all"
-                            style={{ width: `${maxServiceCount > 0 ? (svc.count / maxServiceCount) * 100 : 0}%` }}
-                          />
-                        </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </div>
               )}
@@ -779,116 +809,118 @@ export const StaffPerformanceReport: React.FC<StaffPerformanceReportProps> = ({ 
                       : salaryData.payType === 'daily' ? (salaryData.dailyRate || 0)
                       : 0;
                     const rawMax = Math.max(...data.dailyData.map(d => d.revenue), dailySalaryCost || 1);
-                    // Round up to nearest 5000 (e.g. 6550 → 10000, 4200 → 5000)
-                    const step = 5000;
-                    const upperLimit = Math.ceil(rawMax / step) * step;
+                    const step = rawMax > 20000 ? 10000 : rawMax > 5000 ? 5000 : 2000;
+                    const upperLimit = Math.ceil(rawMax / step) * step || step;
                     const totalRev = data.dailyData.reduce((sum, d) => sum + d.revenue, 0);
                     const avgRev = Math.round(totalRev / data.dailyData.length);
-
-                    const W = 300;
-                    const H = 120;
-                    const padL = 0;
-                    const padR = 0;
-                    const padT = 10;
-                    const padB = 20;
-                    const chartW = W - padL - padR;
-                    const chartH = H - padT - padB;
                     const n = data.dailyData.length;
 
-                    const points = data.dailyData.map((day, i) => ({
-                      x: padL + (n > 1 ? (i / (n - 1)) * chartW : chartW / 2),
-                      y: padT + chartH - (upperLimit > 0 ? (day.revenue / upperLimit) * chartH : 0),
-                      revenue: day.revenue,
-                      tips: day.tips,
-                      label: day.displayDate,
-                    }));
-
-                    // Build smooth curve path using cardinal spline
-                    const tension = 0.3;
-                    let linePath = `M ${points[0].x},${points[0].y}`;
-                    for (let i = 0; i < points.length - 1; i++) {
-                      const p0 = points[Math.max(0, i - 1)];
-                      const p1 = points[i];
-                      const p2 = points[i + 1];
-                      const p3 = points[Math.min(points.length - 1, i + 2)];
-                      const cp1x = p1.x + (p2.x - p0.x) * tension;
-                      const cp1y = p1.y + (p2.y - p0.y) * tension;
-                      const cp2x = p2.x - (p3.x - p1.x) * tension;
-                      const cp2y = p2.y - (p3.y - p1.y) * tension;
-                      linePath += ` C ${cp1x},${cp1y} ${cp2x},${cp2y} ${p2.x},${p2.y}`;
-                    }
-                    const areaPath = linePath + ` L ${points[n - 1].x},${padT + chartH} L ${points[0].x},${padT + chartH} Z`;
-
-                    const costY = dailySalaryCost > 0 ? padT + chartH - (dailySalaryCost / upperLimit) * chartH : -1;
-
-                    // Y-axis labels
-                    const yTicks = [0, Math.round(upperLimit / 2), upperLimit];
-
                     return (
-                      <div className="bg-slate-900/50 rounded-xl p-3 border border-slate-700/30">
-                        <div className="flex items-center justify-between mb-2">
-                          <span className="text-xs font-semibold text-white flex items-center gap-1.5">
-                            <TrendingUp className="w-3.5 h-3.5 text-blue-400" />
-                            Revenue Trend
+                      <div className="bg-slate-900/60 rounded-2xl p-4 border border-slate-700/40">
+                        {/* Header: Revenue Trend - Name (Store) Month Year */}
+                        <div className="flex items-center justify-between mb-4">
+                          <span className="text-xs font-bold text-white flex items-center gap-2">
+                            <TrendingUp className="w-4 h-4 text-emerald-400" />
+                            Revenue Trend — {selectedStaff?.name || 'Staff'}
+                            {selectedStoreName && selectedStoreName !== 'All Stores' && (
+                              <span className="text-slate-400 font-normal">({selectedStoreName})</span>
+                            )}
                           </span>
-                          <span className="text-[10px] text-slate-400">Avg {formatINR(avgRev)}/day</span>
+                          <div className="flex items-center gap-2">
+                            <span className="text-[11px] text-slate-300 font-medium">
+                              {(() => {
+                                const s = new Date(startDate + 'T00:00:00');
+                                const e = new Date(endDate + 'T00:00:00');
+                                const sMonth = s.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
+                                const eMonth = e.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
+                                return sMonth === eMonth ? sMonth : `${s.toLocaleDateString('en-IN', { month: 'short' })} – ${e.toLocaleDateString('en-IN', { month: 'short', year: 'numeric' })}`;
+                              })()}
+                            </span>
+                            <span className="text-[10px] text-emerald-400 font-semibold bg-emerald-500/10 px-2 py-0.5 rounded-full">Avg {formatINR(avgRev)}/day</span>
+                          </div>
                         </div>
-                        <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-32" preserveAspectRatio="none">
-                          <defs>
-                            <linearGradient id="revGrad" x1="0" y1="0" x2="0" y2="1">
-                              <stop offset="0%" stopColor="#10b981" stopOpacity="0.4" />
-                              <stop offset="100%" stopColor="#10b981" stopOpacity="0.02" />
-                            </linearGradient>
-                          </defs>
-                          {/* Grid lines */}
-                          {yTicks.map((tick, i) => {
-                            const y = padT + chartH - (tick / upperLimit) * chartH;
-                            return <line key={i} x1={padL} y1={y} x2={W - padR} y2={y} stroke="#334155" strokeWidth="0.5" strokeDasharray="4 3" />;
-                          })}
-                          {/* Area fill */}
-                          <path d={areaPath} fill="url(#revGrad)" />
-                          {/* Line */}
-                          <path d={linePath} fill="none" stroke="#10b981" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-                          {/* Salary cost line */}
-                          {costY >= 0 && (
-                            <line x1={padL} y1={costY} x2={W - padR} y2={costY} stroke="#ef4444" strokeWidth="1" strokeDasharray="6 3" opacity="0.6" />
+
+                        {/* Bar chart — 3 aligned rows: values, bars, dates */}
+                        <div className="relative overflow-x-auto -mx-1 px-1">
+                          {(() => {
+                            const gap = n <= 10 ? 12 : n <= 20 ? 6 : 3;
+                            const chartH = 120;
+                            const items = data.dailyData.map((day) => {
+                              const pct = upperLimit > 0 ? (day.revenue / upperLimit) * 100 : 0;
+                              const barH = Math.max(3, (pct / 100) * chartH);
+                              const isBelowCost = dailySalaryCost > 0 && day.revenue < dailySalaryCost;
+                              const dayNum = day.displayDate.match(/\d+/)?.[0] || '';
+                              const revLabel = day.revenue >= 1000 ? `₹${(day.revenue / 1000).toFixed(1)}k` : `₹${day.revenue}`;
+                              return { barH, isBelowCost, dayNum, revLabel };
+                            });
+
+                            return (
+                              <div style={{ display: 'grid', gridTemplateColumns: `repeat(${n}, 1fr)`, gap }}>
+                                {/* Row 1: Revenue values — all at same height */}
+                                {items.map((item, i) => (
+                                  <div key={`v${i}`} className="text-center">
+                                    <span className={`text-[9px] font-bold whitespace-nowrap ${item.isBelowCost ? 'text-red-400' : 'text-emerald-400'}`}>
+                                      {item.revLabel}
+                                    </span>
+                                  </div>
+                                ))}
+                                {/* Row 2: Bars — aligned to bottom */}
+                                {items.map((item, i) => (
+                                  <div key={`b${i}`} className="flex justify-center items-end" style={{ height: chartH }}>
+                                    <div
+                                      className={`w-full max-w-[28px] rounded-t-md ${
+                                        item.isBelowCost
+                                          ? 'bg-gradient-to-t from-red-600/80 to-red-500/50'
+                                          : 'bg-gradient-to-t from-emerald-600 to-emerald-400/80'
+                                      }`}
+                                      style={{ height: item.barH }}
+                                    />
+                                  </div>
+                                ))}
+                                {/* Row 3: Day labels — all at same height */}
+                                {items.map((item, i) => {
+                                  return (
+                                    <div key={`d${i}`} className="text-center mt-1">
+                                      <span className="text-[10px] text-slate-500 font-medium">{item.dayNum}</span>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            );
+                          })()}
+
+                          {/* Salary cost line overlay */}
+                          {dailySalaryCost > 0 && (
+                            <div
+                              className="absolute left-0 right-0 border-t-2 border-dashed border-red-500/40 pointer-events-none"
+                              style={{ bottom: 22 + (dailySalaryCost / upperLimit) * 120 }}
+                            >
+                              <span className="absolute right-1 -top-4 text-[9px] text-red-400 font-semibold bg-slate-900/90 px-1.5 py-0.5 rounded">
+                                Cost {formatINR(dailySalaryCost)}
+                              </span>
+                            </div>
                           )}
-                          {/* Data points */}
-                          {points.map((p, i) => (
-                            <g key={i}>
-                              <circle cx={p.x} cy={p.y} r="4" fill="#0f172a" stroke="#10b981" strokeWidth="1.5" />
-                              <circle cx={p.x} cy={p.y} r="2" fill="#10b981" />
-                            </g>
-                          ))}
-                          {/* X-axis date labels — all dates */}
-                          {points.map((p, i) => {
-                            // Show day number for all, skip if too many and overlapping
-                            const dayNum = data.dailyData[i].displayDate.match(/\d+/)?.[0] || '';
-                            const showFull = n <= 10;
-                            const label = showFull ? data.dailyData[i].displayDate.replace(/,.*/, '').replace(/\s\d{4}/, '') : dayNum;
-                            // For many days, show every Nth label to avoid overlap
-                            const showLabel = n <= 16 || i % Math.ceil(n / 16) === 0 || i === n - 1;
-                            return showLabel ? (
-                              <text key={i} x={p.x} y={H - 2} textAnchor="middle" fill="#64748b" fontSize={n <= 10 ? '7' : '6'} fontFamily="sans-serif">
-                                {label}
-                              </text>
-                            ) : null;
-                          })}
-                        </svg>
-                        {/* Y-axis + legend below */}
-                        <div className="flex justify-between text-[9px] text-slate-500 mt-1 px-0.5">
-                          <span>{formatINR(0)}</span>
-                          <div className="flex items-center gap-3">
+                        </div>
+
+                        {/* Y-axis scale + legend */}
+                        <div className="flex items-center justify-between mt-2 pt-2 border-t border-slate-700/30">
+                          <div className="flex items-center gap-1 text-[10px] text-slate-500">
+                            <span>{formatINR(0)}</span>
+                            <span className="text-slate-700">—</span>
+                            <span>{formatINR(Math.round(upperLimit / 2))}</span>
+                            <span className="text-slate-700">—</span>
+                            <span>{formatINR(upperLimit)}</span>
+                          </div>
+                          <div className="flex items-center gap-3 text-[10px]">
                             <span className="flex items-center gap-1">
-                              <span className="w-3 h-0.5 bg-emerald-500 inline-block rounded" /> Revenue
+                              <span className="w-2.5 h-2.5 rounded-sm bg-emerald-500 inline-block" /> Revenue
                             </span>
                             {dailySalaryCost > 0 && (
                               <span className="flex items-center gap-1">
-                                <span className="w-3 h-0.5 bg-red-500/60 inline-block rounded border-t border-dashed border-red-500" /> Daily cost ({formatINR(dailySalaryCost)})
+                                <span className="w-2.5 h-2.5 rounded-sm bg-red-500/60 inline-block" /> Below cost
                               </span>
                             )}
                           </div>
-                          <span>{formatINR(upperLimit)}</span>
                         </div>
                       </div>
                     );
