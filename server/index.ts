@@ -13309,9 +13309,9 @@ app.post('/api/active-session/park', async (req, res) => {
     if (sessionId) {
       result = await pool.query(`UPDATE active_sessions SET status = 'parked', updated_at = CURRENT_TIMESTAMP WHERE session_id = $1 AND status = 'active' RETURNING session_id`, [sessionId]);
       // Fallback: if sessionId didn't match (client-side ID mismatch), try by staffId
-      if (result.rowCount === 0 && staffId) {
+      if ((result.rowCount ?? 0) === 0 && staffId) {
         result = await pool.query(`UPDATE active_sessions SET status = 'parked', updated_at = CURRENT_TIMESTAMP WHERE staff_id = $1 AND status = 'active' RETURNING session_id`, [staffId]);
-        if (result.rowCount > 0) {
+        if ((result.rowCount ?? 0) > 0) {
           console.log('Park: sessionId mismatch, fell back to staffId. Client sent:', sessionId, 'DB had:', result.rows[0].session_id);
         }
       }
@@ -13319,7 +13319,7 @@ app.post('/api/active-session/park', async (req, res) => {
       result = await pool.query(`UPDATE active_sessions SET status = 'parked', updated_at = CURRENT_TIMESTAMP WHERE staff_id = $1 AND status = 'active' RETURNING session_id`, [staffId]);
     }
 
-    if (result.rowCount === 0) {
+    if ((result.rowCount ?? 0) === 0) {
       return res.status(404).json({ error: 'No active session found to park' });
     }
 
