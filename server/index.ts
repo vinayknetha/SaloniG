@@ -20916,7 +20916,7 @@ app.post('/api/product-orders', async (req, res) => {
     const {
       businessId, vendorId, productId, storeId,
       orderDate, quantity, unitPrice, notes, createdBy,
-      autoAdjustStock
+      autoAdjustStock, isCredit
     } = req.body;
 
     if (!businessId || !vendorId || !productId || !quantity || !unitPrice) {
@@ -20959,8 +20959,8 @@ app.post('/api/product-orders', async (req, res) => {
       `, [productId, storeId, businessId, quantity, currentStock, newStock, `Order from vendor`, createdBy || null]);
     }
 
-    // Auto-create expense entry when a store is selected
-    if (storeId) {
+    // Auto-create expense entry when a store is selected (skip for credit/on-account orders)
+    if (storeId && !isCredit) {
       try {
         const totalAmount = result.rows[0].totalAmount;
         const orderDateForDb = orderDate || new Date().toISOString().split('T')[0];

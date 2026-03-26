@@ -2674,7 +2674,7 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                      <select
                        required
                        value={opForm.categoryId}
-                       onChange={e => { setOpForm({...opForm, categoryId: e.target.value, subCategoryId: '', category: ''}); setSelectedSalaryStaff(''); }}
+                       onChange={e => { setOpForm({...opForm, categoryId: e.target.value, subCategoryId: '', category: '', amount: '', description: '', isProductPurchase: false, productId: '', vendorId: '', quantity: ''}); setSelectedSalaryStaff(''); setProductSearch(''); setVendorSearch(''); }}
                        className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none appearance-none"
                      >
                        <option value="">{t('expenses.selectCategory', 'Select category...')}</option>

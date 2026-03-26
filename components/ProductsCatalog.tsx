@@ -119,7 +119,7 @@ export const ProductsCatalog: React.FC<ProductsCatalogProps> = ({ businessId, is
   // Order logging modal
   const [isOrderModalOpen, setIsOrderModalOpen] = useState(false);
   const [orderForm, setOrderForm] = useState({
-    vendorId: '', quantity: 0, unitPrice: 0, storeId: '', orderDate: new Date().toISOString().split('T')[0], notes: '', autoAdjustStock: true
+    vendorId: '', quantity: 0, unitPrice: 0, storeId: '', orderDate: new Date().toISOString().split('T')[0], notes: '', autoAdjustStock: true, isCredit: false
   });
   const [orderSaving, setOrderSaving] = useState(false);
 
@@ -252,7 +252,8 @@ export const ProductsCatalog: React.FC<ProductsCatalogProps> = ({ businessId, is
           quantity: orderForm.quantity,
           unitPrice: orderForm.unitPrice,
           notes: orderForm.notes,
-          autoAdjustStock: orderForm.autoAdjustStock
+          autoAdjustStock: orderForm.autoAdjustStock,
+          isCredit: orderForm.isCredit
         })
       });
       if (res.ok) {
@@ -262,7 +263,7 @@ export const ProductsCatalog: React.FC<ProductsCatalogProps> = ({ businessId, is
         if (orderForm.autoAdjustStock && orderForm.storeId) {
           fetchProducts();
         }
-        setOrderForm({ vendorId: detailProduct.vendorId || '', quantity: 0, unitPrice: 0, storeId: !isOwner && userStoreId ? userStoreId : '', orderDate: new Date().toISOString().split('T')[0], notes: '', autoAdjustStock: true });
+        setOrderForm({ vendorId: detailProduct.vendorId || '', quantity: 0, unitPrice: 0, storeId: !isOwner && userStoreId ? userStoreId : '', orderDate: new Date().toISOString().split('T')[0], notes: '', autoAdjustStock: true, isCredit: false });
       } else {
         const err = await res.json();
         toast.error(err.error || 'Failed to log order');
@@ -1626,7 +1627,20 @@ export const ProductsCatalog: React.FC<ProductsCatalogProps> = ({ businessId, is
                     />
                     <span className="text-sm text-slate-300">Auto-adjust stock (+{orderForm.quantity || 0} to {allStores.find(s => s.storeId === orderForm.storeId)?.storeName || 'store'})</span>
                   </label>
-                  <p className="text-xs text-amber-400/80">This order will also be recorded as a "Supplies" expense in the Expenses Report.</p>
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={orderForm.isCredit}
+                      onChange={e => setOrderForm(f => ({ ...f, isCredit: e.target.checked }))}
+                      className="w-4 h-4 text-violet-600 bg-slate-900 border-slate-700 rounded focus:ring-violet-500"
+                    />
+                    <span className="text-sm text-slate-300">Credit / On-account (not paid yet)</span>
+                  </label>
+                  {!orderForm.isCredit ? (
+                    <p className="text-xs text-amber-400/80">This order will also be recorded as a "Supplies" expense in the Expenses Report.</p>
+                  ) : (
+                    <p className="text-xs text-blue-400/80">Credit order — no expense will be recorded until payment is made.</p>
+                  )}
                 </>
               )}
             </div>
