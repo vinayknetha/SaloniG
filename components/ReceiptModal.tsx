@@ -207,8 +207,11 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ appointment, store, 
             {services.length > 0 ? services.map((svc: any, idx: number) => (
               <div key={idx} className="mb-1.5">
                 <div className="flex justify-between text-xs">
-                  <span className="text-slate-700">{idx + 1}. {svc.name}</span>
-                  <span className="text-slate-800 font-medium">₹{Number(svc.price || 0).toFixed(0)}</span>
+                  <span className="text-slate-700">
+                    {idx + 1}. {svc.name}
+                    {(svc.quantity || 1) > 1 && <span className="text-slate-500"> × {svc.quantity}</span>}
+                  </span>
+                  <span className="text-slate-800 font-medium">₹{(Number(svc.price || 0) * (svc.quantity || 1)).toFixed(0)}</span>
                 </div>
                 {(svc.startedAt || svc.completedAt) && (
                   <p className="text-[10px] text-slate-400 pl-4">

@@ -81,6 +81,7 @@ export interface SessionService extends Service {
   startedAt?: number;
   completedAt?: number;
   notes?: string;
+  quantity?: number; // defaults to 1
 }
 
 export interface SessionProduct {

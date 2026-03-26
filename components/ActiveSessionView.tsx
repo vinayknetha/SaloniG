@@ -284,7 +284,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
   }, [session.startTime]);
 
   // Fix: Explicitly type reduce callback parameters and cast Object.values to number array to resolve unknown type errors
-  const serviceTotal: number = session.services.reduce((acc: number, s: SessionService) => acc + (s.status === ServiceStatus.NO_SHOW ? 0 : s.price), 0);
+  const serviceTotal: number = session.services.reduce((acc: number, s: SessionService) => acc + (s.status === ServiceStatus.NO_SHOW ? 0 : s.price * (s.quantity || 1)), 0);
   // Discount applied before GST
   const discountAmount: number = useCustomAmount && customDiscountAmount && !customDiscountError
     ? Math.round(Number(customDiscountAmount))
@@ -317,7 +317,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
       ...session,
       services: updatedServices,
       // Fix: Added explicit types to prevent reduction to unknown
-      totalAmount: updatedServices.reduce((acc: number, s: SessionService) => acc + (s.status === ServiceStatus.NO_SHOW ? 0 : s.price), 0)
+      totalAmount: updatedServices.reduce((acc: number, s: SessionService) => acc + (s.status === ServiceStatus.NO_SHOW ? 0 : s.price * (s.quantity || 1)), 0)
     });
   };
 
@@ -331,21 +331,49 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
     onUpdateSession({
       ...session,
       services: updatedServices,
-      totalAmount: updatedServices.reduce((acc: number, s: SessionService) => acc + (s.status === ServiceStatus.NO_SHOW ? 0 : s.price), 0)
+      totalAmount: updatedServices.reduce((acc: number, s: SessionService) => acc + (s.status === ServiceStatus.NO_SHOW ? 0 : s.price * (s.quantity || 1)), 0)
     });
   };
 
+  const calcTotal = (services: SessionService[]) =>
+    services.reduce((acc: number, s: SessionService) => acc + (s.status === ServiceStatus.NO_SHOW ? 0 : s.price * (s.quantity || 1)), 0);
+
   const addService = (service: Service) => {
-    if (session.services.some(s => s.id === service.id)) return;
-    const newSessionService: SessionService = { ...service, status: ServiceStatus.PENDING };
-    const updatedServices = [...session.services, newSessionService];
+    const existing = session.services.find(s => s.id === service.id);
+    let updatedServices: SessionService[];
+    if (existing) {
+      // Increment quantity
+      updatedServices = session.services.map(s =>
+        s.id === service.id ? { ...s, quantity: (s.quantity || 1) + 1 } : s
+      );
+    } else {
+      const newSessionService: SessionService = { ...service, status: ServiceStatus.PENDING, quantity: 1 };
+      updatedServices = [...session.services, newSessionService];
+    }
     onUpdateSession({
       ...session,
       services: updatedServices,
-      // Fix: Added explicit types to prevent reduction to unknown
-      totalAmount: updatedServices.reduce((acc: number, s: SessionService) => acc + (s.status === ServiceStatus.NO_SHOW ? 0 : s.price), 0)
+      totalAmount: calcTotal(updatedServices)
     });
-    setShowAddService(false);
+    if (!existing) setShowAddService(false);
+  };
+
+  const decrementService = (serviceId: string) => {
+    const service = session.services.find(s => s.id === serviceId);
+    if (!service) return;
+    let updatedServices: SessionService[];
+    if ((service.quantity || 1) > 1) {
+      updatedServices = session.services.map(s =>
+        s.id === serviceId ? { ...s, quantity: (s.quantity || 1) - 1 } : s
+      );
+    } else {
+      updatedServices = session.services.filter(s => s.id !== serviceId);
+    }
+    onUpdateSession({
+      ...session,
+      services: updatedServices,
+      totalAmount: calcTotal(updatedServices)
+    });
   };
 
   const removeService = (serviceId: string) => {
@@ -358,7 +386,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
         onUpdateSession({
           ...session,
           services: updatedServices,
-          totalAmount: updatedServices.reduce((acc: number, s: SessionService) => acc + (s.status === ServiceStatus.NO_SHOW ? 0 : s.price), 0)
+          totalAmount: calcTotal(updatedServices)
         });
         setConfirmModal({ open: false, title: '', message: '', onConfirm: () => {} });
       }
@@ -381,7 +409,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
         onUpdateSession({
           ...session,
           services: updatedServices,
-          totalAmount: updatedServices.reduce((acc: number, s: SessionService) => acc + (s.status === ServiceStatus.NO_SHOW ? 0 : s.price), 0)
+          totalAmount: updatedServices.reduce((acc: number, s: SessionService) => acc + (s.status === ServiceStatus.NO_SHOW ? 0 : s.price * (s.quantity || 1)), 0)
         });
         setConfirmModal({ open: false, title: '', message: '', onConfirm: () => {} });
       }
@@ -1021,10 +1049,17 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
                 )}
                 <div className="min-w-0 flex-1">
                   <p className={`font-bold text-base sm:text-lg truncate ${service.status === ServiceStatus.COMPLETED || service.status === ServiceStatus.NO_SHOW ? 'text-slate-400' : ''}`}>
+                      {(service.quantity || 1) > 1 && <span className="text-indigo-400 mr-1">{service.quantity}x</span>}
                       {service.name}
                   </p>
                   {service.status === ServiceStatus.NO_SHOW && <span className="text-[10px] text-red-400 uppercase font-black tracking-wider block leading-tight">{t('services.noShow')}</span>}
-                  <p className="text-slate-400 text-xs sm:text-sm font-medium">{formatCurrency(service.price)} • {service.estimatedDuration} {t('common:time.min')} {t('common:time.est')}</p>
+                  <div className="flex items-center gap-2">
+                    <p className="text-slate-400 text-xs sm:text-sm font-medium">
+                      {(service.quantity || 1) > 1
+                        ? `${formatCurrency(service.price)} × ${service.quantity} = ${formatCurrency(service.price * (service.quantity || 1))}`
+                        : `${formatCurrency(service.price)}`} • {service.estimatedDuration} {t('common:time.min')} {t('common:time.est')}
+                    </p>
+                  </div>
                 </div>
               </div>
               
@@ -1034,8 +1069,28 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
                   {service.status === ServiceStatus.IN_PROGRESS && service.startedAt && <p className="font-mono text-indigo-400 font-bold text-sm sm:text-base">{formatDuration(Date.now() - service.startedAt)}</p>}
                   {service.status === ServiceStatus.COMPLETED && service.startedAt && service.completedAt && <p className="font-mono text-green-500 font-bold text-sm sm:text-base">{formatDuration(service.completedAt - service.startedAt)}</p>}
                 </div>
-                <div className="flex gap-2">
-                  <button 
+                <div className="flex gap-1.5 sm:gap-2">
+                  {/* Quantity +/- controls */}
+                  {service.status === ServiceStatus.PENDING && (
+                    <div className="flex items-center gap-0.5 bg-slate-800/60 rounded-full border border-slate-700/50">
+                      <button
+                        onClick={() => decrementService(service.id)}
+                        className="p-1.5 sm:p-2 rounded-full hover:bg-red-500/10 text-slate-400 hover:text-red-400 transition-colors"
+                        title="Decrease quantity"
+                      >
+                        <Minus className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                      </button>
+                      <span className="text-xs font-bold text-white min-w-[20px] text-center">{service.quantity || 1}</span>
+                      <button
+                        onClick={() => addService(service)}
+                        className="p-1.5 sm:p-2 rounded-full hover:bg-indigo-500/10 text-slate-400 hover:text-indigo-400 transition-colors"
+                        title="Increase quantity"
+                      >
+                        <Plus className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                      </button>
+                    </div>
+                  )}
+                  <button
                       onClick={() => setActiveNoteId(activeNoteId === service.id ? null : service.id)}
                       className={`p-2 rounded-full transition-colors shrink-0 ${activeNoteId === service.id || service.notes ? 'bg-indigo-500/20 text-indigo-400' : 'hover:bg-indigo-500/10 text-slate-500 hover:text-indigo-400'}`}
                       title="Add Note"
@@ -1043,7 +1098,7 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
                       <StickyNote className="w-4 h-4 sm:w-5 sm:h-5" />
                   </button>
 
-                  <button 
+                  <button
                       onClick={() => removeService(service.id)}
                       className="p-2 rounded-full hover:bg-red-500/10 text-slate-500 hover:text-red-500 transition-colors shrink-0"
                       title="Remove Service"
@@ -1597,18 +1652,19 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
                     <p>{t('services.noSearchResults', 'No services match your search')}</p>
                   </div>
                 ) : filtered.map(s => {
-                  const isAlreadyAdded = session.services.some(existing => existing.id === s.id);
+                  const existingService = session.services.find(existing => existing.id === s.id);
+                  const currentQty = existingService ? (existingService.quantity || 1) : 0;
                   return (
-                    <button key={s.id} onClick={() => !isAlreadyAdded && addService(s)} disabled={isAlreadyAdded} className={`w-full p-3 sm:p-4 border rounded-xl flex justify-between items-center transition-all group ${isAlreadyAdded ? 'bg-slate-800/50 border-slate-700 text-slate-500 cursor-not-allowed opacity-60' : 'bg-slate-700/50 hover:bg-indigo-600 border-slate-600 hover:border-indigo-400'}`}>
+                    <button key={s.id} onClick={() => addService(s)} className={`w-full p-3 sm:p-4 border rounded-xl flex justify-between items-center transition-all group ${currentQty > 0 ? 'bg-indigo-900/20 border-indigo-500/30 hover:bg-indigo-600' : 'bg-slate-700/50 hover:bg-indigo-600 border-slate-600 hover:border-indigo-400'}`}>
                       <div className="flex items-center gap-3 text-left">
-                        {isAlreadyAdded ? <Check className="w-5 h-5 text-green-500 shrink-0" /> : <div className="w-5 h-5 shrink-0" />}
+                        {currentQty > 0 ? <Check className="w-5 h-5 text-green-500 shrink-0" /> : <div className="w-5 h-5 shrink-0" />}
                         <div>
                           <span className="font-bold block text-sm sm:text-base">{s.name}</span>
                           {s.category && <span className="text-[10px] text-slate-400">{s.category}</span>}
-                          {isAlreadyAdded && <span className="text-[10px] uppercase tracking-wider text-green-500 font-bold ml-2">{t('services.alreadyAdded')}</span>}
+                          {currentQty > 0 && <span className="text-[10px] uppercase tracking-wider text-indigo-400 font-bold ml-2">Added ({currentQty}x) — tap to add more</span>}
                         </div>
                       </div>
-                      <span className={`font-mono font-bold text-sm sm:text-base ${isAlreadyAdded ? 'text-slate-600' : 'group-hover:text-white text-indigo-400'}`}>{formatCurrency(s.price)}</span>
+                      <span className={`font-mono font-bold text-sm sm:text-base ${currentQty > 0 ? 'text-indigo-400' : 'group-hover:text-white text-indigo-400'}`}>{formatCurrency(s.price)}</span>
                     </button>
                   );
                 });
