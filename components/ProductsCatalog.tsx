@@ -458,6 +458,15 @@ export const ProductsCatalog: React.FC<ProductsCatalogProps> = ({ businessId, is
       return;
     }
 
+    // Auto-generate SKU if blank
+    let dataToSave = { ...formData };
+    if (!dataToSave.sku?.trim()) {
+      const namePart = formData.name.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+      const brandPart = formData.brand ? formData.brand.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4) + '-' : '';
+      const rand = Math.random().toString(36).substring(2, 6).toUpperCase();
+      dataToSave.sku = `${brandPart}${namePart}-${rand}`;
+    }
+
     setSaving(true);
     try {
       const url = editingProduct
@@ -468,7 +477,7 @@ export const ProductsCatalog: React.FC<ProductsCatalogProps> = ({ businessId, is
       const response = await fetch(url, {
         method,
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...formData, businessId })
+        body: JSON.stringify({ ...dataToSave, businessId })
       });
 
       if (response.ok) {
