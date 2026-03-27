@@ -650,7 +650,7 @@ export const CashManagement: React.FC<CashManagementProps> = ({
 
   // 4. Combined All Transactions (Sessions + Approved Advances + Expenses)
   type TransactionItem = {
-    type: 'session' | 'advance' | 'expense';
+    type: 'session' | 'advance' | 'expense' | 'cash-in';
     id: string;
     time: number;
     description: string;
@@ -708,18 +708,17 @@ export const CashManagement: React.FC<CashManagementProps> = ({
         });
       });
     
-    // Add expenses (outflow)
+    // Add expenses (outflow) and cash-ins (inflow)
     viewOps
-      .filter(op => op.type === 'OUT')
       .forEach(op => {
         transactions.push({
-          type: 'expense',
+          type: op.type === 'IN' ? 'cash-in' : 'expense',
           id: String(op.id),
           time: op.createdAt || op.date,
           description: `${op.category}: ${op.description || 'No description'}`,
           person: op.performedBy || 'Unknown',
           amount: op.amount,
-          isOutflow: true,
+          isOutflow: op.type === 'OUT',
           originalData: op
         });
       });
@@ -743,6 +742,7 @@ export const CashManagement: React.FC<CashManagementProps> = ({
         }
         if (txn.type === 'advance') return filterPayment === 'ADVANCE';
         if (txn.type === 'expense') return filterPayment === 'EXPENSE';
+        if (txn.type === 'cash-in') return filterPayment === 'CASH';
         return false;
       });
     }

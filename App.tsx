@@ -2575,7 +2575,7 @@ const App: React.FC = () => {
             category: op.category,
             amount: op.amount,
             description: op.description,
-            recordedBy: barber.currentUser?.staffId, // Send staff ID (UUID), not user ID
+            recordedBy: barber.currentUser?.staffId || barber.currentUser?.userId, // Send staff ID, fallback to user ID for owners
             businessId: barber.currentUser?.businessId,
             categoryId: op.categoryId,
             subCategoryId: op.subCategoryId,

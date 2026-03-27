@@ -10343,10 +10343,13 @@ app.get('/api/cash-ops', async (req, res) => {
                         co.recorded_by as "recordedBy", co.date, co.created_at as "createdAt",
                         co.category_id as "categoryId", co.sub_category_id as "subCategoryId",
                         ec.name as "categoryName", esc.name as "subCategoryName",
-                        u.display_name as "performedBy"
+                        COALESCE(u.display_name, u2.display_name,
+                          CASE WHEN co.category = 'Owner Cash-In' THEN 'Owner' ELSE NULL END
+                        ) as "performedBy"
                  FROM cash_ops co
                  LEFT JOIN staff s ON co.recorded_by = s.staff_id
                  LEFT JOIN users u ON s.user_id = u.user_id
+                 LEFT JOIN users u2 ON co.recorded_by::text = u2.user_id::text
                  LEFT JOIN expense_categories ec ON co.category_id = ec.category_id
                  LEFT JOIN expense_sub_categories esc ON co.sub_category_id = esc.sub_category_id`;
     const params: string[] = [];
