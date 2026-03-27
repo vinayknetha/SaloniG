@@ -14539,28 +14539,31 @@ app.get('/api/store-operations/expected-balance/:storeId', async (req, res) => {
 
     const totalAdvances = parseFloat(advancesResult.rows[0]?.total_advances || 0);
 
-    // Get store expenses (outflow - type = 'OUT')
+    // Get store expenses (outflow - type = 'OUT') and cash-ins (inflow - type = 'IN')
     const expensesResult = await pool.query(`
-      SELECT COALESCE(SUM(amount), 0) as total_expenses
+      SELECT COALESCE(SUM(CASE WHEN type = 'OUT' THEN amount ELSE 0 END), 0) as total_expenses,
+             COALESCE(SUM(CASE WHEN type = 'IN' THEN amount ELSE 0 END), 0) as total_cash_in
       FROM cash_ops
-      WHERE store_id = $1 AND type = 'OUT' AND date = $2
+      WHERE store_id = $1 AND date = $2
     `, [storeId, today]);
 
     const totalExpenses = parseFloat(expensesResult.rows[0]?.total_expenses || 0);
+    const totalCashIn = parseFloat(expensesResult.rows[0]?.total_cash_in || 0);
 
-    // Net Cash in Drawer = Opening + Sales Cash - Advances - Expenses
-    const expectedBalance = openingCash + todayCash - totalAdvances - totalExpenses;
+    // Net Cash in Drawer = Opening + Sales Cash + Cash-Ins - Advances - Expenses
+    const expectedBalance = openingCash + todayCash + totalCashIn - totalAdvances - totalExpenses;
 
     res.json({
       expectedBalance,
       openingCash,
       todayCash,
+      totalCashIn,
       totalAdvances,
       totalExpenses
     });
   } catch (error) {
     console.error('Error calculating expected balance:', error);
-    res.json({ expectedBalance: 0, openingCash: 0, todayCash: 0, totalAdvances: 0, totalExpenses: 0 });
+    res.json({ expectedBalance: 0, openingCash: 0, todayCash: 0, totalCashIn: 0, totalAdvances: 0, totalExpenses: 0 });
   }
 });
 
