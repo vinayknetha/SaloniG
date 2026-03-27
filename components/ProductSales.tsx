@@ -1,0 +1,285 @@
+import React, { useState, useEffect, useMemo } from 'react';
+import { formatCurrency } from '../constants';
+import { Employee, Store } from '../types';
+import { ArrowLeft, Search, ShoppingBag, ChevronLeft, ChevronRight, Filter, User, Building2, Package, Loader2 } from 'lucide-react';
+
+interface ProductSale {
+  saleId: string;
+  saleNumber: string;
+  saleDate: string;
+  customerName: string | null;
+  customerPhone: string | null;
+  subtotal: number;
+  discountAmount: number;
+  taxAmount: number;
+  totalAmount: number;
+  paymentMethod: string;
+  status: string;
+  storeId: string;
+  storeName: string;
+  soldByName: string | null;
+  soldBy: string | null;
+  items: Array<{ productName: string; quantity: number; unitPrice: number; totalAmount: number; productId: string }> | null;
+}
+
+interface ProductSalesProps {
+  currentUser: Employee;
+  stores: Store[];
+  staff: Employee[];
+  onBack: () => void;
+}
+
+export const ProductSales: React.FC<ProductSalesProps> = ({ currentUser, stores, staff, onBack }) => {
+  const [sales, setSales] = useState<ProductSale[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [filterStore, setFilterStore] = useState<string>('all');
+  const [filterEmployee, setFilterEmployee] = useState<string>('all');
+  const [filterCategory, setFilterCategory] = useState<string>('all');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedMonth, setSelectedMonth] = useState(() => {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  });
+
+  const isOwner = (currentUser.role?.toLowerCase() === 'owner') || (currentUser.roles || []).map((r: string) => r.toLowerCase()).includes('owner');
+
+  useEffect(() => {
+    const fetchSales = async () => {
+      setLoading(true);
+      try {
+        const [y, m] = selectedMonth.split('-').map(Number);
+        const startDate = `${selectedMonth}-01`;
+        const endDate = `${y}-${String(m).padStart(2, '0')}-${String(new Date(y, m, 0).getDate()).padStart(2, '0')}`;
+        const params = new URLSearchParams({
+          businessId: currentUser.businessId || '',
+          startDate,
+          endDate,
+          limit: '500'
+        });
+        if (!isOwner && currentUser.storeId) {
+          params.set('storeId', currentUser.storeId);
+        }
+        const res = await fetch(`/api/product-sales?${params}`);
+        if (res.ok) {
+          const data = await res.json();
+          setSales(data.map((s: any) => ({
+            ...s,
+            subtotal: parseFloat(s.subtotal) || 0,
+            discountAmount: parseFloat(s.discountAmount) || 0,
+            taxAmount: parseFloat(s.taxAmount) || 0,
+            totalAmount: parseFloat(s.totalAmount) || 0,
+            items: s.items?.map((i: any) => ({ ...i, quantity: parseFloat(i.quantity), unitPrice: parseFloat(i.unitPrice), totalAmount: parseFloat(i.totalAmount) })) || []
+          })));
+        }
+      } catch { setSales([]); }
+      setLoading(false);
+    };
+    fetchSales();
+  }, [selectedMonth, currentUser.businessId, currentUser.storeId, isOwner]);
+
+  // Get unique categories from items
+  const categories = useMemo(() => {
+    const cats = new Set<string>();
+    sales.forEach(s => s.items?.forEach(i => {
+      // Category is not in items, use product name prefix as proxy
+      cats.add(i.productName.split(' ')[0] + ' ' + i.productName.split(' ')[1]);
+    }));
+    return Array.from(cats).sort();
+  }, [sales]);
+
+  // Get unique employees
+  const employees = useMemo(() => {
+    const emps = new Map<string, string>();
+    sales.forEach(s => { if (s.soldBy && s.soldByName) emps.set(s.soldBy, s.soldByName); });
+    return Array.from(emps.entries()).sort((a, b) => a[1].localeCompare(b[1]));
+  }, [sales]);
+
+  // Get unique stores
+  const saleStores = useMemo(() => {
+    const strs = new Map<string, string>();
+    sales.forEach(s => strs.set(s.storeId, s.storeName));
+    return Array.from(strs.entries()).sort((a, b) => a[1].localeCompare(b[1]));
+  }, [sales]);
+
+  const filteredSales = useMemo(() => {
+    return sales.filter(s => {
+      if (filterStore !== 'all' && s.storeId !== filterStore) return false;
+      if (filterEmployee !== 'all' && s.soldBy !== filterEmployee) return false;
+      if (filterCategory !== 'all') {
+        const hasProduct = s.items?.some(i => i.productName.toLowerCase().includes(filterCategory.toLowerCase()));
+        if (!hasProduct) return false;
+      }
+      if (searchQuery) {
+        const q = searchQuery.toLowerCase();
+        const matchName = s.customerName?.toLowerCase().includes(q);
+        const matchProduct = s.items?.some(i => i.productName.toLowerCase().includes(q));
+        const matchSeller = s.soldByName?.toLowerCase().includes(q);
+        const matchStore = s.storeName.toLowerCase().includes(q);
+        if (!matchName && !matchProduct && !matchSeller && !matchStore) return false;
+      }
+      return true;
+    });
+  }, [sales, filterStore, filterEmployee, filterCategory, searchQuery]);
+
+  // Totals
+  const totalRevenue = filteredSales.reduce((s, sale) => s + sale.totalAmount, 0);
+  const totalItems = filteredSales.reduce((s, sale) => s + (sale.items?.reduce((a, i) => a + i.quantity, 0) || 0), 0);
+
+  const [monthYear, monthNum] = selectedMonth.split('-').map(Number);
+  const monthLabel = new Date(monthYear, monthNum - 1).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
+  const handlePrevMonth = () => {
+    const d = new Date(monthYear, monthNum - 2);
+    setSelectedMonth(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`);
+  };
+  const handleNextMonth = () => {
+    const d = new Date(monthYear, monthNum);
+    const now = new Date();
+    if (d <= now) setSelectedMonth(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`);
+  };
+
+  // Get unique product categories from the products in sales
+  const productCategories = useMemo(() => {
+    const cats = new Set<string>();
+    sales.forEach(s => s.items?.forEach(i => {
+      // Extract brand/prefix (e.g., "R Berry")
+      const parts = i.productName.split(' ');
+      if (parts.length >= 2) cats.add(parts.slice(0, 2).join(' '));
+    }));
+    return Array.from(cats).sort();
+  }, [sales]);
+
+  return (
+    <div className="space-y-4 animate-in fade-in duration-300">
+      {/* Header */}
+      <div className="flex items-center gap-3">
+        <button onClick={onBack} className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white transition-colors">
+          <ArrowLeft className="w-5 h-5" />
+        </button>
+        <div className="flex-1">
+          <h2 className="text-xl font-bold text-white">Product Sales</h2>
+          <p className="text-slate-400 text-xs">Track product sales across stores</p>
+        </div>
+        <ShoppingBag className="w-6 h-6 text-orange-400" />
+      </div>
+
+      {/* Month picker */}
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="flex items-center gap-2 bg-slate-800 rounded-xl px-3 py-2">
+          <button onClick={handlePrevMonth} className="text-slate-400 hover:text-white"><ChevronLeft className="w-4 h-4" /></button>
+          <span className="text-white font-bold text-sm min-w-[140px] text-center">{monthLabel}</span>
+          <button onClick={handleNextMonth} className="text-slate-400 hover:text-white"><ChevronRight className="w-4 h-4" /></button>
+        </div>
+      </div>
+
+      {/* Summary cards */}
+      <div className="grid grid-cols-3 gap-3">
+        <div className="bg-slate-800 rounded-xl p-3 text-center">
+          <p className="text-[10px] font-bold text-slate-500 uppercase">Sales</p>
+          <p className="text-lg font-black text-white">{filteredSales.length}</p>
+        </div>
+        <div className="bg-slate-800 rounded-xl p-3 text-center">
+          <p className="text-[10px] font-bold text-slate-500 uppercase">Items Sold</p>
+          <p className="text-lg font-black text-white">{totalItems}</p>
+        </div>
+        <div className="bg-slate-800 rounded-xl p-3 text-center">
+          <p className="text-[10px] font-bold text-slate-500 uppercase">Revenue</p>
+          <p className="text-lg font-black text-emerald-400">{formatCurrency(totalRevenue)}</p>
+        </div>
+      </div>
+
+      {/* Filters */}
+      <div className="flex flex-wrap gap-2">
+        {/* Search */}
+        <div className="relative flex-1 min-w-[180px]">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={e => setSearchQuery(e.target.value)}
+            placeholder="Search products, staff..."
+            className="w-full bg-slate-800 text-white border border-slate-700 rounded-xl pl-9 pr-3 py-2 text-sm placeholder:text-slate-500 focus:outline-none focus:border-indigo-500"
+          />
+        </div>
+        {/* Store filter */}
+        {isOwner && saleStores.length > 1 && (
+          <select value={filterStore} onChange={e => setFilterStore(e.target.value)}
+            className="bg-slate-800 text-white border border-slate-700 rounded-xl px-3 py-2 text-sm font-bold">
+            <option value="all">All Stores</option>
+            {saleStores.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+          </select>
+        )}
+        {/* Employee filter */}
+        {employees.length > 1 && (
+          <select value={filterEmployee} onChange={e => setFilterEmployee(e.target.value)}
+            className="bg-slate-800 text-white border border-slate-700 rounded-xl px-3 py-2 text-sm font-bold">
+            <option value="all">All Staff</option>
+            {employees.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+          </select>
+        )}
+        {/* Product category filter */}
+        {productCategories.length > 1 && (
+          <select value={filterCategory} onChange={e => setFilterCategory(e.target.value)}
+            className="bg-slate-800 text-white border border-slate-700 rounded-xl px-3 py-2 text-sm font-bold">
+            <option value="all">All Products</option>
+            {productCategories.map(cat => <option key={cat} value={cat}>{cat}</option>)}
+          </select>
+        )}
+      </div>
+
+      {/* Sales list */}
+      {loading ? (
+        <div className="flex items-center justify-center py-12 text-slate-400"><Loader2 className="w-6 h-6 animate-spin mr-2" /> Loading...</div>
+      ) : filteredSales.length === 0 ? (
+        <div className="text-center py-12 text-slate-500">
+          <ShoppingBag className="w-10 h-10 mx-auto mb-3 opacity-30" />
+          <p>No product sales found</p>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {filteredSales.map(sale => (
+            <div key={sale.saleId} className="bg-slate-800 border border-slate-700 rounded-2xl p-4">
+              <div className="flex justify-between items-start mb-2">
+                <div>
+                  <p className="text-white font-bold text-sm">
+                    {sale.items?.map(i => `${i.productName} ×${i.quantity}`).join(', ')}
+                  </p>
+                  <p className="text-slate-400 text-xs mt-0.5">
+                    {new Date(sale.saleDate).toLocaleDateString('en-IN', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                    {' · '}{sale.storeName}
+                  </p>
+                </div>
+                <div className="text-right">
+                  <p className="text-emerald-400 font-black text-base">{formatCurrency(sale.totalAmount)}</p>
+                  <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                    sale.paymentMethod === 'CASH' ? 'bg-green-500/10 text-green-400' :
+                    sale.paymentMethod === 'UPI' ? 'bg-violet-500/10 text-violet-400' :
+                    'bg-blue-500/10 text-blue-400'
+                  }`}>{sale.paymentMethod}</span>
+                </div>
+              </div>
+              {/* Items breakdown */}
+              {sale.items && sale.items.length > 1 && (
+                <div className="mt-2 pt-2 border-t border-slate-700/50 space-y-1">
+                  {sale.items.map((item, i) => (
+                    <div key={i} className="flex justify-between text-xs text-slate-400">
+                      <span>{item.productName} × {item.quantity}</span>
+                      <span>{formatCurrency(item.totalAmount)}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+              <div className="mt-2 pt-2 border-t border-slate-700/50 flex justify-between items-center text-xs text-slate-500">
+                <span className="flex items-center gap-1">
+                  <User className="w-3 h-3" /> {sale.soldByName || 'Unknown'}
+                </span>
+                {sale.customerName && (
+                  <span>Customer: {sale.customerName}</span>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+};

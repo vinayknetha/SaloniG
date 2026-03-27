@@ -11716,6 +11716,7 @@ app.get('/api/stores/:storeId/staff-salary-summary', async (req, res) => {
         COALESCE(s.base_salary, 0) AS base_salary,
         COALESCE(s.daily_rate, 0) AS daily_rate,
         COALESCE(s.commission_percentage, 0) AS commission_percentage,
+        s.commission_enabled,
         COALESCE((
           SELECT SUM(ce.commission_amount)
           FROM commission_entries ce
@@ -11725,6 +11726,14 @@ app.get('/api/stores/:storeId/staff-salary-summary', async (req, res) => {
             AND ce.status IN ('pending', 'approved', 'paid')
             AND ce.is_deleted = false
         ), 0) AS commission_total,
+        COALESCE((
+          SELECT SUM(sh.total_amount)
+          FROM service_history sh
+          WHERE sh.employee_id = s.staff_id
+            AND sh.store_id = $1
+            AND sh.business_date BETWEEN $3::date AND $4::date
+            AND sh.is_deleted = false
+        ), 0) AS service_revenue,
         COALESCE((SELECT eb.advance_balance FROM employee_balances eb WHERE eb.staff_id = s.staff_id), 0) AS advance_balance
       FROM staff s
       LEFT JOIN users u ON s.user_id = u.user_id
@@ -11736,18 +11745,59 @@ app.get('/api/stores/:storeId/staff-salary-summary', async (req, res) => {
       ORDER BY COALESCE(u.display_name, s.full_name)
     `, [storeId, businessId, monthStart, monthEnd]);
 
-    const data = result.rows.map(r => ({
-      staffId: r.staff_id,
-      name: r.name,
-      payType: r.pay_type,
-      baseSalary: parseFloat(r.base_salary) || 0,
-      dailyRate: parseFloat(r.daily_rate) || 0,
-      commissionPercentage: parseFloat(r.commission_percentage) || 0,
-      commissionTotal: parseFloat(r.commission_total) || 0,
-      advanceBalance: parseFloat(r.advance_balance) || 0,
-      totalPayout: (parseFloat(r.base_salary) || 0) + (parseFloat(r.commission_total) || 0),
-      netPayout: (parseFloat(r.base_salary) || 0) + (parseFloat(r.commission_total) || 0) - (parseFloat(r.advance_balance) || 0),
-    }));
+    // Fetch monthly advances per staff (approved cash requests in the month)
+    const advancesResult = await pool.query(`
+      SELECT cr.requester_id, cr.amount, cr.reason,
+             to_timestamp(cr.processed_at / 1000) as processed_date
+      FROM cash_requests cr
+      WHERE cr.store_id = $1 AND cr.status = 'APPROVED'
+        AND cr.is_deleted = false
+        AND to_timestamp(cr.processed_at / 1000)::date BETWEEN $2::date AND $3::date
+      ORDER BY cr.processed_at ASC
+    `, [storeId, monthStart, monthEnd]);
+
+    // Group advances by staff (requester_id is the staff_id)
+    const advancesByStaff: Record<string, Array<{ amount: number; reason: string; date: string }>> = {};
+    for (const adv of advancesResult.rows) {
+      const sid = adv.requester_id;
+      if (!advancesByStaff[sid]) advancesByStaff[sid] = [];
+      advancesByStaff[sid].push({
+        amount: parseFloat(adv.amount),
+        reason: adv.reason || '',
+        date: adv.processed_date ? new Date(adv.processed_date).toISOString() : ''
+      });
+    }
+
+    const data = result.rows.map(r => {
+      const baseSalary = parseFloat(r.base_salary) || 0;
+      const commissionPct = parseFloat(r.commission_percentage) || 0;
+      const commissionEnabled = r.commission_enabled === true;
+      const serviceRevenue = parseFloat(r.service_revenue) || 0;
+      const commFromEntries = parseFloat(r.commission_total) || 0;
+      // Use commission_entries if available, otherwise calculate from service revenue
+      const commissionTotal = commFromEntries > 0 ? commFromEntries
+        : (commissionEnabled && commissionPct > 0 ? Math.round(serviceRevenue * commissionPct / 100) : 0);
+      const monthlyAdvances = advancesByStaff[r.staff_id] || [];
+      const monthlyAdvanceTotal = monthlyAdvances.reduce((sum, a) => sum + a.amount, 0);
+      const gross = baseSalary + commissionTotal;
+      return {
+        staffId: r.staff_id,
+        name: r.name,
+        payType: r.pay_type,
+        baseSalary,
+        dailyRate: parseFloat(r.daily_rate) || 0,
+        commissionEnabled,
+        commissionPercentage: commissionPct,
+        serviceRevenue,
+        commissionTotal,
+        advanceBalance: parseFloat(r.advance_balance) || 0,
+        monthlyAdvances,
+        monthlyAdvanceTotal,
+        gross,
+        totalPayout: gross,
+        netPayout: gross - monthlyAdvanceTotal,
+      };
+    });
 
     sendSuccess(res, data);
   } catch (error) {
@@ -21290,7 +21340,7 @@ app.post('/api/product-sales', async (req, res) => {
 
       const saleId = saleResult.rows[0].saleId;
 
-      // Insert sale items (inventory update handled by trigger)
+      // Insert sale items and deduct inventory
       for (const item of items) {
         const itemTotal = (item.unitPrice * item.quantity) - (item.discount || 0);
         const itemTax = item.taxRate ? (itemTotal * item.taxRate) / 100 : 0;
@@ -21300,6 +21350,13 @@ app.post('/api/product-sales', async (req, res) => {
             sale_id, product_id, product_name, quantity, unit_price, discount, tax_rate, tax_amount, total_amount
           ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
         `, [saleId, item.productId, item.productName, item.quantity, item.unitPrice, item.discount || 0, item.taxRate || 0, itemTax, itemTotal + itemTax]);
+
+        // Deduct stock from inventory
+        await client.query(`
+          UPDATE product_inventory
+          SET current_stock = GREATEST(current_stock - $1, 0), updated_at = NOW()
+          WHERE product_id = $2 AND store_id = $3
+        `, [item.quantity, item.productId, storeId]);
       }
 
       await client.query('COMMIT');
@@ -21345,11 +21402,21 @@ app.get('/api/product-sales', async (req, res) => {
         ps.total_amount as "totalAmount",
         ps.payment_method as "paymentMethod",
         ps.status,
+        ps.store_id as "storeId",
         s.store_name as "storeName",
-        st.full_name as "soldByName"
+        COALESCE(u.display_name, st.full_name) as "soldByName",
+        ps.sold_by as "soldBy",
+        (SELECT json_agg(json_build_object(
+          'productName', psi.product_name,
+          'quantity', psi.quantity,
+          'unitPrice', psi.unit_price,
+          'totalAmount', psi.total_amount,
+          'productId', psi.product_id
+        )) FROM product_sale_items psi WHERE psi.sale_id = ps.sale_id) as items
       FROM product_sales ps
       JOIN stores s ON ps.store_id = s.store_id
       LEFT JOIN staff st ON ps.sold_by = st.staff_id
+      LEFT JOIN users u ON st.user_id = u.user_id
       WHERE ps.business_id = $1
     `;
 

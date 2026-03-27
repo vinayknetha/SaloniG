@@ -39,6 +39,7 @@ import { ServicesList } from './components/ServicesList';
 import { ServicesCatalog } from './components/ServicesCatalog';
 import { ProductsCatalog } from './components/ProductsCatalog';
 import { ProductsList } from './components/ProductsList';
+import { ProductSales } from './components/ProductSales';
 import { LanguageSwitcher } from './components/LanguageSwitcher';
 import { GeofenceExitPrompt, useGeofenceExitMonitor } from './components/GeofenceExitPrompt';
 import { useLocationTracking } from './src/hooks/useLocationTracking';
@@ -46,7 +47,7 @@ import { useToast, useData } from './src/contexts';
 import { isSameDay } from './utils/date';
 import * as SessionPersistence from './src/utils/sessionPersistence';
 import { AuthPersistence } from './src/utils/authPersistence';
-import { Scissors, ClipboardList, CheckCircle, History as HistoryIcon, LayoutDashboard, LogOut, User, ChevronDown, ChevronRight, BarChart3, Repeat, Store as StoreIcon, Users, Wallet, Globe, ArrowRight as ArrowRightIcon, Bell, Star, Calendar, DoorOpen, ShieldCheck, Settings, MapPin, Loader2, Smartphone, Lightbulb, LightbulbOff, Clock, X, BookOpen, Activity, Briefcase, IndianRupee, TrendingUp, HandCoins, Banknote, Package } from 'lucide-react';
+import { Scissors, ClipboardList, CheckCircle, History as HistoryIcon, LayoutDashboard, LogOut, User, ChevronDown, ChevronRight, BarChart3, Repeat, Store as StoreIcon, Users, Wallet, Globe, ArrowRight as ArrowRightIcon, Bell, Star, Calendar, DoorOpen, ShieldCheck, Settings, MapPin, Loader2, Smartphone, Lightbulb, LightbulbOff, Clock, X, BookOpen, Activity, Briefcase, IndianRupee, TrendingUp, HandCoins, Banknote, Package, ShoppingBag } from 'lucide-react';
 import { ForgotPassword } from './components/auth/ForgotPassword';
 import { ResetPassword } from './components/auth/ResetPassword';
 import { AcceptInvite } from './components/auth/AcceptInvite';
@@ -76,7 +77,7 @@ import { getDeviceFingerprint } from './src/utils/deviceFingerprint';
 import { hasSkippedPasscodeSetup, saveRecognizedUser, getRecognizedUser, clearRecognizedUser } from './src/utils/passcodePersistence';
 import type { ImpersonationState } from './src/utils/authPersistence';
 
-type ViewMode = 'dashboard' | 'history' | 'activity' | 'work' | 'stores' | 'staff' | 'cash' | 'cashAdvances' | 'storeExpenses' | 'appointments' | 'storeOpen' | 'superadmin' | 'settings' | 'liveTracking' | 'services' | 'servicesCatalog' | 'productsCatalog' | 'products' | 'profile' | 'help' | 'staffDailySummary' | 'paymentReport' | 'ownerDailyReport' | 'expensesReport' | 'staffAdvanceReport' | 'staffPerformanceReport' | 'clientDirectory' | 'vendorDirectory' | 'storeInsights' | 'staff-glance' | 'subscription' | 'storeFixer' | 'campaigns' | 'fixBilling' | 'storePage';
+type ViewMode = 'dashboard' | 'history' | 'activity' | 'work' | 'stores' | 'staff' | 'cash' | 'cashAdvances' | 'storeExpenses' | 'appointments' | 'storeOpen' | 'superadmin' | 'settings' | 'liveTracking' | 'services' | 'servicesCatalog' | 'productsCatalog' | 'products' | 'profile' | 'help' | 'staffDailySummary' | 'paymentReport' | 'ownerDailyReport' | 'expensesReport' | 'staffAdvanceReport' | 'staffPerformanceReport' | 'clientDirectory' | 'vendorDirectory' | 'storeInsights' | 'staff-glance' | 'subscription' | 'storeFixer' | 'campaigns' | 'fixBilling' | 'storePage' | 'productSales';
 type AppMode = 'landing' | 'staff' | 'client' | 'kiosk' | 'register' | 'features' | 'pricing' | 'store-page';
 type AuthView = 'login' | 'forgot-password' | 'reset-password' | 'accept-invite' | 'signup';
 
@@ -3284,6 +3285,8 @@ const App: React.FC = () => {
              <ServicesCatalog businessId={barber.currentUser?.businessId} />
         ) : viewMode === 'productsCatalog' ? (
              <ProductsCatalog businessId={barber.currentUser?.businessId} isOwner={isOwner} userStoreId={barber.currentUser?.storeId} />
+        ) : viewMode === 'productSales' ? (
+             <ProductSales currentUser={barber.currentUser!} stores={barber.stores} staff={barber.staff} onBack={() => setViewMode('dashboard')} />
         ) : viewMode === 'products' ? (
              <ProductsList
                 storeId={barber.currentUser?.storeId}
@@ -3707,6 +3710,7 @@ const App: React.FC = () => {
                                 { id: 'appointments', label: t('navigation.appointments'), desc: 'Upcoming bookings', icon: Calendar, iconColor: 'text-cyan-400', iconBg: 'bg-cyan-500/20', borderColor: 'border-cyan-500/30', hoverBorder: 'hover:border-cyan-400/50' },
                                 { id: 'services', label: t('navigation.services'), desc: 'Service catalog', icon: Scissors, iconColor: 'text-pink-400', iconBg: 'bg-pink-500/20', borderColor: 'border-pink-500/30', hoverBorder: 'hover:border-pink-400/50' },
                                 { id: 'productsCatalog', label: 'Products', desc: 'Store products', icon: Package, iconColor: 'text-violet-400', iconBg: 'bg-violet-500/20', borderColor: 'border-violet-500/30', hoverBorder: 'hover:border-violet-400/50' },
+                                { id: 'productSales', label: 'Product Sales', desc: 'Sales history', icon: ShoppingBag, iconColor: 'text-orange-400', iconBg: 'bg-orange-500/20', borderColor: 'border-orange-500/30', hoverBorder: 'hover:border-orange-400/50' },
                               ].map(item => {
                                 const Icon = item.icon;
                                 return (
@@ -3840,6 +3844,7 @@ const App: React.FC = () => {
                           { id: 'appointments', label: t('navigation.appointments'), desc: 'Upcoming bookings', icon: Calendar, iconColor: 'text-cyan-400', iconBg: 'bg-cyan-500/20', borderColor: 'border-cyan-500/30', hoverBorder: 'hover:border-cyan-400/50', badge: 0 },
                           { id: 'services', label: t('navigation.services'), desc: 'Service catalog', icon: Scissors, iconColor: 'text-pink-400', iconBg: 'bg-pink-500/20', borderColor: 'border-pink-500/30', hoverBorder: 'hover:border-pink-400/50', badge: 0 },
                           { id: 'productsCatalog', label: 'Products', desc: 'View products', icon: Package, iconColor: 'text-violet-400', iconBg: 'bg-violet-500/20', borderColor: 'border-violet-500/30', hoverBorder: 'hover:border-violet-400/50', badge: 0 },
+                          { id: 'productSales', label: 'Product Sales', desc: 'Sales history', icon: ShoppingBag, iconColor: 'text-orange-400', iconBg: 'bg-orange-500/20', borderColor: 'border-orange-500/30', hoverBorder: 'hover:border-orange-400/50', badge: 0 },
                           ...(isOwner ? [{ id: 'subscription', label: 'Subscription', desc: 'Plan & billing', icon: IndianRupee, iconColor: 'text-yellow-400', iconBg: 'bg-yellow-500/20', borderColor: 'border-yellow-500/30', hoverBorder: 'hover:border-yellow-400/50', badge: 0 }] : []),
                         ];
                         })().map(item => {
