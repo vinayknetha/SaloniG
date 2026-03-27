@@ -10389,7 +10389,18 @@ app.post('/api/cash-ops', async (req, res) => {
     }
 
     // Resolve to staff's current assigned store (handles post-transfer stale storeId)
-    const storeId = recordedBy ? await resolveStaffStore(recordedBy, requestedStoreId) : requestedStoreId;
+    // Skip resolution if storeId is explicitly provided AND belongs to the business (owner selecting a store)
+    let storeId = requestedStoreId;
+    if (recordedBy && requestedStoreId) {
+      // Check if the requested store belongs to this business first — if yes, trust the selection
+      const storeOwnerCheck = await pool.query('SELECT store_id FROM stores WHERE store_id = $1 AND business_id = $2', [requestedStoreId, businessId]);
+      if (storeOwnerCheck.rows.length === 0) {
+        // Requested store doesn't belong to business — resolve via staff assignment
+        storeId = await resolveStaffStore(recordedBy, requestedStoreId);
+      }
+    } else if (recordedBy && !requestedStoreId) {
+      storeId = await resolveStaffStore(recordedBy, requestedStoreId);
+    }
 
     // Validate storeId belongs to businessId
     if (storeId) {

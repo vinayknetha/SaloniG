@@ -32,3 +32,4 @@ tmpclaude-*
 
 # Netlify CLI cache
 .netlify/
+marketing/
