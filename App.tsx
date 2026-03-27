@@ -1338,10 +1338,8 @@ const App: React.FC = () => {
       const canOpen = barber.currentUser?.canOpenStore ||
         barber.currentUser?.role === 'Owner' ||
         barber.currentUser?.role === 'Manager' ||
-        barber.currentUser?.role === 'ShopIncharge' ||
         barber.currentUser?.roles?.includes('Owner') ||
-        barber.currentUser?.roles?.includes('Manager') ||
-        barber.currentUser?.roles?.includes('ShopIncharge');
+        barber.currentUser?.roles?.includes('Manager');
 
       if (canOpen) {
         // Show first arrival modal for employees who can open stores
@@ -2847,10 +2845,8 @@ const App: React.FC = () => {
   const isManagementRole = !isSuperAdmin && (
     barber.currentUser?.role === 'Owner' ||
     barber.currentUser?.role === 'Manager' ||
-    barber.currentUser?.role === 'ShopIncharge' ||
     barber.currentUser?.roles?.includes('Owner') ||
-    barber.currentUser?.roles?.includes('Manager') ||
-    barber.currentUser?.roles?.includes('ShopIncharge')
+    barber.currentUser?.roles?.includes('Manager')
   );
   const isOwner = !isSuperAdmin && (barber.currentUser?.role === 'Owner' || barber.currentUser?.roles?.includes('Owner'));
   const activeRole = barber.currentUser?.role || 'Barber';
@@ -3639,7 +3635,7 @@ const App: React.FC = () => {
                       />
                     )}
 
-                    {/* Manager/ShopIncharge Panel when idle */}
+                    {/* Manager Panel when idle */}
                     {!isOwner && barber.status === BarberStatus.IDLE && (
                       <ManagerPanel
                         stores={barber.stores}
@@ -3738,7 +3734,7 @@ const App: React.FC = () => {
                           </div>
                         )}
 
-                        {/* Active session view for clocked-in managers/ShopIncharge */}
+                        {/* Active session view for clocked-in managers */}
                         {barber.activeSession && (selectedClient || barber.activeSession.client) && (
                           <ActiveSessionView
                             session={barber.activeSession}

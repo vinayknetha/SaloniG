@@ -46,10 +46,8 @@ export const FirstArrivalStoreOpen: React.FC<FirstArrivalStoreOpenProps> = ({
   const canOpenStore = currentUser.canOpenStore ||
     currentUser.role === 'Owner' ||
     currentUser.role === 'Manager' ||
-    currentUser.role === 'ShopIncharge' ||
     currentUser.roles?.includes('Owner') ||
-    currentUser.roles?.includes('Manager') ||
-    currentUser.roles?.includes('ShopIncharge');
+    currentUser.roles?.includes('Manager');
 
   // Fetch previous day's closing cash for auto carry-forward
   useEffect(() => {

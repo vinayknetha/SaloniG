@@ -71,12 +71,8 @@ export function useRoleBasedFiltering<T extends Record<string, any>>({
            false;
   }, [currentUser]);
 
-  const isShopIncharge = useMemo(() => {
-    if (!currentUser) return false;
-    return currentUser.role === 'ShopIncharge' ||
-           currentUser.roles?.includes('ShopIncharge') ||
-           false;
-  }, [currentUser]);
+  // ShopIncharge is now mapped to Manager on backend — keep for backward compat
+  const isShopIncharge = isManager;
 
   const isManagementRole = isOwner || isManager || isSuperAdmin || isShopIncharge;
   const canViewAll = isSuperAdmin || isOwner;

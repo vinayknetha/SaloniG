@@ -52,7 +52,7 @@ const stores: StoreData[] = [
     legacyId: 'LM-CH01',
     storeCode: 'LM-CH01',
     staff: [
-      { name: 'Shahrukh Khan', designation: 'Hairstylist / Shop Incharge', salary: 22600 },
+      { name: 'Shahrukh Khan', designation: 'Manager', salary: 22600 },
       { name: 'Thalib', designation: 'Hairstylist', salary: 20000 },
     ]
   },
@@ -61,7 +61,7 @@ const stores: StoreData[] = [
     legacyId: 'LM-01',
     storeCode: 'LM-01',
     staff: [
-      { name: 'Haneef', designation: 'Hairstylist / Shop Incharge', salary: 22600 },
+      { name: 'Haneef', designation: 'Manager', salary: 22600 },
       { name: 'Imran', designation: 'Hairstylist', salary: 20600 },
       { name: 'Sachin Saini', designation: 'Hairstylist', salary: 23000 },
     ]
@@ -71,7 +71,7 @@ const stores: StoreData[] = [
     legacyId: 'LM-TW01',
     storeCode: 'LM-TW01',
     staff: [
-      { name: 'Rihan', designation: 'Hairstylist / Shop Incharge', salary: 28600 },
+      { name: 'Rihan', designation: 'Manager', salary: 28600 },
       { name: 'Adil Raza', designation: 'Hairstylist', salary: 22600 },
       { name: 'Nawab Ali', designation: 'Hairstylist', salary: 23000 },
       { name: 'Gaurav Saini', designation: 'Hairstylist', salary: 23000 },
@@ -83,7 +83,7 @@ const stores: StoreData[] = [
     legacyId: 'LM-QN01',
     storeCode: 'LM-QN01',
     staff: [
-      { name: 'Nibah', designation: 'Hairstylist / Shop Incharge', salary: 15000 },
+      { name: 'Nibah', designation: 'Manager', salary: 15000 },
       { name: 'Gausia', designation: 'Hairstylist', salary: 3000 },
       { name: 'Priya', designation: 'Hairstylist', salary: 8000 },
       { name: 'Hasna', designation: 'Hairstylist', salary: 8000 },
