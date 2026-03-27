@@ -21457,6 +21457,122 @@ app.get('/api/product-sales', async (req, res) => {
   }
 });
 
+// Product P&L / Stock summary
+app.get('/api/product-sales/summary', async (req, res) => {
+  try {
+    const { businessId, storeId, month } = req.query;
+    if (!businessId) return res.status(400).json({ error: 'businessId is required' });
+
+    const now = new Date();
+    const monthStr = (month as string) || `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    const [y, m] = monthStr.split('-').map(Number);
+    const monthStart = `${monthStr}-01`;
+    const monthEnd = `${y}-${String(m).padStart(2, '0')}-${String(new Date(y, m, 0).getDate()).padStart(2, '0')}`;
+
+    // Get all active products with inventory
+    let productQuery = `
+      SELECT p.product_id, p.name, p.category, p.brand, p.selling_price, p.cost_price,
+             p.vendor_id, v.name as vendor_name,
+             pi.current_stock, pi.store_id, s.store_name
+      FROM products p
+      LEFT JOIN product_inventory pi ON p.product_id = pi.product_id
+      LEFT JOIN stores s ON pi.store_id = s.store_id
+      LEFT JOIN vendors v ON p.vendor_id = v.vendor_id
+      WHERE p.business_id = $1 AND p.is_deleted = false AND p.is_active = true
+        AND pi.store_id IS NOT NULL
+    `;
+    const productParams: any[] = [businessId];
+    if (storeId) {
+      productParams.push(storeId);
+      productQuery += ` AND pi.store_id = $${productParams.length}`;
+    }
+    productQuery += ' ORDER BY p.category, p.name';
+
+    const products = await pool.query(productQuery, productParams);
+
+    // Get sales for the month
+    let salesQuery = `
+      SELECT psi.product_id, SUM(psi.quantity) as sold, SUM(psi.total_amount) as revenue
+      FROM product_sale_items psi
+      JOIN product_sales ps ON psi.sale_id = ps.sale_id
+      WHERE ps.business_id = $1
+        AND DATE(ps.sale_date AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata') BETWEEN $2::date AND $3::date
+    `;
+    const salesParams: any[] = [businessId, monthStart, monthEnd];
+    if (storeId) {
+      salesParams.push(storeId);
+      salesQuery += ` AND ps.store_id = $${salesParams.length}`;
+    }
+    salesQuery += ' GROUP BY psi.product_id';
+
+    const sales = await pool.query(salesQuery, salesParams);
+    const salesMap: Record<string, { sold: number; revenue: number }> = {};
+    sales.rows.forEach(r => {
+      salesMap[r.product_id] = { sold: parseFloat(r.sold) || 0, revenue: parseFloat(r.revenue) || 0 };
+    });
+
+    // Get purchases (stock_movements) for the month
+    let purchaseQuery = `
+      SELECT sm.product_id, SUM(sm.quantity) as purchased,
+             SUM(COALESCE(sm.total_value, sm.quantity * COALESCE(sm.unit_price, 0))) as purchase_cost
+      FROM stock_movements sm
+      WHERE sm.business_id = $1 AND sm.movement_type = 'purchase'
+        AND sm.created_at::date BETWEEN $2::date AND $3::date
+    `;
+    const purchaseParams: any[] = [businessId, monthStart, monthEnd];
+    if (storeId) {
+      purchaseParams.push(storeId);
+      purchaseQuery += ` AND sm.store_id = $${purchaseParams.length}`;
+    }
+    purchaseQuery += ' GROUP BY sm.product_id';
+
+    const purchases = await pool.query(purchaseQuery, purchaseParams);
+    const purchaseMap: Record<string, { purchased: number; purchaseCost: number }> = {};
+    purchases.rows.forEach(r => {
+      purchaseMap[r.product_id] = { purchased: parseFloat(r.purchased) || 0, purchaseCost: parseFloat(r.purchase_cost) || 0 };
+    });
+
+    // Build summary per product
+    const summary = products.rows.map(p => {
+      const sellingPrice = parseFloat(p.selling_price) || 0;
+      const costPrice = parseFloat(p.cost_price) || 0;
+      const currentStock = parseFloat(p.current_stock) || 0;
+      const sale = salesMap[p.product_id] || { sold: 0, revenue: 0 };
+      const purchase = purchaseMap[p.product_id] || { purchased: 0, purchaseCost: 0 };
+      const costOfSold = sale.sold * costPrice;
+      const profit = sale.revenue - costOfSold;
+      const margin = sale.revenue > 0 ? (profit / sale.revenue * 100) : 0;
+      // Credit: total purchased cost (if purchaseCost is 0, calculate from qty × cost_price)
+      const totalPurchaseCost = purchase.purchaseCost > 0 ? purchase.purchaseCost : purchase.purchased * costPrice;
+
+      return {
+        productId: p.product_id,
+        name: p.name,
+        category: p.category,
+        brand: p.brand,
+        vendorName: p.vendor_name,
+        storeId: p.store_id,
+        storeName: p.store_name,
+        sellingPrice,
+        costPrice,
+        currentStock,
+        purchased: purchase.purchased,
+        totalPurchaseCost,
+        sold: sale.sold,
+        revenue: sale.revenue,
+        costOfSold,
+        profit,
+        margin: Math.round(margin * 10) / 10,
+      };
+    });
+
+    res.json({ success: true, data: summary, month: monthStr });
+  } catch (error) {
+    console.error('Error fetching product sales summary:', error);
+    res.status(500).json({ error: 'Failed to fetch product sales summary' });
+  }
+});
+
 // Get product categories
 app.get('/api/products/categories', async (req, res) => {
   try {

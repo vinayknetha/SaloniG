@@ -28,6 +28,7 @@ import {
   FileEdit,
   Globe,
   PieChart,
+  ShoppingBag,
 } from 'lucide-react';
 import { Employee, Store } from '../types';
 
@@ -145,6 +146,19 @@ export const OwnerPanel: React.FC<OwnerPanelProps> = ({
       borderColor: 'border-violet-500/30',
       hoverBorder: 'hover:border-violet-400/60',
       view: 'productsCatalog',
+    },
+    {
+      id: 'productSales',
+      label: 'Product Sales',
+      description: 'Sales history & analytics',
+      stat: '',
+      icon: ShoppingBag,
+      color: 'from-orange-600 to-orange-700',
+      iconBg: 'bg-orange-500/20',
+      iconColor: 'text-orange-400',
+      borderColor: 'border-orange-500/30',
+      hoverBorder: 'hover:border-orange-400/60',
+      view: 'productSales',
     },
     {
       id: 'tracking',

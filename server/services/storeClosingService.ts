@@ -196,7 +196,8 @@ export class StoreClosingService {
     const crossesMidnight = closeHours < openHours;
 
     // Parse operation_date as a date string (YYYY-MM-DD)
-    const dateStr = operationDate.split('T')[0]; // Handle both "2026-03-18" and "2026-03-18T..." formats
+    const opDateStr = operationDate instanceof Date ? operationDate.toISOString() : String(operationDate);
+    const dateStr = opDateStr.split('T')[0]; // Handle both "2026-03-18" and "2026-03-18T..." formats
     const [year, month, day] = dateStr.split('-').map(Number);
 
     // Target date: same day if not crossing midnight, next day if crossing

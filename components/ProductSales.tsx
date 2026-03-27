@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { formatCurrency } from '../constants';
 import { Employee, Store } from '../types';
-import { ArrowLeft, Search, ShoppingBag, ChevronLeft, ChevronRight, Filter, User, Building2, Package, Loader2 } from 'lucide-react';
+import { ArrowLeft, Search, ShoppingBag, ChevronLeft, ChevronRight, Filter, User, Building2, Package, Loader2, TrendingUp, BarChart3 } from 'lucide-react';
 
 interface ProductSale {
   saleId: string;
@@ -30,8 +30,11 @@ interface ProductSalesProps {
 }
 
 export const ProductSales: React.FC<ProductSalesProps> = ({ currentUser, stores, staff, onBack }) => {
+  const [activeTab, setActiveTab] = useState<'sales' | 'pnl'>('sales');
   const [sales, setSales] = useState<ProductSale[]>([]);
   const [loading, setLoading] = useState(true);
+  const [pnlData, setPnlData] = useState<any[]>([]);
+  const [pnlLoading, setPnlLoading] = useState(false);
   const [filterStore, setFilterStore] = useState<string>('all');
   const [filterEmployee, setFilterEmployee] = useState<string>('all');
   const [filterCategory, setFilterCategory] = useState<string>('all');
@@ -76,6 +79,25 @@ export const ProductSales: React.FC<ProductSalesProps> = ({ currentUser, stores,
     };
     fetchSales();
   }, [selectedMonth, currentUser.businessId, currentUser.storeId, isOwner]);
+
+  // Fetch P&L data
+  useEffect(() => {
+    if (activeTab !== 'pnl') return;
+    const fetchPnl = async () => {
+      setPnlLoading(true);
+      try {
+        const params = new URLSearchParams({ businessId: currentUser.businessId || '', month: selectedMonth });
+        if (filterStore !== 'all') params.set('storeId', filterStore);
+        const res = await fetch(`/api/product-sales/summary?${params}`);
+        if (res.ok) {
+          const result = await res.json();
+          setPnlData(result.data || []);
+        }
+      } catch { setPnlData([]); }
+      setPnlLoading(false);
+    };
+    fetchPnl();
+  }, [activeTab, selectedMonth, filterStore, currentUser.businessId]);
 
   // Get unique categories from items
   const categories = useMemo(() => {
@@ -162,6 +184,19 @@ export const ProductSales: React.FC<ProductSalesProps> = ({ currentUser, stores,
         <ShoppingBag className="w-6 h-6 text-orange-400" />
       </div>
 
+      {/* Sub-tabs */}
+      <div className="flex bg-slate-900 p-1 rounded-xl w-fit">
+        {[
+          { id: 'sales' as const, label: 'Sales', icon: ShoppingBag },
+          { id: 'pnl' as const, label: 'Stock & P&L', icon: BarChart3 },
+        ].map(tab => (
+          <button key={tab.id} onClick={() => setActiveTab(tab.id)}
+            className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-bold transition-all ${activeTab === tab.id ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white hover:bg-slate-700'}`}>
+            <tab.icon className="w-4 h-4" /> {tab.label}
+          </button>
+        ))}
+      </div>
+
       {/* Month picker */}
       <div className="flex flex-wrap items-center gap-3">
         <div className="flex items-center gap-2 bg-slate-800 rounded-xl px-3 py-2">
@@ -171,6 +206,137 @@ export const ProductSales: React.FC<ProductSalesProps> = ({ currentUser, stores,
         </div>
       </div>
 
+      {activeTab === 'pnl' && (
+        <>
+          {pnlLoading ? (
+            <div className="flex items-center justify-center py-12 text-slate-400"><Loader2 className="w-6 h-6 animate-spin mr-2" /> Loading...</div>
+          ) : pnlData.length === 0 ? (
+            <div className="text-center py-12 text-slate-500">
+              <Package className="w-10 h-10 mx-auto mb-3 opacity-30" />
+              <p>No product data found</p>
+            </div>
+          ) : (() => {
+            // Group by category/brand
+            const totalRevenue = pnlData.reduce((s, p) => s + p.revenue, 0);
+            const totalCost = pnlData.reduce((s, p) => s + p.costOfSold, 0);
+            const totalProfit = pnlData.reduce((s, p) => s + p.profit, 0);
+            const totalPurchaseCost = pnlData.reduce((s, p) => s + p.totalPurchaseCost, 0);
+            const totalSold = pnlData.reduce((s, p) => s + p.sold, 0);
+            const totalStock = pnlData.reduce((s, p) => s + p.currentStock, 0);
+
+            // Filter by category/search
+            const filteredPnl = pnlData.filter(p => {
+              if (filterCategory !== 'all' && !p.name.toLowerCase().includes(filterCategory.toLowerCase())) return false;
+              if (searchQuery) {
+                const q = searchQuery.toLowerCase();
+                return p.name.toLowerCase().includes(q) || p.category?.toLowerCase().includes(q) || p.vendorName?.toLowerCase().includes(q);
+              }
+              return true;
+            });
+
+            return (
+              <>
+                {/* P&L Summary */}
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  <div className="bg-slate-800 rounded-xl p-3 text-center">
+                    <p className="text-[10px] font-bold text-slate-500 uppercase">Revenue</p>
+                    <p className="text-lg font-black text-emerald-400">{formatCurrency(totalRevenue)}</p>
+                  </div>
+                  <div className="bg-slate-800 rounded-xl p-3 text-center">
+                    <p className="text-[10px] font-bold text-slate-500 uppercase">Cost of Sold</p>
+                    <p className="text-lg font-black text-red-400">{formatCurrency(totalCost)}</p>
+                  </div>
+                  <div className="bg-slate-800 rounded-xl p-3 text-center">
+                    <p className="text-[10px] font-bold text-slate-500 uppercase">Profit</p>
+                    <p className={`text-lg font-black ${totalProfit >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>{formatCurrency(totalProfit)}</p>
+                  </div>
+                  <div className="bg-slate-800 rounded-xl p-3 text-center">
+                    <p className="text-[10px] font-bold text-slate-500 uppercase">Purchased (Credit)</p>
+                    <p className="text-lg font-black text-amber-400">{formatCurrency(totalPurchaseCost)}</p>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-3 gap-3">
+                  <div className="bg-slate-800 rounded-xl p-3 text-center">
+                    <p className="text-[10px] font-bold text-slate-500 uppercase">Items Sold</p>
+                    <p className="text-lg font-black text-white">{totalSold}</p>
+                  </div>
+                  <div className="bg-slate-800 rounded-xl p-3 text-center">
+                    <p className="text-[10px] font-bold text-slate-500 uppercase">In Stock</p>
+                    <p className="text-lg font-black text-white">{totalStock}</p>
+                  </div>
+                  <div className="bg-slate-800 rounded-xl p-3 text-center">
+                    <p className="text-[10px] font-bold text-slate-500 uppercase">Avg Margin</p>
+                    <p className="text-lg font-black text-white">{totalRevenue > 0 ? Math.round(totalProfit / totalRevenue * 100) : 0}%</p>
+                  </div>
+                </div>
+
+                {/* Product cards */}
+                <div className="space-y-3">
+                  {filteredPnl.filter(p => p.sold > 0 || p.currentStock > 0 || p.purchased > 0).map(p => (
+                    <div key={`${p.productId}-${p.storeId}`} className="bg-slate-800 border border-slate-700 rounded-2xl p-4">
+                      <div className="flex justify-between items-start mb-2">
+                        <div>
+                          <h3 className="text-white font-bold text-sm">{p.name}</h3>
+                          <p className="text-slate-400 text-xs">{p.category}{p.vendorName ? ` · ${p.vendorName}` : ''}{p.storeName ? ` · ${p.storeName}` : ''}</p>
+                        </div>
+                        <div className="text-right">
+                          <p className={`font-black text-base ${p.profit >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>{formatCurrency(p.profit)}</p>
+                          <span className="text-[10px] text-slate-500">profit</span>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-3 gap-2 mb-3">
+                        <div className="bg-slate-900/50 rounded-lg p-2 text-center">
+                          <p className="text-[10px] text-slate-500 uppercase font-bold">Cost</p>
+                          <p className="text-sm font-bold text-white">{formatCurrency(p.costPrice)}</p>
+                        </div>
+                        <div className="bg-slate-900/50 rounded-lg p-2 text-center">
+                          <p className="text-[10px] text-slate-500 uppercase font-bold">Sell</p>
+                          <p className="text-sm font-bold text-white">{formatCurrency(p.sellingPrice)}</p>
+                        </div>
+                        <div className="bg-slate-900/50 rounded-lg p-2 text-center">
+                          <p className="text-[10px] text-slate-500 uppercase font-bold">Margin</p>
+                          <p className="text-sm font-bold text-emerald-400">{p.margin}%</p>
+                        </div>
+                      </div>
+
+                      <div className="space-y-1 text-sm">
+                        {p.purchased > 0 && (
+                          <div className="flex justify-between text-slate-300">
+                            <span>Purchased (credit)</span>
+                            <span>{p.purchased} × {formatCurrency(p.costPrice)} = <span className="font-bold text-amber-400">{formatCurrency(p.totalPurchaseCost)}</span></span>
+                          </div>
+                        )}
+                        <div className="flex justify-between text-slate-300">
+                          <span>Sold</span>
+                          <span>{p.sold} × {formatCurrency(p.sellingPrice)} = <span className="font-bold text-emerald-400">{formatCurrency(p.revenue)}</span></span>
+                        </div>
+                        <div className="flex justify-between text-slate-300">
+                          <span>Cost of sold</span>
+                          <span>{p.sold} × {formatCurrency(p.costPrice)} = <span className="font-bold text-red-400">{formatCurrency(p.costOfSold)}</span></span>
+                        </div>
+                        <div className="flex justify-between text-white border-t border-slate-700 pt-1 mt-1">
+                          <span className="font-bold">Remaining stock</span>
+                          <span className="font-black">{p.currentStock} units</span>
+                        </div>
+                        {p.currentStock > 0 && (
+                          <div className="flex justify-between text-slate-400 text-xs">
+                            <span>Stock value (at cost)</span>
+                            <span>{formatCurrency(p.currentStock * p.costPrice)}</span>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </>
+            );
+          })()}
+        </>
+      )}
+
+      {activeTab === 'sales' && (<>
       {/* Summary cards */}
       <div className="grid grid-cols-3 gap-3">
         <div className="bg-slate-800 rounded-xl p-3 text-center">
@@ -201,11 +367,11 @@ export const ProductSales: React.FC<ProductSalesProps> = ({ currentUser, stores,
           />
         </div>
         {/* Store filter */}
-        {isOwner && saleStores.length > 1 && (
+        {isOwner && (
           <select value={filterStore} onChange={e => setFilterStore(e.target.value)}
             className="bg-slate-800 text-white border border-slate-700 rounded-xl px-3 py-2 text-sm font-bold">
             <option value="all">All Stores</option>
-            {saleStores.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+            {stores.filter(s => s.isActive).map(s => <option key={s.storeId || s.id} value={s.storeId || s.id}>{s.name}</option>)}
           </select>
         )}
         {/* Employee filter */}
@@ -280,6 +446,7 @@ export const ProductSales: React.FC<ProductSalesProps> = ({ currentUser, stores,
           ))}
         </div>
       )}
+      </>)}
     </div>
   );
 };
