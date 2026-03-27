@@ -196,7 +196,7 @@ export class StoreClosingService {
     const crossesMidnight = closeHours < openHours;
 
     // Parse operation_date as a date string (YYYY-MM-DD)
-    const opDateStr = operationDate instanceof Date ? operationDate.toISOString() : String(operationDate);
+    const opDateStr = String(operationDate);
     const dateStr = opDateStr.split('T')[0]; // Handle both "2026-03-18" and "2026-03-18T..." formats
     const [year, month, day] = dateStr.split('-').map(Number);
 
