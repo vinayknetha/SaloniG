@@ -2187,9 +2187,10 @@ const App: React.FC = () => {
           (response as any)._confirmedData = savedSession;
         }
       } else if (!response.ok) {
-        const errText = await response.text().catch(() => 'Unknown error');
+        const errData = await response.json().catch(() => null);
+        const errText = errData?.error || 'Failed to save session. Please check your connection and try again.';
         console.error('Failed to save session to database:', errText);
-        alert('Failed to save session. Please check your connection and try again. Your session data is preserved.');
+        toast.error('Session Failed', errText);
         return;
       }
 
@@ -2562,7 +2563,7 @@ const App: React.FC = () => {
           if (error.error === 'Self-approval not allowed') {
             toast.error('Cannot Self-Approve', error.message);
           } else {
-            toast.error('Error', error.message || 'Failed to process request');
+            toast.error('Error', error.error || error.message || 'Failed to process request');
           }
         }
       } catch (error) {

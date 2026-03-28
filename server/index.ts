@@ -947,6 +947,33 @@ const validateBusinessId = async (businessId: string, res: express.Response): Pr
 
 // ============================================================================
 // HELPER: Resolve staff member's current assigned store
+// ============================================================================
+// Store closure check — returns true if the store is closed for the given business date
+// Used to block financial operations after store closure
+// ============================================================================
+async function isStoreClosed(storeId: string): Promise<{ closed: boolean; operationDate?: string }> {
+  try {
+    // Get the most recent operation for this store
+    const result = await pool.query(`
+      SELECT operation_date, status, closed_at
+      FROM store_daily_operations
+      WHERE store_id = $1
+      ORDER BY operation_date DESC
+      LIMIT 1
+    `, [storeId]);
+    if (result.rows.length === 0) return { closed: false };
+    const row = result.rows[0];
+    if (row.status === 'closed' && row.closed_at) {
+      return { closed: true, operationDate: row.operation_date };
+    }
+    return { closed: false };
+  } catch {
+    return { closed: false }; // Fail open to avoid blocking on DB errors
+  }
+}
+
+const STORE_CLOSED_MSG = 'Store is closed for the day. Reverse store closure to perform this action.';
+
 // After a store transfer, the frontend may still send the old storeId.
 // This helper returns the staff's active primary assignment store if one exists.
 // ============================================================================
@@ -7321,6 +7348,12 @@ app.post('/api/service-history', async (req, res) => {
       return res.status(400).json({ error: 'businessId is required' });
     }
 
+    // Block if store is closed
+    if (requestedStoreId) {
+      const { closed } = await isStoreClosed(requestedStoreId);
+      if (closed) return res.status(403).json({ error: STORE_CLOSED_MSG });
+    }
+
     // Override storeId with the employee's current assigned store (handles post-transfer stale storeId)
     let storeId = requestedStoreId;
     if (employeeId) {
@@ -9926,6 +9959,12 @@ app.post('/api/cash-requests', async (req, res) => {
       return res.status(400).json({ error: 'businessId is required' });
     }
 
+    // Block if store is closed
+    if (requestedStoreId) {
+      const { closed } = await isStoreClosed(requestedStoreId);
+      if (closed) return res.status(403).json({ error: STORE_CLOSED_MSG });
+    }
+
     // Resolve to staff's current assigned store (handles post-transfer stale storeId)
     const storeId = requesterId ? await resolveStaffStore(requesterId, requestedStoreId) : requestedStoreId;
 
@@ -9990,14 +10029,20 @@ app.put('/api/cash-requests/:id', async (req, res) => {
     const { status, processedBy, processorId } = req.body;
     const processedAt = Date.now();
 
-    // Get the request to check for self-approval
+    // Get the request to check for self-approval and store closure
     const requestCheck = await pool.query(
-      'SELECT requester_id as "requesterId", requester_name as "requesterName" FROM cash_requests WHERE id = $1',
+      'SELECT requester_id as "requesterId", requester_name as "requesterName", store_id as "storeId" FROM cash_requests WHERE id = $1',
       [id]
     );
 
     if (requestCheck.rows.length === 0) {
       return res.status(404).json({ error: 'Cash request not found' });
+    }
+
+    // Block if store is closed (only for approval, not rejection)
+    if (status === 'APPROVED' && requestCheck.rows[0].storeId) {
+      const { closed } = await isStoreClosed(requestCheck.rows[0].storeId);
+      if (closed) return res.status(403).json({ error: STORE_CLOSED_MSG });
     }
 
     const request = requestCheck.rows[0];
@@ -10397,6 +10442,12 @@ app.post('/api/cash-ops', async (req, res) => {
 
     if (!businessId) {
       return res.status(400).json({ error: 'businessId is required' });
+    }
+
+    // Block if store is closed
+    if (requestedStoreId) {
+      const { closed } = await isStoreClosed(requestedStoreId);
+      if (closed) return res.status(403).json({ error: STORE_CLOSED_MSG });
     }
 
     // Resolve to staff's current assigned store (handles post-transfer stale storeId)
@@ -21346,6 +21397,10 @@ app.post('/api/product-sales', async (req, res) => {
     if (!businessId || !storeId || !items || items.length === 0) {
       return res.status(400).json({ error: 'businessId, storeId, and items are required' });
     }
+
+    // Block if store is closed
+    const { closed } = await isStoreClosed(storeId);
+    if (closed) return res.status(403).json({ error: STORE_CLOSED_MSG });
 
     // Calculate totals
     let subtotal = 0;
