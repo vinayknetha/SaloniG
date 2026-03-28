@@ -11788,6 +11788,7 @@ app.get('/api/stores/:storeId/staff-salary-summary', async (req, res) => {
         s.pay_type,
         COALESCE(s.base_salary, 0) AS base_salary,
         COALESCE(s.daily_rate, 0) AS daily_rate,
+        s.hire_date,
         COALESCE(s.commission_percentage, 0) AS commission_percentage,
         s.commission_enabled,
         s.commission_target,
@@ -11820,6 +11821,46 @@ app.get('/api/stores/:storeId/staff-salary-summary', async (req, res) => {
         AND s.is_deleted = false
       ORDER BY COALESCE(u.display_name, s.full_name)
     `, [storeId, businessId, monthStart, monthEnd]);
+
+    // Fetch salary settings
+    const settingsResult = await pool.query(
+      'SELECT allowed_leaves_per_month, leave_calculation_basis, salary_pay_day FROM salary_settings WHERE business_id = $1',
+      [businessId]
+    );
+    const salarySettings = {
+      allowedLeaves: settingsResult.rows[0]?.allowed_leaves_per_month ?? 1,
+      calculationBasis: settingsResult.rows[0]?.leave_calculation_basis ?? 30,
+      payDay: settingsResult.rows[0]?.salary_pay_day ?? 8,
+    };
+
+    // Fetch attendance: days with clock-in records per staff
+    const clockResult = await pool.query(`
+      SELECT ecr.staff_id, COUNT(DISTINCT DATE(ecr.clock_date AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')) as days_present
+      FROM employee_clock_records ecr
+      JOIN staff_store_assignments ssa ON ecr.staff_id = ssa.staff_id AND ssa.store_id = $1 AND ssa.status = 'active'
+      WHERE ecr.is_deleted = false
+        AND DATE(ecr.clock_date AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata') BETWEEN $2::date AND $3::date
+      GROUP BY ecr.staff_id
+    `, [storeId, monthStart, monthEnd]);
+    const clockDays: Record<string, number> = {};
+    clockResult.rows.forEach(r => { clockDays[r.staff_id] = parseInt(r.days_present) || 0; });
+
+    // Fallback: days with service sessions per staff (for those who forgot to clock in)
+    const sessionDaysResult = await pool.query(`
+      SELECT sh.employee_id as staff_id, COUNT(DISTINCT DATE(sh.business_date AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')) as days_active
+      FROM service_history sh
+      WHERE sh.store_id = $1 AND sh.is_deleted = false AND sh.status = 'completed'
+        AND DATE(sh.business_date AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata') BETWEEN $2::date AND $3::date
+      GROUP BY sh.employee_id
+    `, [storeId, monthStart, monthEnd]);
+    const sessionDays: Record<string, number> = {};
+    sessionDaysResult.rows.forEach(r => { sessionDays[r.staff_id] = parseInt(r.days_active) || 0; });
+
+    // Calculate total days in period (up to today for current month)
+    const today = new Date();
+    const monthEndDate = new Date(y, m, 0); // last day of month
+    const effectiveEndDate = today < monthEndDate ? today : monthEndDate;
+    const totalDaysInMonth = new Date(y, m, 0).getDate();
 
     // Fetch monthly advances per staff (approved cash requests in the month)
     const advancesResult = await pool.query(`
@@ -11871,12 +11912,38 @@ app.get('/api/stores/:storeId/staff-salary-summary', async (req, res) => {
       }
       const monthlyAdvances = advancesByStaff[r.staff_id] || [];
       const monthlyAdvanceTotal = monthlyAdvances.reduce((sum, a) => sum + a.amount, 0);
-      const gross = baseSalary + commissionTotal;
+
+      // Attendance & leave calculation
+      const daysFromClock = clockDays[r.staff_id] || 0;
+      const daysFromSessions = sessionDays[r.staff_id] || 0;
+      const daysPresent = Math.max(daysFromClock, daysFromSessions); // Use higher of the two
+
+      // Pro-rata for mid-month joins
+      const hireDate = r.hire_date ? new Date(r.hire_date) : null;
+      const monthStartDate = new Date(y, m - 1, 1);
+      const joinedMidMonth = hireDate && hireDate > monthStartDate && hireDate <= effectiveEndDate;
+      const effectiveStartDate = joinedMidMonth ? hireDate : monthStartDate;
+      const eligibleDays = Math.max(0, Math.floor((effectiveEndDate.getTime() - effectiveStartDate!.getTime()) / (1000 * 60 * 60 * 24)) + 1);
+
+      const absentDays = Math.max(0, eligibleDays - daysPresent);
+      const deductibleLeaves = Math.max(0, absentDays - salarySettings.allowedLeaves);
+      const perDayRate = Math.round(baseSalary / salarySettings.calculationBasis);
+      const leaveDeduction = deductibleLeaves * perDayRate;
+
+      // Pro-rata salary for mid-month joins
+      const proRataDays = joinedMidMonth ? eligibleDays : null;
+      const proRataSalary = joinedMidMonth ? Math.round(baseSalary / salarySettings.calculationBasis * eligibleDays) : baseSalary;
+      const effectiveBaseSalary = joinedMidMonth ? proRataSalary : baseSalary;
+
+      const gross = effectiveBaseSalary + commissionTotal;
+      const netPayout = gross - monthlyAdvanceTotal - leaveDeduction;
+
       return {
         staffId: r.staff_id,
         name: r.name,
         payType: r.pay_type,
         baseSalary,
+        effectiveBaseSalary,
         dailyRate: parseFloat(r.daily_rate) || 0,
         commissionEnabled,
         commissionMode,
@@ -11889,9 +11956,24 @@ app.get('/api/stores/:storeId/staff-salary-summary', async (req, res) => {
         advanceBalance: parseFloat(r.advance_balance) || 0,
         monthlyAdvances,
         monthlyAdvanceTotal,
+        // Attendance
+        daysPresent,
+        eligibleDays,
+        absentDays,
+        allowedLeaves: salarySettings.allowedLeaves,
+        deductibleLeaves,
+        perDayRate,
+        leaveDeduction,
+        // Pro-rata
+        joinedMidMonth: !!joinedMidMonth,
+        proRataDays,
+        hireDate: r.hire_date || null,
+        // Totals
         gross,
         totalPayout: gross,
-        netPayout: gross - monthlyAdvanceTotal,
+        netPayout,
+        // Settings
+        salarySettings,
       };
     });
 
@@ -21670,6 +21752,43 @@ app.get('/api/product-sales/summary', async (req, res) => {
   } catch (error) {
     console.error('Error fetching product sales summary:', error);
     res.status(500).json({ error: 'Failed to fetch product sales summary' });
+  }
+});
+
+// ==================== SALARY SETTINGS ENDPOINTS ====================
+
+app.get('/api/salary-settings', async (req, res) => {
+  try {
+    const { businessId } = req.query;
+    if (!businessId) return sendBadRequest(res, 'businessId is required');
+    const result = await pool.query('SELECT * FROM salary_settings WHERE business_id = $1', [businessId]);
+    if (result.rows.length === 0) {
+      return sendSuccess(res, { allowedLeavesPerMonth: 1, leaveCalculationBasis: 30, salaryPayDay: 8 });
+    }
+    const r = result.rows[0];
+    sendSuccess(res, {
+      allowedLeavesPerMonth: r.allowed_leaves_per_month,
+      leaveCalculationBasis: r.leave_calculation_basis,
+      salaryPayDay: r.salary_pay_day,
+    });
+  } catch (error) {
+    sendInternalError(res, 'Failed to fetch salary settings');
+  }
+});
+
+app.put('/api/salary-settings', async (req, res) => {
+  try {
+    const { businessId, allowedLeavesPerMonth, leaveCalculationBasis, salaryPayDay } = req.body;
+    if (!businessId) return sendBadRequest(res, 'businessId is required');
+    await pool.query(`
+      INSERT INTO salary_settings (business_id, allowed_leaves_per_month, leave_calculation_basis, salary_pay_day)
+      VALUES ($1, $2, $3, $4)
+      ON CONFLICT (business_id) DO UPDATE SET
+        allowed_leaves_per_month = $2, leave_calculation_basis = $3, salary_pay_day = $4, updated_at = NOW()
+    `, [businessId, allowedLeavesPerMonth ?? 1, leaveCalculationBasis ?? 30, salaryPayDay ?? 8]);
+    sendSuccess(res, { message: 'Salary settings updated' });
+  } catch (error) {
+    sendInternalError(res, 'Failed to update salary settings');
   }
 });
 

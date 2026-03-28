@@ -113,6 +113,9 @@ export const CashManagement: React.FC<CashManagementProps> = ({
   const [salarySearch, setSalarySearch] = useState('');
   const [salaryExpandedCards, setSalaryExpandedCards] = useState<Set<string>>(new Set());
   const [salaryMillerStoreId, setSalaryMillerStoreId] = useState<string | null>(null);
+  const [showSalarySettings, setShowSalarySettings] = useState(false);
+  const [salarySettingsData, setSalarySettingsData] = useState({ allowedLeavesPerMonth: 1, leaveCalculationBasis: 30, salaryPayDay: 8 });
+  const [salarySettingsForm, setSalarySettingsForm] = useState({ allowedLeaves: '1', basis: '30', payDay: '8' });
 
   // Expense tab view state
   const [expenseViewMode, setExpenseViewMode] = useState<'grid' | 'hierarchy'>('grid');
@@ -310,6 +313,17 @@ export const CashManagement: React.FC<CashManagementProps> = ({
     };
     fetchSalary();
   }, [advanceSubTab, salaryMonth, salaryStoreId, currentUser.businessId, currentUser.storeId, stores]);
+
+  // Fetch salary settings
+  useEffect(() => {
+    if (!currentUser.businessId) return;
+    fetch(`/api/salary-settings?businessId=${currentUser.businessId}`)
+      .then(r => r.json()).then(j => {
+        const d = j.data || j;
+        setSalarySettingsData(d);
+        setSalarySettingsForm({ allowedLeaves: String(d.allowedLeavesPerMonth ?? 1), basis: String(d.leaveCalculationBasis ?? 30), payDay: String(d.salaryPayDay ?? 8) });
+      }).catch(() => {});
+  }, [currentUser.businessId]);
 
   // Fetch sessions from database
   useEffect(() => {
@@ -1764,6 +1778,38 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                          <span>₹0</span>
                        </div>
                      )}
+                     {/* Attendance & Leave */}
+                     {staff.eligibleDays > 0 && (
+                       <div className="border-t border-slate-700 pt-1.5 mt-1 space-y-1">
+                         <div className="flex justify-between text-slate-400 text-xs">
+                           <span>Attendance: {staff.daysPresent}/{staff.eligibleDays} days{staff.joinedMidMonth ? ' (pro-rata)' : ''}</span>
+                           <span>{staff.absentDays > 0 ? `${staff.absentDays} absent` : 'Perfect'}</span>
+                         </div>
+                         {/* Attendance bar */}
+                         <div className="w-full h-1.5 bg-slate-700 rounded-full overflow-hidden">
+                           <div className={`h-full rounded-full ${staff.daysPresent >= staff.eligibleDays ? 'bg-emerald-500' : staff.absentDays > staff.allowedLeaves ? 'bg-red-500' : 'bg-amber-500'}`}
+                             style={{ width: `${Math.min(100, (staff.daysPresent / staff.eligibleDays) * 100)}%` }} />
+                         </div>
+                         {staff.absentDays > 0 && staff.absentDays <= staff.allowedLeaves && (
+                           <div className="flex justify-between text-amber-400 text-xs">
+                             <span>{staff.absentDays} leave(s) — within allowed ({staff.allowedLeaves})</span>
+                             <span>No deduction</span>
+                           </div>
+                         )}
+                         {staff.deductibleLeaves > 0 && (
+                           <div className="flex justify-between text-red-400">
+                             <span>- Leave deduction ({staff.deductibleLeaves} day{staff.deductibleLeaves > 1 ? 's' : ''} × {formatCurrency(staff.perDayRate)}/day)</span>
+                             <span className="font-bold">-{formatCurrency(staff.leaveDeduction)}</span>
+                           </div>
+                         )}
+                         {staff.joinedMidMonth && (
+                           <div className="flex justify-between text-cyan-400 text-xs">
+                             <span>Pro-rata: joined {new Date(staff.hireDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })} ({staff.proRataDays} days)</span>
+                             <span>Base: {formatCurrency(staff.effectiveBaseSalary)}</span>
+                           </div>
+                         )}
+                       </div>
+                     )}
                      <div className="flex justify-between text-emerald-400 border-t border-slate-700 pt-1.5 mt-1">
                        <span className="font-bold text-base">Net Payout</span>
                        <span className="font-black text-base">{formatCurrency(staff.netPayout)}</span>
@@ -1806,7 +1852,57 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                      ))}
                    </select>
                  )}
+                 {isOwnerRole && (
+                   <button onClick={() => setShowSalarySettings(!showSalarySettings)}
+                     className={`p-2 rounded-xl transition-all ${showSalarySettings ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-400 hover:text-white'}`}>
+                     <Lock className="w-4 h-4" />
+                   </button>
+                 )}
                </div>
+
+               {/* Salary Settings Panel */}
+               {showSalarySettings && isOwnerRole && (
+                 <div className="bg-slate-800 border border-slate-700 rounded-xl p-4 mb-4 space-y-3">
+                   <h3 className="text-sm font-bold text-white">Salary Settings</h3>
+                   <div className="grid grid-cols-3 gap-3">
+                     <div>
+                       <label className="text-xs text-slate-400 block mb-1">Allowed Leaves/Month</label>
+                       <input type="number" min="0" value={salarySettingsForm.allowedLeaves}
+                         onChange={e => setSalarySettingsForm(p => ({...p, allowedLeaves: e.target.value}))}
+                         className="w-full bg-slate-900 border border-slate-700 rounded-lg py-2 px-3 text-white text-sm" />
+                     </div>
+                     <div>
+                       <label className="text-xs text-slate-400 block mb-1">Calculation Basis (days)</label>
+                       <input type="number" min="1" value={salarySettingsForm.basis}
+                         onChange={e => setSalarySettingsForm(p => ({...p, basis: e.target.value}))}
+                         className="w-full bg-slate-900 border border-slate-700 rounded-lg py-2 px-3 text-white text-sm" />
+                     </div>
+                     <div>
+                       <label className="text-xs text-slate-400 block mb-1">Pay Day (of month)</label>
+                       <input type="number" min="1" max="28" value={salarySettingsForm.payDay}
+                         onChange={e => setSalarySettingsForm(p => ({...p, payDay: e.target.value}))}
+                         className="w-full bg-slate-900 border border-slate-700 rounded-lg py-2 px-3 text-white text-sm" />
+                     </div>
+                   </div>
+                   <button onClick={async () => {
+                     try {
+                       const res = await fetch('/api/salary-settings', {
+                         method: 'PUT', headers: { 'Content-Type': 'application/json' },
+                         body: JSON.stringify({
+                           businessId: currentUser.businessId,
+                           allowedLeavesPerMonth: parseInt(salarySettingsForm.allowedLeaves) || 1,
+                           leaveCalculationBasis: parseInt(salarySettingsForm.basis) || 30,
+                           salaryPayDay: parseInt(salarySettingsForm.payDay) || 8,
+                         })
+                       });
+                       if (res.ok) { toast.success('Saved', 'Salary settings updated'); setShowSalarySettings(false); }
+                     } catch { toast.error('Error', 'Failed to save'); }
+                   }} className="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-sm font-bold">
+                     Save Settings
+                   </button>
+                   <p className="text-xs text-slate-500">Pay day: {salarySettingsForm.payDay}th of next month • Per-day rate: Base Salary ÷ {salarySettingsForm.basis}</p>
+                 </div>
+               )}
 
                {/* Search */}
                <div className="relative mb-4">
