@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { formatCurrency } from '../constants';
 import { Employee, Store } from '../types';
-import { ArrowLeft, Search, CreditCard, Check, AlertTriangle, Building2, User, Phone, Loader2, Settings, ChevronDown, ChevronUp } from 'lucide-react';
+import { ArrowLeft, Search, CreditCard, Check, AlertTriangle, Building2, User, Phone, Loader2, Settings, ChevronDown, ChevronUp, Receipt } from 'lucide-react';
 import { useToast } from '../src/contexts';
+import { ReceiptModal } from './ReceiptModal';
 
 interface CreditEntry {
   sessionId: string;
@@ -45,6 +46,7 @@ export const CreditReport: React.FC<CreditReportProps> = ({ currentUser, stores,
   const [showSettings, setShowSettings] = useState(false);
   const [limitInput, setLimitInput] = useState('');
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [receiptEntry, setReceiptEntry] = useState<CreditEntry | null>(null);
 
   const fetchCredits = async () => {
     setLoading(true);
@@ -87,6 +89,7 @@ export const CreditReport: React.FC<CreditReportProps> = ({ currentUser, stores,
   const outstandingCount = filtered.filter(e => !e.isSettled).length;
 
   const handleSettle = async (sessionId: string) => {
+    const entry = entries.find(e => e.sessionId === sessionId);
     try {
       const res = await fetch('/api/credit-report/settle', {
         method: 'POST',
@@ -99,12 +102,16 @@ export const CreditReport: React.FC<CreditReportProps> = ({ currentUser, stores,
         })
       });
       if (res.ok) {
-        toast.success('Credit Settled', 'Payment recorded and added to today\'s Galla');
+        const msg = settleMethod === 'CASH'
+          ? 'Payment collected and added to Galla'
+          : `Payment collected via ${settleMethod}`;
+        toast.success('Payment Collected', msg);
         setSettlingId(null);
+        if (entry) setReceiptEntry(entry);
         fetchCredits();
       } else {
         const err = await res.json();
-        toast.error('Failed', err.error || 'Could not settle credit');
+        toast.error('Failed', err.error || 'Could not collect payment');
       }
     } catch {
       toast.error('Error', 'Network error');
@@ -258,9 +265,13 @@ export const CreditReport: React.FC<CreditReportProps> = ({ currentUser, stores,
                     </div>
 
                     {entry.isSettled ? (
-                      <div className="bg-emerald-500/10 border border-emerald-500/20 rounded-xl p-3 text-xs space-y-1">
+                      <div className="bg-emerald-500/10 border border-emerald-500/20 rounded-xl p-3 text-xs space-y-2">
                         <p className="text-emerald-400 font-bold">Settled on {entry.settledAt ? new Date(entry.settledAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '—'}</p>
                         <p className="text-slate-400">Method: {entry.settlementMethod} · By: {entry.settledByName}</p>
+                        <button onClick={() => setReceiptEntry(entry)}
+                          className="flex items-center gap-1 text-indigo-400 hover:text-indigo-300 font-bold">
+                          <Receipt className="w-3 h-3" /> Generate Receipt
+                        </button>
                       </div>
                     ) : (
                       <>
@@ -287,7 +298,7 @@ export const CreditReport: React.FC<CreditReportProps> = ({ currentUser, stores,
                         ) : (
                           <button onClick={() => { setSettlingId(entry.sessionId); setSettleMethod('CASH'); }}
                             className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-sm font-bold flex items-center justify-center gap-2">
-                            <Check className="w-4 h-4" /> Mark as Settled
+                            <Check className="w-4 h-4" /> Collect Payment
                           </button>
                         )}
                       </>
@@ -298,6 +309,31 @@ export const CreditReport: React.FC<CreditReportProps> = ({ currentUser, stores,
             );
           })}
         </div>
+      )}
+      {/* Receipt Modal */}
+      {receiptEntry && (
+        <ReceiptModal
+          appointment={{
+            id: receiptEntry.sessionId,
+            client: { name: receiptEntry.clientName || 'Guest', phone: receiptEntry.clientPhone || '' },
+            services: receiptEntry.services ? receiptEntry.services.split(', ').map(name => ({ name, price: 0 })) : [],
+            totalAmount: receiptEntry.creditAmount,
+            tipAmount: 0,
+            paymentMethod: (receiptEntry.settlementMethod || receiptEntry.paymentMethod || 'CASH') as any,
+            splitPayments: { [receiptEntry.settlementMethod || 'CASH']: receiptEntry.creditAmount } as any,
+            startTime: new Date(receiptEntry.businessDate).getTime(),
+            endTime: receiptEntry.settledAt ? new Date(receiptEntry.settledAt).getTime() : Date.now(),
+            status: 'completed',
+            employeeId: receiptEntry.employeeId,
+            employeeName: receiptEntry.employeeName,
+            notes: `Credit Settlement — Original date: ${new Date(receiptEntry.businessDate).toLocaleDateString('en-IN')}`,
+          } as any}
+          store={stores.find(s => (s.storeId || s.id) === receiptEntry.storeId) || null}
+          onClose={() => setReceiptEntry(null)}
+          staff={{ [receiptEntry.employeeId]: receiptEntry.employeeName }}
+          businessName=""
+          businessId={currentUser.businessId}
+        />
       )}
     </div>
   );

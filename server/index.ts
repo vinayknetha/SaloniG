@@ -21783,14 +21783,20 @@ app.post('/api/credit-report/settle', async (req, res) => {
       `, [sessionId, businessId, resolvedStoreId, sess.client_name, sess.client_phone,
           creditAmount, settlementMethod || 'CASH', settledBy || null, bizDate.today, notes || null]);
 
-      // Record as cash-in to Galla (so it shows in today's drawer)
+      // Record as cash-in to Galla (only for CASH — UPI/CARD/ONLINE don't go to drawer)
       if (settlementMethod === 'CASH' || !settlementMethod) {
+        // Validate recorded_by exists in staff table
+        let validSettledBy = settledBy || null;
+        if (validSettledBy) {
+          const staffCheck = await client.query('SELECT staff_id FROM staff WHERE staff_id = $1', [validSettledBy]);
+          if (staffCheck.rows.length === 0) validSettledBy = null;
+        }
         await client.query(`
           INSERT INTO cash_ops (store_id, type, operation_type, category, amount, description, recorded_by, date)
           VALUES ($1, 'IN', 'IN', 'Credit Settlement', $2, $3, $4, $5)
         `, [resolvedStoreId, creditAmount,
             `Credit settled: ${sess.client_name || 'Customer'} (${new Date(sess.created_at).toLocaleDateString('en-IN')})`,
-            settledBy || null, bizDate.today]);
+            validSettledBy, bizDate.today]);
       }
 
       await client.query('COMMIT');
