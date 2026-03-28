@@ -10448,13 +10448,20 @@ app.post('/api/cash-ops', async (req, res) => {
       dateForDb = new Date().toISOString().split('T')[0];
     }
 
+    // Validate recorded_by exists in staff table (owner may not have a staff record)
+    let validRecordedBy = recordedBy || null;
+    if (validRecordedBy) {
+      const staffCheck = await pool.query('SELECT staff_id FROM staff WHERE staff_id = $1', [validRecordedBy]);
+      if (staffCheck.rows.length === 0) validRecordedBy = null;
+    }
+
     // Let the database auto-generate the id (SERIAL)
     // operation_type is NOT NULL, so set it same as type
     const result = await pool.query(
       `INSERT INTO cash_ops (store_id, type, operation_type, category, amount, description, recorded_by, date, category_id, sub_category_id, product_id, vendor_id, quantity)
        VALUES ($1, $2, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
        RETURNING id`,
-      [storeId, type, resolvedCategory, amount, description, recordedBy, dateForDb, categoryId || null, subCategoryId || null, productId || null, vendorId || null, quantity || null]
+      [storeId, type, resolvedCategory, amount, description, validRecordedBy, dateForDb, categoryId || null, subCategoryId || null, productId || null, vendorId || null, quantity || null]
     );
 
     const id = result.rows[0].id;
