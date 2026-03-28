@@ -33,7 +33,7 @@ interface SummaryData {
   walkInCount: number;
   bookingCount: number;
   phoneBookingCount: number;
-  servicesBreakdown: { name: string; count: number; revenue: number }[];
+  servicesBreakdown: { serviceName?: string; name?: string; count: number; revenue: number }[];
   sessionsList: {
     time: string;
     clientName: string;
@@ -45,7 +45,7 @@ interface SummaryData {
   }[];
 }
 
-const formatINR = (n: number) => `₹${n.toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
+const formatINR = (n: number) => `₹${(n ?? 0).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
 
 const formatDate = (d: Date) => {
   const yyyy = d.getFullYear();
@@ -269,9 +269,9 @@ export const StaffDailySummary: React.FC<StaffDailySummaryProps> = ({
                   <span className="text-center">Qty</span>
                   <span className="text-right">Revenue</span>
                 </div>
-                {data.servicesBreakdown.map((svc) => (
-                  <div key={svc.name} className="grid grid-cols-[1fr_50px_80px] gap-2 items-center px-1 py-1.5 rounded-lg hover:bg-slate-800/50">
-                    <span className="text-sm text-white truncate">{svc.name}</span>
+                {data.servicesBreakdown.map((svc, idx) => (
+                  <div key={svc.serviceName || svc.name || idx} className="grid grid-cols-[1fr_50px_80px] gap-2 items-center px-1 py-1.5 rounded-lg hover:bg-slate-800/50">
+                    <span className="text-sm text-white truncate">{svc.serviceName || svc.name}</span>
                     <span className="text-sm text-slate-400 text-center font-semibold">{svc.count}</span>
                     <span className="text-sm text-slate-300 text-right font-semibold">{formatINR(svc.revenue)}</span>
                   </div>

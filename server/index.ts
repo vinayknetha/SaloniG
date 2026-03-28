@@ -7741,7 +7741,15 @@ app.get('/api/reports/staff-daily-summary', async (req, res) => {
       bookingCount: row.booking_count || 0,
       phoneBookingCount: row.phone_booking_count || 0,
       servicesBreakdown: row.services_breakdown || [],
-      sessionsList: row.sessions_list || [],
+      sessionsList: (row.sessions_list || []).map((s: any) => ({
+        time: s.endTime ? new Date(s.endTime).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' }) : '',
+        clientName: s.clientName || 'Walk-in',
+        services: Array.isArray(s.services) ? s.services.map((svc: any) => svc.name || svc.serviceName || '').filter(Boolean).join(', ') : '',
+        amount: parseFloat(s.totalAmount) || 0,
+        tip: parseFloat(s.tipAmount) || 0,
+        paymentMethod: s.paymentMethod || 'CASH',
+        sessionType: s.sessionType || 'walk_in',
+      })),
     });
   } catch (error) {
     console.error('Error fetching staff daily summary:', error);
