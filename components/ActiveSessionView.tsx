@@ -92,6 +92,13 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
   // Bill Posting Confirmation State
   const [showBillPostConfirm, setShowBillPostConfirm] = useState(false);
 
+  // Credit validation state
+  const [showCreditPrompt, setShowCreditPrompt] = useState(false);
+  const [creditClientName, setCreditClientName] = useState('');
+  const [creditClientPhone, setCreditClientPhone] = useState('');
+  const [creditLimitExceeded, setCreditLimitExceeded] = useState(false);
+  const [creditOutstanding, setCreditOutstanding] = useState(0);
+
   // Billing / Tax settings
   const [billingSettings, setBillingSettings] = useState<{ gstEnabled: boolean; gstRate: number; gstin: string; taxLabel: string }>({ gstEnabled: false, gstRate: 18, gstin: '', taxLabel: 'GST' });
   const [gstSkipped, setGstSkipped] = useState(false);
@@ -689,7 +696,72 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
   };
 
   // Show confirmation dialog before posting bill
-  const handleCompleteClick = () => {
+  const handleCompleteClick = async () => {
+    const creditAmt = payments[PaymentMethod.CREDIT] || 0;
+    if (creditAmt > 0) {
+      // Check if client has name + valid 10-digit phone
+      const existingName = client.name && !client.name.startsWith('Guest_') && !client.name.startsWith('Walk-in') ? client.name : '';
+      const existingPhone = client.phone?.replace(/\D/g, '') || '';
+      const hasValidPhone = /^\d{10}$/.test(existingPhone);
+      const hasName = !!existingName;
+
+      if (hasName && hasValidPhone) {
+        // Auto-pass: existing client with valid info — check credit limit
+        try {
+          const limitRes = await fetch(`/api/credit-report/limit?businessId=${businessId}`);
+          const limitData = await limitRes.json();
+          const limit = limitData.creditLimit || 1000;
+          const outRes = await fetch(`/api/credit-report/customer-outstanding?businessId=${businessId}&phone=${existingPhone}`);
+          const outData = await outRes.json();
+          const outstanding = outData.outstanding || 0;
+          if (outstanding + creditAmt > limit) {
+            setCreditOutstanding(outstanding);
+            setCreditLimitExceeded(true);
+            setCreditClientName(existingName);
+            setCreditClientPhone(existingPhone);
+            setShowCreditPrompt(true);
+            return;
+          }
+        } catch {}
+        setShowBillPostConfirm(true);
+      } else {
+        // Need name + phone
+        setCreditClientName(existingName || guestName || '');
+        setCreditClientPhone(existingPhone || guestPhone?.replace(/\D/g, '') || '');
+        setCreditLimitExceeded(false);
+        setShowCreditPrompt(true);
+      }
+    } else {
+      setShowBillPostConfirm(true);
+    }
+  };
+
+  const handleCreditPromptConfirm = async () => {
+    const cleanPhone = creditClientPhone.replace(/\D/g, '');
+    if (!creditClientName.trim()) { return; }
+    if (!/^\d{10}$/.test(cleanPhone)) { return; }
+
+    // Check credit limit
+    try {
+      const limitRes = await fetch(`/api/credit-report/limit?businessId=${businessId}`);
+      const limitData = await limitRes.json();
+      const limit = limitData.creditLimit || 1000;
+      const outRes = await fetch(`/api/credit-report/customer-outstanding?businessId=${businessId}&phone=${cleanPhone}`);
+      const outData = await outRes.json();
+      const outstanding = outData.outstanding || 0;
+      const creditAmt = payments[PaymentMethod.CREDIT] || 0;
+      if (outstanding + creditAmt > limit) {
+        setCreditOutstanding(outstanding);
+        setCreditLimitExceeded(true);
+        return;
+      }
+    } catch {}
+
+    // Update guest info so it's saved with the session
+    setGuestName(creditClientName.trim());
+    setGuestPhone(cleanPhone);
+    setShowCreditPrompt(false);
+    setCreditLimitExceeded(false);
     setShowBillPostConfirm(true);
   };
 
@@ -1833,6 +1905,52 @@ export const ActiveSessionView: React.FC<ActiveSessionViewProps> = ({ session, c
       )}
 
       {/* Bill Posting Confirmation Modal */}
+      {/* Credit Validation Prompt */}
+      {showCreditPrompt && (
+        <div className="fixed inset-0 z-[100] bg-black/60 flex items-center justify-center p-4">
+          <div className="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-sm p-5 space-y-4">
+            <h3 className="text-lg font-bold text-white">Credit Payment</h3>
+            <p className="text-sm text-slate-400">Customer details are required for credit transactions.</p>
+
+            {creditLimitExceeded && (
+              <div className="bg-red-500/10 border border-red-500/30 rounded-xl p-3 text-sm text-red-400">
+                <p className="font-bold">Credit limit exceeded</p>
+                <p>Outstanding: {formatCurrency(creditOutstanding)} + This: {formatCurrency(payments[PaymentMethod.CREDIT] || 0)}</p>
+                <p className="mt-1 text-xs">Cannot proceed with credit payment.</p>
+              </div>
+            )}
+
+            <div>
+              <label className="text-xs font-bold text-slate-500 uppercase mb-1 block">Customer Name *</label>
+              <input type="text" value={creditClientName} onChange={e => setCreditClientName(e.target.value)}
+                className="w-full bg-slate-800 border border-slate-700 rounded-xl py-2.5 px-3 text-white text-sm focus:border-indigo-500 outline-none"
+                placeholder="Enter customer name" />
+            </div>
+            <div>
+              <label className="text-xs font-bold text-slate-500 uppercase mb-1 block">Phone Number * (10 digits)</label>
+              <input type="tel" value={creditClientPhone} onChange={e => setCreditClientPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
+                className={`w-full bg-slate-800 border rounded-xl py-2.5 px-3 text-white text-sm focus:border-indigo-500 outline-none ${creditClientPhone && !/^\d{10}$/.test(creditClientPhone) ? 'border-red-500' : 'border-slate-700'}`}
+                placeholder="9876543210" />
+              {creditClientPhone && !/^\d{10}$/.test(creditClientPhone) && (
+                <p className="text-red-400 text-xs mt-1">Enter a valid 10-digit phone number</p>
+              )}
+            </div>
+
+            <div className="flex gap-2 pt-2">
+              <button onClick={() => { setShowCreditPrompt(false); setCreditLimitExceeded(false); }}
+                className="flex-1 py-2.5 bg-slate-800 text-slate-400 rounded-xl text-sm font-bold">Cancel</button>
+              {!creditLimitExceeded && (
+                <button onClick={handleCreditPromptConfirm}
+                  disabled={!creditClientName.trim() || !/^\d{10}$/.test(creditClientPhone)}
+                  className="flex-1 py-2.5 bg-indigo-600 hover:bg-indigo-500 disabled:bg-slate-700 disabled:text-slate-500 text-white rounded-xl text-sm font-bold">
+                  Proceed
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       {showBillPostConfirm && (
         <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-[80] p-4">
           <div className="bg-slate-900 border border-indigo-500/30 rounded-2xl p-6 max-w-sm w-full shadow-2xl">

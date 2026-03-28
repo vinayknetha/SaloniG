@@ -40,6 +40,7 @@ import { ServicesCatalog } from './components/ServicesCatalog';
 import { ProductsCatalog } from './components/ProductsCatalog';
 import { ProductsList } from './components/ProductsList';
 import { ProductSales } from './components/ProductSales';
+import { CreditReport } from './components/CreditReport';
 import { LanguageSwitcher } from './components/LanguageSwitcher';
 import { GeofenceExitPrompt, useGeofenceExitMonitor } from './components/GeofenceExitPrompt';
 import { useLocationTracking } from './src/hooks/useLocationTracking';
@@ -47,7 +48,7 @@ import { useToast, useData } from './src/contexts';
 import { isSameDay } from './utils/date';
 import * as SessionPersistence from './src/utils/sessionPersistence';
 import { AuthPersistence } from './src/utils/authPersistence';
-import { Scissors, ClipboardList, CheckCircle, History as HistoryIcon, LayoutDashboard, LogOut, User, ChevronDown, ChevronRight, BarChart3, Repeat, Store as StoreIcon, Users, Wallet, Globe, ArrowRight as ArrowRightIcon, Bell, Star, Calendar, DoorOpen, ShieldCheck, Settings, MapPin, Loader2, Smartphone, Lightbulb, LightbulbOff, Clock, X, BookOpen, Activity, Briefcase, IndianRupee, TrendingUp, HandCoins, Banknote, Package, ShoppingBag } from 'lucide-react';
+import { Scissors, ClipboardList, CheckCircle, History as HistoryIcon, LayoutDashboard, LogOut, User, ChevronDown, ChevronRight, BarChart3, Repeat, Store as StoreIcon, Users, Wallet, Globe, ArrowRight as ArrowRightIcon, Bell, Star, Calendar, DoorOpen, ShieldCheck, Settings, MapPin, Loader2, Smartphone, Lightbulb, LightbulbOff, Clock, X, BookOpen, Activity, Briefcase, IndianRupee, TrendingUp, HandCoins, Banknote, Package, ShoppingBag, CreditCard } from 'lucide-react';
 import { ForgotPassword } from './components/auth/ForgotPassword';
 import { ResetPassword } from './components/auth/ResetPassword';
 import { AcceptInvite } from './components/auth/AcceptInvite';
@@ -77,7 +78,7 @@ import { getDeviceFingerprint } from './src/utils/deviceFingerprint';
 import { hasSkippedPasscodeSetup, saveRecognizedUser, getRecognizedUser, clearRecognizedUser } from './src/utils/passcodePersistence';
 import type { ImpersonationState } from './src/utils/authPersistence';
 
-type ViewMode = 'dashboard' | 'history' | 'activity' | 'work' | 'stores' | 'staff' | 'cash' | 'cashAdvances' | 'storeExpenses' | 'appointments' | 'storeOpen' | 'superadmin' | 'settings' | 'liveTracking' | 'services' | 'servicesCatalog' | 'productsCatalog' | 'products' | 'profile' | 'help' | 'staffDailySummary' | 'paymentReport' | 'ownerDailyReport' | 'expensesReport' | 'staffAdvanceReport' | 'staffPerformanceReport' | 'clientDirectory' | 'vendorDirectory' | 'storeInsights' | 'staff-glance' | 'subscription' | 'storeFixer' | 'campaigns' | 'fixBilling' | 'storePage' | 'productSales';
+type ViewMode = 'dashboard' | 'history' | 'activity' | 'work' | 'stores' | 'staff' | 'cash' | 'cashAdvances' | 'storeExpenses' | 'appointments' | 'storeOpen' | 'superadmin' | 'settings' | 'liveTracking' | 'services' | 'servicesCatalog' | 'productsCatalog' | 'products' | 'profile' | 'help' | 'staffDailySummary' | 'paymentReport' | 'ownerDailyReport' | 'expensesReport' | 'staffAdvanceReport' | 'staffPerformanceReport' | 'clientDirectory' | 'vendorDirectory' | 'storeInsights' | 'staff-glance' | 'subscription' | 'storeFixer' | 'campaigns' | 'fixBilling' | 'storePage' | 'productSales' | 'creditReport';
 type AppMode = 'landing' | 'staff' | 'client' | 'kiosk' | 'register' | 'features' | 'pricing' | 'store-page';
 type AuthView = 'login' | 'forgot-password' | 'reset-password' | 'accept-invite' | 'signup';
 
@@ -3292,6 +3293,8 @@ const App: React.FC = () => {
              <ProductsCatalog businessId={barber.currentUser?.businessId} isOwner={isOwner} userStoreId={barber.currentUser?.storeId} />
         ) : viewMode === 'productSales' ? (
              <ProductSales currentUser={barber.currentUser!} stores={barber.stores} staff={barber.staff} onBack={() => setViewMode('dashboard')} />
+        ) : viewMode === 'creditReport' ? (
+             <CreditReport currentUser={barber.currentUser!} stores={barber.stores} onBack={() => setViewMode('dashboard')} />
         ) : viewMode === 'products' ? (
              <ProductsList
                 storeId={barber.currentUser?.storeId}

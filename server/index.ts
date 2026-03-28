@@ -21611,6 +21611,195 @@ app.get('/api/product-sales/summary', async (req, res) => {
   }
 });
 
+// ==================== CREDIT REPORT ENDPOINTS ====================
+
+// Get outstanding credits (unsettled)
+app.get('/api/credit-report', async (req, res) => {
+  try {
+    const { businessId, storeId, status } = req.query;
+    if (!businessId) return res.status(400).json({ error: 'businessId is required' });
+
+    const showSettled = status === 'settled';
+    const showAll = status === 'all';
+
+    let query = `
+      SELECT
+        sh.id as "sessionId",
+        sh.client_name as "clientName",
+        sh.client_phone as "clientPhone",
+        sh.total_amount as "totalAmount",
+        COALESCE((sh.split_payments->>'CREDIT')::numeric, sh.total_amount) as "creditAmount",
+        sh.payment_method as "paymentMethod",
+        sh.split_payments as "splitPayments",
+        sh.employee_name as "employeeName",
+        sh.employee_id as "employeeId",
+        sh.store_id as "storeId",
+        s.store_name as "storeName",
+        sh.services,
+        sh.business_date as "businessDate",
+        sh.created_at as "createdAt",
+        cs.settlement_id as "settlementId",
+        cs.settlement_amount as "settlementAmount",
+        cs.settlement_method as "settlementMethod",
+        cs.settled_at as "settledAt",
+        cs.settled_by as "settledBy",
+        COALESCE(su.display_name, 'Unknown') as "settledByName"
+      FROM service_history sh
+      JOIN stores s ON sh.store_id = s.store_id
+      LEFT JOIN credit_settlements cs ON sh.id = cs.session_id
+      LEFT JOIN staff ss ON cs.settled_by = ss.staff_id
+      LEFT JOIN users su ON ss.user_id = su.user_id
+      WHERE s.business_id = $1
+        AND sh.is_deleted = false
+        AND (sh.payment_method = 'CREDIT' OR (sh.split_payments IS NOT NULL AND (sh.split_payments->>'CREDIT')::numeric > 0))
+    `;
+    const params: any[] = [businessId];
+
+    if (storeId) {
+      params.push(storeId);
+      query += ` AND sh.store_id = $${params.length}`;
+    }
+
+    if (!showAll) {
+      if (showSettled) {
+        query += ' AND cs.settlement_id IS NOT NULL';
+      } else {
+        query += ' AND cs.settlement_id IS NULL';
+      }
+    }
+
+    query += ' ORDER BY sh.business_date DESC, sh.created_at DESC';
+
+    const result = await pool.query(query, params);
+
+    const rows = result.rows.map(r => ({
+      ...r,
+      totalAmount: parseFloat(r.totalAmount) || 0,
+      creditAmount: parseFloat(r.creditAmount) || 0,
+      settlementAmount: r.settlementAmount ? parseFloat(r.settlementAmount) : null,
+      services: Array.isArray(r.services) ? r.services.map((svc: any) => svc.name || svc.serviceName || '').filter(Boolean).join(', ') : '',
+      businessDate: r.businessDate,
+      isSettled: !!r.settlementId,
+    }));
+
+    // Summary
+    const totalCredit = rows.filter(r => !r.isSettled).reduce((s, r) => s + r.creditAmount, 0);
+    const totalSettled = rows.filter(r => r.isSettled).reduce((s, r) => s + (r.settlementAmount || r.creditAmount), 0);
+
+    res.json({ success: true, data: rows, summary: { totalOutstanding: totalCredit, totalSettled, count: rows.length } });
+  } catch (error) {
+    console.error('Error fetching credit report:', error);
+    res.status(500).json({ error: 'Failed to fetch credit report' });
+  }
+});
+
+// Get credit limit for business
+app.get('/api/credit-report/limit', async (req, res) => {
+  try {
+    const { businessId } = req.query;
+    if (!businessId) return res.status(400).json({ error: 'businessId is required' });
+    const result = await pool.query('SELECT credit_limit FROM business_notification_settings WHERE business_id = $1', [businessId]);
+    res.json({ creditLimit: parseFloat(result.rows[0]?.credit_limit) || 1000 });
+  } catch (error) {
+    res.json({ creditLimit: 1000 });
+  }
+});
+
+// Update credit limit
+app.put('/api/credit-report/limit', async (req, res) => {
+  try {
+    const { businessId, creditLimit } = req.body;
+    if (!businessId) return res.status(400).json({ error: 'businessId is required' });
+    await pool.query('UPDATE business_notification_settings SET credit_limit = $1 WHERE business_id = $2', [creditLimit || 1000, businessId]);
+    res.json({ success: true, creditLimit: creditLimit || 1000 });
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to update credit limit' });
+  }
+});
+
+// Check customer outstanding credit
+app.get('/api/credit-report/customer-outstanding', async (req, res) => {
+  try {
+    const { businessId, phone } = req.query;
+    if (!businessId || !phone) return res.status(400).json({ error: 'businessId and phone required' });
+    const result = await pool.query(`
+      SELECT COALESCE(SUM((sh.split_payments->>'CREDIT')::numeric), 0) as outstanding
+      FROM service_history sh
+      JOIN stores s ON sh.store_id = s.store_id
+      LEFT JOIN credit_settlements cs ON sh.id = cs.session_id
+      WHERE s.business_id = $1 AND sh.client_phone = $2
+        AND (sh.payment_method = 'CREDIT' OR (sh.split_payments->>'CREDIT')::numeric > 0)
+        AND sh.is_deleted = false AND cs.settlement_id IS NULL
+    `, [businessId, phone]);
+    res.json({ outstanding: parseFloat(result.rows[0]?.outstanding) || 0 });
+  } catch (error) {
+    res.json({ outstanding: 0 });
+  }
+});
+
+// Settle a credit transaction
+app.post('/api/credit-report/settle', async (req, res) => {
+  try {
+    const { sessionId, businessId, storeId, settlementMethod, settledBy, notes } = req.body;
+    if (!sessionId || !businessId) return res.status(400).json({ error: 'sessionId and businessId required' });
+
+    // Get the credit session
+    const session = await pool.query(`
+      SELECT id, client_name, client_phone, total_amount, split_payments, payment_method, store_id
+      FROM service_history WHERE id = $1 AND is_deleted = false
+    `, [sessionId]);
+
+    if (session.rows.length === 0) return res.status(404).json({ error: 'Session not found' });
+
+    const sess = session.rows[0];
+    const creditAmount = sess.split_payments ? parseFloat(sess.split_payments.CREDIT || 0) : parseFloat(sess.total_amount);
+
+    if (creditAmount <= 0) return res.status(400).json({ error: 'No credit amount on this session' });
+
+    // Check if already settled
+    const existing = await pool.query('SELECT settlement_id FROM credit_settlements WHERE session_id = $1', [sessionId]);
+    if (existing.rows.length > 0) return res.status(400).json({ error: 'Already settled' });
+
+    // Get business date for settlement
+    const resolvedStoreId = storeId || sess.store_id;
+    const bizDate = await timezoneService.getBusinessDateAndNow(resolvedStoreId);
+
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+
+      // Create settlement record
+      await client.query(`
+        INSERT INTO credit_settlements (session_id, business_id, store_id, customer_name, customer_phone,
+          credit_amount, settlement_amount, settlement_method, settled_by, settlement_date, notes)
+        VALUES ($1, $2, $3, $4, $5, $6, $6, $7, $8, $9, $10)
+      `, [sessionId, businessId, resolvedStoreId, sess.client_name, sess.client_phone,
+          creditAmount, settlementMethod || 'CASH', settledBy || null, bizDate.today, notes || null]);
+
+      // Record as cash-in to Galla (so it shows in today's drawer)
+      if (settlementMethod === 'CASH' || !settlementMethod) {
+        await client.query(`
+          INSERT INTO cash_ops (store_id, type, operation_type, category, amount, description, recorded_by, date)
+          VALUES ($1, 'IN', 'IN', 'Credit Settlement', $2, $3, $4, $5)
+        `, [resolvedStoreId, creditAmount,
+            `Credit settled: ${sess.client_name || 'Customer'} (${new Date(sess.created_at).toLocaleDateString('en-IN')})`,
+            settledBy || null, bizDate.today]);
+      }
+
+      await client.query('COMMIT');
+      res.json({ success: true, message: 'Credit settled successfully' });
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+  } catch (error) {
+    console.error('Error settling credit:', error);
+    res.status(500).json({ error: 'Failed to settle credit' });
+  }
+});
+
 // Get product categories
 app.get('/api/products/categories', async (req, res) => {
   try {

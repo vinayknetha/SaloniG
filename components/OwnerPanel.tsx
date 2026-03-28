@@ -29,6 +29,7 @@ import {
   Globe,
   PieChart,
   ShoppingBag,
+  CreditCard,
 } from 'lucide-react';
 import { Employee, Store } from '../types';
 
@@ -159,6 +160,19 @@ export const OwnerPanel: React.FC<OwnerPanelProps> = ({
       borderColor: 'border-orange-500/30',
       hoverBorder: 'hover:border-orange-400/60',
       view: 'productSales',
+    },
+    {
+      id: 'creditReport',
+      label: 'Credit Report',
+      description: 'Outstanding credits',
+      stat: '',
+      icon: CreditCard,
+      color: 'from-red-600 to-red-700',
+      iconBg: 'bg-red-500/20',
+      iconColor: 'text-red-400',
+      borderColor: 'border-red-500/30',
+      hoverBorder: 'hover:border-red-400/60',
+      view: 'creditReport',
     },
     {
       id: 'tracking',
