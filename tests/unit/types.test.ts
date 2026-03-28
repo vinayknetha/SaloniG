@@ -44,9 +44,9 @@ describe('Enums', () => {
       expect(PaymentMethod.NO_SHOW).toBe('NO_SHOW');
     });
 
-    it('should have exactly 4 payment methods', () => {
+    it('should have exactly 6 payment methods', () => {
       const values = Object.values(PaymentMethod);
-      expect(values).toHaveLength(4);
+      expect(values).toHaveLength(6);
     });
   });
 

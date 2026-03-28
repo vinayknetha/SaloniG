@@ -2,6 +2,9 @@ import React, { ReactElement } from 'react';
 import { render, RenderOptions } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ToastProvider } from '../../src/contexts/ToastContext';
+import { LanguageProvider } from '../../src/i18n/LanguageContext';
+import { I18nextProvider } from 'react-i18next';
+import i18n from '../../src/i18n/index';
 
 /**
  * Custom render function that wraps components with necessary providers
@@ -12,9 +15,13 @@ const customRender = (
 ) => {
   const AllProviders = ({ children }: { children: React.ReactNode }) => {
     return (
-      <ToastProvider>
-        {children}
-      </ToastProvider>
+      <I18nextProvider i18n={i18n}>
+        <LanguageProvider>
+          <ToastProvider>
+            {children}
+          </ToastProvider>
+        </LanguageProvider>
+      </I18nextProvider>
     );
   };
 

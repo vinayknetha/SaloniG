@@ -115,6 +115,7 @@ interface StaffFormData {
   commissionPercentage: string;
   commissionType: CommissionType;
   commissionTarget: string;
+  commissionMode: 'off' | 'flat' | 'target';
   commissionRateAboveTarget: string;
   commissionRateBelowTarget: string;
   revenueSharePercentage: string;
@@ -166,6 +167,7 @@ const initialFormData: StaffFormData = {
   productCommissionPercentage: '',
   commissionType: 'percentage_of_service',
   commissionTarget: '',
+  commissionMode: 'off',
   commissionRateAboveTarget: '',
   commissionRateBelowTarget: '',
   revenueSharePercentage: '',
@@ -196,6 +198,7 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({ staff, stores,
   const [activeTab, setActiveTab] = useState<FormTab>('basic');
   const [formData, setFormData] = useState<StaffFormData>(initialFormData);
   const [selectedEmployee, setSelectedEmployee] = useState<Employee | null>(null);
+  const [viewingEmployee, setViewingEmployee] = useState<Employee | null>(null);
 
   // Onboarding mode state
   const [onboardingMode, setOnboardingMode] = useState<'quick' | 'invite' | 'wizard'>('quick');
@@ -496,57 +499,65 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({ staff, stores,
     setIsAddMode(true);
   };
 
-  const handleOpenEdit = (employee: Employee) => {
-    setEditingEmployee(employee);
+  const handleOpenEdit = async (employee: Employee) => {
+    setViewingEmployee(null);
+    // Fetch fresh data to avoid stale designation/commission values
+    let fresh = employee;
+    try {
+      const res = await fetch(`/api/staff/${employee.id || employee.staffId}?businessId=${currentUser?.businessId}`);
+      if (res.ok) { const data = await res.json(); fresh = { ...employee, ...data }; }
+    } catch {}
+    setEditingEmployee(fresh);
     setFormData({
-      employeeCode: employee.employeeCode || '',
-      firstName: employee.firstName || '',
-      lastName: employee.lastName || '',
-      displayName: employee.displayName || employee.name || '',
-      email: employee.email || '',
-      phone: employee.phone || '',
-      designation: employee.designation || '',
-      department: employee.department || 'hair',
-      employmentType: employee.employmentType || 'full_time',
-      hireDate: employee.hireDate ? employee.hireDate.split('T')[0] : '',
-      confirmationDate: employee.confirmationDate ? employee.confirmationDate.split('T')[0] : '',
-      probationEndDate: employee.probationEndDate ? employee.probationEndDate.split('T')[0] : '',
-      terminationDate: employee.terminationDate ? employee.terminationDate.split('T')[0] : '',
-      terminationReason: employee.terminationReason || '',
-      reportsTo: employee.reportsTo || '',
-      defaultShiftStart: employee.defaultShiftStart || '09:00',
-      defaultShiftEnd: employee.defaultShiftEnd || '18:00',
-      weeklyOffDays: employee.weeklyOffDays || [],
-      specializations: employee.specializations?.join(', ') || '',
-      skillLevel: employee.skillLevel || 'intermediate',
-      certifications: employee.certifications?.join(', ') || '',
-      payType: employee.payType || 'monthly',
-      baseSalary: employee.baseSalary?.toString() || '',
-      hourlyRate: employee.hourlyRate?.toString() || '',
-      dailyRate: employee.dailyRate?.toString() || '',
-      commissionEnabled: employee.commissionEnabled ?? true,
-      commissionPercentage: employee.commissionPercentage?.toString() || '',
-      productCommissionPercentage: (employee as any).productCommissionPercentage?.toString() || '',
-      commissionType: employee.commissionType || 'percentage_of_service',
-      commissionTarget: employee.commissionTarget?.toString() || '',
-      commissionRateAboveTarget: employee.commissionRateAboveTarget?.toString() || '',
-      commissionRateBelowTarget: employee.commissionRateBelowTarget?.toString() || '',
-      revenueSharePercentage: employee.revenueSharePercentage?.toString() || '',
-      tipEligible: employee.tipEligible ?? true,
-      tipPoolParticipant: employee.tipPoolParticipant ?? false,
-      bankName: employee.bankName || '',
-      bankAccountNumber: employee.bankAccountNumber || '',
-      bankIfscCode: employee.bankIfscCode || '',
-      bankAccountHolderName: employee.bankAccountHolderName || '',
-      resumeUrl: employee.resumeUrl || '',
-      idProofUrl: employee.idProofUrl || '',
-      addressProofUrl: employee.addressProofUrl || '',
-      photoUrl: employee.photoUrl || employee.profileImage || '',
-      status: employee.status || 'active',
-      cashAdvanceLimit: employee.cashAdvanceLimit?.toString() || '',
-      primaryStoreId: employee.storeId || employee.stores?.[0]?.storeId || '',
-      canOpenStore: employee.canOpenStore ?? false,
-      canCloseStore: employee.canCloseStore ?? false,
+      employeeCode: fresh.employeeCode || '',
+      firstName: fresh.firstName || '',
+      lastName: fresh.lastName || '',
+      displayName: fresh.displayName || fresh.name || '',
+      email: fresh.email || '',
+      phone: fresh.phone || '',
+      designation: fresh.designation || '',
+      department: fresh.department || 'hair',
+      employmentType: fresh.employmentType || 'full_time',
+      hireDate: fresh.hireDate ? fresh.hireDate.split('T')[0] : '',
+      confirmationDate: fresh.confirmationDate ? fresh.confirmationDate.split('T')[0] : '',
+      probationEndDate: fresh.probationEndDate ? fresh.probationEndDate.split('T')[0] : '',
+      terminationDate: fresh.terminationDate ? fresh.terminationDate.split('T')[0] : '',
+      terminationReason: fresh.terminationReason || '',
+      reportsTo: fresh.reportsTo || '',
+      defaultShiftStart: fresh.defaultShiftStart || '09:00',
+      defaultShiftEnd: fresh.defaultShiftEnd || '18:00',
+      weeklyOffDays: fresh.weeklyOffDays || [],
+      specializations: fresh.specializations?.join(', ') || '',
+      skillLevel: fresh.skillLevel || 'intermediate',
+      certifications: fresh.certifications?.join(', ') || '',
+      payType: fresh.payType || 'monthly',
+      baseSalary: fresh.baseSalary?.toString() || '',
+      hourlyRate: fresh.hourlyRate?.toString() || '',
+      dailyRate: fresh.dailyRate?.toString() || '',
+      commissionEnabled: fresh.commissionEnabled ?? true,
+      commissionPercentage: fresh.commissionPercentage?.toString() || '',
+      productCommissionPercentage: (fresh as any).productCommissionPercentage?.toString() || '',
+      commissionType: fresh.commissionType || 'percentage_of_service',
+      commissionTarget: fresh.commissionTarget?.toString() || '',
+      commissionMode: !fresh.commissionEnabled ? 'off' : (fresh.commissionTarget ? 'target' : 'flat'),
+      commissionRateAboveTarget: fresh.commissionRateAboveTarget?.toString() || '',
+      commissionRateBelowTarget: fresh.commissionRateBelowTarget?.toString() || '',
+      revenueSharePercentage: fresh.revenueSharePercentage?.toString() || '',
+      tipEligible: fresh.tipEligible ?? true,
+      tipPoolParticipant: fresh.tipPoolParticipant ?? false,
+      bankName: fresh.bankName || '',
+      bankAccountNumber: fresh.bankAccountNumber || '',
+      bankIfscCode: fresh.bankIfscCode || '',
+      bankAccountHolderName: fresh.bankAccountHolderName || '',
+      resumeUrl: fresh.resumeUrl || '',
+      idProofUrl: fresh.idProofUrl || '',
+      addressProofUrl: fresh.addressProofUrl || '',
+      photoUrl: fresh.photoUrl || fresh.profileImage || '',
+      status: fresh.status || 'active',
+      cashAdvanceLimit: fresh.cashAdvanceLimit?.toString() || '',
+      primaryStoreId: fresh.storeId || fresh.stores?.[0]?.storeId || '',
+      canOpenStore: fresh.canOpenStore ?? false,
+      canCloseStore: fresh.canCloseStore ?? false,
     });
     setActiveTab('basic');
     setIsAddMode(true);
@@ -714,13 +725,13 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({ staff, stores,
         baseSalary: formData.baseSalary ? parseFloat(formData.baseSalary) : undefined,
         hourlyRate: formData.hourlyRate ? parseFloat(formData.hourlyRate) : undefined,
         dailyRate: formData.dailyRate ? parseFloat(formData.dailyRate) : undefined,
-        commissionEnabled: formData.commissionEnabled,
-        commissionPercentage: formData.commissionPercentage ? parseFloat(formData.commissionPercentage) : undefined,
-        productCommissionPercentage: formData.productCommissionPercentage ? parseFloat(formData.productCommissionPercentage) : 0,
+        commissionEnabled: !!(parseFloat(formData.commissionPercentage) > 0 || parseFloat(formData.productCommissionPercentage) > 0 || (formData.commissionTarget && parseFloat(formData.commissionTarget) > 0)),
+        commissionPercentage: formData.commissionPercentage !== '' ? parseFloat(formData.commissionPercentage) : 0,
+        productCommissionPercentage: formData.productCommissionPercentage !== '' ? parseFloat(formData.productCommissionPercentage) : 0,
         commissionType: formData.commissionType,
-        commissionTarget: formData.commissionTarget ? parseFloat(formData.commissionTarget) : undefined,
-        commissionRateAboveTarget: formData.commissionRateAboveTarget ? parseFloat(formData.commissionRateAboveTarget) : undefined,
-        commissionRateBelowTarget: formData.commissionRateBelowTarget ? parseFloat(formData.commissionRateBelowTarget) : undefined,
+        commissionTarget: formData.commissionTarget !== '' && parseFloat(formData.commissionTarget) > 0 ? parseFloat(formData.commissionTarget) : null,
+        commissionRateAboveTarget: formData.commissionTarget !== '' && parseFloat(formData.commissionTarget) > 0 && formData.commissionRateAboveTarget !== '' ? parseFloat(formData.commissionRateAboveTarget) : null,
+        commissionRateBelowTarget: formData.commissionTarget !== '' && parseFloat(formData.commissionTarget) > 0 && formData.commissionRateBelowTarget !== '' ? parseFloat(formData.commissionRateBelowTarget) : null,
         revenueSharePercentage: formData.revenueSharePercentage ? parseFloat(formData.revenueSharePercentage) : undefined,
         tipEligible: formData.tipEligible,
         tipPoolParticipant: formData.tipPoolParticipant,
@@ -740,7 +751,12 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({ staff, stores,
       if (onUpdateStaff) {
         onUpdateStaff(employeeData);
       }
+      // Update viewing employee with saved data so profile panel shows fresh info
+      if (viewingEmployee && (viewingEmployee.id === editingEmployee?.id || viewingEmployee.staffId === editingEmployee?.staffId)) {
+        setViewingEmployee({ ...viewingEmployee, ...employeeData });
+      }
       setIsAddMode(false);
+      setEditingEmployee(null);
       setFormData(initialFormData);
       return;
     }
@@ -789,13 +805,13 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({ staff, stores,
         baseSalary: formData.baseSalary ? parseFloat(formData.baseSalary) : undefined,
         hourlyRate: formData.hourlyRate ? parseFloat(formData.hourlyRate) : undefined,
         dailyRate: formData.dailyRate ? parseFloat(formData.dailyRate) : undefined,
-        commissionEnabled: formData.commissionEnabled,
-        commissionPercentage: formData.commissionPercentage ? parseFloat(formData.commissionPercentage) : undefined,
-        productCommissionPercentage: formData.productCommissionPercentage ? parseFloat(formData.productCommissionPercentage) : 0,
+        commissionEnabled: !!(parseFloat(formData.commissionPercentage) > 0 || parseFloat(formData.productCommissionPercentage) > 0 || (formData.commissionTarget && parseFloat(formData.commissionTarget) > 0)),
+        commissionPercentage: formData.commissionPercentage !== '' ? parseFloat(formData.commissionPercentage) : 0,
+        productCommissionPercentage: formData.productCommissionPercentage !== '' ? parseFloat(formData.productCommissionPercentage) : 0,
         commissionType: formData.commissionType,
-        commissionTarget: formData.commissionTarget ? parseFloat(formData.commissionTarget) : undefined,
-        commissionRateAboveTarget: formData.commissionRateAboveTarget ? parseFloat(formData.commissionRateAboveTarget) : undefined,
-        commissionRateBelowTarget: formData.commissionRateBelowTarget ? parseFloat(formData.commissionRateBelowTarget) : undefined,
+        commissionTarget: formData.commissionTarget !== '' && parseFloat(formData.commissionTarget) > 0 ? parseFloat(formData.commissionTarget) : null,
+        commissionRateAboveTarget: formData.commissionTarget !== '' && parseFloat(formData.commissionTarget) > 0 && formData.commissionRateAboveTarget !== '' ? parseFloat(formData.commissionRateAboveTarget) : null,
+        commissionRateBelowTarget: formData.commissionTarget !== '' && parseFloat(formData.commissionTarget) > 0 && formData.commissionRateBelowTarget !== '' ? parseFloat(formData.commissionRateBelowTarget) : null,
         revenueSharePercentage: formData.revenueSharePercentage ? parseFloat(formData.revenueSharePercentage) : undefined,
         tipEligible: formData.tipEligible,
         tipPoolParticipant: formData.tipPoolParticipant,
@@ -1589,116 +1605,166 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({ staff, stores,
             ) : (
               <>
                 <div className="bg-slate-800/50 border border-slate-700 rounded-xl p-4 space-y-4">
-                  <div className="flex items-center justify-between">
-                    <label className="text-sm font-bold text-white">Commission Enabled</label>
-                    <button
-                      type="button"
-                      onClick={() => setFormData({...formData, commissionEnabled: !formData.commissionEnabled})}
-                      className={`w-12 h-6 rounded-full transition-all ${formData.commissionEnabled ? 'bg-indigo-600' : 'bg-slate-700'}`}
-                    >
-                      <div className={`w-5 h-5 bg-white rounded-full transition-transform ${formData.commissionEnabled ? 'translate-x-6' : 'translate-x-0.5'}`} />
-                    </button>
-                  </div>
-                  {formData.commissionEnabled && (
-                    <div className="space-y-3">
-                      <p className="text-[10px] text-slate-500 uppercase tracking-wider font-bold">Commission Rates (set to 0 to disable)</p>
-                      <div className="flex items-center justify-between bg-slate-900/50 rounded-xl px-4 py-3 border border-slate-700/50">
-                        <div className="flex items-center gap-2">
-                          <span className="w-2 h-2 rounded-full bg-indigo-400"></span>
-                          <span className="text-sm text-white font-medium">Services Commission</span>
+                  <label className="text-sm font-bold text-white block">Commission</label>
+
+                  {/* 1. Service Sales Commission */}
+                  {(() => {
+                    const hasServiceComm = !!(formData.commissionPercentage && parseFloat(formData.commissionPercentage) > 0);
+                    const hasTarget = !!(formData.commissionTarget && parseFloat(formData.commissionTarget) > 0);
+                    return (
+                      <div className={`rounded-xl border p-3 space-y-2 transition-all ${hasServiceComm ? 'bg-indigo-500/5 border-indigo-500/30' : 'bg-slate-900/50 border-slate-700/50'}`}>
+                        <div className="flex items-center justify-between">
+                          <div className="flex items-center gap-2">
+                            <span className="w-2 h-2 rounded-full bg-indigo-400"></span>
+                            <span className="text-sm text-white font-medium">Service Sales Commission</span>
+                          </div>
+                          <button type="button"
+                            onClick={() => {
+                              if (hasServiceComm) {
+                                setFormData({...formData, commissionPercentage: '', commissionMode: hasTarget ? 'target' : 'off', commissionEnabled: hasTarget});
+                              } else {
+                                if (hasTarget) {
+                                  toast.info('Switching to Flat', 'Target-based commission has been cleared');
+                                  setFormData({...formData, commissionPercentage: '10', commissionTarget: '', commissionRateAboveTarget: '', commissionRateBelowTarget: '', commissionMode: 'flat', commissionEnabled: true});
+                                } else {
+                                  setFormData({...formData, commissionPercentage: '10', commissionMode: 'flat', commissionEnabled: true});
+                                }
+                              }
+                            }}
+                            className={`w-10 h-5 rounded-full transition-all ${hasServiceComm ? 'bg-indigo-600' : 'bg-slate-700'}`}>
+                            <div className={`w-4 h-4 bg-white rounded-full transition-transform ${hasServiceComm ? 'translate-x-5' : 'translate-x-0.5'}`} />
+                          </button>
                         </div>
-                        <div className="flex items-center gap-1.5">
-                          <input
-                            type="number"
-                            min="0"
-                            max="100"
-                            value={formData.commissionPercentage}
-                            onChange={e => setFormData({...formData, commissionPercentage: e.target.value})}
-                            className="w-16 bg-slate-800 border border-slate-700 rounded-lg py-1.5 px-2 text-white text-center text-sm focus:border-indigo-500 outline-none"
-                            placeholder="10"
-                          />
-                          <span className="text-xs text-slate-400">%</span>
-                        </div>
+                        {hasServiceComm && (
+                          <div className="flex items-center gap-2 pl-4">
+                            <input type="number" min="0" max="100" value={formData.commissionPercentage}
+                              onChange={e => setFormData({...formData, commissionPercentage: e.target.value})}
+                              className="w-16 bg-slate-800 border border-slate-700 rounded-lg py-1.5 px-2 text-white text-center text-sm focus:border-indigo-500 outline-none"
+                              placeholder="10" />
+                            <span className="text-xs text-slate-400">% of service revenue</span>
+                          </div>
+                        )}
+                        {hasTarget && !hasServiceComm && (
+                          <p className="text-[10px] text-slate-500 pl-4 italic">Disabled — Target-Based is active</p>
+                        )}
                       </div>
-                      <div className="flex items-center justify-between bg-slate-900/50 rounded-xl px-4 py-3 border border-slate-700/50">
-                        <div className="flex items-center gap-2">
-                          <span className="w-2 h-2 rounded-full bg-emerald-400"></span>
-                          <span className="text-sm text-white font-medium">Products Commission</span>
+                    );
+                  })()}
+
+                  {/* 2. Product Sales Commission */}
+                  {(() => {
+                    const hasProductComm = !!(formData.productCommissionPercentage && parseFloat(formData.productCommissionPercentage) > 0);
+                    return (
+                      <div className={`rounded-xl border p-3 space-y-2 transition-all ${hasProductComm ? 'bg-emerald-500/5 border-emerald-500/30' : 'bg-slate-900/50 border-slate-700/50'}`}>
+                        <div className="flex items-center justify-between">
+                          <div className="flex items-center gap-2">
+                            <span className="w-2 h-2 rounded-full bg-emerald-400"></span>
+                            <span className="text-sm text-white font-medium">Product Sales Commission</span>
+                          </div>
+                          <button type="button"
+                            onClick={() => {
+                              if (hasProductComm) {
+                                setFormData({...formData, productCommissionPercentage: ''});
+                              } else {
+                                setFormData({...formData, productCommissionPercentage: '5', commissionEnabled: true});
+                              }
+                            }}
+                            className={`w-10 h-5 rounded-full transition-all ${hasProductComm ? 'bg-emerald-600' : 'bg-slate-700'}`}>
+                            <div className={`w-4 h-4 bg-white rounded-full transition-transform ${hasProductComm ? 'translate-x-5' : 'translate-x-0.5'}`} />
+                          </button>
                         </div>
-                        <div className="flex items-center gap-1.5">
-                          <input
-                            type="number"
-                            min="0"
-                            max="100"
-                            value={formData.productCommissionPercentage}
-                            onChange={e => setFormData({...formData, productCommissionPercentage: e.target.value})}
-                            className="w-16 bg-slate-800 border border-slate-700 rounded-lg py-1.5 px-2 text-white text-center text-sm focus:border-emerald-500 outline-none"
-                            placeholder="0"
-                          />
-                          <span className="text-xs text-slate-400">%</span>
-                        </div>
+                        {hasProductComm && (
+                          <div className="flex items-center gap-2 pl-4">
+                            <input type="number" min="0" max="100" value={formData.productCommissionPercentage}
+                              onChange={e => setFormData({...formData, productCommissionPercentage: e.target.value})}
+                              className="w-16 bg-slate-800 border border-slate-700 rounded-lg py-1.5 px-2 text-white text-center text-sm focus:border-emerald-500 outline-none"
+                              placeholder="5" />
+                            <span className="text-xs text-slate-400">% of product revenue</span>
+                          </div>
+                        )}
                       </div>
-                    </div>
+                    );
+                  })()}
+
+                  {/* 3. Target-Based Commission */}
+                  {(() => {
+                    const hasTarget = !!(formData.commissionTarget && parseFloat(formData.commissionTarget) > 0);
+                    const hasServiceComm = !!(formData.commissionPercentage && parseFloat(formData.commissionPercentage) > 0);
+                    return (
+                      <div className={`rounded-xl border p-3 space-y-3 transition-all ${hasTarget ? 'bg-amber-500/5 border-amber-500/30' : 'bg-slate-900/50 border-slate-700/50'}`}>
+                        <div className="flex items-center justify-between">
+                          <div className="flex items-center gap-2">
+                            <span className="w-2 h-2 rounded-full bg-amber-400"></span>
+                            <span className="text-sm text-white font-medium">Target-Based Commission</span>
+                          </div>
+                          <button type="button"
+                            onClick={() => {
+                              if (hasTarget) {
+                                setFormData({...formData, commissionTarget: '', commissionRateAboveTarget: '', commissionRateBelowTarget: '', commissionMode: hasServiceComm ? 'flat' : 'off', commissionEnabled: hasServiceComm});
+                              } else {
+                                if (hasServiceComm) {
+                                  toast.info('Switching to Target', 'Service sales commission has been cleared');
+                                  setFormData({...formData, commissionPercentage: '', commissionTarget: formData.baseSalary ? (parseFloat(formData.baseSalary) * 4).toString() : '', commissionRateAboveTarget: '10', commissionRateBelowTarget: '5', commissionMode: 'target', commissionEnabled: true});
+                                } else {
+                                  setFormData({...formData, commissionTarget: formData.baseSalary ? (parseFloat(formData.baseSalary) * 4).toString() : '', commissionRateAboveTarget: '10', commissionRateBelowTarget: '5', commissionMode: 'target', commissionEnabled: true});
+                                }
+                              }
+                            }}
+                            className={`w-10 h-5 rounded-full transition-all ${hasTarget ? 'bg-amber-600' : 'bg-slate-700'}`}>
+                            <div className={`w-4 h-4 bg-white rounded-full transition-transform ${hasTarget ? 'translate-x-5' : 'translate-x-0.5'}`} />
+                          </button>
+                        </div>
+                        {hasServiceComm && !hasTarget && (
+                          <p className="text-[10px] text-slate-500 pl-4 italic">Enabling this will clear Service Sales Commission</p>
+                        )}
+                        {hasTarget && (
+                          <>
+                            <div className="pl-4">
+                              <label className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-1 block">Monthly Target (₹)</label>
+                              <input type="number" min="0" value={formData.commissionTarget}
+                                onChange={e => setFormData({...formData, commissionTarget: e.target.value})}
+                                className="w-full bg-slate-800 border border-slate-700 rounded-lg py-2 px-3 text-white text-sm focus:border-amber-500 outline-none"
+                                placeholder="60000" />
+                              {formData.baseSalary && parseFloat(formData.baseSalary) > 0 && (
+                                <button type="button"
+                                  onClick={() => setFormData({...formData, commissionTarget: (parseFloat(formData.baseSalary) * 4).toString()})}
+                                  className="text-xs text-amber-400 hover:text-amber-300 mt-1">
+                                  Suggest: Salary × 4 = ₹{(parseFloat(formData.baseSalary) * 4).toLocaleString('en-IN')}
+                                </button>
+                              )}
+                            </div>
+                            <div className="grid grid-cols-2 gap-3 pl-4">
+                              <div>
+                                <label className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-1 block">Above Target (%)</label>
+                                <input type="number" min="0" max="100" value={formData.commissionRateAboveTarget}
+                                  onChange={e => setFormData({...formData, commissionRateAboveTarget: e.target.value})}
+                                  className="w-full bg-slate-800 border border-slate-700 rounded-lg py-2 px-3 text-white text-sm focus:border-amber-500 outline-none"
+                                  placeholder="10" />
+                              </div>
+                              <div>
+                                <label className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-1 block">Below Target (%)</label>
+                                <input type="number" min="0" max="100" value={formData.commissionRateBelowTarget}
+                                  onChange={e => setFormData({...formData, commissionRateBelowTarget: e.target.value})}
+                                  className="w-full bg-slate-800 border border-slate-700 rounded-lg py-2 px-3 text-white text-sm focus:border-amber-500 outline-none"
+                                  placeholder="5" />
+                              </div>
+                            </div>
+                            {formData.commissionTarget && (
+                              <p className="text-xs text-amber-400 pl-4">
+                                Target ₹{parseFloat(formData.commissionTarget).toLocaleString('en-IN')} | Above: {formData.commissionRateAboveTarget || 0}% · Below: {formData.commissionRateBelowTarget || 0}%
+                              </p>
+                            )}
+                          </>
+                        )}
+                      </div>
+                    );
+                  })()}
+
+                  {/* Summary */}
+                  {!formData.commissionEnabled && (
+                    <p className="text-xs text-slate-500 italic text-center">No commission configured</p>
                   )}
                 </div>
-                {formData.commissionEnabled && (
-                  <div className="bg-slate-800/50 border border-slate-700 rounded-xl p-4 space-y-4">
-                    <h3 className="text-sm font-bold text-white">Target-Based Commission</h3>
-                    <div>
-                      <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Monthly Target (₹)</label>
-                      <input
-                        type="number"
-                        min="0"
-                        value={formData.commissionTarget}
-                        onChange={e => setFormData({...formData, commissionTarget: e.target.value})}
-                        className="w-full bg-slate-900 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none"
-                        placeholder="60000"
-                      />
-                      {formData.baseSalary && parseFloat(formData.baseSalary) > 0 && (
-                        <button
-                          type="button"
-                          onClick={() => setFormData({...formData, commissionTarget: (parseFloat(formData.baseSalary) * 4).toString()})}
-                          className="text-xs text-indigo-400 hover:text-indigo-300 mt-1"
-                        >
-                          Suggest: Salary × 4 = ₹{(parseFloat(formData.baseSalary) * 4).toLocaleString('en-IN')}
-                        </button>
-                      )}
-                    </div>
-                    {formData.commissionTarget && (
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        <div>
-                          <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Rate Above Target (%)</label>
-                          <input
-                            type="number"
-                            min="0"
-                            max="100"
-                            value={formData.commissionRateAboveTarget}
-                            onChange={e => setFormData({...formData, commissionRateAboveTarget: e.target.value})}
-                            className="w-full bg-slate-900 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none"
-                            placeholder="10"
-                          />
-                        </div>
-                        <div>
-                          <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Rate Below Target (%)</label>
-                          <input
-                            type="number"
-                            min="0"
-                            max="100"
-                            value={formData.commissionRateBelowTarget}
-                            onChange={e => setFormData({...formData, commissionRateBelowTarget: e.target.value})}
-                            className="w-full bg-slate-900 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none"
-                            placeholder="5"
-                          />
-                        </div>
-                      </div>
-                    )}
-                    {formData.commissionTarget && formData.commissionRateAboveTarget && formData.commissionRateBelowTarget && (
-                      <p className="text-xs text-emerald-400">
-                        Target ₹{parseFloat(formData.commissionTarget).toLocaleString('en-IN')} | Hit: {formData.commissionRateAboveTarget}% / Miss: {formData.commissionRateBelowTarget}%
-                      </p>
-                    )}
-                  </div>
-                )}
               </>
             )}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -2124,6 +2190,21 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({ staff, stores,
         </button>
       </div>
 
+      {/* Employee Overview Panel */}
+      {viewingEmployee && !isAddMode && !editingEmployee && (
+        <div className="bg-slate-900 border border-slate-700 rounded-2xl overflow-hidden animate-in fade-in duration-300">
+          <div className="flex items-center justify-between p-4 border-b border-slate-700">
+            <h3 className="text-lg font-bold text-white">Employee Overview</h3>
+            <button onClick={() => setViewingEmployee(null)} className="text-slate-400 hover:text-white p-1">
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+          <div className="max-h-[70vh] overflow-y-auto">
+            {renderMillerDetailPanel(viewingEmployee)}
+          </div>
+        </div>
+      )}
+
       {isAddMode && onboardingMode === 'wizard' && !editingEmployee && (
         <StaffQuickRegister
           stores={stores}
@@ -2186,7 +2267,7 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({ staff, stores,
                   </div>
                 )}
               </div>
-              <button onClick={() => setIsAddMode(false)} className="text-slate-500 hover:text-white"><X className="w-5 h-5" /></button>
+              <button onClick={() => { setIsAddMode(false); setEditingEmployee(null); }} className="text-slate-500 hover:text-white"><X className="w-5 h-5" /></button>
             </div>
             
             <div className="flex border-b border-slate-800 overflow-x-auto">
@@ -2614,7 +2695,7 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({ staff, stores,
                 {group.staff.map(employee => (
                   <button
                     key={employee.id}
-                    onClick={() => handleOpenEdit(employee)}
+                    onClick={() => setViewingEmployee(employee)}
                     className="bg-slate-800 border border-slate-700 rounded-2xl p-4 hover:border-indigo-500/50 transition-all text-left group"
                   >
                     <div className="flex items-center gap-3">

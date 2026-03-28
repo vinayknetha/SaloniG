@@ -109,6 +109,10 @@ export const CashManagement: React.FC<CashManagementProps> = ({
   const [salaryData, setSalaryData] = useState<any[]>([]);
   const [salaryLoading, setSalaryLoading] = useState(false);
   const [salaryStoreId, setSalaryStoreId] = useState<string | null>(null);
+  const [salaryViewMode, setSalaryViewMode] = useState<'list' | 'miller'>('list');
+  const [salarySearch, setSalarySearch] = useState('');
+  const [salaryExpandedCards, setSalaryExpandedCards] = useState<Set<string>>(new Set());
+  const [salaryMillerStoreId, setSalaryMillerStoreId] = useState<string | null>(null);
 
   // Expense tab view state
   const [expenseViewMode, setExpenseViewMode] = useState<'grid' | 'hierarchy'>('grid');
@@ -1652,18 +1656,129 @@ export const CashManagement: React.FC<CashManagementProps> = ({
            };
 
            // Filter: non-owner sees only their own card
-           const visibleData = isOwnerRole ? salaryData : salaryData.filter(s => s.staffId === currentUser.staffId || s.staffId === currentUser.id);
+           const roleFiltered = isOwnerRole ? salaryData : salaryData.filter(s => s.staffId === currentUser.staffId || s.staffId === currentUser.id);
+           // Search filter
+           const visibleData = salarySearch
+             ? roleFiltered.filter(s => s.name.toLowerCase().includes(salarySearch.toLowerCase()))
+             : roleFiltered;
 
            // Totals
            const totalGross = visibleData.reduce((s, d) => s + d.gross, 0);
            const totalAdvances = visibleData.reduce((s, d) => s + d.monthlyAdvanceTotal, 0);
            const totalNet = visibleData.reduce((s, d) => s + d.netPayout, 0);
 
+           // Toggle expand
+           const toggleCard = (key: string) => {
+             setSalaryExpandedCards(prev => {
+               const next = new Set(prev);
+               if (next.has(key)) next.delete(key); else next.add(key);
+               return next;
+             });
+           };
+
+           // Group by store for miller view
+           const storeGroups = new Map<string, { storeName: string; storeId: string; staff: any[] }>();
+           visibleData.forEach(s => {
+             const key = s.storeId || 'unknown';
+             if (!storeGroups.has(key)) storeGroups.set(key, { storeName: s.storeName || 'Unknown', storeId: key, staff: [] });
+             storeGroups.get(key)!.staff.push(s);
+           });
+
+           // Salary card renderer (reusable)
+           const renderSalaryCard = (staff: any, compact?: boolean) => {
+             const cardKey = `${staff.staffId}-${staff.storeId}`;
+             const isExpanded = salaryExpandedCards.has(cardKey);
+             return (
+               <div key={cardKey} className="bg-slate-800 border border-slate-700 rounded-2xl overflow-hidden">
+                 {/* Collapsed header — always visible */}
+                 <button onClick={() => toggleCard(cardKey)} className="w-full p-4 flex items-center justify-between text-left">
+                   <div className="flex-1 min-w-0">
+                     <div className="flex items-center gap-2">
+                       <h3 className="text-white font-bold text-sm truncate">{staff.name}</h3>
+                       <span className="bg-indigo-500/10 text-indigo-400 text-[10px] font-bold px-2 py-0.5 rounded-full capitalize shrink-0">{staff.payType}</span>
+                     </div>
+                     {!compact && <p className="text-slate-500 text-xs mt-0.5">{staff.storeName}</p>}
+                   </div>
+                   <div className="flex items-center gap-3 shrink-0">
+                     <div className="text-right">
+                       <p className="text-emerald-400 font-black text-sm">{formatCurrency(staff.netPayout)}</p>
+                       <p className="text-slate-500 text-[10px]">net payout</p>
+                     </div>
+                     {isExpanded ? <ChevronUp className="w-4 h-4 text-slate-400" /> : <ChevronDown className="w-4 h-4 text-slate-400" />}
+                   </div>
+                 </button>
+                 {/* Expanded detail */}
+                 {isExpanded && (
+                   <div className="px-4 pb-4 space-y-1.5 text-sm border-t border-slate-700/50 pt-3">
+                     <div className="flex justify-between text-slate-300">
+                       <span>Base Salary</span>
+                       <span className="font-bold text-white">{formatCurrency(staff.baseSalary)}</span>
+                     </div>
+                     {staff.commissionMode === 'target' ? (
+                       <>
+                         <div className="flex justify-between text-slate-400 text-xs pl-2">
+                           <span>Service Sales</span>
+                           <span>{formatCurrency(staff.serviceRevenue)}</span>
+                         </div>
+                         <div className="flex justify-between text-slate-400 text-xs pl-2">
+                           <span>Target: {formatCurrency(staff.commissionTarget)}</span>
+                           <span className={staff.serviceRevenue >= staff.commissionTarget ? 'text-emerald-400 font-bold' : 'text-red-400 font-bold'}>
+                             {staff.serviceRevenue >= staff.commissionTarget ? '✓ Hit' : '✗ Below'}
+                           </span>
+                         </div>
+                         <div className="flex justify-between text-amber-400">
+                           <span>+ Commission ({staff.serviceRevenue >= staff.commissionTarget ? staff.commissionRateAbove : staff.commissionRateBelow}% — {staff.serviceRevenue >= staff.commissionTarget ? 'above target' : 'below target'})</span>
+                           <span className="font-bold">{formatCurrency(staff.commissionTotal)}</span>
+                         </div>
+                       </>
+                     ) : staff.commissionMode === 'flat' ? (
+                       <>
+                         <div className="flex justify-between text-slate-400 text-xs pl-2">
+                           <span>Service Sales</span>
+                           <span>{formatCurrency(staff.serviceRevenue)}</span>
+                         </div>
+                         <div className="flex justify-between text-emerald-400">
+                           <span>+ Commission ({staff.commissionPercentage}% of {formatCurrency(staff.serviceRevenue)})</span>
+                           <span className="font-bold">{formatCurrency(staff.commissionTotal)}</span>
+                         </div>
+                       </>
+                     ) : (
+                       <div className="flex justify-between text-amber-500/70 italic">
+                         <span>Commission not set</span>
+                         <span>—</span>
+                       </div>
+                     )}
+                     <div className="flex justify-between text-slate-400 border-t border-slate-700 pt-1.5">
+                       <span className="font-bold">Gross</span>
+                       <span className="font-bold text-white">{formatCurrency(staff.gross)}</span>
+                     </div>
+                     {staff.monthlyAdvances.length > 0 && staff.monthlyAdvances.map((adv: any, i: number) => (
+                       <div key={i} className="flex justify-between text-red-400">
+                         <span>- Advance {adv.date ? `(${new Date(adv.date).toLocaleDateString('en-IN', { month: 'short', day: 'numeric' })})` : `#${i + 1}`}{adv.reason ? ` — ${adv.reason}` : ''}</span>
+                         <span className="font-bold">-{formatCurrency(adv.amount)}</span>
+                       </div>
+                     ))}
+                     {staff.monthlyAdvanceTotal === 0 && (
+                       <div className="flex justify-between text-slate-500 italic">
+                         <span>No advances this month</span>
+                         <span>₹0</span>
+                       </div>
+                     )}
+                     <div className="flex justify-between text-emerald-400 border-t border-slate-700 pt-1.5 mt-1">
+                       <span className="font-bold text-base">Net Payout</span>
+                       <span className="font-black text-base">{formatCurrency(staff.netPayout)}</span>
+                     </div>
+                   </div>
+                 )}
+               </div>
+             );
+           };
+
            return (
              <div>
                {subTabBar}
 
-               {/* Month picker + Store filter */}
+               {/* Controls: Month picker + Search + View toggle + Store filter */}
                <div className="flex flex-wrap items-center gap-3 mb-4">
                  <div className="flex items-center gap-2 bg-slate-800 rounded-xl px-3 py-2">
                    <button onClick={handlePrevMonth} className="text-slate-400 hover:text-white"><ChevronLeft className="w-4 h-4" /></button>
@@ -1671,6 +1786,18 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                    <button onClick={handleNextMonth} className="text-slate-400 hover:text-white"><ChevronRight className="w-4 h-4" /></button>
                  </div>
                  {isOwnerRole && (
+                   <div className="flex bg-slate-800 rounded-xl p-1">
+                     <button onClick={() => setSalaryViewMode('list')}
+                       className={`p-2 rounded-lg transition-all ${salaryViewMode === 'list' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}`}>
+                       <Grid2X2 className="w-4 h-4" />
+                     </button>
+                     <button onClick={() => setSalaryViewMode('miller')}
+                       className={`p-2 rounded-lg transition-all ${salaryViewMode === 'miller' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}`}>
+                       <Columns3 className="w-4 h-4" />
+                     </button>
+                   </div>
+                 )}
+                 {isOwnerRole && salaryViewMode === 'list' && (
                    <select value={salaryStoreId || ''} onChange={e => setSalaryStoreId(e.target.value || null)}
                      className="bg-slate-800 text-white border border-slate-700 rounded-xl px-3 py-2 text-sm font-bold">
                      <option value="">All Stores</option>
@@ -1679,6 +1806,13 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                      ))}
                    </select>
                  )}
+               </div>
+
+               {/* Search */}
+               <div className="relative mb-4">
+                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500" />
+                 <input type="text" value={salarySearch} onChange={e => setSalarySearch(e.target.value)}
+                   placeholder="Search employee..." className="w-full bg-slate-800 text-white border border-slate-700 rounded-xl pl-9 pr-3 py-2 text-sm placeholder:text-slate-500 focus:outline-none focus:border-indigo-500" />
                </div>
 
                {/* Summary bar */}
@@ -1701,66 +1835,51 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                  <div className="flex items-center justify-center py-12 text-slate-400"><Loader2 className="w-6 h-6 animate-spin mr-2" /> Loading...</div>
                ) : visibleData.length === 0 ? (
                  <div className="text-center py-12 text-slate-500">No staff found for this period</div>
+               ) : salaryViewMode === 'list' ? (
+                 /* LIST VIEW — collapsible cards */
+                 <div className="space-y-2">
+                   {visibleData.map(staff => renderSalaryCard(staff))}
+                 </div>
                ) : (
-                 <div className="space-y-3">
-                   {visibleData.map(staff => (
-                     <div key={`${staff.staffId}-${staff.storeId}`} className="bg-slate-800 border border-slate-700 rounded-2xl p-4">
-                       <div className="flex justify-between items-start mb-3">
-                         <div>
-                           <h3 className="text-white font-bold text-base">{staff.name}</h3>
-                           <p className="text-slate-400 text-xs">{staff.storeName} &middot; {monthLabel}</p>
-                         </div>
-                         <span className="bg-indigo-500/10 text-indigo-400 text-xs font-bold px-2 py-1 rounded-full capitalize">{staff.payType}</span>
-                       </div>
-                       <div className="space-y-1.5 text-sm">
-                         <div className="flex justify-between text-slate-300">
-                           <span>Base Salary</span>
-                           <span className="font-bold text-white">{formatCurrency(staff.baseSalary)}</span>
-                         </div>
-                         {staff.commissionEnabled && staff.commissionPercentage > 0 ? (
-                           <>
-                             <div className="flex justify-between text-slate-400 text-xs pl-2">
-                               <span>Service Sales</span>
-                               <span>{formatCurrency(staff.serviceRevenue)}</span>
-                             </div>
-                             <div className="flex justify-between text-emerald-400">
-                               <span>+ Commission ({staff.commissionPercentage}% of {formatCurrency(staff.serviceRevenue)})</span>
-                               <span className="font-bold">{formatCurrency(staff.commissionTotal)}</span>
-                             </div>
-                           </>
-                         ) : (
-                           <div className="flex justify-between text-amber-500/70 italic">
-                             <span>Commission not set</span>
-                             <span>—</span>
+                 /* MILLER VIEW — Store column → Staff cards */
+                 <div className="flex gap-3 min-h-[400px]">
+                   {/* Store column */}
+                   <div className="w-1/3 min-w-[140px] space-y-1 overflow-y-auto">
+                     {Array.from(storeGroups.entries()).map(([storeId, group]) => {
+                       const storeTotal = group.staff.reduce((s, d) => s + d.netPayout, 0);
+                       return (
+                         <button key={storeId}
+                           onClick={() => setSalaryMillerStoreId(storeId === salaryMillerStoreId ? null : storeId)}
+                           className={`w-full text-left p-3 rounded-xl transition-all ${
+                             salaryMillerStoreId === storeId
+                               ? 'bg-indigo-600 text-white'
+                               : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                           }`}>
+                           <div className="flex items-center gap-2">
+                             <Building2 className="w-4 h-4 shrink-0" />
+                             <span className="font-bold text-sm truncate">{group.storeName}</span>
                            </div>
-                         )}
-                         <div className="flex justify-between text-slate-400 border-t border-slate-700 pt-1.5">
-                           <span className="font-bold">Gross</span>
-                           <span className="font-bold text-white">{formatCurrency(staff.gross)}</span>
-                         </div>
-                         {staff.monthlyAdvances.length > 0 && (
-                           <>
-                             {staff.monthlyAdvances.map((adv: any, i: number) => (
-                               <div key={i} className="flex justify-between text-red-400">
-                                 <span>- Advance {adv.date ? `(${new Date(adv.date).toLocaleDateString('en-IN', { month: 'short', day: 'numeric' })})` : `#${i + 1}`}{adv.reason ? ` — ${adv.reason}` : ''}</span>
-                                 <span className="font-bold">-{formatCurrency(adv.amount)}</span>
-                               </div>
-                             ))}
-                           </>
-                         )}
-                         {staff.monthlyAdvanceTotal === 0 && (
-                           <div className="flex justify-between text-slate-500 italic">
-                             <span>No advances this month</span>
-                             <span>₹0</span>
+                           <div className="flex justify-between mt-1 text-xs">
+                             <span className={salaryMillerStoreId === storeId ? 'text-indigo-200' : 'text-slate-500'}>{group.staff.length} staff</span>
+                             <span className={salaryMillerStoreId === storeId ? 'text-indigo-200 font-bold' : 'text-emerald-400 font-bold'}>{formatCurrency(storeTotal)}</span>
                            </div>
-                         )}
-                         <div className="flex justify-between text-emerald-400 border-t border-slate-700 pt-1.5 mt-1">
-                           <span className="font-bold text-base">Net Payout</span>
-                           <span className="font-black text-base">{formatCurrency(staff.netPayout)}</span>
+                         </button>
+                       );
+                     })}
+                   </div>
+                   {/* Staff cards column */}
+                   <div className="flex-1 space-y-2 overflow-y-auto">
+                     {salaryMillerStoreId && storeGroups.has(salaryMillerStoreId) ? (
+                       storeGroups.get(salaryMillerStoreId)!.staff.map(staff => renderSalaryCard(staff, true))
+                     ) : (
+                       <div className="flex items-center justify-center h-full text-slate-500 text-sm">
+                         <div className="text-center">
+                           <Building2 className="w-8 h-8 mx-auto mb-2 opacity-30" />
+                           <p>Select a store</p>
                          </div>
                        </div>
-                     </div>
-                   ))}
+                     )}
+                   </div>
                  </div>
                )}
              </div>

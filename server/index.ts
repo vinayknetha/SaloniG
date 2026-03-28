@@ -10862,7 +10862,14 @@ app.get('/api/staff/:id', async (req, res) => {
                'assignmentType', ssa.assignment_type
              )) FROM staff_store_assignments ssa
              JOIN stores st ON ssa.store_id = st.store_id
-             WHERE ssa.staff_id = s.staff_id AND ssa.status = 'active') as stores
+             WHERE ssa.staff_id = s.staff_id AND ssa.status = 'active') as stores,
+             EXISTS(SELECT 1 FROM staff_store_assignments mssa WHERE mssa.staff_id = s.staff_id AND mssa.is_manager = TRUE AND mssa.status = 'active') as "isManager",
+             (SELECT json_agg(json_build_object(
+               'storeId', ms.store_id,
+               'storeName', ms.store_name
+             )) FROM staff_store_assignments mssa2
+             JOIN stores ms ON ms.store_id = mssa2.store_id
+             WHERE mssa2.staff_id = s.staff_id AND mssa2.is_manager = TRUE AND mssa2.status = 'active') as "managedStores"
       FROM staff s
       JOIN users u ON s.user_id = u.user_id
       LEFT JOIN employee_balances eb ON s.staff_id = eb.staff_id
@@ -11258,9 +11265,9 @@ app.put('/api/staff/:id', async (req, res) => {
           specializations ? JSON.stringify(specializations) : null, skillLevel || 'intermediate',
           certifications ? JSON.stringify(certifications) : null, payType || 'monthly',
           baseSalary || null, hourlyRate || null, dailyRate || null, commissionEnabled ?? true,
-          commissionPercentage || null, commissionType || 'percentage_of_service',
-          commissionTarget || null, commissionRateAboveTarget || null,
-          commissionRateBelowTarget || null, revenueSharePercentage || null,
+          commissionPercentage ?? null, commissionType || 'percentage_of_service',
+          commissionTarget ?? null, commissionRateAboveTarget ?? null,
+          commissionRateBelowTarget ?? null, revenueSharePercentage || null,
           tipEligible ?? true, tipPoolParticipant ?? false, bankName || null,
           bankAccountNumber || null, bankIfscCode || null, bankAccountHolderName || null,
           resumeUrl || null, idProofUrl || null, addressProofUrl || null, photoUrl || null,
@@ -11717,6 +11724,9 @@ app.get('/api/stores/:storeId/staff-salary-summary', async (req, res) => {
         COALESCE(s.daily_rate, 0) AS daily_rate,
         COALESCE(s.commission_percentage, 0) AS commission_percentage,
         s.commission_enabled,
+        s.commission_target,
+        COALESCE(s.commission_rate_above_target, 0) AS commission_rate_above_target,
+        COALESCE(s.commission_rate_below_target, 0) AS commission_rate_below_target,
         COALESCE((
           SELECT SUM(ce.commission_amount)
           FROM commission_entries ce
@@ -11774,9 +11784,25 @@ app.get('/api/stores/:storeId/staff-salary-summary', async (req, res) => {
       const commissionEnabled = r.commission_enabled === true;
       const serviceRevenue = parseFloat(r.service_revenue) || 0;
       const commFromEntries = parseFloat(r.commission_total) || 0;
-      // Use commission_entries if available, otherwise calculate from service revenue
-      const commissionTotal = commFromEntries > 0 ? commFromEntries
-        : (commissionEnabled && commissionPct > 0 ? Math.round(serviceRevenue * commissionPct / 100) : 0);
+      const commissionTarget = parseFloat(r.commission_target) || 0;
+      const rateAbove = parseFloat(r.commission_rate_above_target) || 0;
+      const rateBelow = parseFloat(r.commission_rate_below_target) || 0;
+
+      // Use commission_entries if available, otherwise calculate
+      let commissionTotal = 0;
+      let commissionMode = 'off';
+      if (commFromEntries > 0) {
+        commissionTotal = commFromEntries;
+        commissionMode = commissionTarget > 0 ? 'target' : 'flat';
+      } else if (commissionEnabled && commissionTarget > 0) {
+        // Target-based: if revenue >= target, use above rate; else below rate
+        const rate = serviceRevenue >= commissionTarget ? rateAbove : rateBelow;
+        commissionTotal = Math.round(serviceRevenue * rate / 100);
+        commissionMode = 'target';
+      } else if (commissionEnabled && commissionPct > 0) {
+        commissionTotal = Math.round(serviceRevenue * commissionPct / 100);
+        commissionMode = 'flat';
+      }
       const monthlyAdvances = advancesByStaff[r.staff_id] || [];
       const monthlyAdvanceTotal = monthlyAdvances.reduce((sum, a) => sum + a.amount, 0);
       const gross = baseSalary + commissionTotal;
@@ -11787,7 +11813,11 @@ app.get('/api/stores/:storeId/staff-salary-summary', async (req, res) => {
         baseSalary,
         dailyRate: parseFloat(r.daily_rate) || 0,
         commissionEnabled,
+        commissionMode,
         commissionPercentage: commissionPct,
+        commissionTarget,
+        commissionRateAbove: rateAbove,
+        commissionRateBelow: rateBelow,
         serviceRevenue,
         commissionTotal,
         advanceBalance: parseFloat(r.advance_balance) || 0,

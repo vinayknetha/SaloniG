@@ -24,7 +24,7 @@ describe('LoginPage', () => {
       <LoginPage onLogin={mockOnLogin} onEnterClientPortal={mockOnEnterClientPortal} />
     );
 
-    expect(screen.getByPlaceholderText(/enter your email/i)).toBeInTheDocument();
+    expect(screen.getByPlaceholderText(/enter email or phone/i)).toBeInTheDocument();
     expect(screen.getByPlaceholderText(/enter your password/i)).toBeInTheDocument();
   });
 
@@ -47,7 +47,7 @@ describe('LoginPage', () => {
       <LoginPage onLogin={mockOnLogin} onEnterClientPortal={mockOnEnterClientPortal} />
     );
 
-    const emailInput = screen.getByPlaceholderText(/enter your email/i);
+    const emailInput = screen.getByPlaceholderText(/enter email or phone/i);
     await user.type(emailInput, 'test@example.com');
 
     expect(emailInput).toHaveValue('test@example.com');

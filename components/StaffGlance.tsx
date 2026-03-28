@@ -48,6 +48,19 @@ export const StaffGlance: React.FC<StaffGlanceProps> = ({ stores, staff, onNavig
     setCollapsed(prev => ({ ...prev, [storeId]: !prev[storeId] }));
   };
 
+  const formatCommission = (emp: Employee) => {
+    if (!emp.commissionEnabled) return '—';
+    if (emp.commissionTarget) {
+      const above = emp.commissionRateAboveTarget || 0;
+      const below = emp.commissionRateBelowTarget || 0;
+      return `Target ₹${Number(emp.commissionTarget).toLocaleString('en-IN')} (${above}%/${below}%)`;
+    }
+    const parts: string[] = [];
+    if (emp.commissionPercentage) parts.push(`Service ${emp.commissionPercentage}%`);
+    if ((emp as any).productCommissionPercentage) parts.push(`Product ${(emp as any).productCommissionPercentage}%`);
+    return parts.length > 0 ? parts.join(' · ') : '—';
+  };
+
   const formatSalary = (emp: Employee) => {
     const pt = emp.payType;
     if (pt === 'monthly' && emp.baseSalary) return `₹${emp.baseSalary.toLocaleString('en-IN')}/mo`;
@@ -107,6 +120,7 @@ export const StaffGlance: React.FC<StaffGlanceProps> = ({ stores, staff, onNavig
                     <th className="text-center px-3 py-2 whitespace-nowrap">Open</th>
                     <th className="text-center px-3 py-2 whitespace-nowrap">Close</th>
                     <th className="text-right px-3 py-2 whitespace-nowrap">Salary</th>
+                    <th className="text-left px-3 py-2 whitespace-nowrap">Commission</th>
                     <th className="text-right px-3 py-2 whitespace-nowrap">Adv. Limit</th>
                     <th className="text-center px-3 py-2">Manager</th>
                     <th className="text-center px-3 py-2 whitespace-nowrap">Can Approve</th>
@@ -126,6 +140,7 @@ export const StaffGlance: React.FC<StaffGlanceProps> = ({ stores, staff, onNavig
                         <td className="text-center px-3 py-2.5"><BoolIcon value={!!emp.canOpenStore} /></td>
                         <td className="text-center px-3 py-2.5"><BoolIcon value={!!emp.canCloseStore} /></td>
                         <td className="text-right px-3 py-2.5 text-slate-300 whitespace-nowrap">{formatSalary(emp)}</td>
+                        <td className="text-left px-3 py-2.5 text-emerald-400 whitespace-nowrap text-xs">{formatCommission(emp)}</td>
                         <td className="text-right px-3 py-2.5 text-slate-300 whitespace-nowrap">
                           {emp.cashAdvanceLimit != null ? `₹${emp.cashAdvanceLimit.toLocaleString('en-IN')}` : '—'}
                         </td>
