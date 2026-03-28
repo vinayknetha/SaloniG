@@ -21752,7 +21752,7 @@ app.post('/api/credit-report/settle', async (req, res) => {
 
     // Get the credit session
     const session = await pool.query(`
-      SELECT id, client_name, client_phone, total_amount, split_payments, payment_method, store_id
+      SELECT id, client_name, client_phone, total_amount, split_payments, payment_method, store_id, business_date, created_at
       FROM service_history WHERE id = $1 AND is_deleted = false
     `, [sessionId]);
 
@@ -21795,7 +21795,7 @@ app.post('/api/credit-report/settle', async (req, res) => {
           INSERT INTO cash_ops (store_id, type, operation_type, category, amount, description, recorded_by, date)
           VALUES ($1, 'IN', 'IN', 'Credit Settlement', $2, $3, $4, $5)
         `, [resolvedStoreId, creditAmount,
-            `Credit settled: ${sess.client_name || 'Customer'} (${new Date(sess.created_at).toLocaleDateString('en-IN')})`,
+            `Credit settled: ${sess.client_name || 'Customer'} (${sess.business_date ? new Date(sess.business_date).toLocaleDateString('en-IN') : 'N/A'})`,
             validSettledBy, bizDate.today]);
       }
 
