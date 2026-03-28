@@ -3719,6 +3719,7 @@ const App: React.FC = () => {
                                 { id: 'services', label: t('navigation.services'), desc: 'Service catalog', icon: Scissors, iconColor: 'text-pink-400', iconBg: 'bg-pink-500/20', borderColor: 'border-pink-500/30', hoverBorder: 'hover:border-pink-400/50' },
                                 { id: 'productsCatalog', label: 'Products', desc: 'Store products', icon: Package, iconColor: 'text-violet-400', iconBg: 'bg-violet-500/20', borderColor: 'border-violet-500/30', hoverBorder: 'hover:border-violet-400/50' },
                                 { id: 'productSales', label: 'Product Sales', desc: 'Sales history', icon: ShoppingBag, iconColor: 'text-orange-400', iconBg: 'bg-orange-500/20', borderColor: 'border-orange-500/30', hoverBorder: 'hover:border-orange-400/50' },
+                                { id: 'creditReport', label: 'Credit Report', desc: 'Outstanding credits', icon: CreditCard, iconColor: 'text-red-400', iconBg: 'bg-red-500/20', borderColor: 'border-red-500/30', hoverBorder: 'hover:border-red-400/50' },
                               ].map(item => {
                                 const Icon = item.icon;
                                 return (
@@ -3853,6 +3854,7 @@ const App: React.FC = () => {
                           { id: 'services', label: t('navigation.services'), desc: 'Service catalog', icon: Scissors, iconColor: 'text-pink-400', iconBg: 'bg-pink-500/20', borderColor: 'border-pink-500/30', hoverBorder: 'hover:border-pink-400/50', badge: 0 },
                           { id: 'productsCatalog', label: 'Products', desc: 'View products', icon: Package, iconColor: 'text-violet-400', iconBg: 'bg-violet-500/20', borderColor: 'border-violet-500/30', hoverBorder: 'hover:border-violet-400/50', badge: 0 },
                           { id: 'productSales', label: 'Product Sales', desc: 'Sales history', icon: ShoppingBag, iconColor: 'text-orange-400', iconBg: 'bg-orange-500/20', borderColor: 'border-orange-500/30', hoverBorder: 'hover:border-orange-400/50', badge: 0 },
+                          { id: 'creditReport', label: 'Credit Report', desc: 'Outstanding credits', icon: CreditCard, iconColor: 'text-red-400', iconBg: 'bg-red-500/20', borderColor: 'border-red-500/30', hoverBorder: 'hover:border-red-400/50', badge: 0 },
                           ...(isOwner ? [{ id: 'subscription', label: 'Subscription', desc: 'Plan & billing', icon: IndianRupee, iconColor: 'text-yellow-400', iconBg: 'bg-yellow-500/20', borderColor: 'border-yellow-500/30', hoverBorder: 'hover:border-yellow-400/50', badge: 0 }] : []),
                         ];
                         })().map(item => {

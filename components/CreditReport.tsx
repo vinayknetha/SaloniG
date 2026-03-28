@@ -35,7 +35,8 @@ export const CreditReport: React.FC<CreditReportProps> = ({ currentUser, stores,
   const toast = useToast();
   const [entries, setEntries] = useState<CreditEntry[]>([]);
   const [loading, setLoading] = useState(true);
-  const [filterStore, setFilterStore] = useState<string>('all');
+  const isOwner = (currentUser.role?.toLowerCase() === 'owner') || (currentUser.roles || []).map((r: string) => r.toLowerCase()).includes('owner');
+  const [filterStore, setFilterStore] = useState<string>(() => isOwner ? 'all' : (currentUser.storeId || 'all'));
   const [filterStatus, setFilterStatus] = useState<'outstanding' | 'settled' | 'all'>('outstanding');
   const [searchQuery, setSearchQuery] = useState('');
   const [settlingId, setSettlingId] = useState<string | null>(null);
@@ -44,8 +45,6 @@ export const CreditReport: React.FC<CreditReportProps> = ({ currentUser, stores,
   const [showSettings, setShowSettings] = useState(false);
   const [limitInput, setLimitInput] = useState('');
   const [expandedId, setExpandedId] = useState<string | null>(null);
-
-  const isOwner = (currentUser.role?.toLowerCase() === 'owner') || (currentUser.roles || []).map((r: string) => r.toLowerCase()).includes('owner');
 
   const fetchCredits = async () => {
     setLoading(true);
