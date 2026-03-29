@@ -11269,7 +11269,7 @@ app.put('/api/staff/:id', async (req, res) => {
     // Only update users table if name fields are provided (skip for status-only updates like deactivate)
     if (firstName) {
       await pool.query(
-        `UPDATE users SET first_name = $1, last_name = $2, display_name = $3, email = $4, phone = $5,
+        `UPDATE users SET first_name = $1, last_name = $2, display_name = $3, email = COALESCE($4, email), phone = COALESCE($5, phone),
          profile_photo_url = $6, business_id = COALESCE(business_id, $7), updated_at = CURRENT_TIMESTAMP WHERE user_id = $8`,
         [firstName, lastName, displayName || `${firstName} ${lastName}`, email || null, phone || null, photoUrl || null, businessId, userId]
       );
