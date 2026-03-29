@@ -4,6 +4,7 @@ import { DoorOpen, DoorClosed, Clock, CheckCircle2, AlertCircle, AlertTriangle, 
 import { DEFAULT_TIMEZONE } from '../utils/date';
 import { useTimezone } from '../src/hooks';
 import { StoreClosingBanner } from './StoreClosingBanner';
+import { PreCloseReview } from './PreCloseReview';
 
 interface StoreOpenDashboardProps {
   stores: Store[];
@@ -78,6 +79,7 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
   const [notes, setNotes] = useState<string>('');
   const [showOpenModal, setShowOpenModal] = useState<Store | null>(null);
   const [showCloseModal, setShowCloseModal] = useState<Store | null>(null);
+  const [showPreCloseReview, setShowPreCloseReview] = useState<Store | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [openingResponsibility, setOpeningResponsibility] = useState(false);
   const [closingResponsibility, setClosingResponsibility] = useState(false);
@@ -1741,17 +1743,17 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
                   Cancel
                 </button>
                 <button
-                  onClick={() => handleCloseStore(showCloseModal)}
+                  onClick={() => { setShowPreCloseReview(showCloseModal); }}
                   disabled={
-                    actionLoading !== null || 
-                    !closingResponsibility || 
-                    !actualCash || 
+                    actionLoading !== null ||
+                    !closingResponsibility ||
+                    !actualCash ||
                     clockedInStaff.length > 0 ||
                     (actualCash && closingCash && parseFloat(actualCash) !== parseFloat(closingCash) && !notes.trim())
                   }
                   className="flex-1 py-3 px-4 bg-red-600 hover:bg-red-500 text-white font-bold rounded-xl transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
                 >
-                  {actionLoading ? <Loader2 className="w-5 h-5 animate-spin" /> : clockedInStaff.length > 0 ? 'Clock Out Staff First' : 'Confirm & Close'}
+                  {actionLoading ? <Loader2 className="w-5 h-5 animate-spin" /> : clockedInStaff.length > 0 ? 'Clock Out Staff First' : 'Review & Close'}
                 </button>
               </div>
             </div>
@@ -1856,6 +1858,21 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
             </button>
           </div>
         </div>
+      )}
+
+      {/* Pre-Close Review */}
+      {showPreCloseReview && showCloseModal && (
+        <PreCloseReview
+          storeId={showPreCloseReview.storeId || showPreCloseReview.id}
+          businessId={currentUser?.businessId || ''}
+          storeName={showPreCloseReview.name || showPreCloseReview.storeName || ''}
+          onConfirmClose={(physicalCash) => {
+            setActualCash(String(physicalCash));
+            setShowPreCloseReview(null);
+            handleCloseStore(showCloseModal);
+          }}
+          onCancel={() => setShowPreCloseReview(null)}
+        />
       )}
     </div>
   );

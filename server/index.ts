@@ -14353,6 +14353,149 @@ app.put('/api/store-operations/update-opening-cash', async (req, res) => {
   }
 });
 
+// Pre-close review — full day summary before closing
+app.get('/api/store-operations/pre-close-review/:storeId', async (req, res) => {
+  try {
+    const { storeId } = req.params;
+    const { businessId } = req.query;
+    if (!businessId) return sendBadRequest(res, 'businessId is required');
+
+    // Get current open operation
+    const opResult = await pool.query(`
+      SELECT operation_id, operation_date, opening_cash, opened_at, opened_by
+      FROM store_daily_operations
+      WHERE store_id = $1 AND status = 'opened' AND closed_at IS NULL
+      ORDER BY operation_date DESC LIMIT 1
+    `, [storeId]);
+
+    if (opResult.rows.length === 0) {
+      return sendBadRequest(res, 'Store is not currently open');
+    }
+
+    const op = opResult.rows[0];
+    const today = op.operation_date instanceof Date ? op.operation_date.toISOString().split('T')[0] : String(op.operation_date).split('T')[0];
+    const openingCash = parseFloat(op.opening_cash) || 0;
+
+    // Get opener name
+    let openedByName = '';
+    if (op.opened_by) {
+      const opener = await pool.query('SELECT u.display_name FROM staff s JOIN users u ON s.user_id = u.user_id WHERE s.staff_id = $1', [op.opened_by]);
+      openedByName = opener.rows[0]?.display_name || '';
+    }
+
+    // Sessions by employee
+    const sessResult = await pool.query(`
+      SELECT sh.employee_id, sh.employee_name, COUNT(*) as sessions,
+        SUM(sh.total_amount) as total,
+        SUM(COALESCE(sh.tip_amount, 0)) as tips,
+        SUM(CASE WHEN sh.split_payments IS NOT NULL THEN COALESCE((sh.split_payments->>'CASH')::numeric, 0)
+            WHEN sh.payment_method = 'CASH' THEN sh.total_amount + COALESCE(sh.tip_amount, 0) ELSE 0 END) as cash,
+        SUM(CASE WHEN sh.split_payments IS NOT NULL THEN COALESCE((sh.split_payments->>'UPI')::numeric, 0)
+            WHEN sh.payment_method = 'UPI' THEN sh.total_amount + COALESCE(sh.tip_amount, 0) ELSE 0 END) as upi,
+        SUM(CASE WHEN sh.split_payments IS NOT NULL THEN COALESCE((sh.split_payments->>'CARD')::numeric, 0)
+            WHEN sh.payment_method = 'CARD' THEN sh.total_amount + COALESCE(sh.tip_amount, 0) ELSE 0 END) as card,
+        SUM(CASE WHEN sh.split_payments IS NOT NULL THEN COALESCE((sh.split_payments->>'ONLINE')::numeric, 0)
+            WHEN sh.payment_method = 'ONLINE' THEN sh.total_amount + COALESCE(sh.tip_amount, 0) ELSE 0 END) as online,
+        SUM(CASE WHEN sh.split_payments IS NOT NULL THEN COALESCE((sh.split_payments->>'CREDIT')::numeric, 0)
+            WHEN sh.payment_method = 'CREDIT' THEN sh.total_amount ELSE 0 END) as credit
+      FROM service_history sh
+      WHERE sh.store_id = $1 AND sh.business_date = $2::date AND sh.is_deleted = false AND sh.status = 'completed'
+      GROUP BY sh.employee_id, sh.employee_name ORDER BY sh.employee_name
+    `, [storeId, today]);
+
+    const employees = sessResult.rows.map(r => ({
+      employeeId: r.employee_id,
+      name: r.employee_name,
+      sessions: parseInt(r.sessions),
+      total: parseFloat(r.total) || 0,
+      tips: parseFloat(r.tips) || 0,
+      cash: parseFloat(r.cash) || 0,
+      upi: parseFloat(r.upi) || 0,
+      card: parseFloat(r.card) || 0,
+      online: parseFloat(r.online) || 0,
+      credit: parseFloat(r.credit) || 0,
+    }));
+
+    const totalSessions = employees.reduce((s, e) => s + e.sessions, 0);
+    const totalRevenue = employees.reduce((s, e) => s + e.total, 0);
+    const totalCash = employees.reduce((s, e) => s + e.cash, 0);
+    const totalUpi = employees.reduce((s, e) => s + e.upi, 0);
+    const totalCard = employees.reduce((s, e) => s + e.card, 0);
+    const totalOnline = employees.reduce((s, e) => s + e.online, 0);
+    const totalCredit = employees.reduce((s, e) => s + e.credit, 0);
+    const totalTips = employees.reduce((s, e) => s + e.tips, 0);
+
+    // Cash ops (expenses + cash-in)
+    const opsResult = await pool.query(`
+      SELECT co.type, co.category, co.amount, co.description,
+        COALESCE(u.display_name, u2.display_name, 'Unknown') as performed_by
+      FROM cash_ops co
+      LEFT JOIN staff s ON co.recorded_by = s.staff_id
+      LEFT JOIN users u ON s.user_id = u.user_id
+      LEFT JOIN users u2 ON co.recorded_by::text = u2.user_id::text
+      WHERE co.store_id = $1 AND co.date = $2
+      ORDER BY co.created_at
+    `, [storeId, today]);
+
+    const cashOps = opsResult.rows.map(r => ({
+      type: r.type,
+      category: r.category,
+      amount: parseFloat(r.amount),
+      description: r.description,
+      performedBy: r.performed_by,
+    }));
+    const totalCashIn = cashOps.filter(o => o.type === 'IN').reduce((s, o) => s + o.amount, 0);
+    const totalCashOut = cashOps.filter(o => o.type === 'OUT').reduce((s, o) => s + o.amount, 0);
+
+    // Advances
+    const btz = await timezoneService.getBusinessTimezone(businessId as string);
+    const advResult = await pool.query(`
+      SELECT cr.requester_name, cr.amount
+      FROM cash_requests cr
+      LEFT JOIN store_daily_operations sdo ON sdo.store_id = cr.store_id
+        AND sdo.opened_at IS NOT NULL
+        AND to_timestamp(cr.processed_at / 1000) >= sdo.opened_at
+        AND (sdo.closed_at IS NULL OR to_timestamp(cr.processed_at / 1000) <= sdo.closed_at)
+      WHERE cr.store_id = $1 AND cr.status = 'APPROVED'
+        AND COALESCE(sdo.operation_date, DATE(to_timestamp(cr.request_date / 1000) AT TIME ZONE 'UTC' AT TIME ZONE $3)) = $2::date
+    `, [storeId, today, btz]);
+
+    const advances = advResult.rows.map(r => ({
+      name: r.requester_name,
+      amount: parseFloat(r.amount),
+    }));
+    const totalAdvances = advances.reduce((s, a) => s + a.amount, 0);
+
+    // Expected balance
+    const expectedBalance = openingCash + totalCash + totalCashIn - totalCashOut - totalAdvances;
+
+    sendSuccess(res, {
+      operationDate: today,
+      openingCash,
+      openedAt: op.opened_at,
+      openedByName,
+      employees,
+      totalSessions,
+      totalRevenue,
+      totalCash,
+      totalUpi,
+      totalCard,
+      totalOnline,
+      totalCredit,
+      totalTips,
+      cashOps,
+      totalCashIn,
+      totalCashOut,
+      advances,
+      totalAdvances,
+      expectedBalance,
+    });
+  } catch (error) {
+    console.error('Error fetching pre-close review:', error);
+    sendInternalError(res, 'Failed to fetch pre-close review');
+  }
+});
+
 app.post('/api/store-operations/close', async (req, res) => {
   try {
     const { storeId, closedBy, closedByName, closingCash, expectedClosingBalance, cashVariance, notes, forceClose } = req.body;
