@@ -524,36 +524,36 @@ export const PaymentReport: React.FC<PaymentReportProps> = ({ businessId, stores
                 <table className="w-full text-xs">
                   <thead>
                     <tr className="text-slate-400 border-b border-slate-700/30">
-                      <th className="text-left px-4 py-2 font-semibold">Store</th>
+                      <th className="text-left px-4 py-2 font-semibold sticky left-0 bg-slate-800/90 z-10">Store</th>
                       <th className="text-right px-3 py-2 font-semibold">Cash</th>
                       <th className="text-right px-3 py-2 font-semibold">UPI</th>
                       <th className="text-right px-3 py-2 font-semibold">Online</th>
                       <th className="text-right px-3 py-2 font-semibold">Card</th>
                       <th className="text-right px-3 py-2 font-semibold">Credit</th>
-                      <th className="text-right px-4 py-2 font-semibold">Total</th>
+                      <th className="text-right px-4 py-2 font-semibold sticky right-0 bg-slate-800/90 z-10">Total</th>
                     </tr>
                   </thead>
                   <tbody>
                     {data.storeBreakdown.map(store => (
                       <tr key={store.storeId} className="border-b border-slate-700/20 hover:bg-slate-700/20">
-                        <td className="px-4 py-2 text-slate-200 font-medium">{store.storeName}</td>
+                        <td className="px-4 py-2 text-slate-200 font-medium sticky left-0 bg-slate-900/90 z-10">{store.storeName}</td>
                         <td className="text-right px-3 py-2 text-emerald-400">{formatINR(store.cash)}</td>
                         <td className="text-right px-3 py-2 text-blue-400">{formatINR(store.upi)}</td>
                         <td className="text-right px-3 py-2 text-purple-400">{formatINR(store.online)}</td>
                         <td className="text-right px-3 py-2 text-orange-400">{formatINR(store.card)}</td>
                         <td className="text-right px-3 py-2 text-amber-400">{formatINR(store.credit || 0)}</td>
-                        <td className="text-right px-4 py-2 text-white font-bold">{formatINR(store.total)}</td>
+                        <td className="text-right px-4 py-2 text-white font-bold sticky right-0 bg-slate-900/90 z-10">{formatINR(store.total)}</td>
                       </tr>
                     ))}
                     {/* Total row */}
                     <tr className="bg-slate-700/30 font-bold">
-                      <td className="px-4 py-2 text-slate-200">Total</td>
+                      <td className="px-4 py-2 text-slate-200 sticky left-0 bg-slate-700/80 z-10">Total</td>
                       <td className="text-right px-3 py-2 text-emerald-400">{formatINR(totalCash)}</td>
                       <td className="text-right px-3 py-2 text-blue-400">{formatINR(totalUpi)}</td>
                       <td className="text-right px-3 py-2 text-purple-400">{formatINR(totalOnline)}</td>
                       <td className="text-right px-3 py-2 text-orange-400">{formatINR(totalCard)}</td>
                       <td className="text-right px-3 py-2 text-amber-400">{formatINR(totalCredit)}</td>
-                      <td className="text-right px-4 py-2 text-white">{formatINR(grandTotal)}</td>
+                      <td className="text-right px-4 py-2 text-white sticky right-0 bg-slate-700/80 z-10">{formatINR(grandTotal)}</td>
                     </tr>
                   </tbody>
                 </table>

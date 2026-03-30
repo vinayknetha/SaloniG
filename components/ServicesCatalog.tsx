@@ -39,24 +39,35 @@ const ServiceRow: React.FC<{
   onToggleStatus: (s: Service) => void;
 }> = ({ service, genderOptions, formatCurrency, onEdit, onDuplicate, onToggleStatus }) => (
   <div className={`px-5 py-3.5 hover:bg-slate-800/30 transition-colors ${service.status !== 'active' ? 'opacity-50' : ''}`}>
-    <div className="flex items-center justify-between gap-4">
-      <div className="flex-1 min-w-0">
-        <div className="flex items-center gap-2 mb-0.5">
-          <h4 className="text-sm font-bold text-white truncate">{service.name}</h4>
-          <span className="text-[10px] text-slate-500 bg-slate-800 px-1.5 py-0.5 rounded">{service.code}</span>
-          {service.status !== 'active' && <span className="text-[10px] text-red-400 bg-red-500/10 px-1.5 py-0.5 rounded">Inactive</span>}
-          <span className={`text-[10px] px-1.5 py-0.5 rounded ${service.genderApplicable === 'male' ? 'bg-blue-500/10 text-blue-400' : service.genderApplicable === 'female' ? 'bg-pink-500/10 text-pink-400' : 'bg-slate-800 text-slate-500'}`}>
-            {genderOptions.find(g => g.value === service.genderApplicable)?.label || 'All'}
-          </span>
+    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-4">
+      <div className="flex items-center justify-between gap-2 sm:flex-1 sm:min-w-0">
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-2 mb-0.5 flex-wrap">
+            <h4 className="text-sm font-bold text-white truncate">{service.name}</h4>
+            <span className="text-[10px] text-slate-500 bg-slate-800 px-1.5 py-0.5 rounded">{service.code}</span>
+            {service.status !== 'active' && <span className="text-[10px] text-red-400 bg-red-500/10 px-1.5 py-0.5 rounded">Inactive</span>}
+            <span className={`text-[10px] px-1.5 py-0.5 rounded ${service.genderApplicable === 'male' ? 'bg-blue-500/10 text-blue-400' : service.genderApplicable === 'female' ? 'bg-pink-500/10 text-pink-400' : 'bg-slate-800 text-slate-500'}`}>
+              {genderOptions.find(g => g.value === service.genderApplicable)?.label || 'All'}
+            </span>
+          </div>
+          {service.description && <p className="text-slate-500 text-xs line-clamp-1">{service.description}</p>}
+          <div className="flex items-center gap-3 mt-1 text-xs text-slate-500">
+            <span className="flex items-center gap-1"><Clock className="w-3 h-3" />{service.duration} mins</span>
+            {service.subCategory && <span className="text-indigo-400/60">{service.subCategory}</span>}
+          </div>
         </div>
-        {service.description && <p className="text-slate-500 text-xs line-clamp-1">{service.description}</p>}
-        <div className="flex items-center gap-3 mt-1 text-xs text-slate-500">
-          <span className="flex items-center gap-1"><Clock className="w-3 h-3" />{service.duration} mins</span>
-          {service.subCategory && <span className="text-indigo-400/60">{service.subCategory}</span>}
+        <div className="text-right flex-shrink-0 sm:hidden">
+          <div className="flex items-center gap-0.5 text-base font-black text-emerald-400">
+            <IndianRupee className="w-3.5 h-3.5" />
+            {service.price.toLocaleString('en-IN')}
+          </div>
+          {service.memberPrice != null && service.memberPrice < service.price && (
+            <div className="text-[10px] text-indigo-400">Member: {formatCurrency(service.memberPrice)}</div>
+          )}
         </div>
       </div>
-      <div className="flex items-center gap-3 flex-shrink-0">
-        <div className="text-right">
+      <div className="flex items-center justify-between sm:justify-end gap-3 flex-shrink-0">
+        <div className="text-right hidden sm:block">
           <div className="flex items-center gap-0.5 text-base font-black text-emerald-400">
             <IndianRupee className="w-3.5 h-3.5" />
             {service.price.toLocaleString('en-IN')}

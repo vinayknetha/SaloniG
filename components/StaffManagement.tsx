@@ -2287,8 +2287,8 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({ staff, stores,
                 {renderFormContent()}
               </div>
 
-              <div className="flex justify-between items-center p-6 border-t border-slate-800">
-                <div className="flex gap-2">
+              <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3 p-4 sm:p-6 border-t border-slate-800">
+                <div className="flex gap-2 justify-center sm:justify-start">
                   {activeTab !== 'basic' && (
                     <button
                       type="button"
@@ -2314,7 +2314,7 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({ staff, stores,
                     </button>
                   )}
                 </div>
-                <div className="flex items-center gap-3">
+                <div className="flex items-center justify-center sm:justify-end gap-2 sm:gap-3 flex-wrap">
                   {/* Deactivate button - only show when editing and employee is active */}
                   {editingEmployee && editingEmployee.status !== 'terminated' && editingEmployee.status !== 'inactive' && (
                     <button

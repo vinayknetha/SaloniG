@@ -831,25 +831,25 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
     <div className="animate-in fade-in duration-500">
       {/* Week Navigation Header */}
       <div className="bg-slate-900/50 border border-indigo-500/20 rounded-3xl p-6 sm:p-8 mb-6">
-        <div className="flex items-center justify-between mb-6">
-          <div className="flex items-center gap-4">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
+          <div className="flex items-center gap-3 sm:gap-4 self-center sm:self-auto">
             <div className="hidden sm:flex p-4 bg-indigo-500/10 rounded-2xl">
               <Calendar className="w-8 h-8 text-indigo-400" />
             </div>
-            <div>
-              <h2 className="text-2xl sm:text-3xl font-black text-white mb-1">Weekly Store Status</h2>
-              <p className="text-slate-400">Store operations for the week</p>
+            <div className="text-center sm:text-left">
+              <h2 className="text-2xl sm:text-3xl font-black text-white mb-0.5">Weekly Store Status</h2>
+              <p className="text-slate-400 text-sm sm:text-base">Store operations for the week</p>
             </div>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 self-center sm:self-auto">
             <button
               onClick={goToPreviousWeek}
               className="p-2 bg-slate-800 hover:bg-slate-700 rounded-lg text-slate-400 hover:text-white transition-colors"
             >
               <ChevronLeft className="w-5 h-5" />
             </button>
-            <div className="px-4 py-2 bg-slate-800 rounded-lg min-w-[140px] text-center">
-              <span className="text-white font-bold text-sm">{getWeekDateRange()}</span>
+            <div className="px-3 py-2 bg-slate-800 rounded-lg min-w-[120px] sm:min-w-[140px] text-center">
+              <span className="text-white font-bold text-xs sm:text-sm">{getWeekDateRange()}</span>
             </div>
             <button
               onClick={goToNextWeek}
@@ -871,21 +871,21 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
           return (
             <div key={storeId} className="mb-6 last:mb-0">
               {/* Store Header */}
-              <div className="flex items-center justify-between mb-4">
-                <div className="flex items-center gap-3">
-                  <div className={`p-2 rounded-xl ${isOpen ? 'bg-emerald-500/20' : 'bg-slate-700'}`}>
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-0 mb-4">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className={`p-2 rounded-xl flex-shrink-0 ${isOpen ? 'bg-emerald-500/20' : 'bg-slate-700'}`}>
                     {isOpen ? (
                       <DoorOpen className="w-5 h-5 text-emerald-400" />
                     ) : (
                       <DoorClosed className="w-5 h-5 text-slate-400" />
                     )}
                   </div>
-                  <div>
-                    <h3 className="text-lg font-bold text-white">{store.name}</h3>
-                    <p className="text-sm text-slate-500">{store.address}</p>
+                  <div className="min-w-0">
+                    <h3 className="text-lg font-bold text-white truncate">{store.name}</h3>
+                    <p className="text-sm text-slate-500 truncate">{store.address}</p>
                   </div>
                 </div>
-                <div className={`px-3 py-1 rounded-full text-xs font-bold ${
+                <div className={`self-start sm:self-auto ml-11 sm:ml-0 px-3 py-1 rounded-full text-xs font-bold flex-shrink-0 ${
                   isOpen ? 'bg-emerald-500/20 text-emerald-400' : 'bg-slate-700 text-slate-400'
                 }`}>
                   {isOpen ? 'Currently Open' : 'Closed'}
@@ -910,8 +910,8 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
               {/* Close Store Action - when store is open */}
               {isOpen && canCloseStore && (
                 <div className="bg-red-500/10 border border-red-500/30 rounded-xl p-4 mb-4">
-                  <div className="flex items-center justify-between">
-                    <div>
+                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                    <div className="text-center sm:text-left">
                       <p className="text-red-400 font-bold">Store Currently Open</p>
                       <p className="text-slate-400 text-sm">Close the store when done for the day</p>
                     </div>
@@ -923,7 +923,7 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
                         }
                       }}
                       disabled={actionLoading === storeId || locationVerifying}
-                      className="px-6 py-3 bg-red-600 hover:bg-red-500 text-white font-bold rounded-xl transition-colors disabled:opacity-50 flex items-center gap-2"
+                      className="w-full sm:w-auto px-6 py-3 bg-red-600 hover:bg-red-500 text-white font-bold rounded-xl transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
                     >
                       {locationVerifying ? (
                         <Loader2 className="w-5 h-5 animate-spin" />
@@ -970,12 +970,12 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
               {/* Quick Action for Today - Shows when store is not open */}
               {!isOpen && !status?.alreadyClosedToday && canOpenStore && (
                 <div className="bg-emerald-500/10 border border-emerald-500/30 rounded-xl p-4 mb-4">
-                  <div className="flex items-center justify-between">
-                    <div className="flex-1 min-w-0">
+                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                    <div className="text-center sm:text-left">
                       <p className="text-emerald-400 font-bold">Store Not Open Yet</p>
                       <p className="text-slate-400 text-sm">Open the store to start today's operations</p>
                     </div>
-                    <div className="flex items-center gap-2 flex-shrink-0">
+                    <div className="flex items-center justify-center sm:justify-end gap-2 flex-shrink-0">
                       {/* Starting Cash - read-only display visible to all cash-authorized roles, Set Cash button only for owners */}
                       {status?.startingCash != null && canViewCashAmounts && (
                         <div className="px-4 py-3 bg-slate-700/50 border border-slate-600/50 rounded-xl flex items-center gap-2 text-sm">
@@ -1025,13 +1025,24 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
 
 
               {/* Weekly Grid */}
-              <div className="bg-slate-800 rounded-2xl overflow-hidden">
+              <div className="bg-slate-800 rounded-2xl overflow-hidden overflow-x-auto sm:overflow-x-hidden no-scrollbar"
+                ref={el => {
+                  // Auto-scroll to today on mobile
+                  if (el && window.innerWidth < 640) {
+                    const todayEl = el.querySelector('[data-today="true"]');
+                    if (todayEl) {
+                      todayEl.scrollIntoView({ inline: 'center', block: 'nearest' });
+                    }
+                  }
+                }}
+              >
                 {/* Header Row */}
-                <div className="grid grid-cols-7 gap-px bg-slate-700">
+                <div className="flex sm:grid sm:grid-cols-7 gap-px bg-slate-700">
                   {weekDays.map(day => (
                     <div
                       key={day.date}
-                      className={`px-2 py-3 text-center ${
+                      data-today={day.isToday || undefined}
+                      className={`min-w-[5.5rem] flex-shrink-0 sm:min-w-0 sm:flex-shrink px-2 py-3 text-center ${
                         day.isToday ? 'bg-indigo-600' : 'bg-slate-800'
                       }`}
                     >
@@ -1046,11 +1057,11 @@ export const StoreOpenDashboard: React.FC<StoreOpenDashboardProps> = ({ stores, 
                 </div>
 
                 {/* Status Row */}
-                <div className="grid grid-cols-7 gap-px bg-slate-700">
+                <div className="flex sm:grid sm:grid-cols-7 gap-px bg-slate-700">
                   {weekDays.map(day => (
                     <div
                       key={`status-${day.date}`}
-                      className={`p-3 ${day.isToday ? 'bg-slate-800/80' : 'bg-slate-900/50'} ${
+                      className={`min-w-[5.5rem] flex-shrink-0 sm:min-w-0 sm:flex-shrink p-3 ${day.isToday ? 'bg-slate-800/80' : 'bg-slate-900/50'} ${
                         day.isFuture ? 'opacity-50' : ''
                       }`}
                     >

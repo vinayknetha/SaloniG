@@ -357,17 +357,17 @@ export const LiveTrackingMap: React.FC<LiveTrackingMapProps> = ({
       <div className="bg-slate-900 border border-slate-800 rounded-3xl overflow-hidden">
         {/* Map Header */}
         <div className="p-4 border-b border-slate-800">
-          <div className="flex items-center justify-between mb-3">
-            <div className="flex items-center gap-3">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-3">
+            <div className="flex items-center justify-between sm:justify-start gap-3">
               <button
                 onClick={() => onStoreSelect?.('')}
-                className="text-slate-400 hover:text-white transition-colors"
+                className="text-slate-400 hover:text-white transition-colors text-sm"
               >
                 ← Back to all stores
               </button>
+              <h2 className="text-white font-bold">{storeInfo.storeName}</h2>
             </div>
-            <h2 className="text-white font-bold">{storeInfo.storeName}</h2>
-            <div className="flex items-center gap-4 text-xs">
+            <div className="flex items-center gap-3 sm:gap-4 text-xs justify-center sm:justify-end">
               <span className="text-green-400 flex items-center gap-1">
                 <Circle className="w-2 h-2 fill-current" /> {insideCount} inside
               </span>

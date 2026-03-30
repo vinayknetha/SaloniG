@@ -3316,10 +3316,10 @@ const App: React.FC = () => {
                {/* Settings Tab Switcher */}
                <div className="bg-slate-900 border-b border-slate-800 sticky top-0 z-20">
                  <div className="max-w-3xl mx-auto px-4">
-                   <div className="flex gap-1 py-2">
+                   <div className="flex gap-1 py-2 overflow-x-auto no-scrollbar">
                      <button
                        onClick={() => setSettingsTab('notifications')}
-                       className={`px-4 py-2 rounded-lg text-sm font-medium transition-all ${
+                       className={`flex-shrink-0 px-4 py-2 rounded-lg text-sm font-medium transition-all ${
                          settingsTab === 'notifications'
                            ? 'bg-indigo-600 text-white'
                            : 'text-slate-400 hover:text-white hover:bg-slate-800'
@@ -3329,7 +3329,7 @@ const App: React.FC = () => {
                      </button>
                      <button
                        onClick={() => setSettingsTab('rewards')}
-                       className={`px-4 py-2 rounded-lg text-sm font-medium transition-all ${
+                       className={`flex-shrink-0 px-4 py-2 rounded-lg text-sm font-medium transition-all ${
                          settingsTab === 'rewards'
                            ? 'bg-amber-600 text-white'
                            : 'text-slate-400 hover:text-white hover:bg-slate-800'
@@ -3339,7 +3339,7 @@ const App: React.FC = () => {
                      </button>
                      <button
                        onClick={() => setSettingsTab('discounts')}
-                       className={`px-4 py-2 rounded-lg text-sm font-medium transition-all ${
+                       className={`flex-shrink-0 px-4 py-2 rounded-lg text-sm font-medium transition-all ${
                          settingsTab === 'discounts'
                            ? 'bg-emerald-600 text-white'
                            : 'text-slate-400 hover:text-white hover:bg-slate-800'
@@ -3349,7 +3349,7 @@ const App: React.FC = () => {
                      </button>
                      <button
                        onClick={() => setSettingsTab('expenses')}
-                       className={`px-4 py-2 rounded-lg text-sm font-medium transition-all ${
+                       className={`flex-shrink-0 px-4 py-2 rounded-lg text-sm font-medium transition-all ${
                          settingsTab === 'expenses'
                            ? 'bg-orange-600 text-white'
                            : 'text-slate-400 hover:text-white hover:bg-slate-800'
@@ -3359,7 +3359,7 @@ const App: React.FC = () => {
                      </button>
                      <button
                        onClick={() => setSettingsTab('support')}
-                       className={`px-4 py-2 rounded-lg text-sm font-medium transition-all ${
+                       className={`flex-shrink-0 px-4 py-2 rounded-lg text-sm font-medium transition-all ${
                          settingsTab === 'support'
                            ? 'bg-green-600 text-white'
                            : 'text-slate-400 hover:text-white hover:bg-slate-800'
@@ -3369,7 +3369,7 @@ const App: React.FC = () => {
                      </button>
                      <button
                        onClick={() => setSettingsTab('system')}
-                       className={`px-4 py-2 rounded-lg text-sm font-medium transition-all ${
+                       className={`flex-shrink-0 px-4 py-2 rounded-lg text-sm font-medium transition-all ${
                          settingsTab === 'system'
                            ? 'bg-purple-600 text-white'
                            : 'text-slate-400 hover:text-white hover:bg-slate-800'

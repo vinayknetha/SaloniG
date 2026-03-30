@@ -2083,18 +2083,18 @@ export const CashManagement: React.FC<CashManagementProps> = ({
          <div className="space-y-6">
             {subTabBar}
             {/* Header */}
-            <div className="flex justify-between items-center bg-slate-800/50 p-4 rounded-2xl border border-slate-700">
-               <div>
+            <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3 bg-slate-800/50 p-4 rounded-2xl border border-slate-700">
+               <div className="text-center sm:text-left">
                   <h3 className="text-xl font-bold text-white">{t('advances.title')}</h3>
                   <p className="text-slate-400 text-sm">{t('advances.subtitle')}</p>
                </div>
-               <div className="flex items-center gap-2">
+               <div className="flex items-center justify-center sm:justify-end gap-2">
                   {(isOwner || isManager) && (
-                    <button onClick={() => setIsOwnerCashInOpen(true)} className="bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-2.5 rounded-xl font-bold flex items-center gap-2 shadow-lg">
+                    <button onClick={() => setIsOwnerCashInOpen(true)} className="bg-emerald-600 hover:bg-emerald-500 text-white px-3 sm:px-4 py-2.5 rounded-xl font-bold flex items-center gap-2 shadow-lg text-sm sm:text-base">
                       <ArrowDownCircle className="w-5 h-5" /> Owner Cash-In
                     </button>
                   )}
-                  <button onClick={() => setIsRequestModalOpen(true)} className="bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2.5 rounded-xl font-bold flex items-center gap-2 shadow-lg">
+                  <button onClick={() => setIsRequestModalOpen(true)} className="bg-indigo-600 hover:bg-indigo-500 text-white px-3 sm:px-4 py-2.5 rounded-xl font-bold flex items-center gap-2 shadow-lg text-sm sm:text-base">
                     <HandCoins className="w-5 h-5" /> {t('advances.requestAdvance')}
                   </button>
                </div>

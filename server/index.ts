@@ -6653,6 +6653,7 @@ app.get('/api/stores', async (req, res) => {
              (s.operating_hours->>'openTime')::text as "openingTime",
              (s.operating_hours->>'closeTime')::text as "closingTime",
              s.operating_hours as "operatingHours",
+             COALESCE(s.auto_close_enabled, true) as "autoCloseEnabled",
              (SELECT json_agg(json_build_object('userId', u.user_id, 'name', TRIM(CONCAT(u.first_name, ' ', u.last_name))))
               FROM staff_store_assignments ssa2
               JOIN staff st2 ON st2.staff_id = ssa2.staff_id

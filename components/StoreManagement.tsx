@@ -879,7 +879,7 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff,
       {/* Add/Edit Store Modal - Tabbed */}
       {isStoreModalOpen && (
         <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="bg-slate-900 w-full max-w-2xl rounded-3xl shadow-2xl border border-slate-700 overflow-hidden flex flex-col max-h-[90vh]">
+          <div className="bg-slate-900 w-full max-w-4xl rounded-3xl shadow-2xl border border-slate-700 overflow-hidden flex flex-col max-h-[90vh]">
             {/* Header */}
             <div className="p-6 border-b border-slate-800 bg-slate-800/50 flex justify-between items-center">
               <h3 className="text-xl font-bold text-white flex items-center gap-2">
@@ -891,10 +891,10 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff,
 
             {/* Tabs - Only show for editing */}
             {editingStore && (
-              <div className="flex border-b border-slate-800 bg-slate-800/30">
+              <div className="flex overflow-x-auto no-scrollbar border-b border-slate-800 bg-slate-800/30">
                 <button
                   onClick={() => setActiveEditTab('profile')}
-                  className={`flex-1 px-4 py-3 text-sm font-bold flex items-center justify-center gap-2 transition-colors ${
+                  className={`flex-shrink-0 px-4 py-3 text-sm font-bold flex items-center justify-center gap-2 transition-colors ${
                     activeEditTab === 'profile' ? 'text-indigo-400 border-b-2 border-indigo-400 bg-slate-800/50' : 'text-slate-400 hover:text-white'
                   }`}
                 >
@@ -902,7 +902,7 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff,
                 </button>
                 <button
                   onClick={() => setActiveEditTab('timings')}
-                  className={`flex-1 px-4 py-3 text-sm font-bold flex items-center justify-center gap-2 transition-colors ${
+                  className={`flex-shrink-0 px-4 py-3 text-sm font-bold flex items-center justify-center gap-2 transition-colors ${
                     activeEditTab === 'timings' ? 'text-indigo-400 border-b-2 border-indigo-400 bg-slate-800/50' : 'text-slate-400 hover:text-white'
                   }`}
                 >
@@ -915,7 +915,7 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff,
                       fetchStaffPermissions(editingStore.storeId || editingStore.id);
                     }
                   }}
-                  className={`flex-1 px-4 py-3 text-sm font-bold flex items-center justify-center gap-2 transition-colors ${
+                  className={`flex-shrink-0 px-4 py-3 text-sm font-bold flex items-center justify-center gap-2 transition-colors ${
                     activeEditTab === 'config' ? 'text-indigo-400 border-b-2 border-indigo-400 bg-slate-800/50' : 'text-slate-400 hover:text-white'
                   }`}
                 >
@@ -923,7 +923,7 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff,
                 </button>
                 <button
                   onClick={() => setActiveEditTab('services')}
-                  className={`flex-1 px-4 py-3 text-sm font-bold flex items-center justify-center gap-2 transition-colors ${
+                  className={`flex-shrink-0 px-4 py-3 text-sm font-bold flex items-center justify-center gap-2 transition-colors ${
                     activeEditTab === 'services' ? 'text-indigo-400 border-b-2 border-indigo-400 bg-slate-800/50' : 'text-slate-400 hover:text-white'
                   }`}
                 >
@@ -936,7 +936,7 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff,
                       fetchStoreProducts(editingStore.storeId || editingStore.id);
                     }
                   }}
-                  className={`flex-1 px-4 py-3 text-sm font-bold flex items-center justify-center gap-2 transition-colors ${
+                  className={`flex-shrink-0 px-4 py-3 text-sm font-bold flex items-center justify-center gap-2 transition-colors ${
                     activeEditTab === 'products' ? 'text-violet-400 border-b-2 border-violet-400 bg-slate-800/50' : 'text-slate-400 hover:text-white'
                   }`}
                 >
@@ -949,7 +949,7 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff,
                       fetchAvailableManagers(editingStore.storeId || editingStore.id);
                     }
                   }}
-                  className={`flex-1 px-4 py-3 text-sm font-bold flex items-center justify-center gap-2 transition-colors ${
+                  className={`flex-shrink-0 px-4 py-3 text-sm font-bold flex items-center justify-center gap-2 transition-colors ${
                     activeEditTab === 'manager' ? 'text-indigo-400 border-b-2 border-indigo-400 bg-slate-800/50' : 'text-slate-400 hover:text-white'
                   }`}
                 >
@@ -962,7 +962,7 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff,
                       fetchStaffPermissions(editingStore.storeId || editingStore.id);
                     }
                   }}
-                  className={`flex-1 px-4 py-3 text-sm font-bold flex items-center justify-center gap-2 transition-colors ${
+                  className={`flex-shrink-0 px-4 py-3 text-sm font-bold flex items-center justify-center gap-2 transition-colors ${
                     activeEditTab === 'openclose' ? 'text-amber-400 border-b-2 border-amber-400 bg-slate-800/50' : 'text-slate-400 hover:text-white'
                   }`}
                 >
@@ -1174,9 +1174,9 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff,
                               : 'bg-slate-900/50 border-slate-800 opacity-60'
                           }`}
                         >
-                          <div className="flex items-center justify-between">
+                          <div className="flex flex-col items-center sm:flex-row sm:justify-between gap-2">
                             {/* Day name and toggle */}
-                            <div className="flex items-center gap-3 min-w-[140px]">
+                            <div className="flex items-center gap-3">
                               <button
                                 type="button"
                                 onClick={() => {
@@ -1210,7 +1210,7 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff,
                                       [day]: { ...dayHours, open: e.target.value }
                                     });
                                   }}
-                                  className="bg-slate-900 border border-slate-600 rounded-lg py-1.5 px-3 text-white text-sm focus:border-indigo-500 outline-none w-[130px]"
+                                  className="bg-slate-900 border border-slate-600 rounded-lg py-1.5 px-2 sm:px-3 text-white text-sm focus:border-indigo-500 outline-none w-[130px] sm:w-[130px] [color-scheme:dark]"
                                 />
                                 <span className="text-slate-500 text-sm">to</span>
                                 <input
@@ -1222,7 +1222,7 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff,
                                       [day]: { ...dayHours, close: e.target.value }
                                     });
                                   }}
-                                  className="bg-slate-900 border border-slate-600 rounded-lg py-1.5 px-3 text-white text-sm focus:border-indigo-500 outline-none w-[130px]"
+                                  className="bg-slate-900 border border-slate-600 rounded-lg py-1.5 px-2 sm:px-3 text-white text-sm focus:border-indigo-500 outline-none w-[130px] sm:w-[130px] [color-scheme:dark]"
                                 />
                               </div>
                             ) : (
@@ -1274,21 +1274,6 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff,
                     </label>
                   </div>
 
-                  <div className="bg-slate-800/50 rounded-xl p-4 border border-slate-700">
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <p className="font-bold text-white">Overnight Auto-Close</p>
-                        <p className="text-sm text-slate-400">Auto-close at midnight if store is left open from previous day</p>
-                      </div>
-                      <button
-                        onClick={() => setStoreConfig({...storeConfig, autoCloseEnabled: !storeConfig.autoCloseEnabled})}
-                        className={`w-12 h-6 rounded-full transition-colors ${storeConfig.autoCloseEnabled ? 'bg-indigo-600' : 'bg-slate-700'}`}
-                      >
-                        <div className={`w-5 h-5 rounded-full bg-white shadow transform transition-transform mt-0.5 ${storeConfig.autoCloseEnabled ? 'translate-x-6 ml-0.5' : 'translate-x-0.5'}`} />
-                      </button>
-                    </div>
-                    <p className="text-xs text-slate-500 mt-2">Store will only receive closing reminders during the day. If disabled, stale records must be resolved manually during next-day opening.</p>
-                  </div>
 
                   <button
                     onClick={async () => {
@@ -1324,13 +1309,13 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff,
                     if (canOpen.length === 0 && canClose.length === 0) return null;
                     return (
                       <div className="bg-slate-800/50 rounded-xl p-4 border border-slate-700 mt-4">
-                        <p className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-3">Open / Close Responsibilities</p>
+                        <p className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-3">Open / Close Responsibilities</p>
                         {canOpen.length > 0 && (
                           <div className="mb-3">
-                            <p className="text-[11px] font-semibold text-green-400 mb-1.5">Can Open Store</p>
+                            <p className="text-[11px] font-semibold text-emerald-400 mb-1.5">Can Open Store</p>
                             <div className="flex flex-wrap gap-1.5">
                               {canOpen.map(p => (
-                                <span key={p.staffId} className="inline-flex items-center gap-1 px-2 py-1 bg-green-900/30 border border-green-700/40 rounded-lg text-xs text-green-300">
+                                <span key={p.staffId} className="inline-flex items-center gap-1 px-2 py-1 bg-emerald-500/10 border border-emerald-500/30 rounded-lg text-xs text-emerald-300">
                                   {p.firstName} {p.lastName}
                                 </span>
                               ))}
@@ -1342,7 +1327,7 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({ stores, staff,
                             <p className="text-[11px] font-semibold text-red-400 mb-1.5">Can Close Store</p>
                             <div className="flex flex-wrap gap-1.5">
                               {canClose.map(p => (
-                                <span key={p.staffId} className="inline-flex items-center gap-1 px-2 py-1 bg-red-900/30 border border-red-700/40 rounded-lg text-xs text-red-300">
+                                <span key={p.staffId} className="inline-flex items-center gap-1 px-2 py-1 bg-red-500/10 border border-red-500/30 rounded-lg text-xs text-red-300">
                                   {p.firstName} {p.lastName}
                                 </span>
                               ))}

@@ -73,6 +73,7 @@ export const ProductsCatalog: React.FC<ProductsCatalogProps> = ({ businessId, is
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [categorySearch, setCategorySearch] = useState('');
   const [showLowStock, setShowLowStock] = useState(false);
+  const [showInStock, setShowInStock] = useState(false);
   const [showInactive, setShowInactive] = useState(false);
   const [selectedBrand, setSelectedBrand] = useState<string>('all');
   const [sortField, setSortField] = useState<SortField>('name');
@@ -342,9 +343,10 @@ export const ProductsCatalog: React.FC<ProductsCatalogProps> = ({ businessId, is
       const matchesCategory = selectedCategory === 'all' || product.category === selectedCategory;
       const matchesBrand = selectedBrand === 'all' || product.brand === selectedBrand;
       const matchesLowStock = !showLowStock || isLowStock(product.id);
-      return matchesSearch && matchesCategory && matchesBrand && matchesLowStock;
+      const matchesInStock = !showInStock || getTotalStock(product.id) > 0;
+      return matchesSearch && matchesCategory && matchesBrand && matchesLowStock && matchesInStock;
     });
-  }, [products, searchQuery, selectedCategory, selectedBrand, showLowStock, showInactive, inventory]);
+  }, [products, searchQuery, selectedCategory, selectedBrand, showLowStock, showInStock, showInactive, inventory]);
 
   // Sort
   const sortedProducts = useMemo(() => {
@@ -582,6 +584,10 @@ export const ProductsCatalog: React.FC<ProductsCatalogProps> = ({ businessId, is
     return products.filter(p => p.isActive && isLowStock(p.id)).length;
   }, [products, inventory]);
 
+  const inStockCount = useMemo(() => {
+    return products.filter(p => p.isActive && getTotalStock(p.id) > 0).length;
+  }, [products, inventory]);
+
   if (loading) {
     return (
       <div className="flex items-center justify-center py-20">
@@ -599,48 +605,59 @@ export const ProductsCatalog: React.FC<ProductsCatalogProps> = ({ businessId, is
 
     return (
       <div className={`px-5 py-3.5 hover:bg-slate-800/30 transition-colors ${!product.isActive ? 'opacity-50' : ''}`}>
-        <div className="flex items-center justify-between gap-4">
-          <div className="flex-1 min-w-0 cursor-pointer" onClick={() => openDetailPanel(product)}>
-            <div className="flex items-center gap-2 mb-0.5">
-              <div className="relative">
-                <h4 className="text-sm font-bold text-white truncate">{product.name}</h4>
-                {lowStock && (
-                  <span className="absolute -top-1 -right-2 w-2 h-2 bg-red-500 rounded-full" />
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-4">
+          <div className="flex items-center justify-between gap-2 sm:flex-1 sm:min-w-0">
+            <div className="min-w-0 flex-1 cursor-pointer" onClick={() => openDetailPanel(product)}>
+              <div className="flex items-center gap-2 mb-0.5 flex-wrap">
+                <div className="relative">
+                  <h4 className="text-sm font-bold text-white truncate">{product.name}</h4>
+                  {lowStock && (
+                    <span className="absolute -top-1 -right-2 w-2 h-2 bg-red-500 rounded-full" />
+                  )}
+                </div>
+                {product.brand && (
+                  <span className="text-[10px] text-violet-400 bg-violet-500/10 px-1.5 py-0.5 rounded">{product.brand}</span>
+                )}
+                {product.sku && (
+                  <span className="text-[10px] text-slate-500 bg-slate-800 px-1.5 py-0.5 rounded">{product.sku}</span>
+                )}
+                {!product.isActive && (
+                  <span className="text-[10px] text-red-400 bg-red-500/10 px-1.5 py-0.5 rounded">Inactive</span>
                 )}
               </div>
-              {product.brand && (
-                <span className="text-[10px] text-violet-400 bg-violet-500/10 px-1.5 py-0.5 rounded">{product.brand}</span>
+              {product.vendorName && (
+                <div className="flex items-center gap-1 mb-0.5">
+                  <Truck className="w-3 h-3 text-orange-400" />
+                  <span className="text-[10px] text-orange-400">{product.vendorName}</span>
+                </div>
               )}
-              {product.sku && (
-                <span className="text-[10px] text-slate-500 bg-slate-800 px-1.5 py-0.5 rounded">{product.sku}</span>
-              )}
-              {!product.isActive && (
-                <span className="text-[10px] text-red-400 bg-red-500/10 px-1.5 py-0.5 rounded">Inactive</span>
-              )}
+              {product.description && <p className="text-slate-500 text-xs line-clamp-1">{product.description}</p>}
+              <div className="flex items-center gap-3 mt-1 text-xs text-slate-500">
+                <button
+                  onClick={(e) => { e.stopPropagation(); storeItems.length > 0 && toggleProduct(product.id); }}
+                  className={`flex items-center gap-1 ${lowStock ? 'text-amber-400' : 'text-slate-500'} ${storeItems.length > 0 ? 'hover:text-white cursor-pointer' : ''}`}
+                >
+                  <BarChart3 className="w-3 h-3" />
+                  Stock: {totalStock} {product.unit}
+                  {storeItems.length > 0 && (
+                    isExpanded ? <ChevronDown className="w-3 h-3 ml-0.5" /> : <ChevronRight className="w-3 h-3 ml-0.5" />
+                  )}
+                </button>
+                {lowStock && <AlertTriangle className="w-3 h-3 text-amber-400" />}
+              </div>
             </div>
-            {product.vendorName && (
-              <div className="flex items-center gap-1 mb-0.5">
-                <Truck className="w-3 h-3 text-orange-400" />
-                <span className="text-[10px] text-orange-400">{product.vendorName}</span>
+            <div className="text-right flex-shrink-0 sm:hidden">
+              <div className="flex items-center gap-0.5 text-base font-black text-emerald-400">
+                <IndianRupee className="w-3.5 h-3.5" />
+                {product.sellingPrice.toLocaleString('en-IN')}
               </div>
-            )}
-            {product.description && <p className="text-slate-500 text-xs line-clamp-1">{product.description}</p>}
-            <div className="flex items-center gap-3 mt-1 text-xs text-slate-500">
-              <button
-                onClick={(e) => { e.stopPropagation(); storeItems.length > 0 && toggleProduct(product.id); }}
-                className={`flex items-center gap-1 ${lowStock ? 'text-amber-400' : 'text-slate-500'} ${storeItems.length > 0 ? 'hover:text-white cursor-pointer' : ''}`}
-              >
-                <BarChart3 className="w-3 h-3" />
-                Stock: {totalStock} {product.unit}
-                {storeItems.length > 0 && (
-                  isExpanded ? <ChevronDown className="w-3 h-3 ml-0.5" /> : <ChevronRight className="w-3 h-3 ml-0.5" />
-                )}
-              </button>
-              {lowStock && <AlertTriangle className="w-3 h-3 text-amber-400" />}
+              {product.mrp > product.sellingPrice && (
+                <div className="text-[10px] text-slate-500 line-through">MRP: ₹{product.mrp.toLocaleString('en-IN')}</div>
+              )}
             </div>
           </div>
-          <div className="flex items-center gap-3 flex-shrink-0">
-            <div className="text-right">
+          <div className="flex items-center justify-between sm:justify-end gap-3 flex-shrink-0">
+            <div className="text-right hidden sm:block">
               <div className="flex items-center gap-0.5 text-base font-black text-emerald-400">
                 <IndianRupee className="w-3.5 h-3.5" />
                 {product.sellingPrice.toLocaleString('en-IN')}
@@ -860,6 +877,19 @@ export const ProductsCatalog: React.FC<ProductsCatalogProps> = ({ businessId, is
                   )}
                 </button>
                 <button
+                  onClick={() => setShowInStock(!showInStock)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors flex items-center gap-1.5 ${
+                    showInStock ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-slate-400 hover:text-white hover:bg-slate-700'
+                  }`}
+                >
+                  <Package className="w-3.5 h-3.5" /> In Stock
+                  {inStockCount > 0 && (
+                    <span className={`text-[10px] px-1.5 py-0.5 rounded-full ${showInStock ? 'bg-emerald-500/30 text-white' : 'bg-emerald-500/20 text-emerald-400'}`}>
+                      {inStockCount}
+                    </span>
+                  )}
+                </button>
+                <button
                   onClick={() => setShowInactive(!showInactive)}
                   className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
                     showInactive ? 'bg-slate-600 text-white' : 'bg-slate-800 text-slate-400 hover:text-white hover:bg-slate-700'
@@ -938,7 +968,7 @@ export const ProductsCatalog: React.FC<ProductsCatalogProps> = ({ businessId, is
             )}
 
             {/* ─── Active filter chips ─── */}
-            {(searchQuery || showLowStock || showInactive || selectedCategory !== 'all' || selectedBrand !== 'all') && (
+            {(searchQuery || showLowStock || showInStock || showInactive || selectedCategory !== 'all' || selectedBrand !== 'all') && (
               <div className="mt-3 pt-3 border-t border-slate-800 flex flex-wrap items-center gap-2">
                 <span className="text-xs text-slate-500">Active filters:</span>
                 {searchQuery && (
@@ -965,6 +995,12 @@ export const ProductsCatalog: React.FC<ProductsCatalogProps> = ({ businessId, is
                     <button onClick={() => setShowLowStock(false)} className="hover:text-white"><X className="w-3 h-3" /></button>
                   </span>
                 )}
+                {showInStock && (
+                  <span className="inline-flex items-center gap-1 bg-emerald-600/20 text-emerald-300 text-xs px-2.5 py-1 rounded-full">
+                    In Stock
+                    <button onClick={() => setShowInStock(false)} className="hover:text-white"><X className="w-3 h-3" /></button>
+                  </span>
+                )}
                 {showInactive && (
                   <span className="inline-flex items-center gap-1 bg-slate-600/20 text-slate-300 text-xs px-2.5 py-1 rounded-full">
                     Inactive
@@ -972,7 +1008,7 @@ export const ProductsCatalog: React.FC<ProductsCatalogProps> = ({ businessId, is
                   </span>
                 )}
                 <button
-                  onClick={() => { setSearchQuery(''); setSelectedCategory('all'); setSelectedBrand('all'); setShowLowStock(false); setShowInactive(false); }}
+                  onClick={() => { setSearchQuery(''); setSelectedCategory('all'); setSelectedBrand('all'); setShowLowStock(false); setShowInStock(false); setShowInactive(false); }}
                   className="text-xs text-slate-500 hover:text-white underline ml-1"
                 >
                   Clear all
