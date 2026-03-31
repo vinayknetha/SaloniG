@@ -563,7 +563,15 @@ export const ProfitLossReport: React.FC<ProfitLossReportProps> = ({ businessId, 
             {expandedSections.executive && (
               <div className="space-y-3 mt-2">
                 {/* Big P&L number */}
-                <div className={`text-center py-4 rounded-xl ${adjNetProfit >= 0 ? 'bg-emerald-500/10 border border-emerald-500/20' : 'bg-red-500/10 border border-red-500/20'}`}>
+                <div className={`text-center py-4 rounded-xl ${adjNetProfit >= 0 ? 'bg-emerald-500/10 border border-emerald-500/20' : 'bg-red-500/10 border border-red-500/20'} relative`}>
+                  {/* Finalization status badge */}
+                  <div className="absolute top-2 right-3">
+                    {snapshot.finalized ? (
+                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 font-bold">Finalized</span>
+                    ) : (
+                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-700/60 text-slate-500 border border-slate-600/40 font-medium">Not Finalized</span>
+                    )}
+                  </div>
                   <p className="text-xs text-slate-400 mb-1">Net {adjNetProfit >= 0 ? 'Profit' : 'Loss'} for Period</p>
                   <p className={`text-3xl font-black ${adjNetProfit >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
                     {adjNetProfit >= 0 ? '+' : '-'}{formatINR(Math.abs(adjNetProfit))}
@@ -572,6 +580,19 @@ export const ProfitLossReport: React.FC<ProfitLossReportProps> = ({ businessId, 
                     {profitChange.label} compared to previous period
                   </p>
                 </div>
+
+                {/* Salary pending disbursement warning */}
+                {data.accruedSalaries > 0 && (
+                  <div className="bg-cyan-500/10 rounded-xl px-4 py-3 border border-cyan-500/20">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <p className="text-xs font-semibold text-cyan-400">Salaries Yet to be Disbursed</p>
+                        <p className="text-[10px] text-cyan-400/60 mt-0.5">Accrued for this period — pending payout (Net Payout)</p>
+                      </div>
+                      <span className="text-lg font-black text-cyan-400">{formatINR(data.accruedSalaries)}</span>
+                    </div>
+                  </div>
+                )}
 
                 {/* Quick metrics */}
                 <div className="grid grid-cols-2 gap-2">
