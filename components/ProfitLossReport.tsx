@@ -865,7 +865,7 @@ export const ProfitLossReport: React.FC<ProfitLossReportProps> = ({ businessId, 
                 <div>
                   <p className="text-[10px] font-bold uppercase tracking-wider text-amber-400 px-3 mb-1">Deductions</p>
                   <div className="space-y-0.5">
-                    <div className={`flex justify-between px-3 py-1.5 ${s.includeServiceDiscounts === false && s.includeProductDiscounts === false ? 'opacity-50 line-through' : ''}`}>
+                    <div className={`flex justify-between px-3 py-1.5 ${s.includeServiceDiscounts === false || s.includeProductDiscounts === false ? 'opacity-50 line-through' : ''}`}>
                       <span className="text-slate-400">− <ML label="Discounts" field="totalDiscounts" />{(s.includeServiceDiscounts === false || s.includeProductDiscounts === false) && <span className="text-amber-400/70 text-[10px] ml-1 no-underline">(not included)</span>}</span>
                       <span className="text-red-400">{formatINR(data.totalDiscounts)}</span>
                     </div>
