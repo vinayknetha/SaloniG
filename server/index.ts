@@ -1030,6 +1030,69 @@ async function resolveStaffRole(staffId: string): Promise<string> {
   } catch { return 'Barber'; }
 }
 
+// Helper: compute the galla (running cash) balance for a store on a given date
+// This is the expected closing balance: opening + cash_in - cash_out
+async function computeGallaBalance(storeId: string, operationDate: string): Promise<number> {
+  try {
+    const bizRow = await pool.query('SELECT business_id FROM stores WHERE store_id = $1', [storeId]);
+    const businessId = bizRow.rows[0]?.business_id;
+    const btz = businessId
+      ? await timezoneService.getBusinessTimezone(businessId)
+      : 'Asia/Kolkata';
+
+    const [opsResult, serviceCashResult, productCashResult, cashInResult, cashOutResult, advancesResult] = await Promise.all([
+      pool.query(`SELECT opening_cash FROM store_daily_operations WHERE store_id = $1 AND operation_date = $2`, [storeId, operationDate]),
+      pool.query(`
+        SELECT COALESCE(SUM(
+          CASE
+            WHEN split_payments IS NOT NULL THEN COALESCE((split_payments->>'CASH')::numeric, 0)
+            WHEN payment_method = 'CASH' THEN total_amount + COALESCE(tip_amount, 0)
+            ELSE 0
+          END
+        ), 0) as total_cash
+        FROM service_history
+        WHERE store_id = $1 AND business_date = $2::date AND is_deleted = false
+      `, [storeId, operationDate]),
+      pool.query(`
+        SELECT COALESCE(SUM(
+          CASE
+            WHEN split_payments IS NOT NULL THEN COALESCE((split_payments->>'CASH')::numeric, 0)
+            WHEN payment_method = 'CASH' THEN total_amount
+            ELSE 0
+          END
+        ), 0) as total_cash
+        FROM product_sales
+        WHERE store_id = $1 AND DATE(sale_date AT TIME ZONE 'UTC' AT TIME ZONE $3) = $2::date AND status != 'voided'
+      `, [storeId, operationDate, btz]),
+      pool.query(`SELECT COALESCE(SUM(amount), 0) as total FROM cash_ops WHERE store_id = $1 AND type = 'IN' AND date = $2`, [storeId, operationDate]),
+      pool.query(`SELECT COALESCE(SUM(amount), 0) as total FROM cash_ops WHERE store_id = $1 AND type = 'OUT' AND date = $2`, [storeId, operationDate]),
+      pool.query(`
+        SELECT COALESCE(SUM(cr.amount), 0) as total
+        FROM cash_requests cr
+        LEFT JOIN store_daily_operations sdo ON sdo.store_id = cr.store_id
+          AND sdo.opened_at IS NOT NULL
+          AND to_timestamp(cr.processed_at / 1000) >= sdo.opened_at
+          AND (sdo.closed_at IS NULL OR to_timestamp(cr.processed_at / 1000) <= sdo.closed_at)
+        WHERE cr.store_id = $1 AND cr.status = 'APPROVED'
+          AND COALESCE(sdo.operation_date, DATE(to_timestamp(cr.request_date / 1000) AT TIME ZONE 'UTC' AT TIME ZONE $3)) = $2::date
+      `, [storeId, operationDate, btz]),
+    ]);
+
+    const openingCash = parseFloat(opsResult.rows[0]?.opening_cash || 0);
+    const serviceCash = parseFloat(serviceCashResult.rows[0]?.total_cash || 0);
+    const productCash = parseFloat(productCashResult.rows[0]?.total_cash || 0);
+    const cashIn = parseFloat(cashInResult.rows[0]?.total || 0);
+    const cashOut = parseFloat(cashOutResult.rows[0]?.total || 0);
+    const advances = parseFloat(advancesResult.rows[0]?.total || 0);
+
+    return openingCash + serviceCash + productCash + cashIn - cashOut - advances;
+  } catch (error) {
+    console.error('computeGallaBalance error:', error);
+    // Fallback: return -1 to signal failure so callers can use COALESCE
+    return -1;
+  }
+}
+
 // ============================================================================
 // DEBUG TEST ENDPOINT
 // ============================================================================
@@ -5163,24 +5226,45 @@ app.post('/api/clock/close-and-clockin', writeLimiter, async (req, res) => {
     const bizResult = await pool.query('SELECT business_id FROM stores WHERE store_id = $1', [storeId]);
     const businessId = bizResult.rows[0]?.business_id;
 
-    // 1. Close all stale sessions
-    await pool.query(`
-      UPDATE store_daily_operations
-      SET status = 'closed',
-          closed_at = NOW(),
-          closing_cash = COALESCE($2, actual_closing_balance, opening_cash),
-          actual_closing_balance = COALESCE($2, actual_closing_balance, opening_cash),
-          auto_closed = true,
-          closing_notes = 'Closed by employee during next-day clock-in'
-      WHERE store_id = $1 AND status = 'opened' AND closed_at IS NULL AND operation_date < $3
-    `, [storeId, closingCash || null, today]);
+    // 1. Close all stale sessions — compute galla balance for accurate closing cash
+    const staleRows = await pool.query(
+      `SELECT operation_date FROM store_daily_operations WHERE store_id = $1 AND status = 'opened' AND closed_at IS NULL AND operation_date < $2`,
+      [storeId, today]
+    );
+    for (const staleRow of staleRows.rows) {
+      const staleDate = staleRow.operation_date instanceof Date
+        ? staleRow.operation_date.toISOString().slice(0, 10)
+        : String(staleRow.operation_date).slice(0, 10);
+      const gallaBalance = await computeGallaBalance(storeId, staleDate);
+      const effectiveClosing = closingCash || (gallaBalance >= 0 ? gallaBalance : null);
+      await pool.query(`
+        UPDATE store_daily_operations
+        SET status = 'closed',
+            closed_at = NOW(),
+            closing_cash = COALESCE($2, actual_closing_balance, opening_cash),
+            actual_closing_balance = COALESCE($2, actual_closing_balance, opening_cash),
+            expected_closing_balance = CASE WHEN $4::numeric >= 0 THEN $4 ELSE expected_closing_balance END,
+            auto_closed = true,
+            closing_notes = 'Auto-closed during next-day clock-in (closing balance from galla)'
+        WHERE store_id = $1 AND operation_date = $3 AND status = 'opened' AND closed_at IS NULL
+      `, [storeId, effectiveClosing, staleDate, gallaBalance]);
+    }
 
     // 2. Open new session for today (if not already open)
     const existingToday = await pool.query(
       'SELECT operation_date FROM store_daily_operations WHERE store_id = $1 AND operation_date = $2',
       [storeId, today]
     );
-    const openingCashAmount = closingCash || 0;
+    // Use the last stale session's galla balance as opening cash for today
+    let openingCashAmount = closingCash || 0;
+    if (!closingCash && staleRows.rows.length > 0) {
+      const lastStaleDate = staleRows.rows[staleRows.rows.length - 1].operation_date;
+      const lastDate = lastStaleDate instanceof Date
+        ? lastStaleDate.toISOString().slice(0, 10)
+        : String(lastStaleDate).slice(0, 10);
+      const lastGalla = await computeGallaBalance(storeId, lastDate);
+      if (lastGalla >= 0) openingCashAmount = lastGalla;
+    }
 
     if (existingToday.rows.length === 0) {
       await pool.query(`
@@ -6653,7 +6737,6 @@ app.get('/api/stores', async (req, res) => {
              (s.operating_hours->>'openTime')::text as "openingTime",
              (s.operating_hours->>'closeTime')::text as "closingTime",
              s.operating_hours as "operatingHours",
-             COALESCE(s.auto_close_enabled, true) as "autoCloseEnabled",
              (SELECT json_agg(json_build_object('userId', u.user_id, 'name', TRIM(CONCAT(u.first_name, ' ', u.last_name))))
               FROM staff_store_assignments ssa2
               JOIN staff st2 ON st2.staff_id = ssa2.staff_id
@@ -14230,15 +14313,24 @@ app.post('/api/store-operations/open', async (req, res) => {
 
     // Close stale records if user confirmed (or if none exist)
     if (staleCheck.rows.length > 0 && confirmStaleClose) {
-      await pool.query(`
-        UPDATE store_daily_operations
-        SET closed_at = opened_at + INTERVAL '12 hours', status = 'closed', updated_at = $1, auto_closed = true,
-            closing_notes = COALESCE(closing_notes, '') || ' [Auto-closed: previous day not closed, cleaned up during next-day open]'
-        WHERE store_id = $2
-          AND operation_date < $3
-          AND status = 'opened'
-          AND closed_at IS NULL
-      `, [now, storeId, today]);
+      // Compute galla balance for each stale record
+      const staleOpenRows = await pool.query(
+        `SELECT operation_date FROM store_daily_operations WHERE store_id = $1 AND operation_date < $2 AND status = 'opened' AND closed_at IS NULL`,
+        [storeId, today]
+      );
+      for (const sr of staleOpenRows.rows) {
+        const sDate = sr.operation_date instanceof Date ? sr.operation_date.toISOString().slice(0, 10) : String(sr.operation_date).slice(0, 10);
+        const gallaBalance = await computeGallaBalance(storeId, sDate);
+        await pool.query(`
+          UPDATE store_daily_operations
+          SET closed_at = opened_at + INTERVAL '12 hours', status = 'closed', updated_at = $1, auto_closed = true,
+              closing_cash = CASE WHEN $4::numeric >= 0 THEN $4 ELSE COALESCE(actual_closing_balance, opening_cash) END,
+              actual_closing_balance = CASE WHEN $4::numeric >= 0 THEN $4 ELSE COALESCE(actual_closing_balance, opening_cash) END,
+              expected_closing_balance = CASE WHEN $4::numeric >= 0 THEN $4 ELSE expected_closing_balance END,
+              closing_notes = COALESCE(closing_notes, '') || ' [Auto-closed: previous day not closed, closing balance from galla]'
+          WHERE store_id = $2 AND operation_date = $3 AND status = 'opened' AND closed_at IS NULL
+        `, [now, storeId, sDate, gallaBalance]);
+      }
 
       await pool.query(`
         UPDATE stores SET operational_status = 'closed', updated_at = $1
@@ -14573,15 +14665,23 @@ app.post('/api/store-operations/close', async (req, res) => {
     `, [now, notes || '', storeId, operationDate, closingCash || 0, closingResponsibility === true, closedByStaffId, expectedClosingBalance || 0, cashVariance || 0]);
 
     // Also close any stale unclosed records from previous days to prevent ghost "open" status
-    await pool.query(`
-      UPDATE store_daily_operations
-      SET closed_at = $1, status = 'closed', updated_at = $1, auto_closed = true,
-          closing_notes = COALESCE(closing_notes, '') || ' [Auto-closed: stale record cleaned up during store close]'
-      WHERE store_id = $2
-        AND operation_date != $3
-        AND status = 'opened'
-        AND closed_at IS NULL
-    `, [now, storeId, operationDate]);
+    const staleOtherDays = await pool.query(
+      `SELECT operation_date FROM store_daily_operations WHERE store_id = $1 AND operation_date != $2 AND status = 'opened' AND closed_at IS NULL`,
+      [storeId, operationDate]
+    );
+    for (const sr of staleOtherDays.rows) {
+      const sDate = sr.operation_date instanceof Date ? sr.operation_date.toISOString().slice(0, 10) : String(sr.operation_date).slice(0, 10);
+      const gallaBalance = await computeGallaBalance(storeId, sDate);
+      await pool.query(`
+        UPDATE store_daily_operations
+        SET closed_at = $1, status = 'closed', updated_at = $1, auto_closed = true,
+            closing_cash = CASE WHEN $4::numeric >= 0 THEN $4 ELSE COALESCE(actual_closing_balance, opening_cash) END,
+            actual_closing_balance = CASE WHEN $4::numeric >= 0 THEN $4 ELSE COALESCE(actual_closing_balance, opening_cash) END,
+            expected_closing_balance = CASE WHEN $4::numeric >= 0 THEN $4 ELSE expected_closing_balance END,
+            closing_notes = COALESCE(closing_notes, '') || ' [Auto-closed: stale record, closing balance from galla]'
+        WHERE store_id = $2 AND operation_date = $3 AND status = 'opened' AND closed_at IS NULL
+      `, [now, storeId, sDate, gallaBalance]);
+    }
 
     // Update stores table with last_closed_at
     await pool.query(
