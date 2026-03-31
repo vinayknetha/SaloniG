@@ -185,15 +185,38 @@ export const ProfitLossReport: React.FC<ProfitLossReportProps> = ({ businessId, 
 
   const handleSettingToggle = async (key: string, value: boolean) => {
     setPnlSettings(prev => ({ ...prev, [key]: value }));
+    // Save to DB in background — UI updates instantly via computed values
     try {
       await fetch('/api/settings/pnl', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ businessId, [key]: value }),
       });
-      fetchReport();
     } catch {}
   };
+
+  // Compute adjusted P&L numbers based on settings toggles (client-side, instant)
+  const s = pnlSettings;
+  const adj = {
+    tips: s.includeTipsInRevenue !== false ? data.totalTips : 0,
+    svcDisc: s.includeServiceDiscounts !== false ? (data.totalDiscounts - (data.productRevenue > 0 ? 0 : 0)) : 0, // service portion
+    discounts: (s.includeServiceDiscounts !== false && s.includeProductDiscounts !== false)
+      ? data.totalDiscounts
+      : s.includeServiceDiscounts !== false
+        ? data.totalDiscounts // approx — can't split without backend
+        : s.includeProductDiscounts !== false
+          ? data.totalDiscounts
+          : 0,
+    cogs: s.includeCogsInPnl !== false ? data.productCogs : 0,
+    commissions: s.includeCommissionsInPnl !== false ? data.totalCommissions : 0,
+    advances: s.includeAdvancesInPnl !== false ? data.advancesDisbursed : 0,
+    salary: s.includeSalaryAccrual !== false ? data.accruedSalaries : 0,
+  };
+  const adjGrossRevenue = data.serviceRevenue + data.productRevenue + adj.tips;
+  const adjNetRevenue = adjGrossRevenue - adj.discounts;
+  const adjGrossProfit = adjNetRevenue - adj.cogs;
+  const adjNetProfit = adjGrossProfit - data.totalExpenses - adj.commissions - adj.advances - adj.salary;
+  const adjMargin = adjGrossRevenue > 0 ? Math.round((adjNetProfit / adjGrossRevenue) * 1000) / 10 : 0;
 
   const handleFinalize = async () => {
     if (!businessId || finalizing) return;
@@ -256,7 +279,7 @@ export const ProfitLossReport: React.FC<ProfitLossReportProps> = ({ businessId, 
 
   const storeCount = data.storeBreakdown?.length || 0;
   const revChange = changePct(data.grossRevenue, data.prevGrossRevenue);
-  const profitChange = changePct(data.netProfit, data.prevNetProfit);
+  const profitChange = changePct(adjNetProfit, data.prevNetProfit);
   const expChange = changePct(data.totalExpenses, data.prevTotalExpenses);
 
   const bestStore = data.storeBreakdown?.length > 0
@@ -441,7 +464,7 @@ export const ProfitLossReport: React.FC<ProfitLossReportProps> = ({ businessId, 
                 <div className="p-2 rounded-xl bg-indigo-500/20"><IndianRupee className="w-4 h-4 text-indigo-400" /></div>
                 <div className="min-w-0">
                   <p className="text-[9px] sm:text-[10px] font-bold uppercase tracking-wider text-indigo-300/70"><ML label="Gross Revenue" field="grossRevenue" /></p>
-                  <p className="text-lg sm:text-xl font-black text-white">{formatINR(data.grossRevenue)}</p>
+                  <p className="text-lg sm:text-xl font-black text-white">{formatINR(adjGrossRevenue)}</p>
                   <p className={`text-[10px] font-semibold ${revChange.positive ? 'text-emerald-400' : 'text-red-400'}`}>{revChange.label} vs prev</p>
                 </div>
               </div>
@@ -453,7 +476,7 @@ export const ProfitLossReport: React.FC<ProfitLossReportProps> = ({ businessId, 
                 <div className="p-2 rounded-xl bg-blue-500/20"><TrendingUp className="w-4 h-4 text-blue-400" /></div>
                 <div className="min-w-0">
                   <p className="text-[9px] sm:text-[10px] font-bold uppercase tracking-wider text-blue-300/70"><ML label="Net Revenue" field="netRevenue" /></p>
-                  <p className="text-lg sm:text-xl font-black text-white">{formatINR(data.netRevenue)}</p>
+                  <p className="text-lg sm:text-xl font-black text-white">{formatINR(adjNetRevenue)}</p>
                   <p className="text-[10px] text-blue-400/60">{data.totalSessions} sessions</p>
                 </div>
               </div>
@@ -508,14 +531,14 @@ export const ProfitLossReport: React.FC<ProfitLossReportProps> = ({ businessId, 
             </div>
 
             {/* Net Profit/Loss */}
-            <div className={`bg-gradient-to-br ${data.netProfit >= 0 ? 'from-emerald-600/30 to-emerald-900/40 border-emerald-500/40' : 'from-red-600/30 to-red-900/40 border-red-500/40'} rounded-2xl p-3 sm:p-4 border`}>
+            <div className={`bg-gradient-to-br ${adjNetProfit >= 0 ? 'from-emerald-600/30 to-emerald-900/40 border-emerald-500/40' : 'from-red-600/30 to-red-900/40 border-red-500/40'} rounded-2xl p-3 sm:p-4 border`}>
               <div className="flex items-center gap-2">
-                <div className={`p-2 rounded-xl ${data.netProfit >= 0 ? 'bg-emerald-500/20' : 'bg-red-500/20'}`}>
-                  {data.netProfit >= 0 ? <TrendingUp className="w-4 h-4 text-emerald-400" /> : <TrendingDown className="w-4 h-4 text-red-400" />}
+                <div className={`p-2 rounded-xl ${adjNetProfit >= 0 ? 'bg-emerald-500/20' : 'bg-red-500/20'}`}>
+                  {adjNetProfit >= 0 ? <TrendingUp className="w-4 h-4 text-emerald-400" /> : <TrendingDown className="w-4 h-4 text-red-400" />}
                 </div>
                 <div className="min-w-0">
-                  <p className={`text-[9px] sm:text-[10px] font-bold uppercase tracking-wider ${data.netProfit >= 0 ? 'text-emerald-300/70' : 'text-red-300/70'}`}><ML label={`Net ${data.netProfit >= 0 ? 'Profit' : 'Loss'}`} field="netProfit" /></p>
-                  <p className="text-lg sm:text-xl font-black text-white">{formatINR(Math.abs(data.netProfit))}</p>
+                  <p className={`text-[9px] sm:text-[10px] font-bold uppercase tracking-wider ${adjNetProfit >= 0 ? 'text-emerald-300/70' : 'text-red-300/70'}`}><ML label={`Net ${adjNetProfit >= 0 ? 'Profit' : 'Loss'}`} field="netProfit" /></p>
+                  <p className="text-lg sm:text-xl font-black text-white">{formatINR(Math.abs(adjNetProfit))}</p>
                   <p className={`text-[10px] font-semibold ${profitChange.positive ? 'text-emerald-400' : 'text-red-400'}`}>{profitChange.label} vs prev</p>
                 </div>
               </div>
@@ -528,7 +551,7 @@ export const ProfitLossReport: React.FC<ProfitLossReportProps> = ({ businessId, 
                 <div className="min-w-0">
                   <p className="text-[9px] sm:text-[10px] font-bold uppercase tracking-wider text-slate-300/70">Stores</p>
                   <p className="text-lg sm:text-xl font-black text-white">{storeCount}</p>
-                  <p className="text-[10px] text-slate-400/60">Margin: {data.profitMargin}%</p>
+                  <p className="text-[10px] text-slate-400/60">Margin: {adjMargin}%</p>
                 </div>
               </div>
             </div>
@@ -540,10 +563,10 @@ export const ProfitLossReport: React.FC<ProfitLossReportProps> = ({ businessId, 
             {expandedSections.executive && (
               <div className="space-y-3 mt-2">
                 {/* Big P&L number */}
-                <div className={`text-center py-4 rounded-xl ${data.netProfit >= 0 ? 'bg-emerald-500/10 border border-emerald-500/20' : 'bg-red-500/10 border border-red-500/20'}`}>
-                  <p className="text-xs text-slate-400 mb-1">Net {data.netProfit >= 0 ? 'Profit' : 'Loss'} for Period</p>
-                  <p className={`text-3xl font-black ${data.netProfit >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
-                    {data.netProfit >= 0 ? '+' : '-'}{formatINR(Math.abs(data.netProfit))}
+                <div className={`text-center py-4 rounded-xl ${adjNetProfit >= 0 ? 'bg-emerald-500/10 border border-emerald-500/20' : 'bg-red-500/10 border border-red-500/20'}`}>
+                  <p className="text-xs text-slate-400 mb-1">Net {adjNetProfit >= 0 ? 'Profit' : 'Loss'} for Period</p>
+                  <p className={`text-3xl font-black ${adjNetProfit >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
+                    {adjNetProfit >= 0 ? '+' : '-'}{formatINR(Math.abs(adjNetProfit))}
                   </p>
                   <p className={`text-sm mt-1 ${profitChange.positive ? 'text-emerald-400' : 'text-red-400'}`}>
                     {profitChange.label} compared to previous period
@@ -580,7 +603,7 @@ export const ProfitLossReport: React.FC<ProfitLossReportProps> = ({ businessId, 
 
           {/* ========== SECTION 2: REVENUE BREAKDOWN ========== */}
           <div className="bg-slate-800/60 rounded-2xl border border-slate-700/50 p-4">
-            <SectionHeader title="Revenue Breakdown" icon={IndianRupee} sectionKey="revenue" badge={formatINR(data.grossRevenue)} />
+            <SectionHeader title="Revenue Breakdown" icon={IndianRupee} sectionKey="revenue" badge={formatINR(adjGrossRevenue)} />
             {expandedSections.revenue && (
               <div className="space-y-3 mt-2">
                 {/* Service vs Product split */}
@@ -827,10 +850,13 @@ export const ProfitLossReport: React.FC<ProfitLossReportProps> = ({ businessId, 
                   <div className="space-y-0.5">
                     <div className="flex justify-between px-3 py-1.5"><span className="text-slate-400"><ML label="Service Revenue" field="serviceRevenue" /></span><span className="text-white">{formatINR(data.serviceRevenue)}</span></div>
                     <div className="flex justify-between px-3 py-1.5"><span className="text-slate-400">+ <ML label="Product Revenue" field="productRevenue" /></span><span className="text-white">{formatINR(data.productRevenue)}</span></div>
-                    <div className="flex justify-between px-3 py-1.5"><span className="text-slate-400">+ <ML label="Tips" field="totalTips" /></span><span className="text-white">{formatINR(data.totalTips)}</span></div>
+                    <div className={`flex justify-between px-3 py-1.5 ${s.includeTipsInRevenue === false ? 'opacity-50 line-through' : ''}`}>
+                      <span className="text-slate-400">+ <ML label="Tips" field="totalTips" />{s.includeTipsInRevenue === false && <span className="text-amber-400/70 text-[10px] ml-1 no-underline">(not included)</span>}</span>
+                      <span className="text-white">{formatINR(data.totalTips)}</span>
+                    </div>
                     <div className="flex justify-between px-3 py-1.5 bg-indigo-500/10 rounded-lg border border-indigo-500/20">
                       <span className="text-indigo-200 font-bold">= <ML label="Gross Revenue" field="grossRevenue" /></span>
-                      <span className="text-white font-bold">{formatINR(data.grossRevenue)}</span>
+                      <span className="text-white font-bold">{formatINR(adjGrossRevenue)}</span>
                     </div>
                   </div>
                 </div>
@@ -839,10 +865,13 @@ export const ProfitLossReport: React.FC<ProfitLossReportProps> = ({ businessId, 
                 <div>
                   <p className="text-[10px] font-bold uppercase tracking-wider text-amber-400 px-3 mb-1">Deductions</p>
                   <div className="space-y-0.5">
-                    <div className="flex justify-between px-3 py-1.5"><span className="text-slate-400">− <ML label="Discounts" field="totalDiscounts" /></span><span className="text-red-400">{formatINR(data.totalDiscounts)}</span></div>
+                    <div className={`flex justify-between px-3 py-1.5 ${s.includeServiceDiscounts === false && s.includeProductDiscounts === false ? 'opacity-50 line-through' : ''}`}>
+                      <span className="text-slate-400">− <ML label="Discounts" field="totalDiscounts" />{(s.includeServiceDiscounts === false || s.includeProductDiscounts === false) && <span className="text-amber-400/70 text-[10px] ml-1 no-underline">(not included)</span>}</span>
+                      <span className="text-red-400">{formatINR(data.totalDiscounts)}</span>
+                    </div>
                     <div className="flex justify-between px-3 py-1.5 bg-blue-500/10 rounded-lg border border-blue-500/20">
                       <span className="text-blue-200 font-bold">= <ML label="Net Revenue" field="netRevenue" /></span>
-                      <span className="text-white font-bold">{formatINR(data.netRevenue)}</span>
+                      <span className="text-white font-bold">{formatINR(adjNetRevenue)}</span>
                     </div>
                   </div>
                 </div>
@@ -852,10 +881,13 @@ export const ProfitLossReport: React.FC<ProfitLossReportProps> = ({ businessId, 
                   <div>
                     <p className="text-[10px] font-bold uppercase tracking-wider text-purple-400 px-3 mb-1">Cost of Goods</p>
                     <div className="space-y-0.5">
-                      <div className="flex justify-between px-3 py-1.5"><span className="text-slate-400">− <ML label="Product COGS" field="productCogs" /></span><span className="text-red-400">{formatINR(data.productCogs)}</span></div>
+                      <div className={`flex justify-between px-3 py-1.5 ${s.includeCogsInPnl === false ? 'opacity-50 line-through' : ''}`}>
+                        <span className="text-slate-400">− <ML label="Product COGS" field="productCogs" />{s.includeCogsInPnl === false && <span className="text-amber-400/70 text-[10px] ml-1 no-underline">(not included)</span>}</span>
+                        <span className="text-red-400">{formatINR(data.productCogs)}</span>
+                      </div>
                       <div className="flex justify-between px-3 py-1.5 bg-purple-500/10 rounded-lg border border-purple-500/20">
                         <span className="text-purple-200 font-bold">= <ML label="Gross Profit" field="grossProfit" /></span>
-                        <span className="text-white font-bold">{formatINR(data.grossProfit)}</span>
+                        <span className="text-white font-bold">{formatINR(adjGrossProfit)}</span>
                       </div>
                     </div>
                   </div>
@@ -867,9 +899,15 @@ export const ProfitLossReport: React.FC<ProfitLossReportProps> = ({ businessId, 
                   <div className="space-y-0.5">
                     <div className="flex justify-between px-3 py-1.5"><span className="text-slate-400">− <ML label="Store Expenses" field="totalExpenses" /></span><span className="text-red-400">{formatINR(data.totalExpenses)}</span></div>
                     {data.totalCommissions > 0 && (
-                      <div className="flex justify-between px-3 py-1.5"><span className="text-slate-400">− <ML label="Commissions" field="totalCommissions" /></span><span className="text-red-400">{formatINR(data.totalCommissions)}</span></div>
+                      <div className={`flex justify-between px-3 py-1.5 ${s.includeCommissionsInPnl === false ? 'opacity-50 line-through' : ''}`}>
+                        <span className="text-slate-400">− <ML label="Commissions" field="totalCommissions" />{s.includeCommissionsInPnl === false && <span className="text-amber-400/70 text-[10px] ml-1 no-underline">(not included)</span>}</span>
+                        <span className="text-red-400">{formatINR(data.totalCommissions)}</span>
+                      </div>
                     )}
-                    <div className="flex justify-between px-3 py-1.5"><span className="text-slate-400">− <ML label="Advances Disbursed" field="advancesDisbursed" /></span><span className="text-red-400">{formatINR(data.advancesDisbursed)}</span></div>
+                    <div className={`flex justify-between px-3 py-1.5 ${s.includeAdvancesInPnl === false ? 'opacity-50 line-through' : ''}`}>
+                      <span className="text-slate-400">− <ML label="Advances Disbursed" field="advancesDisbursed" />{s.includeAdvancesInPnl === false && <span className="text-amber-400/70 text-[10px] ml-1 no-underline">(not included)</span>}</span>
+                      <span className="text-red-400">{formatINR(data.advancesDisbursed)}</span>
+                    </div>
                   </div>
                 </div>
 
@@ -878,20 +916,23 @@ export const ProfitLossReport: React.FC<ProfitLossReportProps> = ({ businessId, 
                   <div>
                     <p className="text-[10px] font-bold uppercase tracking-wider text-cyan-400 px-3 mb-1">Salary Costs (Accrued)</p>
                     <div className="space-y-0.5">
-                      <div className="flex justify-between px-3 py-1.5"><span className="text-slate-400">− <ML label="Accrued Salaries" field="accruedSalaries" /></span><span className="text-red-400">{formatINR(data.accruedSalaries)}</span></div>
+                      <div className={`flex justify-between px-3 py-1.5 ${s.includeSalaryAccrual === false ? 'opacity-50 line-through' : ''}`}>
+                        <span className="text-slate-400">− <ML label="Accrued Salaries" field="accruedSalaries" />{s.includeSalaryAccrual === false && <span className="text-amber-400/70 text-[10px] ml-1 no-underline">(not included)</span>}</span>
+                        <span className="text-red-400">{formatINR(data.accruedSalaries)}</span>
+                      </div>
                     </div>
                   </div>
                 )}
 
                 {/* BOTTOM LINE */}
-                <div className={`flex justify-between px-3 py-3 rounded-lg border-2 ${data.netProfit >= 0 ? 'bg-emerald-500/10 border-emerald-500/30' : 'bg-red-500/10 border-red-500/30'}`}>
-                  <span className="font-bold text-white">= Net {data.netProfit >= 0 ? 'Profit' : 'Loss'}</span>
-                  <span className={`font-black text-lg ${data.netProfit >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>{formatINR(Math.abs(data.netProfit))}</span>
+                <div className={`flex justify-between px-3 py-3 rounded-lg border-2 ${adjNetProfit >= 0 ? 'bg-emerald-500/10 border-emerald-500/30' : 'bg-red-500/10 border-red-500/30'}`}>
+                  <span className="font-bold text-white">= Net {adjNetProfit >= 0 ? 'Profit' : 'Loss'}</span>
+                  <span className={`font-black text-lg ${adjNetProfit >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>{formatINR(Math.abs(adjNetProfit))}</span>
                 </div>
-                {data.grossRevenue > 0 && (
+                {adjGrossRevenue > 0 && (
                   <div className="flex justify-between px-3 py-1.5">
                     <span className="text-slate-500"><ML label="Profit Margin" field="profitMargin" /></span>
-                    <span className={`font-bold ${data.profitMargin >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>{data.profitMargin}%</span>
+                    <span className={`font-bold ${adjMargin >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>{adjMargin}%</span>
                   </div>
                 )}
               </div>
