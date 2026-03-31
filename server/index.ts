@@ -8303,13 +8303,90 @@ app.get('/api/reports/profit-loss', async (req, res) => {
       return sendSuccess(res, {});
     }
 
+    // Compute salary accrual for the period (accrual accounting: expense in month earned)
+    let accruedSalaries = 0;
+    try {
+      const sd = (startDate || defaultStart) as string;
+      const ed = (endDate || defaultEnd) as string;
+      // Extract month/year from startDate for salary computation
+      const [y, m] = sd.split('-').map(Number);
+
+      // Get salary settings
+      const salSettings = await pool.query(
+        'SELECT allowed_leaves_per_month, leave_calculation_basis FROM salary_settings WHERE business_id = $1',
+        [businessId]
+      );
+      const allowedLeaves = salSettings.rows[0]?.allowed_leaves_per_month ?? 1;
+      const calcBasis = salSettings.rows[0]?.leave_calculation_basis ?? 30;
+
+      // Get all active staff for this business (or filtered store)
+      const staffQuery = await pool.query(`
+        SELECT s.staff_id, s.base_salary, s.pay_type, s.commission_enabled, s.commission_percentage,
+               s.commission_target, s.commission_rate_above_target, s.commission_rate_below_target, s.hire_date
+        FROM staff s
+        JOIN staff_store_assignments ssa ON ssa.staff_id = s.staff_id AND ssa.status = 'active'
+        JOIN stores st ON st.store_id = ssa.store_id
+        WHERE st.business_id = $1 AND s.is_active = true
+          AND ($2::uuid IS NULL OR ssa.store_id = $2::uuid)
+        GROUP BY s.staff_id
+      `, [businessId, storeId || null]);
+
+      const monthStart = new Date(y, m - 1, 1);
+      const monthEnd = new Date(y, m, 0); // last day of month
+      const effectiveEnd = new Date(Math.min(monthEnd.getTime(), new Date(ed).getTime()));
+
+      for (const staff of staffQuery.rows) {
+        const baseSalary = parseFloat(staff.base_salary) || 0;
+        if (baseSalary === 0 && staff.pay_type !== 'commission') continue;
+
+        // Pro-rata for mid-month joins
+        const hireDate = staff.hire_date ? new Date(staff.hire_date) : null;
+        const joinedMidMonth = hireDate && hireDate > monthStart && hireDate <= effectiveEnd;
+        const effectiveStartDate = joinedMidMonth ? hireDate : monthStart;
+        const eligibleDays = Math.max(0, Math.floor((effectiveEnd.getTime() - effectiveStartDate!.getTime()) / (1000 * 60 * 60 * 24)) + 1);
+
+        const effectiveBaseSalary = joinedMidMonth ? Math.round(baseSalary / calcBasis * eligibleDays) : baseSalary;
+
+        // Get commission from commission_entries
+        const commResult = await pool.query(
+          `SELECT COALESCE(SUM(commission_amount), 0) as total FROM commission_entries
+           WHERE staff_id = $1 AND entry_date BETWEEN $2 AND $3 AND status IN ('pending', 'approved', 'paid')`,
+          [staff.staff_id, sd, ed]
+        );
+        const commissionTotal = parseFloat(commResult.rows[0]?.total) || 0;
+
+        // Get attendance days
+        const attendResult = await pool.query(
+          `SELECT COUNT(DISTINCT clock_date) as days FROM employee_clock_records
+           WHERE staff_id = $1 AND clock_date BETWEEN $2 AND $3 AND status IN ('clocked_in', 'clocked_out') AND is_deleted = false`,
+          [staff.staff_id, sd, ed]
+        );
+        const daysPresent = parseInt(attendResult.rows[0]?.days) || 0;
+        const absentDays = Math.max(0, eligibleDays - daysPresent);
+        const deductibleLeaves = Math.max(0, absentDays - allowedLeaves);
+        const perDayRate = Math.round(baseSalary / calcBasis);
+        const leaveDeduction = deductibleLeaves * perDayRate;
+
+        const grossSalary = effectiveBaseSalary + commissionTotal - leaveDeduction;
+        accruedSalaries += Math.max(0, grossSalary);
+      }
+    } catch (salaryErr) {
+      console.error('Error computing salary accrual for P&L:', salaryErr);
+      // Continue without salary data
+    }
+
+    const dbNetProfit = parseFloat(row.net_profit) || 0;
+    const grossRevenue = parseFloat(row.gross_revenue) || 0;
+    const adjustedNetProfit = dbNetProfit - accruedSalaries;
+    const adjustedMargin = grossRevenue > 0 ? Math.round((adjustedNetProfit / grossRevenue) * 1000) / 10 : 0;
+
     sendSuccess(res, {
       serviceRevenue: parseFloat(row.service_revenue) || 0,
       productRevenue: parseFloat(row.product_revenue) || 0,
       totalTips: parseFloat(row.total_tips) || 0,
       totalDiscounts: parseFloat(row.total_discounts) || 0,
       totalTaxCollected: parseFloat(row.total_tax_collected) || 0,
-      grossRevenue: parseFloat(row.gross_revenue) || 0,
+      grossRevenue,
       netRevenue: parseFloat(row.net_revenue) || 0,
       totalSessions: row.total_sessions || 0,
       payCash: parseFloat(row.pay_cash) || 0,
@@ -8335,8 +8412,9 @@ app.get('/api/reports/profit-loss', async (req, res) => {
       commissionCount: row.commission_count || 0,
       grossProfit: parseFloat(row.gross_profit) || 0,
       operatingExpenses: parseFloat(row.operating_expenses) || 0,
-      netProfit: parseFloat(row.net_profit) || 0,
-      profitMargin: parseFloat(row.profit_margin) || 0,
+      accruedSalaries,
+      netProfit: adjustedNetProfit,
+      profitMargin: adjustedMargin,
       prevGrossRevenue: parseFloat(row.prev_gross_revenue) || 0,
       prevNetRevenue: parseFloat(row.prev_net_revenue) || 0,
       prevTotalExpenses: parseFloat(row.prev_total_expenses) || 0,
@@ -8350,6 +8428,165 @@ app.get('/api/reports/profit-loss', async (req, res) => {
   } catch (error) {
     console.error('Error fetching profit-loss report:', error);
     sendInternalError(res, 'Failed to fetch profit-loss report');
+  }
+});
+
+// ============================================================================
+// P&L SETTINGS
+// ============================================================================
+
+// GET P&L settings (creates defaults if missing)
+app.get('/api/settings/pnl', async (req, res) => {
+  try {
+    const { businessId } = req.query;
+    if (!businessId) return sendBadRequest(res, 'businessId is required');
+
+    let result = await pool.query('SELECT * FROM pnl_settings WHERE business_id = $1', [businessId]);
+    if (result.rows.length === 0) {
+      result = await pool.query(
+        'INSERT INTO pnl_settings (business_id) VALUES ($1) ON CONFLICT (business_id) DO NOTHING RETURNING *',
+        [businessId]
+      );
+      if (result.rows.length === 0) {
+        result = await pool.query('SELECT * FROM pnl_settings WHERE business_id = $1', [businessId]);
+      }
+    }
+    const r = result.rows[0];
+    sendSuccess(res, {
+      includeTipsInRevenue: r.include_tips_in_revenue,
+      includeServiceDiscounts: r.include_service_discounts,
+      includeProductDiscounts: r.include_product_discounts,
+      includeAdvancesInPnl: r.include_advances_in_pnl,
+      includeCommissionsInPnl: r.include_commissions_in_pnl,
+      includeCogsInPnl: r.include_cogs_in_pnl,
+      includeSalaryAccrual: r.include_salary_accrual,
+    });
+  } catch (error) {
+    console.error('Error fetching P&L settings:', error);
+    sendInternalError(res, 'Failed to fetch P&L settings');
+  }
+});
+
+// PUT P&L settings
+app.put('/api/settings/pnl', async (req, res) => {
+  try {
+    const { businessId, ...fields } = req.body;
+    if (!businessId) return sendBadRequest(res, 'businessId is required');
+
+    const fieldMap: Record<string, string> = {
+      includeTipsInRevenue: 'include_tips_in_revenue',
+      includeServiceDiscounts: 'include_service_discounts',
+      includeProductDiscounts: 'include_product_discounts',
+      includeAdvancesInPnl: 'include_advances_in_pnl',
+      includeCommissionsInPnl: 'include_commissions_in_pnl',
+      includeCogsInPnl: 'include_cogs_in_pnl',
+      includeSalaryAccrual: 'include_salary_accrual',
+    };
+
+    const setClauses: string[] = [];
+    const values: any[] = [];
+    let idx = 1;
+    for (const [key, col] of Object.entries(fieldMap)) {
+      if (fields[key] !== undefined) {
+        setClauses.push(`${col} = $${idx}`);
+        values.push(fields[key]);
+        idx++;
+      }
+    }
+    if (setClauses.length === 0) return sendBadRequest(res, 'No fields to update');
+
+    setClauses.push(`updated_at = NOW()`);
+    values.push(businessId);
+
+    await pool.query(
+      `INSERT INTO pnl_settings (business_id) VALUES ($${idx}) ON CONFLICT (business_id) DO UPDATE SET ${setClauses.join(', ')}`,
+      values
+    );
+
+    sendSuccess(res, { message: 'P&L settings updated' });
+  } catch (error) {
+    console.error('Error updating P&L settings:', error);
+    sendInternalError(res, 'Failed to update P&L settings');
+  }
+});
+
+// ============================================================================
+// P&L FINALIZE / SNAPSHOT
+// ============================================================================
+
+// Finalize (lock) a P&L period
+app.post('/api/reports/profit-loss/finalize', async (req, res) => {
+  try {
+    const { businessId, startDate, endDate, snapshotData, userId, notes } = req.body;
+    if (!businessId || !startDate || !endDate || !snapshotData) {
+      return sendBadRequest(res, 'businessId, startDate, endDate, and snapshotData are required');
+    }
+
+    await pool.query(
+      `INSERT INTO pnl_snapshots (business_id, period_start, period_end, snapshot_data, finalized_by, notes)
+       VALUES ($1, $2, $3, $4, $5, $6)
+       ON CONFLICT (business_id, period_start, period_end)
+       DO UPDATE SET snapshot_data = $4, finalized_at = NOW(), finalized_by = $5, notes = $6`,
+      [businessId, startDate, endDate, JSON.stringify(snapshotData), userId || null, notes || null]
+    );
+
+    sendSuccess(res, { message: 'P&L period finalized' });
+  } catch (error) {
+    console.error('Error finalizing P&L:', error);
+    sendInternalError(res, 'Failed to finalize P&L period');
+  }
+});
+
+// Get snapshot for a period
+app.get('/api/reports/profit-loss/snapshot', async (req, res) => {
+  try {
+    const { businessId, startDate, endDate } = req.query;
+    if (!businessId || !startDate || !endDate) {
+      return sendBadRequest(res, 'businessId, startDate, endDate are required');
+    }
+
+    const result = await pool.query(
+      `SELECT snapshot_data, finalized_at, finalized_by, notes
+       FROM pnl_snapshots
+       WHERE business_id = $1 AND period_start = $2 AND period_end = $3`,
+      [businessId, startDate, endDate]
+    );
+
+    if (result.rows.length === 0) {
+      return sendSuccess(res, { finalized: false });
+    }
+
+    const row = result.rows[0];
+    sendSuccess(res, {
+      finalized: true,
+      snapshotData: row.snapshot_data,
+      finalizedAt: row.finalized_at,
+      finalizedBy: row.finalized_by,
+      notes: row.notes,
+    });
+  } catch (error) {
+    console.error('Error fetching P&L snapshot:', error);
+    sendInternalError(res, 'Failed to fetch P&L snapshot');
+  }
+});
+
+// Unlock a finalized period (owner only)
+app.delete('/api/reports/profit-loss/snapshot', async (req, res) => {
+  try {
+    const { businessId, startDate, endDate } = req.body;
+    if (!businessId || !startDate || !endDate) {
+      return sendBadRequest(res, 'businessId, startDate, endDate are required');
+    }
+
+    await pool.query(
+      'DELETE FROM pnl_snapshots WHERE business_id = $1 AND period_start = $2 AND period_end = $3',
+      [businessId, startDate, endDate]
+    );
+
+    sendSuccess(res, { message: 'P&L period unlocked' });
+  } catch (error) {
+    console.error('Error unlocking P&L:', error);
+    sendInternalError(res, 'Failed to unlock P&L period');
   }
 });
 

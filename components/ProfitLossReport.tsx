@@ -4,8 +4,11 @@ import {
   IndianRupee, Banknote, Store as StoreIcon, ChevronDown, ChevronUp,
   ShoppingCart, Scissors, Receipt, Wallet, Users, ArrowDownCircle,
   ArrowUpCircle, PieChart, BarChart3, HandCoins, Percent, Building2,
+  HelpCircle, BookOpen, Settings,
 } from 'lucide-react';
 import type { Store } from '../types';
+import Tooltip from './Tooltip';
+import { PNL_TOOLTIPS, GLOSSARY_ITEMS } from '../constants/pnlTooltips';
 
 interface ProfitLossReportProps {
   businessId?: string;
@@ -61,6 +64,7 @@ interface PLData {
   commissionCount: number;
   grossProfit: number;
   operatingExpenses: number;
+  accruedSalaries: number;
   netProfit: number;
   profitMargin: number;
   prevGrossRevenue: number;
@@ -83,7 +87,7 @@ const emptyData: PLData = {
   avgOpeningCash: 0, avgClosingCash: 0,
   advancesDisbursed: 0, advancesDisbursedCount: 0, advancesRecovered: 0, outstandingAdvances: 0,
   totalCommissions: 0, commissionCount: 0,
-  grossProfit: 0, operatingExpenses: 0, netProfit: 0, profitMargin: 0,
+  grossProfit: 0, operatingExpenses: 0, accruedSalaries: 0, netProfit: 0, profitMargin: 0,
   prevGrossRevenue: 0, prevNetRevenue: 0, prevTotalExpenses: 0, prevNetProfit: 0,
   storeBreakdown: [], revenueByStore: [], expenseByStore: [], advanceByStore: [], topExpenses: [],
 };
@@ -91,6 +95,18 @@ const emptyData: PLData = {
 const formatINR = (n: number) => `₹${Math.round(n).toLocaleString('en-IN')}`;
 const formatDate = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const displayDate = (d: Date) => d.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+
+/** Label with optional info tooltip */
+const ML = ({ label, field, className }: { label: string; field?: string; className?: string }) => (
+  <span className={`inline-flex items-center gap-1 ${className || ''}`}>
+    {label}
+    {field && PNL_TOOLTIPS[field] && (
+      <Tooltip text={PNL_TOOLTIPS[field]}>
+        <HelpCircle className="w-3 h-3 text-slate-500 cursor-help flex-shrink-0" />
+      </Tooltip>
+    )}
+  </span>
+);
 
 type Preset = 'today' | 'yesterday' | 'thisWeek' | 'thisMonth' | 'lastMonth' | 'thisQuarter' | 'custom';
 
@@ -139,10 +155,72 @@ export const ProfitLossReport: React.FC<ProfitLossReportProps> = ({ businessId, 
   const [loading, setLoading] = useState(true);
   const [storeDropdownOpen, setStoreDropdownOpen] = useState(false);
   const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>({
-    executive: true, revenue: true, expenses: true, cashflow: false, advances: false, commissions: false, formula: true, storeCompare: true,
+    executive: true, revenue: true, expenses: true, cashflow: false, advances: false, commissions: false, formula: true, storeCompare: true, glossary: false,
   });
 
+  const [showSettings, setShowSettings] = useState(false);
+  const [pnlSettings, setPnlSettings] = useState<Record<string, boolean>>({});
+  const [snapshot, setSnapshot] = useState<{ finalized: boolean; finalizedAt?: string; snapshotData?: any }>({ finalized: false });
+  const [finalizing, setFinalizing] = useState(false);
+
   const toggleSection = (key: string) => setExpandedSections(prev => ({ ...prev, [key]: !prev[key] }));
+
+  // Fetch P&L settings
+  useEffect(() => {
+    if (!businessId) return;
+    fetch(`/api/settings/pnl?businessId=${businessId}`)
+      .then(r => r.json())
+      .then(j => { if (j.success && j.data) setPnlSettings(j.data); })
+      .catch(() => {});
+  }, [businessId]);
+
+  // Check if period is finalized
+  useEffect(() => {
+    if (!businessId) return;
+    fetch(`/api/reports/profit-loss/snapshot?businessId=${businessId}&startDate=${startDate}&endDate=${endDate}`)
+      .then(r => r.json())
+      .then(j => { if (j.success && j.data) setSnapshot(j.data); else setSnapshot({ finalized: false }); })
+      .catch(() => setSnapshot({ finalized: false }));
+  }, [businessId, startDate, endDate]);
+
+  const handleSettingToggle = async (key: string, value: boolean) => {
+    setPnlSettings(prev => ({ ...prev, [key]: value }));
+    try {
+      await fetch('/api/settings/pnl', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ businessId, [key]: value }),
+      });
+      fetchReport();
+    } catch {}
+  };
+
+  const handleFinalize = async () => {
+    if (!businessId || finalizing) return;
+    if (!confirm('Are you sure you want to finalize this P&L period? This creates a locked snapshot.')) return;
+    setFinalizing(true);
+    try {
+      await fetch('/api/reports/profit-loss/finalize', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ businessId, startDate, endDate, snapshotData: data }),
+      });
+      setSnapshot({ finalized: true, finalizedAt: new Date().toISOString(), snapshotData: data });
+    } catch {} finally { setFinalizing(false); }
+  };
+
+  const handleUnlock = async () => {
+    if (!businessId) return;
+    if (!confirm('Are you sure you want to unlock this period? The snapshot will be deleted.')) return;
+    try {
+      await fetch('/api/reports/profit-loss/snapshot', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ businessId, startDate, endDate }),
+      });
+      setSnapshot({ finalized: false });
+    } catch {}
+  };
 
   const fetchReport = useCallback(async () => {
     if (!businessId) return;
@@ -216,7 +294,69 @@ export const ProfitLossReport: React.FC<ProfitLossReportProps> = ({ businessId, 
           <h1 className="text-xl sm:text-2xl font-black text-white">Profit & Loss Report</h1>
           <p className="text-slate-400 text-xs sm:text-sm">Comprehensive financial summary across all revenue and expenses</p>
         </div>
+        <div className="flex items-center gap-2">
+          {snapshot.finalized && (
+            <span className="text-[10px] px-2 py-1 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 font-bold">Finalized</span>
+          )}
+          <button onClick={() => setShowSettings(v => !v)} className={`p-2 rounded-xl border transition-colors ${showSettings ? 'bg-indigo-500/20 border-indigo-500/40 text-indigo-400' : 'bg-slate-800 border-slate-700 text-slate-400 hover:bg-slate-700'}`}>
+            <Settings className="w-4 h-4" />
+          </button>
+        </div>
       </div>
+
+      {/* P&L Settings Panel */}
+      {showSettings && (
+        <div className="bg-slate-800/80 rounded-2xl border border-indigo-500/30 p-4 space-y-3">
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-bold text-white">P&L Calculation Settings</h3>
+            <span className="text-[10px] text-slate-500">Changes apply immediately</span>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            {([
+              ['includeTipsInRevenue', 'Include Tips in Revenue'],
+              ['includeServiceDiscounts', 'Include Service Discounts'],
+              ['includeProductDiscounts', 'Include Product Discounts'],
+              ['includeCogsInPnl', 'Include COGS in P&L'],
+              ['includeCommissionsInPnl', 'Include Commissions'],
+              ['includeAdvancesInPnl', 'Include Advances'],
+              ['includeSalaryAccrual', 'Include Salary Accrual'],
+            ] as [string, string][]).map(([key, label]) => (
+              <div key={key} className="flex items-center justify-between bg-slate-900/50 rounded-lg px-3 py-2">
+                <span className="text-xs text-slate-300">{label}</span>
+                <button
+                  onClick={() => handleSettingToggle(key, !pnlSettings[key])}
+                  className={`w-9 h-5 rounded-full transition-colors relative ${pnlSettings[key] !== false ? 'bg-indigo-600' : 'bg-slate-700'}`}
+                >
+                  <span className={`absolute top-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform ${pnlSettings[key] !== false ? 'left-[18px]' : 'left-0.5'}`} />
+                </button>
+              </div>
+            ))}
+          </div>
+          <div className="flex items-center justify-between pt-2 border-t border-slate-700">
+            {snapshot.finalized ? (
+              <div className="flex items-center gap-2">
+                <span className="text-xs text-emerald-400">Period finalized on {new Date(snapshot.finalizedAt || '').toLocaleDateString('en-IN')}</span>
+                <button onClick={handleUnlock} className="text-[10px] px-2 py-1 rounded bg-red-500/20 text-red-400 border border-red-500/30 hover:bg-red-500/30">Unlock</button>
+              </div>
+            ) : (
+              <button
+                onClick={handleFinalize}
+                disabled={finalizing || loading}
+                className="text-xs px-3 py-1.5 rounded-lg bg-emerald-600 text-white font-bold hover:bg-emerald-500 disabled:opacity-50 transition-colors"
+              >
+                {finalizing ? 'Finalizing...' : 'Finalize Period'}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Snapshot drift warning */}
+      {snapshot.finalized && snapshot.snapshotData && Math.abs((snapshot.snapshotData.netProfit || 0) - data.netProfit) > 1 && !loading && (
+        <div className="bg-amber-500/10 border border-amber-500/30 rounded-xl px-4 py-3 flex items-start gap-2">
+          <span className="text-amber-400 text-xs">Data has changed since finalization. Locked Net Profit: {formatINR(snapshot.snapshotData.netProfit)} vs Current: {formatINR(data.netProfit)}</span>
+        </div>
+      )}
 
       {/* Date Presets */}
       <div className="flex flex-wrap gap-2">
@@ -300,7 +440,7 @@ export const ProfitLossReport: React.FC<ProfitLossReportProps> = ({ businessId, 
               <div className="flex items-center gap-2">
                 <div className="p-2 rounded-xl bg-indigo-500/20"><IndianRupee className="w-4 h-4 text-indigo-400" /></div>
                 <div className="min-w-0">
-                  <p className="text-[9px] sm:text-[10px] font-bold uppercase tracking-wider text-indigo-300/70">Gross Revenue</p>
+                  <p className="text-[9px] sm:text-[10px] font-bold uppercase tracking-wider text-indigo-300/70"><ML label="Gross Revenue" field="grossRevenue" /></p>
                   <p className="text-lg sm:text-xl font-black text-white">{formatINR(data.grossRevenue)}</p>
                   <p className={`text-[10px] font-semibold ${revChange.positive ? 'text-emerald-400' : 'text-red-400'}`}>{revChange.label} vs prev</p>
                 </div>
@@ -312,7 +452,7 @@ export const ProfitLossReport: React.FC<ProfitLossReportProps> = ({ businessId, 
               <div className="flex items-center gap-2">
                 <div className="p-2 rounded-xl bg-blue-500/20"><TrendingUp className="w-4 h-4 text-blue-400" /></div>
                 <div className="min-w-0">
-                  <p className="text-[9px] sm:text-[10px] font-bold uppercase tracking-wider text-blue-300/70">Net Revenue</p>
+                  <p className="text-[9px] sm:text-[10px] font-bold uppercase tracking-wider text-blue-300/70"><ML label="Net Revenue" field="netRevenue" /></p>
                   <p className="text-lg sm:text-xl font-black text-white">{formatINR(data.netRevenue)}</p>
                   <p className="text-[10px] text-blue-400/60">{data.totalSessions} sessions</p>
                 </div>
@@ -324,7 +464,7 @@ export const ProfitLossReport: React.FC<ProfitLossReportProps> = ({ businessId, 
               <div className="flex items-center gap-2">
                 <div className="p-2 rounded-xl bg-orange-500/20"><Receipt className="w-4 h-4 text-orange-400" /></div>
                 <div className="min-w-0">
-                  <p className="text-[9px] sm:text-[10px] font-bold uppercase tracking-wider text-orange-300/70">Total Expenses</p>
+                  <p className="text-[9px] sm:text-[10px] font-bold uppercase tracking-wider text-orange-300/70"><ML label="Total Expenses" field="totalExpenses" /></p>
                   <p className="text-lg sm:text-xl font-black text-white">{formatINR(data.totalExpenses)}</p>
                   <p className={`text-[10px] font-semibold ${expChange.positive ? 'text-red-400' : 'text-emerald-400'}`}>{expChange.label} vs prev</p>
                 </div>
@@ -336,7 +476,7 @@ export const ProfitLossReport: React.FC<ProfitLossReportProps> = ({ businessId, 
               <div className="flex items-center gap-2">
                 <div className="p-2 rounded-xl bg-purple-500/20"><ShoppingCart className="w-4 h-4 text-purple-400" /></div>
                 <div className="min-w-0">
-                  <p className="text-[9px] sm:text-[10px] font-bold uppercase tracking-wider text-purple-300/70">Product COGS</p>
+                  <p className="text-[9px] sm:text-[10px] font-bold uppercase tracking-wider text-purple-300/70"><ML label="Product COGS" field="productCogs" /></p>
                   <p className="text-lg sm:text-xl font-black text-white">{formatINR(data.productCogs)}</p>
                   <p className="text-[10px] text-purple-400/60">Cost of goods sold</p>
                 </div>
@@ -348,7 +488,7 @@ export const ProfitLossReport: React.FC<ProfitLossReportProps> = ({ businessId, 
               <div className="flex items-center gap-2">
                 <div className="p-2 rounded-xl bg-emerald-500/20"><ArrowDownCircle className="w-4 h-4 text-emerald-400" /></div>
                 <div className="min-w-0">
-                  <p className="text-[9px] sm:text-[10px] font-bold uppercase tracking-wider text-emerald-300/70">Cash In</p>
+                  <p className="text-[9px] sm:text-[10px] font-bold uppercase tracking-wider text-emerald-300/70"><ML label="Cash In" field="totalCashIn" /></p>
                   <p className="text-lg sm:text-xl font-black text-white">{formatINR(data.totalCashIn)}</p>
                   <p className="text-[10px] text-emerald-400/60">{data.cashInCount} entries</p>
                 </div>
@@ -360,7 +500,7 @@ export const ProfitLossReport: React.FC<ProfitLossReportProps> = ({ businessId, 
               <div className="flex items-center gap-2">
                 <div className="p-2 rounded-xl bg-red-500/20"><ArrowUpCircle className="w-4 h-4 text-red-400" /></div>
                 <div className="min-w-0">
-                  <p className="text-[9px] sm:text-[10px] font-bold uppercase tracking-wider text-red-300/70">Cash Out</p>
+                  <p className="text-[9px] sm:text-[10px] font-bold uppercase tracking-wider text-red-300/70"><ML label="Cash Out" field="totalCashOut" /></p>
                   <p className="text-lg sm:text-xl font-black text-white">{formatINR(data.totalCashOut)}</p>
                   <p className="text-[10px] text-red-400/60">{data.cashOutCount} entries</p>
                 </div>
@@ -374,7 +514,7 @@ export const ProfitLossReport: React.FC<ProfitLossReportProps> = ({ businessId, 
                   {data.netProfit >= 0 ? <TrendingUp className="w-4 h-4 text-emerald-400" /> : <TrendingDown className="w-4 h-4 text-red-400" />}
                 </div>
                 <div className="min-w-0">
-                  <p className={`text-[9px] sm:text-[10px] font-bold uppercase tracking-wider ${data.netProfit >= 0 ? 'text-emerald-300/70' : 'text-red-300/70'}`}>Net {data.netProfit >= 0 ? 'Profit' : 'Loss'}</p>
+                  <p className={`text-[9px] sm:text-[10px] font-bold uppercase tracking-wider ${data.netProfit >= 0 ? 'text-emerald-300/70' : 'text-red-300/70'}`}><ML label={`Net ${data.netProfit >= 0 ? 'Profit' : 'Loss'}`} field="netProfit" /></p>
                   <p className="text-lg sm:text-xl font-black text-white">{formatINR(Math.abs(data.netProfit))}</p>
                   <p className={`text-[10px] font-semibold ${profitChange.positive ? 'text-emerald-400' : 'text-red-400'}`}>{profitChange.label} vs prev</p>
                 </div>
@@ -680,43 +820,80 @@ export const ProfitLossReport: React.FC<ProfitLossReportProps> = ({ businessId, 
           <div className="bg-slate-800/60 rounded-2xl border border-slate-700/50 p-4">
             <SectionHeader title="Net P&L Calculation" icon={Percent} sectionKey="formula" />
             {expandedSections.formula && (
-              <div className="space-y-1 mt-2 font-mono text-sm">
-                <div className="flex justify-between px-3 py-1.5">
-                  <span className="text-slate-400">Services + Products + Tips</span>
-                  <span className="text-white font-bold">{formatINR(data.grossRevenue)}</span>
+              <div className="mt-2 font-mono text-sm space-y-3">
+                {/* REVENUE BUILD-UP */}
+                <div>
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-indigo-400 px-3 mb-1">Revenue Build-up</p>
+                  <div className="space-y-0.5">
+                    <div className="flex justify-between px-3 py-1.5"><span className="text-slate-400"><ML label="Service Revenue" field="serviceRevenue" /></span><span className="text-white">{formatINR(data.serviceRevenue)}</span></div>
+                    <div className="flex justify-between px-3 py-1.5"><span className="text-slate-400">+ <ML label="Product Revenue" field="productRevenue" /></span><span className="text-white">{formatINR(data.productRevenue)}</span></div>
+                    <div className="flex justify-between px-3 py-1.5"><span className="text-slate-400">+ <ML label="Tips" field="totalTips" /></span><span className="text-white">{formatINR(data.totalTips)}</span></div>
+                    <div className="flex justify-between px-3 py-1.5 bg-indigo-500/10 rounded-lg border border-indigo-500/20">
+                      <span className="text-indigo-200 font-bold">= <ML label="Gross Revenue" field="grossRevenue" /></span>
+                      <span className="text-white font-bold">{formatINR(data.grossRevenue)}</span>
+                    </div>
+                  </div>
                 </div>
-                <div className="flex justify-between px-3 py-1.5">
-                  <span className="text-slate-400">− Discounts</span>
-                  <span className="text-red-400">{formatINR(data.totalDiscounts)}</span>
+
+                {/* DEDUCTIONS */}
+                <div>
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-amber-400 px-3 mb-1">Deductions</p>
+                  <div className="space-y-0.5">
+                    <div className="flex justify-between px-3 py-1.5"><span className="text-slate-400">− <ML label="Discounts" field="totalDiscounts" /></span><span className="text-red-400">{formatINR(data.totalDiscounts)}</span></div>
+                    <div className="flex justify-between px-3 py-1.5 bg-blue-500/10 rounded-lg border border-blue-500/20">
+                      <span className="text-blue-200 font-bold">= <ML label="Net Revenue" field="netRevenue" /></span>
+                      <span className="text-white font-bold">{formatINR(data.netRevenue)}</span>
+                    </div>
+                  </div>
                 </div>
-                <div className="flex justify-between px-3 py-1.5 bg-slate-900/50 rounded-lg border border-slate-700/30">
-                  <span className="text-slate-200 font-bold">= Net Revenue</span>
-                  <span className="text-white font-bold">{formatINR(data.netRevenue)}</span>
+
+                {/* COST OF GOODS */}
+                {data.productCogs > 0 && (
+                  <div>
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-purple-400 px-3 mb-1">Cost of Goods</p>
+                    <div className="space-y-0.5">
+                      <div className="flex justify-between px-3 py-1.5"><span className="text-slate-400">− <ML label="Product COGS" field="productCogs" /></span><span className="text-red-400">{formatINR(data.productCogs)}</span></div>
+                      <div className="flex justify-between px-3 py-1.5 bg-purple-500/10 rounded-lg border border-purple-500/20">
+                        <span className="text-purple-200 font-bold">= <ML label="Gross Profit" field="grossProfit" /></span>
+                        <span className="text-white font-bold">{formatINR(data.grossProfit)}</span>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* OPERATING COSTS */}
+                <div>
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-orange-400 px-3 mb-1">Operating Costs</p>
+                  <div className="space-y-0.5">
+                    <div className="flex justify-between px-3 py-1.5"><span className="text-slate-400">− <ML label="Store Expenses" field="totalExpenses" /></span><span className="text-red-400">{formatINR(data.totalExpenses)}</span></div>
+                    {data.totalCommissions > 0 && (
+                      <div className="flex justify-between px-3 py-1.5"><span className="text-slate-400">− <ML label="Commissions" field="totalCommissions" /></span><span className="text-red-400">{formatINR(data.totalCommissions)}</span></div>
+                    )}
+                    <div className="flex justify-between px-3 py-1.5"><span className="text-slate-400">− <ML label="Advances Disbursed" field="advancesDisbursed" /></span><span className="text-red-400">{formatINR(data.advancesDisbursed)}</span></div>
+                  </div>
                 </div>
-                <div className="flex justify-between px-3 py-1.5">
-                  <span className="text-slate-400">− Product COGS</span>
-                  <span className="text-red-400">{formatINR(data.productCogs)}</span>
-                </div>
-                <div className="flex justify-between px-3 py-1.5 bg-slate-900/50 rounded-lg border border-slate-700/30">
-                  <span className="text-slate-200 font-bold">= Gross Profit</span>
-                  <span className="text-white font-bold">{formatINR(data.grossProfit)}</span>
-                </div>
-                <div className="flex justify-between px-3 py-1.5">
-                  <span className="text-slate-400">− Store Expenses</span>
-                  <span className="text-red-400">{formatINR(data.totalExpenses)}</span>
-                </div>
-                <div className="flex justify-between px-3 py-1.5">
-                  <span className="text-slate-400">− Commissions</span>
-                  <span className="text-red-400">{formatINR(data.totalCommissions)}</span>
-                </div>
-                <div className="flex justify-between px-3 py-1.5">
-                  <span className="text-slate-400">− Advances Disbursed</span>
-                  <span className="text-red-400">{formatINR(data.advancesDisbursed)}</span>
-                </div>
-                <div className={`flex justify-between px-3 py-2 rounded-lg border ${data.netProfit >= 0 ? 'bg-emerald-500/10 border-emerald-500/30' : 'bg-red-500/10 border-red-500/30'}`}>
+
+                {/* SALARY COSTS */}
+                {data.accruedSalaries > 0 && (
+                  <div>
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-cyan-400 px-3 mb-1">Salary Costs (Accrued)</p>
+                    <div className="space-y-0.5">
+                      <div className="flex justify-between px-3 py-1.5"><span className="text-slate-400">− <ML label="Accrued Salaries" field="accruedSalaries" /></span><span className="text-red-400">{formatINR(data.accruedSalaries)}</span></div>
+                    </div>
+                  </div>
+                )}
+
+                {/* BOTTOM LINE */}
+                <div className={`flex justify-between px-3 py-3 rounded-lg border-2 ${data.netProfit >= 0 ? 'bg-emerald-500/10 border-emerald-500/30' : 'bg-red-500/10 border-red-500/30'}`}>
                   <span className="font-bold text-white">= Net {data.netProfit >= 0 ? 'Profit' : 'Loss'}</span>
                   <span className={`font-black text-lg ${data.netProfit >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>{formatINR(Math.abs(data.netProfit))}</span>
                 </div>
+                {data.grossRevenue > 0 && (
+                  <div className="flex justify-between px-3 py-1.5">
+                    <span className="text-slate-500"><ML label="Profit Margin" field="profitMargin" /></span>
+                    <span className={`font-bold ${data.profitMargin >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>{data.profitMargin}%</span>
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -755,6 +932,28 @@ export const ProfitLossReport: React.FC<ProfitLossReportProps> = ({ businessId, 
               )}
             </div>
           )}
+
+          {/* ========== GLOSSARY & TERMS ========== */}
+          <div className="bg-slate-800/60 rounded-2xl border border-slate-700/50 overflow-hidden">
+            <button onClick={() => toggleSection('glossary')} className="w-full flex items-center justify-between px-4 py-3 hover:bg-slate-700/30 transition-colors">
+              <div className="flex items-center gap-2">
+                <BookOpen className="w-4 h-4 text-slate-400" />
+                <span className="text-sm font-bold text-white">Glossary & Terms</span>
+                <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-700 text-slate-400">{GLOSSARY_ITEMS.length} terms</span>
+              </div>
+              {expandedSections.glossary ? <ChevronUp className="w-4 h-4 text-slate-400" /> : <ChevronDown className="w-4 h-4 text-slate-400" />}
+            </button>
+            {expandedSections.glossary && (
+              <div className="px-4 pb-4 grid gap-0.5">
+                {GLOSSARY_ITEMS.map(item => (
+                  <div key={item.term} className="px-3 py-2 rounded-lg hover:bg-slate-700/30">
+                    <span className="text-xs font-semibold text-white">{item.term}</span>
+                    <p className="text-[11px] text-slate-400 mt-0.5 leading-relaxed">{item.definition}</p>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         </>
       )}
     </div>
