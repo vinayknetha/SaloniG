@@ -96,7 +96,7 @@ export const PaymentReport: React.FC<PaymentReportProps> = ({ businessId, stores
   const [data, setData] = useState<ReportData>(emptyData);
   const [loading, setLoading] = useState(true);
   const [storeDropdownOpen, setStoreDropdownOpen] = useState(false);
-  const [plData, setPlData] = useState({ expenses: 0, expenseCount: 0, advances: 0, advanceCount: 0 });
+  const [plData, setPlData] = useState({ revenue: 0, expenses: 0, expenseCount: 0, advances: 0, advanceCount: 0, cogs: 0, commissions: 0, discounts: 0, netProfit: 0 });
 
   const fetchReport = useCallback(async () => {
     if (!businessId) return;
@@ -143,33 +143,33 @@ export const PaymentReport: React.FC<PaymentReportProps> = ({ businessId, stores
 
   useEffect(() => { fetchReport(); }, [fetchReport]);
 
-  // Fetch expenses + advances for P&L card
+  // Fetch P&L data from the same profit-loss API used by the P&L Report page
   useEffect(() => {
     if (!businessId) return;
     const fetchPL = async () => {
       try {
         const params = new URLSearchParams({ businessId, startDate, endDate });
         if (storeId) params.set('storeId', storeId);
-        const [expRes, advRes] = await Promise.all([
-          fetch(`/api/reports/expenses?${params}`),
-          fetch(`/api/reports/staff-advances?${params}`),
-        ]);
-        let expenses = 0, expenseCount = 0, advances = 0, advanceCount = 0;
-        if (expRes.ok) {
-          const ej = await expRes.json();
-          const ed = ej.data || ej;
-          expenses = parseFloat(ed.totalExpenses) || 0;
-          expenseCount = ed.totalCount || 0;
+        const res = await fetch(`/api/reports/profit-loss?${params}`);
+        if (res.ok) {
+          const json = await res.json();
+          const d = json.data || json;
+          setPlData({
+            revenue: parseFloat(d.grossRevenue) || 0,
+            expenses: parseFloat(d.totalExpenses) || 0,
+            expenseCount: d.expenseCount || 0,
+            advances: parseFloat(d.advancesDisbursed) || 0,
+            advanceCount: d.advancesDisbursedCount || 0,
+            cogs: parseFloat(d.productCogs) || 0,
+            commissions: parseFloat(d.totalCommissions) || 0,
+            discounts: parseFloat(d.totalDiscounts) || 0,
+            netProfit: parseFloat(d.netProfit) || 0,
+          });
+        } else {
+          setPlData({ revenue: 0, expenses: 0, expenseCount: 0, advances: 0, advanceCount: 0, cogs: 0, commissions: 0, discounts: 0, netProfit: 0 });
         }
-        if (advRes.ok) {
-          const aj = await advRes.json();
-          const ad = aj.data || aj;
-          advances = parseFloat(ad.approvedTotal) || 0;
-          advanceCount = ad.approvedCount || 0;
-        }
-        setPlData({ expenses, expenseCount, advances, advanceCount });
       } catch {
-        setPlData({ expenses: 0, expenseCount: 0, advances: 0, advanceCount: 0 });
+        setPlData({ revenue: 0, expenses: 0, expenseCount: 0, advances: 0, advanceCount: 0, cogs: 0, commissions: 0, discounts: 0, netProfit: 0 });
       }
     };
     fetchPL();
@@ -382,24 +382,45 @@ export const PaymentReport: React.FC<PaymentReportProps> = ({ businessId, stores
           </div>
 
           {/* Profit & Loss Summary */}
-          {(data.totalRevenue > 0 || plData.expenses > 0 || plData.advances > 0) && (() => {
-            const totalOut = plData.expenses + plData.advances;
-            const netProfit = data.totalRevenue - totalOut;
+          {(plData.revenue > 0 || plData.expenses > 0 || plData.advances > 0) && (() => {
+            const netProfit = plData.netProfit;
             const isPositive = netProfit >= 0;
+            const totalDeductions = plData.discounts + plData.cogs + plData.expenses + plData.commissions + plData.advances;
             return (
               <div className="bg-slate-800/60 rounded-2xl border border-slate-700/50 p-4">
                 <h3 className="text-xs font-bold text-white uppercase tracking-wider mb-3">Profit & Loss</h3>
                 <div className="space-y-2">
                   {/* Revenue row */}
                   <div className="flex items-center justify-between">
-                    <span className="text-sm text-slate-300">Revenue</span>
-                    <span className="text-sm font-bold text-emerald-400">+ {formatINR(data.totalRevenue)}</span>
+                    <span className="text-sm text-slate-300">Gross Revenue</span>
+                    <span className="text-sm font-bold text-emerald-400">+ {formatINR(plData.revenue)}</span>
                   </div>
+                  {/* Discounts row */}
+                  {plData.discounts > 0 && (
+                    <div className="flex items-center justify-between">
+                      <span className="text-sm text-slate-300">Discounts</span>
+                      <span className="text-sm font-bold text-red-400">- {formatINR(plData.discounts)}</span>
+                    </div>
+                  )}
+                  {/* COGS row */}
+                  {plData.cogs > 0 && (
+                    <div className="flex items-center justify-between">
+                      <span className="text-sm text-slate-300">Product COGS</span>
+                      <span className="text-sm font-bold text-red-400">- {formatINR(plData.cogs)}</span>
+                    </div>
+                  )}
                   {/* Expenses row */}
                   <div className="flex items-center justify-between">
                     <span className="text-sm text-slate-300">Store Expenses <span className="text-[10px] text-slate-500">({plData.expenseCount})</span></span>
                     <span className="text-sm font-bold text-red-400">- {formatINR(plData.expenses)}</span>
                   </div>
+                  {/* Commissions row */}
+                  {plData.commissions > 0 && (
+                    <div className="flex items-center justify-between">
+                      <span className="text-sm text-slate-300">Commissions</span>
+                      <span className="text-sm font-bold text-red-400">- {formatINR(plData.commissions)}</span>
+                    </div>
+                  )}
                   {/* Advances row */}
                   <div className="flex items-center justify-between">
                     <span className="text-sm text-slate-300">Cash Advances <span className="text-[10px] text-slate-500">({plData.advanceCount} approved)</span></span>
@@ -413,22 +434,22 @@ export const PaymentReport: React.FC<PaymentReportProps> = ({ businessId, stores
                         {isPositive ? '+' : ''}{formatINR(netProfit)}
                       </span>
                     </div>
-                    {data.totalRevenue > 0 && (
+                    {plData.revenue > 0 && (
                       <div className="mt-2 h-2 bg-slate-700 rounded-full overflow-hidden flex">
-                        <div className="h-full bg-emerald-500 rounded-l-full" style={{ width: `${Math.max(2, ((data.totalRevenue - totalOut) / data.totalRevenue) * 100)}%` }} />
+                        <div className="h-full bg-emerald-500 rounded-l-full" style={{ width: `${Math.max(2, (netProfit / plData.revenue) * 100)}%` }} />
                         {plData.expenses > 0 && (
-                          <div className="h-full bg-orange-500" style={{ width: `${(plData.expenses / data.totalRevenue) * 100}%` }} />
+                          <div className="h-full bg-orange-500" style={{ width: `${(plData.expenses / plData.revenue) * 100}%` }} />
                         )}
                         {plData.advances > 0 && (
-                          <div className="h-full bg-red-500 rounded-r-full" style={{ width: `${(plData.advances / data.totalRevenue) * 100}%` }} />
+                          <div className="h-full bg-red-500 rounded-r-full" style={{ width: `${(plData.advances / plData.revenue) * 100}%` }} />
                         )}
                       </div>
                     )}
-                    {data.totalRevenue > 0 && (
+                    {plData.revenue > 0 && (
                       <div className="flex items-center gap-3 mt-1.5 text-[10px] text-slate-500">
-                        <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-sm bg-emerald-500 inline-block" /> Profit {Math.round(((data.totalRevenue - totalOut) / data.totalRevenue) * 100)}%</span>
-                        <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-sm bg-orange-500 inline-block" /> Expenses {Math.round((plData.expenses / data.totalRevenue) * 100)}%</span>
-                        <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-sm bg-red-500 inline-block" /> Advances {Math.round((plData.advances / data.totalRevenue) * 100)}%</span>
+                        <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-sm bg-emerald-500 inline-block" /> Profit {Math.round((netProfit / plData.revenue) * 100)}%</span>
+                        <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-sm bg-orange-500 inline-block" /> Expenses {Math.round((plData.expenses / plData.revenue) * 100)}%</span>
+                        <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-sm bg-red-500 inline-block" /> Advances {Math.round((plData.advances / plData.revenue) * 100)}%</span>
                       </div>
                     )}
                   </div>

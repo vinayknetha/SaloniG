@@ -98,7 +98,7 @@ BEGIN
     FROM service_history sh
     JOIN active_stores ast ON sh.store_id = ast.store_id
     WHERE COALESCE(sh.business_date, (sh.end_time AT TIME ZONE 'UTC' AT TIME ZONE p_timezone)::date) BETWEEN p_start_date AND p_end_date
-      AND sh.status = 'completed'
+      AND sh.status = 'completed' AND sh.is_deleted = FALSE
     GROUP BY sh.store_id
   ),
   svc_totals AS (
@@ -120,7 +120,7 @@ BEGIN
     FROM service_history sh
     JOIN active_stores ast ON sh.store_id = ast.store_id
     WHERE COALESCE(sh.business_date, (sh.end_time AT TIME ZONE 'UTC' AT TIME ZONE p_timezone)::date) BETWEEN p_start_date AND p_end_date
-      AND sh.status = 'completed'
+      AND sh.status = 'completed' AND sh.is_deleted = FALSE
   ),
 
   -- PRODUCT REVENUE
@@ -306,7 +306,7 @@ BEGIN
     FROM service_history sh
     JOIN active_stores ast ON sh.store_id = ast.store_id
     WHERE COALESCE(sh.business_date, (sh.end_time AT TIME ZONE 'UTC' AT TIME ZONE p_timezone)::date) BETWEEN v_prev_start AND v_prev_end
-      AND sh.status = 'completed'
+      AND sh.status = 'completed' AND sh.is_deleted = FALSE
   ),
   prev_prod AS (
     SELECT COALESCE(SUM(ps.total_amount), 0) AS rev,
@@ -378,12 +378,12 @@ BEGIN
       SELECT
         ast.store_id,
         ast.store_name,
-        COALESCE((SELECT SUM(sh2.total_amount) FROM service_history sh2 WHERE sh2.store_id = ast.store_id AND COALESCE(sh2.business_date, (sh2.end_time AT TIME ZONE 'UTC' AT TIME ZONE p_timezone)::date) BETWEEN p_start_date AND p_end_date AND sh2.status = 'completed'), 0) AS svc_rev,
+        COALESCE((SELECT SUM(sh2.total_amount) FROM service_history sh2 WHERE sh2.store_id = ast.store_id AND COALESCE(sh2.business_date, (sh2.end_time AT TIME ZONE 'UTC' AT TIME ZONE p_timezone)::date) BETWEEN p_start_date AND p_end_date AND sh2.status = 'completed' AND sh2.is_deleted = FALSE), 0) AS svc_rev,
         COALESCE((SELECT SUM(ps2.total_amount) FROM product_sales ps2 WHERE ps2.store_id = ast.store_id AND ps2.business_id = p_business_id AND (ps2.sale_date AT TIME ZONE 'UTC' AT TIME ZONE p_timezone)::date BETWEEN p_start_date AND p_end_date AND ps2.status IN ('completed', 'partially_returned')), 0) AS prod_rev,
-        COALESCE((SELECT SUM(sh2.tip_amount) FROM service_history sh2 WHERE sh2.store_id = ast.store_id AND COALESCE(sh2.business_date, (sh2.end_time AT TIME ZONE 'UTC' AT TIME ZONE p_timezone)::date) BETWEEN p_start_date AND p_end_date AND sh2.status = 'completed'), 0) AS tips,
-        COALESCE((SELECT SUM(COALESCE(sh2.discount_adjustment, 0) + COALESCE(sh2.discount_amount_checkout, 0)) FROM service_history sh2 WHERE sh2.store_id = ast.store_id AND COALESCE(sh2.business_date, (sh2.end_time AT TIME ZONE 'UTC' AT TIME ZONE p_timezone)::date) BETWEEN p_start_date AND p_end_date AND sh2.status = 'completed'), 0)
+        COALESCE((SELECT SUM(sh2.tip_amount) FROM service_history sh2 WHERE sh2.store_id = ast.store_id AND COALESCE(sh2.business_date, (sh2.end_time AT TIME ZONE 'UTC' AT TIME ZONE p_timezone)::date) BETWEEN p_start_date AND p_end_date AND sh2.status = 'completed' AND sh2.is_deleted = FALSE), 0) AS tips,
+        COALESCE((SELECT SUM(COALESCE(sh2.discount_adjustment, 0) + COALESCE(sh2.discount_amount_checkout, 0)) FROM service_history sh2 WHERE sh2.store_id = ast.store_id AND COALESCE(sh2.business_date, (sh2.end_time AT TIME ZONE 'UTC' AT TIME ZONE p_timezone)::date) BETWEEN p_start_date AND p_end_date AND sh2.status = 'completed' AND sh2.is_deleted = FALSE), 0)
         + COALESCE((SELECT SUM(ps2.discount_amount) FROM product_sales ps2 WHERE ps2.store_id = ast.store_id AND ps2.business_id = p_business_id AND (ps2.sale_date AT TIME ZONE 'UTC' AT TIME ZONE p_timezone)::date BETWEEN p_start_date AND p_end_date AND ps2.status IN ('completed', 'partially_returned')), 0) AS discounts,
-        COALESCE((SELECT SUM(sh2.total_amount) FROM service_history sh2 WHERE sh2.store_id = ast.store_id AND COALESCE(sh2.business_date, (sh2.end_time AT TIME ZONE 'UTC' AT TIME ZONE p_timezone)::date) BETWEEN p_start_date AND p_end_date AND sh2.status = 'completed'), 0)
+        COALESCE((SELECT SUM(sh2.total_amount) FROM service_history sh2 WHERE sh2.store_id = ast.store_id AND COALESCE(sh2.business_date, (sh2.end_time AT TIME ZONE 'UTC' AT TIME ZONE p_timezone)::date) BETWEEN p_start_date AND p_end_date AND sh2.status = 'completed' AND sh2.is_deleted = FALSE), 0)
         + COALESCE((SELECT SUM(ps2.total_amount) FROM product_sales ps2 WHERE ps2.store_id = ast.store_id AND ps2.business_id = p_business_id AND (ps2.sale_date AT TIME ZONE 'UTC' AT TIME ZONE p_timezone)::date BETWEEN p_start_date AND p_end_date AND ps2.status IN ('completed', 'partially_returned')), 0) AS total_rev,
         COALESCE((SELECT SUM(co2.amount) FROM cash_ops co2 WHERE co2.store_id = ast.store_id AND co2.type = 'OUT' AND co2.date BETWEEN p_start_date AND p_end_date), 0) AS expenses,
         COALESCE((SELECT SUM(psi2.quantity * COALESCE(pr2.cost_price, 0)) FROM product_sale_items psi2 JOIN product_sales ps3 ON psi2.sale_id = ps3.sale_id JOIN products pr2 ON psi2.product_id = pr2.product_id WHERE ps3.store_id = ast.store_id AND ps3.business_id = p_business_id AND (ps3.sale_date AT TIME ZONE 'UTC' AT TIME ZONE p_timezone)::date BETWEEN p_start_date AND p_end_date AND ps3.status IN ('completed', 'partially_returned')), 0) AS cogs_val,
@@ -442,9 +442,9 @@ BEGIN
     ) AS data
     FROM (
       SELECT ast.store_id, ast.store_name,
-             COALESCE((SELECT SUM(sh2.total_amount) FROM service_history sh2 WHERE sh2.store_id = ast.store_id AND COALESCE(sh2.business_date, (sh2.end_time AT TIME ZONE 'UTC' AT TIME ZONE p_timezone)::date) BETWEEN p_start_date AND p_end_date AND sh2.status = 'completed'), 0) AS svc_r,
+             COALESCE((SELECT SUM(sh2.total_amount) FROM service_history sh2 WHERE sh2.store_id = ast.store_id AND COALESCE(sh2.business_date, (sh2.end_time AT TIME ZONE 'UTC' AT TIME ZONE p_timezone)::date) BETWEEN p_start_date AND p_end_date AND sh2.status = 'completed' AND sh2.is_deleted = FALSE), 0) AS svc_r,
              COALESCE((SELECT SUM(ps2.total_amount) FROM product_sales ps2 WHERE ps2.store_id = ast.store_id AND ps2.business_id = p_business_id AND (ps2.sale_date AT TIME ZONE 'UTC' AT TIME ZONE p_timezone)::date BETWEEN p_start_date AND p_end_date AND ps2.status IN ('completed', 'partially_returned')), 0) AS prod_r,
-             COALESCE((SELECT SUM(sh2.tip_amount) FROM service_history sh2 WHERE sh2.store_id = ast.store_id AND COALESCE(sh2.business_date, (sh2.end_time AT TIME ZONE 'UTC' AT TIME ZONE p_timezone)::date) BETWEEN p_start_date AND p_end_date AND sh2.status = 'completed'), 0) AS tip_r
+             COALESCE((SELECT SUM(sh2.tip_amount) FROM service_history sh2 WHERE sh2.store_id = ast.store_id AND COALESCE(sh2.business_date, (sh2.end_time AT TIME ZONE 'UTC' AT TIME ZONE p_timezone)::date) BETWEEN p_start_date AND p_end_date AND sh2.status = 'completed' AND sh2.is_deleted = FALSE), 0) AS tip_r
       FROM active_stores ast
     ) rs
   )
