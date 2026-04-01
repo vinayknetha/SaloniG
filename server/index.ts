@@ -12286,8 +12286,6 @@ app.get('/api/stores/:storeId/staff-salary-summary', async (req, res) => {
       const daysFromSessions = sessionDays[r.staff_id] || 0;
       const daysPresent = Math.max(daysFromClock, daysFromSessions); // Use higher of the two
       const staffApprovedLeaves = approvedLeaveDays[r.staff_id] || 0;
-      // Approved leaves count as "present" — they're sanctioned absence, not deductible
-      const effectiveDaysPresent = Math.min(eligibleDays, daysPresent + staffApprovedLeaves);
 
       // Pro-rata for mid-month joins
       const hireDate = r.hire_date ? new Date(r.hire_date) : null;
@@ -12296,6 +12294,8 @@ app.get('/api/stores/:storeId/staff-salary-summary', async (req, res) => {
       const effectiveStartDate = joinedMidMonth ? hireDate : monthStartDate;
       const eligibleDays = Math.max(0, Math.floor((effectiveEndDate.getTime() - effectiveStartDate!.getTime()) / (1000 * 60 * 60 * 24)) + 1);
 
+      // Approved leaves count as "present" — sanctioned absence, not deductible
+      const effectiveDaysPresent = Math.min(eligibleDays, daysPresent + staffApprovedLeaves);
       const absentDays = Math.max(0, eligibleDays - effectiveDaysPresent);
       const deductibleLeaves = Math.max(0, absentDays - salarySettings.allowedLeaves);
       const perDayRate = Math.round(baseSalary / salarySettings.calculationBasis);
