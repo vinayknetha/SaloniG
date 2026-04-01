@@ -12161,9 +12161,9 @@ app.get('/api/stores/:storeId/staff-salary-summary', async (req, res) => {
           SELECT SUM(sh.total_amount)
           FROM service_history sh
           WHERE sh.employee_id = s.staff_id
-            AND sh.store_id = $1
             AND sh.business_date BETWEEN $3::date AND $4::date
             AND sh.is_deleted = false
+            AND sh.status = 'completed'
         ), 0) AS service_revenue,
         COALESCE((SELECT eb.advance_balance FROM employee_balances eb WHERE eb.staff_id = s.staff_id), 0) AS advance_balance
       FROM staff s
