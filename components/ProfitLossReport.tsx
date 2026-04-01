@@ -154,6 +154,7 @@ export const ProfitLossReport: React.FC<ProfitLossReportProps> = ({ businessId, 
   const [storeId, setStoreId] = useState('');
   const [data, setData] = useState<PLData>(emptyData);
   const [loading, setLoading] = useState(true);
+  const [lastMonthFinalized, setLastMonthFinalized] = useState(false);
 
   // On mount: check if last month is finalized — if yes, switch to this month
   useEffect(() => {
@@ -165,7 +166,7 @@ export const ProfitLossReport: React.FC<ProfitLossReportProps> = ({ businessId, 
       .then(r => r.json())
       .then(j => {
         if (j.success && j.data?.finalized) {
-          // Last month finalized — show this month
+          setLastMonthFinalized(true);
           const thisMonth = getPresetDates('thisMonth');
           setPreset('thisMonth');
           setStartDate(formatDate(thisMonth.start));
@@ -251,6 +252,11 @@ export const ProfitLossReport: React.FC<ProfitLossReportProps> = ({ businessId, 
         body: JSON.stringify({ businessId, startDate, endDate, snapshotData: data }),
       });
       setSnapshot({ finalized: true, finalizedAt: new Date().toISOString(), snapshotData: data });
+      // If we just finalized last month, unlock current month presets
+      const lm = getPresetDates('lastMonth');
+      if (startDate === formatDate(lm.start) && endDate === formatDate(lm.end)) {
+        setLastMonthFinalized(true);
+      }
     } catch {} finally { setFinalizing(false); }
   };
 
@@ -264,6 +270,10 @@ export const ProfitLossReport: React.FC<ProfitLossReportProps> = ({ businessId, 
         body: JSON.stringify({ businessId, startDate, endDate }),
       });
       setSnapshot({ finalized: false });
+      const lm = getPresetDates('lastMonth');
+      if (startDate === formatDate(lm.start) && endDate === formatDate(lm.end)) {
+        setLastMonthFinalized(false);
+      }
     } catch {}
   };
 
@@ -409,7 +419,9 @@ export const ProfitLossReport: React.FC<ProfitLossReportProps> = ({ businessId, 
           ['today', 'Today'], ['yesterday', 'Yesterday'], ['thisWeek', 'This Week'],
           ['thisMonth', 'This Month'], ['lastMonth', 'Last Month'], ['thisQuarter', 'Quarter'],
           ['custom', 'Custom'],
-        ] as [Preset, string][]).map(([key, label]) => (
+        ] as [Preset, string][])
+        .filter(([key]) => lastMonthFinalized || !['today', 'yesterday', 'thisWeek', 'thisMonth'].includes(key))
+        .map(([key, label]) => (
           <button
             key={key}
             onClick={() => handlePreset(key)}
