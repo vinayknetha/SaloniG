@@ -1042,8 +1042,21 @@ export const CashManagement: React.FC<CashManagementProps> = ({
         const sid = requestForm.storeId || currentUser.storeId || (stores.find(s => s.isActive)?.storeId || stores.find(s => s.isActive)?.id);
         if (!sid) return;
         const now = new Date();
-        const monthStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-        const monthLabel = now.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
+        // Fetch salary pay day to determine which month's salary is pending
+        let payDay = 8;
+        try {
+          const settingsRes = await fetch(`/api/salary-settings?businessId=${currentUser.businessId}`);
+          const settingsJson = await settingsRes.json();
+          if (settingsJson.data?.salaryPayDay) payDay = settingsJson.data.salaryPayDay;
+          else if (settingsJson.salaryPayDay) payDay = settingsJson.salaryPayDay;
+        } catch {}
+        // Before pay day: show previous month (salary not yet disbursed)
+        // On/after pay day: show current month
+        const targetDate = now.getDate() < payDay
+          ? new Date(now.getFullYear(), now.getMonth() - 1, 1) // previous month
+          : now;
+        const monthStr = `${targetDate.getFullYear()}-${String(targetDate.getMonth() + 1).padStart(2, '0')}`;
+        const monthLabel = targetDate.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
         const res = await fetch(`/api/stores/${sid}/staff-salary-summary?businessId=${currentUser.businessId}&month=${monthStr}`);
         const json = await res.json();
         const staffData = (json.data || []).find((s: any) => s.staffId === currentUser.id || s.staffId === currentUser.staffId);
