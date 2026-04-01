@@ -13,7 +13,7 @@ interface SalaryHistoryProps {
 const getInitials = (name: string) => name?.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase() || '?';
 
 export const SalaryHistory: React.FC<SalaryHistoryProps> = ({ currentUser, stores, staff, onBack }) => {
-  const isOwner = currentUser.userType === 'owner';
+  const isOwner = currentUser.userType === 'owner' || (currentUser as any).role === 'Owner' || (currentUser as any).roles?.includes('Owner');
   const [month, setMonth] = useState(() => {
     const now = new Date();
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
