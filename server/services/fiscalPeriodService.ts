@@ -127,21 +127,9 @@ export class FiscalPeriodService {
     }
   }
 
-  /** Get the advance window for a salary period (may extend beyond period end) */
-  getAdvanceWindow(config: FiscalConfig, period: FiscalPeriod): { start: string; end: string } {
-    if (config.type === 'monthly_calendar' || config.type === 'monthly_custom') {
-      // Advances for this period include those taken up to payDay - 1 of the next period
-      const periodEnd = new Date(period.end);
-      const nextPeriod = this.getNextPeriod(config, period.start);
-      const nextStart = new Date(nextPeriod.start);
-      // Advance window end = payDay - 1 days into the next period
-      const advEnd = new Date(nextStart);
-      advEnd.setDate(advEnd.getDate() + config.payDay - 2); // payDay - 1 days after next period start
-      // But don't go past next period end
-      const cappedEnd = advEnd < new Date(nextPeriod.end) ? fmt(advEnd) : nextPeriod.end;
-      return { start: period.start, end: cappedEnd };
-    }
-    // For weekly/biweekly: advance window = the period itself (no grace)
+  /** Get the advance window for a salary period — matches the period exactly */
+  getAdvanceWindow(_config: FiscalConfig, period: FiscalPeriod): { start: string; end: string } {
+    // Advances fall in the month they were processed — no cross-period extension
     return { start: period.start, end: period.end };
   }
 

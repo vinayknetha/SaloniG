@@ -66,6 +66,7 @@ interface PLData {
   grossProfit: number;
   operatingExpenses: number;
   accruedSalaries: number;
+  disbursedSalaries: number;
   netProfit: number;
   profitMargin: number;
   prevGrossRevenue: number;
@@ -88,7 +89,7 @@ const emptyData: PLData = {
   avgOpeningCash: 0, avgClosingCash: 0,
   advancesDisbursed: 0, advancesDisbursedCount: 0, advancesRecovered: 0, outstandingAdvances: 0,
   totalCommissions: 0, commissionCount: 0,
-  grossProfit: 0, operatingExpenses: 0, accruedSalaries: 0, netProfit: 0, profitMargin: 0,
+  grossProfit: 0, operatingExpenses: 0, accruedSalaries: 0, disbursedSalaries: 0, netProfit: 0, profitMargin: 0,
   prevGrossRevenue: 0, prevNetRevenue: 0, prevTotalExpenses: 0, prevNetProfit: 0,
   storeBreakdown: [], revenueByStore: [], expenseByStore: [], advanceByStore: [], topExpenses: [],
 };
@@ -635,15 +636,22 @@ export const ProfitLossReport: React.FC<ProfitLossReportProps> = ({ businessId, 
                   </p>
                 </div>
 
-                {/* Salary pending disbursement warning */}
+                {/* Salary disbursement status */}
                 {data.accruedSalaries > 0 && (
-                  <div className="bg-cyan-500/10 rounded-xl px-4 py-3 border border-cyan-500/20">
+                  <div className={`rounded-xl px-4 py-3 border ${data.disbursedSalaries >= data.accruedSalaries ? 'bg-emerald-500/10 border-emerald-500/20' : 'bg-cyan-500/10 border-cyan-500/20'}`}>
                     <div className="flex items-center justify-between">
                       <div>
-                        <p className="text-xs font-semibold text-cyan-400">Salaries Yet to be Disbursed</p>
-                        <p className="text-[10px] text-cyan-400/60 mt-0.5">Accrued for this period — pending payout (Net Payout)</p>
+                        <p className={`text-xs font-semibold ${data.disbursedSalaries >= data.accruedSalaries ? 'text-emerald-400' : 'text-cyan-400'}`}>
+                          {data.disbursedSalaries >= data.accruedSalaries ? 'Salaries Disbursed' : 'Salaries Yet to be Disbursed'}
+                        </p>
+                        <p className="text-[10px] text-slate-500 mt-0.5">
+                          Accrued: {formatINR(data.accruedSalaries)}
+                          {data.disbursedSalaries > 0 && data.disbursedSalaries < data.accruedSalaries && ` • Paid: ${formatINR(data.disbursedSalaries)} • Pending: ${formatINR(data.accruedSalaries - data.disbursedSalaries)}`}
+                        </p>
                       </div>
-                      <span className="text-lg font-black text-cyan-400">{formatINR(data.accruedSalaries)}</span>
+                      <span className={`text-lg font-black ${data.disbursedSalaries >= data.accruedSalaries ? 'text-emerald-400' : 'text-cyan-400'}`}>
+                        {formatINR(data.disbursedSalaries >= data.accruedSalaries ? data.disbursedSalaries : data.accruedSalaries - data.disbursedSalaries)}
+                      </span>
                     </div>
                   </div>
                 )}

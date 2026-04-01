@@ -8346,6 +8346,20 @@ app.get('/api/reports/profit-loss', async (req, res) => {
       console.error('Error computing salary accrual for P&L:', salaryErr);
     }
 
+    // Query disbursed salaries for this period
+    let disbursedSalaries = 0;
+    try {
+      const sd = (startDate || defaultStart) as string;
+      const ed = (endDate || defaultEnd) as string;
+      const disbResult = await pool.query(
+        `SELECT COALESCE(SUM(net_payout), 0) as total FROM salary_disbursements
+         WHERE business_id = $1 AND period_start = $2 AND period_end = $3 AND is_deleted = false
+         AND ($4::uuid IS NULL OR store_id = $4::uuid)`,
+        [businessId, sd, ed, storeId || null]
+      );
+      disbursedSalaries = parseFloat(disbResult.rows[0]?.total) || 0;
+    } catch {}
+
     const dbNetProfit = parseFloat(row.net_profit) || 0;
     const grossRevenue = parseFloat(row.gross_revenue) || 0;
     const adjustedNetProfit = dbNetProfit - accruedSalaries;
@@ -8384,6 +8398,7 @@ app.get('/api/reports/profit-loss', async (req, res) => {
       grossProfit: parseFloat(row.gross_profit) || 0,
       operatingExpenses: parseFloat(row.operating_expenses) || 0,
       accruedSalaries,
+      disbursedSalaries,
       netProfit: adjustedNetProfit,
       profitMargin: adjustedMargin,
       prevGrossRevenue: parseFloat(row.prev_gross_revenue) || 0,
@@ -22334,6 +22349,122 @@ app.get('/api/fiscal-period', async (req, res) => {
   } catch (error) {
     console.error('Error fetching fiscal period:', error);
     sendInternalError(res, 'Failed to fetch fiscal period');
+  }
+});
+
+// ==================== SALARY DISBURSEMENT ENDPOINTS ====================
+
+// Get disbursements for a period
+app.get('/api/salary-disbursements', async (req, res) => {
+  try {
+    const { businessId, periodStart, periodEnd, storeId } = req.query;
+    if (!businessId || !periodStart || !periodEnd) return sendBadRequest(res, 'businessId, periodStart, periodEnd required');
+
+    const result = await pool.query(`
+      SELECT sd.*, s.full_name as staff_name_resolved
+      FROM salary_disbursements sd
+      LEFT JOIN staff s ON s.staff_id = sd.staff_id
+      WHERE sd.business_id = $1 AND sd.period_start = $2 AND sd.period_end = $3
+        AND sd.is_deleted = false
+        AND ($4::uuid IS NULL OR sd.store_id = $4::uuid)
+      ORDER BY sd.staff_name
+    `, [businessId, periodStart, periodEnd, storeId || null]);
+
+    const totalDisbursed = result.rows.reduce((sum, r) => sum + (parseFloat(r.net_payout) || 0), 0);
+
+    sendSuccess(res, {
+      disbursements: result.rows.map(r => ({
+        id: r.id,
+        staffId: r.staff_id,
+        staffName: r.staff_name || r.staff_name_resolved || 'Staff',
+        storeId: r.store_id,
+        grossSalary: parseFloat(r.gross_salary) || 0,
+        totalAdvances: parseFloat(r.total_advances) || 0,
+        leaveDeductions: parseFloat(r.leave_deductions) || 0,
+        commissions: parseFloat(r.commissions) || 0,
+        netPayout: parseFloat(r.net_payout) || 0,
+        paymentMethod: r.payment_method,
+        disbursedAt: r.disbursed_at,
+        notes: r.notes,
+      })),
+      totalDisbursed,
+      count: result.rows.length,
+    });
+  } catch (error) {
+    console.error('Error fetching salary disbursements:', error);
+    sendInternalError(res, 'Failed to fetch salary disbursements');
+  }
+});
+
+// Record individual disbursement
+app.post('/api/salary-disbursements', async (req, res) => {
+  try {
+    const { businessId, storeId, staffId, staffName, periodStart, periodEnd,
+            grossSalary, totalAdvances, leaveDeductions, commissions, netPayout,
+            paymentMethod, disbursedBy, notes } = req.body;
+    if (!businessId || !storeId || !staffId || !periodStart || !periodEnd || netPayout === undefined) {
+      return sendBadRequest(res, 'businessId, storeId, staffId, periodStart, periodEnd, netPayout required');
+    }
+
+    // Check if already disbursed
+    const existing = await pool.query(
+      'SELECT id FROM salary_disbursements WHERE staff_id = $1 AND period_start = $2 AND period_end = $3 AND is_deleted = false',
+      [staffId, periodStart, periodEnd]
+    );
+    if (existing.rows.length > 0) {
+      return res.status(409).json({ error: 'already_disbursed', message: 'Salary already disbursed for this staff member for this period' });
+    }
+
+    const result = await pool.query(`
+      INSERT INTO salary_disbursements (business_id, store_id, staff_id, staff_name, period_start, period_end,
+        gross_salary, total_advances, leave_deductions, commissions, net_payout, payment_method, disbursed_by, notes)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+      RETURNING id
+    `, [businessId, storeId, staffId, staffName || '', periodStart, periodEnd,
+        grossSalary || 0, totalAdvances || 0, leaveDeductions || 0, commissions || 0,
+        netPayout, paymentMethod || 'CASH', disbursedBy || null, notes || null]);
+
+    sendSuccess(res, { id: result.rows[0].id, message: 'Salary disbursed' });
+  } catch (error) {
+    console.error('Error recording salary disbursement:', error);
+    sendInternalError(res, 'Failed to record salary disbursement');
+  }
+});
+
+// Bulk disburse all staff for a period (from salary summary data)
+app.post('/api/salary-disbursements/bulk', async (req, res) => {
+  try {
+    const { businessId, storeId, periodStart, periodEnd, disbursements, disbursedBy, paymentMethod } = req.body;
+    if (!businessId || !periodStart || !periodEnd || !disbursements?.length) {
+      return sendBadRequest(res, 'businessId, periodStart, periodEnd, disbursements[] required');
+    }
+
+    let disbursedCount = 0;
+    let totalAmount = 0;
+    for (const d of disbursements) {
+      // Skip if already disbursed
+      const existing = await pool.query(
+        'SELECT id FROM salary_disbursements WHERE staff_id = $1 AND period_start = $2 AND period_end = $3 AND is_deleted = false',
+        [d.staffId, periodStart, periodEnd]
+      );
+      if (existing.rows.length > 0) continue;
+
+      await pool.query(`
+        INSERT INTO salary_disbursements (business_id, store_id, staff_id, staff_name, period_start, period_end,
+          gross_salary, total_advances, leave_deductions, commissions, net_payout, payment_method, disbursed_by)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+      `, [businessId, d.storeId || storeId, d.staffId, d.staffName || '', periodStart, periodEnd,
+          d.grossSalary || 0, d.totalAdvances || 0, d.leaveDeductions || 0, d.commissions || 0,
+          d.netPayout || 0, paymentMethod || 'CASH', disbursedBy || null]);
+
+      disbursedCount++;
+      totalAmount += d.netPayout || 0;
+    }
+
+    sendSuccess(res, { disbursedCount, totalAmount, message: `${disbursedCount} salaries disbursed` });
+  } catch (error) {
+    console.error('Error bulk disbursing salaries:', error);
+    sendInternalError(res, 'Failed to bulk disburse salaries');
   }
 });
 
