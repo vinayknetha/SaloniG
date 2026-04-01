@@ -30,6 +30,7 @@ import {
   PieChart,
   ShoppingBag,
   CreditCard,
+  CalendarX2,
 } from 'lucide-react';
 import { Employee, Store } from '../types';
 
@@ -173,6 +174,19 @@ export const OwnerPanel: React.FC<OwnerPanelProps> = ({
       borderColor: 'border-red-500/30',
       hoverBorder: 'hover:border-red-400/60',
       view: 'creditReport',
+    },
+    {
+      id: 'leaveApplication',
+      label: 'Leave',
+      description: 'Manage leave requests',
+      stat: '',
+      icon: CalendarX2,
+      color: 'from-rose-600 to-rose-700',
+      iconBg: 'bg-rose-500/20',
+      iconColor: 'text-rose-400',
+      borderColor: 'border-rose-500/30',
+      hoverBorder: 'hover:border-rose-400/60',
+      view: 'leaveApplication',
     },
     {
       id: 'salaries',
