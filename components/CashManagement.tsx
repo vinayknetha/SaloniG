@@ -175,6 +175,9 @@ export const CashManagement: React.FC<CashManagementProps> = ({
   const [salaryStaffList, setSalaryStaffList] = useState<{ staffId: string; name: string; payType: string; baseSalary: number; commissionTotal: number; advanceBalance: number; totalPayout: number; netPayout: number }[]>([]);
   const [disbursedStaff, setDisbursedStaff] = useState<Set<string>>(new Set());
   const [disbursingStaff, setDisbursingStaff] = useState<string | null>(null);
+  // Owner can override deductible leaves per staff (key: staffId, value: overridden deductible days)
+  const [leaveOverrides, setLeaveOverrides] = useState<Record<string, number>>({});
+  const [editingLeave, setEditingLeave] = useState<string | null>(null);
   const [showSalaryDropdown, setShowSalaryDropdown] = useState(false);
   const [selectedSalaryStaff, setSelectedSalaryStaff] = useState('');
 
@@ -1851,12 +1854,44 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                              <span>No deduction</span>
                            </div>
                          )}
-                         {staff.deductibleLeaves > 0 && (
-                           <div className="flex justify-between text-red-400">
-                             <span>- Leave deduction ({staff.deductibleLeaves} day{staff.deductibleLeaves > 1 ? 's' : ''} × {formatCurrency(staff.perDayRate)}/day)</span>
-                             <span className="font-bold">-{formatCurrency(staff.leaveDeduction)}</span>
-                           </div>
-                         )}
+                         {staff.deductibleLeaves > 0 && (() => {
+                           const overriddenDays = leaveOverrides[staff.staffId] ?? staff.deductibleLeaves;
+                           const effectiveDeduction = overriddenDays * staff.perDayRate;
+                           const waived = staff.deductibleLeaves - overriddenDays;
+                           return (
+                             <div className="space-y-1">
+                               <div className="flex justify-between items-center text-red-400">
+                                 <span className="flex items-center gap-1">
+                                   - Leave deduction ({overriddenDays} day{overriddenDays !== 1 ? 's' : ''} × {formatCurrency(staff.perDayRate)}/day)
+                                   {isOwnerRole && !disbursedStaff.has(staff.staffId) && (
+                                     editingLeave === staff.staffId ? (
+                                       <span className="inline-flex items-center gap-1 ml-1">
+                                         <input type="number" min="0" max={staff.deductibleLeaves}
+                                           value={overriddenDays}
+                                           onChange={e => setLeaveOverrides(prev => ({ ...prev, [staff.staffId]: Math.max(0, Math.min(staff.deductibleLeaves, parseInt(e.target.value) || 0)) }))}
+                                           className="w-10 bg-slate-900 border border-indigo-500 rounded px-1 py-0.5 text-xs text-white text-center"
+                                           onClick={e => e.stopPropagation()}
+                                         />
+                                         <button onClick={(e) => { e.stopPropagation(); setEditingLeave(null); }} className="text-[10px] text-indigo-400 font-bold">OK</button>
+                                       </span>
+                                     ) : (
+                                       <button onClick={(e) => { e.stopPropagation(); setEditingLeave(staff.staffId); }} className="ml-1">
+                                         <Edit2 className="w-3 h-3 text-slate-500 hover:text-indigo-400" />
+                                       </button>
+                                     )
+                                   )}
+                                 </span>
+                                 <span className="font-bold">-{formatCurrency(effectiveDeduction)}</span>
+                               </div>
+                               {waived > 0 && (
+                                 <div className="flex justify-between text-emerald-400/70 text-xs">
+                                   <span>{waived} day{waived > 1 ? 's' : ''} waived (good faith)</span>
+                                   <span>+{formatCurrency(waived * staff.perDayRate)}</span>
+                                 </div>
+                               )}
+                             </div>
+                           );
+                         })()}
                          {staff.joinedMidMonth && (
                            <div className="flex justify-between text-cyan-400 text-xs">
                              <span>Pro-rata: joined {new Date(staff.hireDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })} ({staff.proRataDays} days)</span>
@@ -1865,10 +1900,15 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                          )}
                        </div>
                      )}
+                     {(() => {
+                       const overriddenDays = leaveOverrides[staff.staffId] ?? staff.deductibleLeaves;
+                       const savedAmount = (staff.deductibleLeaves - overriddenDays) * (staff.perDayRate || 0);
+                       const adjustedNetPayout = staff.netPayout + savedAmount;
+                       return (
                      <div className="flex justify-between items-center text-emerald-400 border-t border-slate-700 pt-1.5 mt-1">
-                       <span className="font-bold text-base">Net Payout</span>
+                       <span className="font-bold text-base">Net Payout{savedAmount > 0 ? ' (adjusted)' : ''}</span>
                        <div className="flex items-center gap-2">
-                         <span className="font-black text-base">{formatCurrency(staff.netPayout)}</span>
+                         <span className="font-black text-base">{formatCurrency(adjustedNetPayout)}</span>
                          {isOwnerRole && (
                            disbursedStaff.has(staff.staffId) ? (
                              <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 font-bold">Paid</span>
@@ -1893,15 +1933,15 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                                        periodStart, periodEnd,
                                        grossSalary: staff.gross,
                                        totalAdvances: staff.monthlyAdvanceTotal,
-                                       leaveDeductions: staff.leaveDeduction,
+                                       leaveDeductions: overriddenDays * (staff.perDayRate || 0),
                                        commissions: staff.commissionTotal,
-                                       netPayout: staff.netPayout,
+                                       netPayout: adjustedNetPayout,
                                        disbursedBy: currentUser.id,
                                      }),
                                    });
                                    if (res.ok) {
                                      setDisbursedStaff(prev => new Set([...prev, staff.staffId]));
-                                     toast.success('Disbursed', `${staff.name}: ${formatCurrency(staff.netPayout)}`);
+                                     toast.success('Disbursed', `${staff.name}: ${formatCurrency(adjustedNetPayout)}`);
                                    } else {
                                      const err = await res.json();
                                      toast.error('Error', err.message || 'Failed to disburse');
@@ -1917,6 +1957,8 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                          )}
                        </div>
                      </div>
+                       );
+                     })()}
                    </div>
                  )}
                </div>
