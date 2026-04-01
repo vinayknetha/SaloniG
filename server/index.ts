@@ -8326,7 +8326,7 @@ app.get('/api/reports/profit-loss', async (req, res) => {
         FROM staff s
         JOIN staff_store_assignments ssa ON ssa.staff_id = s.staff_id AND ssa.status = 'active'
         JOIN stores st ON st.store_id = ssa.store_id
-        WHERE st.business_id = $1 AND s.is_active = true
+        WHERE st.business_id = $1 AND s.is_deleted = false
           AND ($2::uuid IS NULL OR ssa.store_id = $2::uuid)
         GROUP BY s.staff_id
       `, [businessId, storeId || null]);
