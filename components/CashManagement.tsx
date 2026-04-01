@@ -114,8 +114,8 @@ export const CashManagement: React.FC<CashManagementProps> = ({
   const [salaryExpandedCards, setSalaryExpandedCards] = useState<Set<string>>(new Set());
   const [salaryMillerStoreId, setSalaryMillerStoreId] = useState<string | null>(null);
   const [showSalarySettings, setShowSalarySettings] = useState(false);
-  const [salarySettingsData, setSalarySettingsData] = useState({ allowedLeavesPerMonth: 1, leaveCalculationBasis: 30, salaryPayDay: 8 });
-  const [salarySettingsForm, setSalarySettingsForm] = useState({ allowedLeaves: '1', basis: '30', payDay: '8' });
+  const [salarySettingsData, setSalarySettingsData] = useState({ allowedLeavesPerMonth: 1, leaveCalculationBasis: 30, salaryPayDay: 8, fiscalPeriodType: 'monthly_calendar', fiscalPeriodStartDay: 1 });
+  const [salarySettingsForm, setSalarySettingsForm] = useState({ allowedLeaves: '1', basis: '30', payDay: '8', fiscalType: 'monthly_calendar', fiscalStartDay: '1' });
 
   // Expense tab view state
   const [expenseViewMode, setExpenseViewMode] = useState<'grid' | 'hierarchy'>('grid');
@@ -323,7 +323,7 @@ export const CashManagement: React.FC<CashManagementProps> = ({
       .then(r => r.json()).then(j => {
         const d = j.data || j;
         setSalarySettingsData(d);
-        setSalarySettingsForm({ allowedLeaves: String(d.allowedLeavesPerMonth ?? 1), basis: String(d.leaveCalculationBasis ?? 30), payDay: String(d.salaryPayDay ?? 8) });
+        setSalarySettingsForm({ allowedLeaves: String(d.allowedLeavesPerMonth ?? 1), basis: String(d.leaveCalculationBasis ?? 30), payDay: String(d.salaryPayDay ?? 8), fiscalType: d.fiscalPeriodType || 'monthly_calendar', fiscalStartDay: String(d.fiscalPeriodStartDay ?? 1) });
       }).catch(() => {});
   }, [currentUser.businessId]);
 
@@ -1922,6 +1922,39 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                          className="w-full bg-slate-900 border border-slate-700 rounded-lg py-2 px-3 text-white text-sm" />
                      </div>
                    </div>
+                   {/* Fiscal Period Configuration */}
+                   <div className="border-t border-slate-700 pt-3 mt-3">
+                     <label className="text-xs font-bold text-slate-300 block mb-2">Fiscal Period Type</label>
+                     <div className="grid grid-cols-2 gap-2">
+                       {([
+                         ['monthly_calendar', 'Calendar Month', '1st - End of month'],
+                         ['monthly_custom', 'Custom Monthly', `${salarySettingsForm.fiscalStartDay || '8'}th - ${Math.max(1, parseInt(salarySettingsForm.fiscalStartDay || '8') - 1)}th`],
+                         ['weekly', 'Weekly', '7-day periods'],
+                         ['biweekly', 'Bi-Weekly', '14-day periods'],
+                       ] as [string, string, string][]).map(([val, label, desc]) => (
+                         <button key={val}
+                           onClick={() => setSalarySettingsForm(p => ({ ...p, fiscalType: val }))}
+                           className={`text-left px-3 py-2 rounded-lg border text-xs transition-colors ${
+                             salarySettingsForm.fiscalType === val
+                               ? 'bg-indigo-600/20 border-indigo-500/50 text-indigo-400'
+                               : 'bg-slate-900 border-slate-700 text-slate-400 hover:border-slate-600'
+                           }`}>
+                           <span className="font-bold block">{label}</span>
+                           <span className="text-[10px] opacity-70">{desc}</span>
+                         </button>
+                       ))}
+                     </div>
+                     {salarySettingsForm.fiscalType === 'monthly_custom' && (
+                       <div className="mt-2">
+                         <label className="text-xs text-slate-400 block mb-1">Period Start Day</label>
+                         <input type="number" min="1" max="28" value={salarySettingsForm.fiscalStartDay}
+                           onChange={e => setSalarySettingsForm(p => ({ ...p, fiscalStartDay: e.target.value }))}
+                           className="w-24 bg-slate-900 border border-slate-700 rounded-lg py-2 px-3 text-white text-sm" />
+                         <span className="text-[10px] text-slate-500 ml-2">e.g., 8 means 8th to 7th of next month</span>
+                       </div>
+                     )}
+                   </div>
+
                    <button onClick={async () => {
                      try {
                        const res = await fetch('/api/salary-settings', {
@@ -1931,9 +1964,11 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                            allowedLeavesPerMonth: parseInt(salarySettingsForm.allowedLeaves) || 1,
                            leaveCalculationBasis: parseInt(salarySettingsForm.basis) || 30,
                            salaryPayDay: parseInt(salarySettingsForm.payDay) || 8,
+                           fiscalPeriodType: salarySettingsForm.fiscalType || 'monthly_calendar',
+                           fiscalPeriodStartDay: parseInt(salarySettingsForm.fiscalStartDay) || 1,
                          })
                        });
-                       if (res.ok) { toast.success('Saved', 'Salary settings updated'); setShowSalarySettings(false); }
+                       if (res.ok) { toast.success('Saved', 'Salary & fiscal settings updated'); setShowSalarySettings(false); }
                      } catch { toast.error('Error', 'Failed to save'); }
                    }} className="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-sm font-bold">
                      Save Settings
