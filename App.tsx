@@ -2560,7 +2560,9 @@ const App: React.FC = () => {
           }));
         } else {
           const error = await response.json();
-          if (error.error === 'Self-approval not allowed') {
+          if (error.error === 'insufficient_cash') {
+            toast.error('Not Enough Cash in Drawer', error.message);
+          } else if (error.error === 'Self-approval not allowed') {
             toast.error('Cannot Self-Approve', error.message);
           } else {
             toast.error('Error', error.error || error.message || 'Failed to process request');

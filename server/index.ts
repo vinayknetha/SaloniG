@@ -10353,6 +10353,38 @@ app.put('/api/cash-requests/:id', async (req, res) => {
       }
     }
 
+    // Check if drawer has enough cash to payout (only for approval)
+    if (status === 'APPROVED' && request.storeId) {
+      try {
+        const port = process.env.PORT || 7000;
+        // Get the store's business_id for the galla query
+        const storeBiz = await pool.query('SELECT business_id FROM stores WHERE store_id = $1', [request.storeId]);
+        const bizId = storeBiz.rows[0]?.business_id;
+        if (bizId) {
+          const gallaRes = await fetch(`http://localhost:${port}/api/galla/dashboard?storeId=${request.storeId}&businessId=${bizId}`);
+          const gallaJson = await gallaRes.json();
+          const gallaData = gallaJson.data || gallaJson;
+          const drawerBalance = gallaData.expectedClosing ?? 0;
+
+          // Get the advance amount
+          const amtResult = await pool.query('SELECT amount FROM cash_requests WHERE id = $1', [id]);
+          const advanceAmount = parseFloat(amtResult.rows[0]?.amount) || 0;
+
+          if (advanceAmount > drawerBalance) {
+            return res.status(400).json({
+              error: 'insufficient_cash',
+              message: `Not enough cash in drawer (₹${Math.round(drawerBalance).toLocaleString('en-IN')}) to payout ₹${Math.round(advanceAmount).toLocaleString('en-IN')}. Contact owner to replenish the cash drawer.`,
+              drawerBalance: Math.round(drawerBalance),
+              advanceAmount: Math.round(advanceAmount),
+            });
+          }
+        }
+      } catch (gallaErr) {
+        console.error('Error checking drawer balance for advance approval:', gallaErr);
+        // Continue with approval if galla check fails (non-blocking)
+      }
+    }
+
     const result = await pool.query(
       `UPDATE cash_requests SET status = $1, processed_at = $2, processed_by = $3 WHERE id = $4
        RETURNING id, requester_id as "requesterId", requester_name as "requesterName",
