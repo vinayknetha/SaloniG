@@ -2092,20 +2092,41 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                </div>
 
                {/* Summary bar */}
-               <div className="grid grid-cols-3 gap-3 mb-4">
-                 <div className="bg-slate-800 rounded-xl p-3 text-center">
-                   <p className="text-[10px] font-bold text-slate-500 uppercase">Gross</p>
-                   <p className="text-lg font-black text-white">{formatCurrency(totalGross)}</p>
-                 </div>
-                 <div className="bg-slate-800 rounded-xl p-3 text-center">
-                   <p className="text-[10px] font-bold text-slate-500 uppercase">Advances</p>
-                   <p className="text-lg font-black text-red-400">-{formatCurrency(totalAdvances)}</p>
-                 </div>
-                 <div className="bg-slate-800 rounded-xl p-3 text-center">
-                   <p className="text-[10px] font-bold text-slate-500 uppercase">Net Payout</p>
-                   <p className="text-lg font-black text-emerald-400">{formatCurrency(totalNet)}</p>
-                 </div>
-               </div>
+               {(() => {
+                 const disbursedTotal = visibleData.filter(s => disbursedStaff.has(s.staffId)).reduce((sum, s) => sum + s.netPayout, 0);
+                 const remainingTotal = totalNet - disbursedTotal;
+                 const paidCount = visibleData.filter(s => disbursedStaff.has(s.staffId)).length;
+                 return (
+                   <>
+                     <div className="grid grid-cols-3 gap-3 mb-2">
+                       <div className="bg-slate-800 rounded-xl p-3 text-center">
+                         <p className="text-[10px] font-bold text-slate-500 uppercase">Gross</p>
+                         <p className="text-lg font-black text-white">{formatCurrency(totalGross)}</p>
+                       </div>
+                       <div className="bg-slate-800 rounded-xl p-3 text-center">
+                         <p className="text-[10px] font-bold text-slate-500 uppercase">Advances</p>
+                         <p className="text-lg font-black text-red-400">-{formatCurrency(totalAdvances)}</p>
+                       </div>
+                       <div className="bg-slate-800 rounded-xl p-3 text-center">
+                         <p className="text-[10px] font-bold text-slate-500 uppercase">Net Payout</p>
+                         <p className="text-lg font-black text-emerald-400">{formatCurrency(totalNet)}</p>
+                       </div>
+                     </div>
+                     {paidCount > 0 && (
+                       <div className="grid grid-cols-2 gap-3 mb-4">
+                         <div className="bg-emerald-500/10 border border-emerald-500/20 rounded-xl p-2.5 text-center">
+                           <p className="text-[10px] font-bold text-emerald-400/70 uppercase">Paid ({paidCount})</p>
+                           <p className="text-base font-black text-emerald-400">{formatCurrency(disbursedTotal)}</p>
+                         </div>
+                         <div className="bg-amber-500/10 border border-amber-500/20 rounded-xl p-2.5 text-center">
+                           <p className="text-[10px] font-bold text-amber-400/70 uppercase">Remaining ({visibleData.length - paidCount})</p>
+                           <p className="text-base font-black text-amber-400">{formatCurrency(remainingTotal)}</p>
+                         </div>
+                       </div>
+                     )}
+                   </>
+                 );
+               })()}
 
                {/* Disburse All button */}
                {isOwnerRole && visibleData.length > 0 && disbursedStaff.size < visibleData.length && (

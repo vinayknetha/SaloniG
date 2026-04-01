@@ -28,38 +28,51 @@ export const SalaryHistory: React.FC<SalaryHistoryProps> = ({ currentUser, store
     if (!currentUser.businessId) return;
     setLoading(true);
 
-    const storeId = currentUser.storeId || (stores?.find(s => s.isActive)?.storeId || stores?.find(s => s.isActive)?.id);
     const staffId = currentUser.staffId || currentUser.id;
+    const activeStores = stores?.filter(s => s.isActive) || [];
 
     const fetchAll = async () => {
       try {
-        // Fetch salary tally and disbursements in parallel
-        const [salaryRes, disbRes] = await Promise.all([
-          storeId ? fetch(`/api/stores/${storeId}/staff-salary-summary?businessId=${currentUser.businessId}&month=${month}`) : Promise.resolve(null),
-          fetch(`/api/salary-disbursements?businessId=${currentUser.businessId}&periodStart=${periodStart}&periodEnd=${periodEnd}`),
-        ]);
+        // For owners: fetch salary from ALL stores; for employees: their assigned store
+        let allStaffData: any[] = [];
 
-        // Salary tally
-        if (salaryRes?.ok) {
-          const salaryJson = await salaryRes.json();
-          const allStaff = salaryJson.data || [];
-          if (isOwner) {
-            // Owner sees all staff summary
-            setSalaryData(allStaff);
-          } else {
-            // Employee sees their own
-            const mine = allStaff.find((s: any) => s.staffId === staffId);
-            setSalaryData(mine ? [mine] : []);
-          }
+        if (isOwner) {
+          // Fetch all stores in parallel
+          const salaryPromises = activeStores.map(store => {
+            const sid = store.storeId || store.id;
+            return fetch(`/api/stores/${sid}/staff-salary-summary?businessId=${currentUser.businessId}&month=${month}`)
+              .then(r => r.ok ? r.json() : { data: [] })
+              .then(j => (j.data || []).map((d: any) => ({ ...d, storeName: store.name, storeId: sid })))
+              .catch(() => []);
+          });
+          const results = await Promise.all(salaryPromises);
+          allStaffData = results.flat();
         } else {
-          setSalaryData([]);
+          // Employee: try their store or first active store
+          const storeId = currentUser.storeId || (activeStores[0]?.storeId || activeStores[0]?.id);
+          if (storeId) {
+            const salaryRes = await fetch(`/api/stores/${storeId}/staff-salary-summary?businessId=${currentUser.businessId}&month=${month}`);
+            if (salaryRes.ok) {
+              const salaryJson = await salaryRes.json();
+              allStaffData = salaryJson.data || [];
+            }
+          }
         }
 
-        // Disbursements
+        // Filter for employee view
+        if (!isOwner) {
+          const mine = allStaffData.find((s: any) => s.staffId === staffId || s.staffId === currentUser.id || s.staffId === currentUser.staffId);
+          setSalaryData(mine ? [mine] : []);
+        } else {
+          setSalaryData(allStaffData);
+        }
+
+        // Fetch disbursements (always works — no storeId dependency)
+        const disbRes = await fetch(`/api/salary-disbursements?businessId=${currentUser.businessId}&periodStart=${periodStart}&periodEnd=${periodEnd}`);
         if (disbRes.ok) {
           const disbJson = await disbRes.json();
           const all = disbJson.data?.disbursements || [];
-          setDisbursements(isOwner ? all : all.filter((d: any) => d.staffId === staffId));
+          setDisbursements(isOwner ? all : all.filter((d: any) => d.staffId === staffId || d.staffId === currentUser.id || d.staffId === currentUser.staffId));
         } else {
           setDisbursements([]);
         }
