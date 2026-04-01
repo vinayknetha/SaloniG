@@ -164,6 +164,7 @@ export const CashManagement: React.FC<CashManagementProps> = ({
 
   const [requestForm, setRequestForm] = useState({ amount: '', reason: '', storeId: '' });
   const [salaryInfo, setSalaryInfo] = useState<{ gross: number; advances: number; netPayout: number; month: string } | null>(null);
+  const [salaryInfoLoading, setSalaryInfoLoading] = useState(false);
   const [opForm, setOpForm] = useState({ type: 'OUT' as 'IN' | 'OUT', category: '', amount: '', description: '', categoryId: '', subCategoryId: '', isProductPurchase: false, productId: '', vendorId: '', quantity: '' });
   const [productsList, setProductsList] = useState<{ productId: string; name: string; brand: string; sku: string; costPrice: number; vendorId: string; vendorName: string }[]>([]);
   const [vendorsList, setVendorsList] = useState<{ vendorId: string; name: string; contactName: string }[]>([]);
@@ -1038,22 +1039,22 @@ export const CashManagement: React.FC<CashManagementProps> = ({
   useEffect(() => {
     if (!isRequestModalOpen || !currentUser.businessId) { setSalaryInfo(null); return; }
     const fetchSalary = async () => {
+      setSalaryInfoLoading(true);
       try {
         const sid = requestForm.storeId || currentUser.storeId || (stores.find(s => s.isActive)?.storeId || stores.find(s => s.isActive)?.id);
-        if (!sid) return;
+        if (!sid) { setSalaryInfoLoading(false); return; }
         const now = new Date();
-        // Fetch salary pay day to determine which month's salary is pending
+        // Fetch salary settings and salary summary in parallel
+        const [settingsRes, ...rest] = await Promise.all([
+          fetch(`/api/salary-settings?businessId=${currentUser.businessId}`).then(r => r.json()).catch(() => null),
+        ]);
         let payDay = 8;
-        try {
-          const settingsRes = await fetch(`/api/salary-settings?businessId=${currentUser.businessId}`);
-          const settingsJson = await settingsRes.json();
-          if (settingsJson.data?.salaryPayDay) payDay = settingsJson.data.salaryPayDay;
-          else if (settingsJson.salaryPayDay) payDay = settingsJson.salaryPayDay;
-        } catch {}
+        if (settingsRes?.data?.salaryPayDay) payDay = settingsRes.data.salaryPayDay;
+        else if (settingsRes?.salaryPayDay) payDay = settingsRes.salaryPayDay;
+
         // Before pay day: show previous month (salary not yet disbursed)
-        // On/after pay day: show current month
         const targetDate = now.getDate() < payDay
-          ? new Date(now.getFullYear(), now.getMonth() - 1, 1) // previous month
+          ? new Date(now.getFullYear(), now.getMonth() - 1, 1)
           : now;
         const monthStr = `${targetDate.getFullYear()}-${String(targetDate.getMonth() + 1).padStart(2, '0')}`;
         const monthLabel = targetDate.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
@@ -1070,7 +1071,7 @@ export const CashManagement: React.FC<CashManagementProps> = ({
         } else {
           setSalaryInfo(null);
         }
-      } catch { setSalaryInfo(null); }
+      } catch { setSalaryInfo(null); } finally { setSalaryInfoLoading(false); }
     };
     fetchSalary();
   }, [isRequestModalOpen, currentUser.businessId, currentUser.storeId, currentUser.id, currentUser.staffId, requestForm.storeId]);
@@ -2967,7 +2968,13 @@ export const CashManagement: React.FC<CashManagementProps> = ({
              )}
 
              {/* Salary context card */}
-             {salaryInfo && (
+             {salaryInfoLoading && (
+               <div className="bg-cyan-500/10 border border-cyan-500/20 rounded-xl p-4 mb-4 flex items-center justify-center gap-2">
+                 <Loader2 className="w-4 h-4 text-cyan-400 animate-spin" />
+                 <span className="text-xs text-cyan-400">Loading salary info...</span>
+               </div>
+             )}
+             {!salaryInfoLoading && salaryInfo && (
                <div className="bg-cyan-500/10 border border-cyan-500/20 rounded-xl p-3 mb-4">
                  <p className="text-[10px] font-bold text-cyan-400 uppercase tracking-wider mb-2">{salaryInfo.month} Salary</p>
                  <div className="space-y-1 text-sm">
