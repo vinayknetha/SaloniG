@@ -10,6 +10,7 @@ import { LoginPage } from './components/LoginPage';
 import { StoreManagement } from './components/StoreManagement';
 import { StaffManagement } from './components/StaffManagement';
 import { CashManagement } from './components/CashManagement';
+import { SalaryHistory } from './components/SalaryHistory';
 import { ClientPortal } from './components/ClientPortal';
 import { PublicLandingPage } from './components/PublicLandingPage';
 import { FeaturesPage } from './components/FeaturesPage';
@@ -3250,6 +3251,11 @@ const App: React.FC = () => {
                 onProcessRequest={handleProcessCashRequest}
                 onAddOp={handleAddCashOp}
                 onEditOp={handleEditCashOp}
+             />
+        ) : viewMode === 'mySalary' ? (
+             <SalaryHistory
+                currentUser={barber.currentUser!}
+                onBack={() => setViewMode('home')}
              />
         ) : viewMode === 'cashAdvances' ? (
              <CashManagement
