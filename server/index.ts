@@ -8303,76 +8303,34 @@ app.get('/api/reports/profit-loss', async (req, res) => {
       return sendSuccess(res, {});
     }
 
-    // Compute salary accrual for the period (accrual accounting: expense in month earned)
+    // Compute salary accrual by calling the salary summary endpoint for each store
+    // This guarantees the P&L salary number matches the Salary Tally page exactly
     let accruedSalaries = 0;
+    let salaryGross = 0;
     try {
       const sd = (startDate || defaultStart) as string;
-      const ed = (endDate || defaultEnd) as string;
-      // Extract month/year from startDate for salary computation
-      const [y, m] = sd.split('-').map(Number);
+      const monthStr = sd.slice(0, 7); // "2026-03"
 
-      // Get salary settings
-      const salSettings = await pool.query(
-        'SELECT allowed_leaves_per_month, leave_calculation_basis FROM salary_settings WHERE business_id = $1',
-        [businessId]
+      // Get all stores for this business
+      const storesResult = await pool.query(
+        `SELECT store_id FROM stores WHERE business_id = $1 AND ($2::uuid IS NULL OR store_id = $2::uuid)`,
+        [businessId, storeId || null]
       );
-      const allowedLeaves = salSettings.rows[0]?.allowed_leaves_per_month ?? 1;
-      const calcBasis = salSettings.rows[0]?.leave_calculation_basis ?? 30;
 
-      // Get all active staff for this business (or filtered store)
-      const staffQuery = await pool.query(`
-        SELECT s.staff_id, s.base_salary, s.pay_type, s.commission_enabled, s.commission_percentage,
-               s.commission_target, s.commission_rate_above_target, s.commission_rate_below_target, s.hire_date
-        FROM staff s
-        JOIN staff_store_assignments ssa ON ssa.staff_id = s.staff_id AND ssa.status = 'active'
-        JOIN stores st ON st.store_id = ssa.store_id
-        WHERE st.business_id = $1 AND s.is_deleted = false
-          AND ($2::uuid IS NULL OR ssa.store_id = $2::uuid)
-        GROUP BY s.staff_id
-      `, [businessId, storeId || null]);
-
-      const monthStart = new Date(y, m - 1, 1);
-      const monthEnd = new Date(y, m, 0); // last day of month
-      const effectiveEnd = new Date(Math.min(monthEnd.getTime(), new Date(ed).getTime()));
-
-      for (const staff of staffQuery.rows) {
-        const baseSalary = parseFloat(staff.base_salary) || 0;
-        if (baseSalary === 0 && staff.pay_type !== 'commission') continue;
-
-        // Pro-rata for mid-month joins
-        const hireDate = staff.hire_date ? new Date(staff.hire_date) : null;
-        const joinedMidMonth = hireDate && hireDate > monthStart && hireDate <= effectiveEnd;
-        const effectiveStartDate = joinedMidMonth ? hireDate : monthStart;
-        const eligibleDays = Math.max(0, Math.floor((effectiveEnd.getTime() - effectiveStartDate!.getTime()) / (1000 * 60 * 60 * 24)) + 1);
-
-        const effectiveBaseSalary = joinedMidMonth ? Math.round(baseSalary / calcBasis * eligibleDays) : baseSalary;
-
-        // Get commission from commission_entries
-        const commResult = await pool.query(
-          `SELECT COALESCE(SUM(commission_amount), 0) as total FROM commission_entries
-           WHERE staff_id = $1 AND entry_date BETWEEN $2 AND $3 AND status IN ('pending', 'approved', 'paid')`,
-          [staff.staff_id, sd, ed]
-        );
-        const commissionTotal = parseFloat(commResult.rows[0]?.total) || 0;
-
-        // Get attendance days
-        const attendResult = await pool.query(
-          `SELECT COUNT(DISTINCT clock_date) as days FROM employee_clock_records
-           WHERE staff_id = $1 AND clock_date BETWEEN $2 AND $3 AND status IN ('clocked_in', 'clocked_out') AND is_deleted = false`,
-          [staff.staff_id, sd, ed]
-        );
-        const daysPresent = parseInt(attendResult.rows[0]?.days) || 0;
-        const absentDays = Math.max(0, eligibleDays - daysPresent);
-        const deductibleLeaves = Math.max(0, absentDays - allowedLeaves);
-        const perDayRate = Math.round(baseSalary / calcBasis);
-        const leaveDeduction = deductibleLeaves * perDayRate;
-
-        const grossSalary = effectiveBaseSalary + commissionTotal - leaveDeduction;
-        accruedSalaries += Math.max(0, grossSalary);
+      const port = process.env.PORT || 7000;
+      for (const store of storesResult.rows) {
+        try {
+          const resp = await fetch(`http://localhost:${port}/api/stores/${store.store_id}/staff-salary-summary?businessId=${businessId}&month=${monthStr}`);
+          const json = await resp.json();
+          const staffData = json.data || [];
+          for (const s of staffData) {
+            accruedSalaries += Math.max(0, s.netPayout || 0);
+            salaryGross += s.gross || 0;
+          }
+        } catch {}
       }
     } catch (salaryErr) {
       console.error('Error computing salary accrual for P&L:', salaryErr);
-      // Continue without salary data
     }
 
     const dbNetProfit = parseFloat(row.net_profit) || 0;
