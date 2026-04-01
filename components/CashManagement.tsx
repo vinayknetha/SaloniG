@@ -163,6 +163,7 @@ export const CashManagement: React.FC<CashManagementProps> = ({
   };
 
   const [requestForm, setRequestForm] = useState({ amount: '', reason: '', storeId: '' });
+  const [salaryInfo, setSalaryInfo] = useState<{ gross: number; advances: number; netPayout: number; month: string } | null>(null);
   const [opForm, setOpForm] = useState({ type: 'OUT' as 'IN' | 'OUT', category: '', amount: '', description: '', categoryId: '', subCategoryId: '', isProductPurchase: false, productId: '', vendorId: '', quantity: '' });
   const [productsList, setProductsList] = useState<{ productId: string; name: string; brand: string; sku: string; costPrice: number; vendorId: string; vendorName: string }[]>([]);
   const [vendorsList, setVendorsList] = useState<{ vendorId: string; name: string; contactName: string }[]>([]);
@@ -1032,6 +1033,34 @@ export const CashManagement: React.FC<CashManagementProps> = ({
     });
     return balances;
   }, [showAggregate, stores, dailyHistory, ops, requests, selectedDate, storeOpeningBalances]);
+
+  // Fetch salary info when advance request modal opens
+  useEffect(() => {
+    if (!isRequestModalOpen || !currentUser.businessId) { setSalaryInfo(null); return; }
+    const fetchSalary = async () => {
+      try {
+        const sid = requestForm.storeId || currentUser.storeId || (stores.find(s => s.isActive)?.storeId || stores.find(s => s.isActive)?.id);
+        if (!sid) return;
+        const now = new Date();
+        const monthStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+        const monthLabel = now.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
+        const res = await fetch(`/api/stores/${sid}/staff-salary-summary?businessId=${currentUser.businessId}&month=${monthStr}`);
+        const json = await res.json();
+        const staffData = (json.data || []).find((s: any) => s.staffId === currentUser.id || s.staffId === currentUser.staffId);
+        if (staffData) {
+          setSalaryInfo({
+            gross: staffData.gross || 0,
+            advances: staffData.monthlyAdvanceTotal || 0,
+            netPayout: staffData.netPayout || 0,
+            month: monthLabel,
+          });
+        } else {
+          setSalaryInfo(null);
+        }
+      } catch { setSalaryInfo(null); }
+    };
+    fetchSalary();
+  }, [isRequestModalOpen, currentUser.businessId, currentUser.storeId, currentUser.id, currentUser.staffId, requestForm.storeId]);
 
   // --- Handlers ---
 
@@ -2924,6 +2953,24 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                  </div>
              )}
 
+             {/* Salary context card */}
+             {salaryInfo && (
+               <div className="bg-cyan-500/10 border border-cyan-500/20 rounded-xl p-3 mb-4">
+                 <p className="text-[10px] font-bold text-cyan-400 uppercase tracking-wider mb-2">{salaryInfo.month} Salary</p>
+                 <div className="space-y-1 text-sm">
+                   <div className="flex justify-between"><span className="text-slate-400">Gross</span><span className="text-white font-semibold">{formatCurrency(salaryInfo.gross)}</span></div>
+                   <div className="flex justify-between"><span className="text-slate-400">Advances</span><span className="text-red-400 font-semibold">-{formatCurrency(salaryInfo.advances)}</span></div>
+                   <div className="border-t border-cyan-500/20 pt-1 mt-1 flex justify-between">
+                     <span className="text-cyan-400 font-bold">Net Payout</span>
+                     <span className={`font-black ${salaryInfo.netPayout > 0 ? 'text-cyan-400' : 'text-red-400'}`}>{formatCurrency(salaryInfo.netPayout)}</span>
+                   </div>
+                 </div>
+                 {salaryInfo.netPayout <= 0 && (
+                   <p className="text-[10px] text-amber-400 mt-2">Your salary balance for {salaryInfo.month} is fully utilized. Any advance will be deducted from next month's salary.</p>
+                 )}
+               </div>
+             )}
+
              <form onSubmit={submitRequest} className="space-y-4">
                 {(isOwner || canViewAllStores) && stores.filter(s => s.isActive).length > 1 && (
                 <div>
@@ -2943,7 +2990,14 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                 )}
                 <div>
                    <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">{t('advances.amountLabel')}</label>
-                   <input type="number" required min="1" onKeyDown={(e) => ['-', 'e'].includes(e.key) && e.preventDefault()} value={requestForm.amount} onChange={e=>setRequestForm({...requestForm, amount: e.target.value})} className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none text-lg font-mono" placeholder="0.00" />
+                   <input type="number" required min="1" onKeyDown={(e) => ['-', 'e'].includes(e.key) && e.preventDefault()} value={requestForm.amount} onChange={e=>setRequestForm({...requestForm, amount: e.target.value})} className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 px-4 text-white focus:border-indigo-500 outline-none text-lg font-mono" placeholder={salaryInfo ? `Max from salary: ${Math.max(0, salaryInfo.netPayout)}` : '0.00'} />
+                   {salaryInfo && requestForm.amount && parseFloat(requestForm.amount) > Math.max(0, salaryInfo.netPayout) && (
+                     <p className="text-[10px] text-amber-400 mt-1.5 px-1">
+                       {salaryInfo.netPayout > 0
+                         ? `Exceeds remaining salary for ${salaryInfo.month}. Excess will carry to next month.`
+                         : `Salary balance for ${salaryInfo.month} is fully utilized. Will be deducted from next month.`}
+                     </p>
+                   )}
                 </div>
                 <div>
                    <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">{t('advances.reasonLabel')}</label>
