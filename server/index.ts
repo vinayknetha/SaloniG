@@ -896,6 +896,9 @@ const passcodeService = new PasscodeService(pool);
 const deviceService = new DeviceService(pool);
 const timezoneService = new TimezoneService(pool);
 
+import { FiscalPeriodService } from './services/fiscalPeriodService.js';
+const fiscalPeriodService = new FiscalPeriodService(pool);
+
 const isValidUUID = (str: string): boolean => {
   const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   return uuidRegex.test(str);
@@ -22254,13 +22257,16 @@ app.get('/api/salary-settings', async (req, res) => {
     if (!businessId) return sendBadRequest(res, 'businessId is required');
     const result = await pool.query('SELECT * FROM salary_settings WHERE business_id = $1', [businessId]);
     if (result.rows.length === 0) {
-      return sendSuccess(res, { allowedLeavesPerMonth: 1, leaveCalculationBasis: 30, salaryPayDay: 8 });
+      return sendSuccess(res, { allowedLeavesPerMonth: 1, leaveCalculationBasis: 30, salaryPayDay: 8, fiscalPeriodType: 'monthly_calendar', fiscalPeriodStartDay: 1, fiscalReferenceDate: null });
     }
     const r = result.rows[0];
     sendSuccess(res, {
       allowedLeavesPerMonth: r.allowed_leaves_per_month,
       leaveCalculationBasis: r.leave_calculation_basis,
       salaryPayDay: r.salary_pay_day,
+      fiscalPeriodType: r.fiscal_period_type || 'monthly_calendar',
+      fiscalPeriodStartDay: r.fiscal_period_start_day ?? 1,
+      fiscalReferenceDate: r.fiscal_reference_date || null,
     });
   } catch (error) {
     sendInternalError(res, 'Failed to fetch salary settings');
@@ -22269,17 +22275,57 @@ app.get('/api/salary-settings', async (req, res) => {
 
 app.put('/api/salary-settings', async (req, res) => {
   try {
-    const { businessId, allowedLeavesPerMonth, leaveCalculationBasis, salaryPayDay } = req.body;
+    const { businessId, allowedLeavesPerMonth, leaveCalculationBasis, salaryPayDay, fiscalPeriodType, fiscalPeriodStartDay, fiscalReferenceDate } = req.body;
     if (!businessId) return sendBadRequest(res, 'businessId is required');
     await pool.query(`
-      INSERT INTO salary_settings (business_id, allowed_leaves_per_month, leave_calculation_basis, salary_pay_day)
-      VALUES ($1, $2, $3, $4)
+      INSERT INTO salary_settings (business_id, allowed_leaves_per_month, leave_calculation_basis, salary_pay_day, fiscal_period_type, fiscal_period_start_day, fiscal_reference_date)
+      VALUES ($1, $2, $3, $4, $5, $6, $7)
       ON CONFLICT (business_id) DO UPDATE SET
-        allowed_leaves_per_month = $2, leave_calculation_basis = $3, salary_pay_day = $4, updated_at = NOW()
-    `, [businessId, allowedLeavesPerMonth ?? 1, leaveCalculationBasis ?? 30, salaryPayDay ?? 8]);
+        allowed_leaves_per_month = $2, leave_calculation_basis = $3, salary_pay_day = $4,
+        fiscal_period_type = COALESCE($5, salary_settings.fiscal_period_type),
+        fiscal_period_start_day = COALESCE($6, salary_settings.fiscal_period_start_day),
+        fiscal_reference_date = COALESCE($7, salary_settings.fiscal_reference_date),
+        updated_at = NOW()
+    `, [businessId, allowedLeavesPerMonth ?? 1, leaveCalculationBasis ?? 30, salaryPayDay ?? 8, fiscalPeriodType || 'monthly_calendar', fiscalPeriodStartDay ?? 1, fiscalReferenceDate || null]);
     sendSuccess(res, { message: 'Salary settings updated' });
   } catch (error) {
     sendInternalError(res, 'Failed to update salary settings');
+  }
+});
+
+// ==================== FISCAL PERIOD ENDPOINT ====================
+
+app.get('/api/fiscal-period', async (req, res) => {
+  try {
+    const { businessId, date } = req.query;
+    if (!businessId) return sendBadRequest(res, 'businessId is required');
+
+    const config = await fiscalPeriodService.getConfig(businessId as string);
+    const targetDate = date ? new Date(date as string) : new Date();
+
+    const current = fiscalPeriodService.getPeriodForDate(config, targetDate);
+    const prevDate = new Date(current.start);
+    prevDate.setDate(prevDate.getDate() - 1);
+    const previous = fiscalPeriodService.getPeriodForDate(config, prevDate);
+
+    const pending = await fiscalPeriodService.getPendingSalaryPeriod(businessId as string);
+    const advanceWindow = fiscalPeriodService.getAdvanceWindow(config, pending);
+
+    sendSuccess(res, {
+      config: {
+        type: config.type,
+        startDay: config.startDay,
+        referenceDate: config.referenceDate,
+        payDay: config.payDay,
+      },
+      current,
+      previous,
+      pending,
+      advanceWindow,
+    });
+  } catch (error) {
+    console.error('Error fetching fiscal period:', error);
+    sendInternalError(res, 'Failed to fetch fiscal period');
   }
 });
 
