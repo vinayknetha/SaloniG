@@ -18,6 +18,7 @@ import {
   Store as StoreIcon,
   Package,
   BarChart3,
+  Banknote,
 } from 'lucide-react';
 import { ActiveSession, Employee, Store, BarberStatus } from '../types';
 import { isSameDay } from '../utils/date';
@@ -112,6 +113,18 @@ export const ManagerPanel: React.FC<ManagerPanelProps> = ({
       borderColor: 'border-teal-500/30',
       hoverBorder: 'hover:border-teal-400/60',
       view: 'cash',
+    },
+    {
+      id: 'mySalary',
+      label: 'My Salary',
+      description: 'Payslip history',
+      icon: Banknote,
+      color: 'from-cyan-600 to-cyan-700',
+      iconBg: 'bg-cyan-500/20',
+      iconColor: 'text-cyan-400',
+      borderColor: 'border-cyan-500/30',
+      hoverBorder: 'hover:border-cyan-400/60',
+      view: 'mySalary',
     },
     {
       id: 'storeOpen',
