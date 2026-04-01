@@ -11,6 +11,7 @@ import { StoreManagement } from './components/StoreManagement';
 import { StaffManagement } from './components/StaffManagement';
 import { CashManagement } from './components/CashManagement';
 import { SalaryHistory } from './components/SalaryHistory';
+import { LeaveApplication } from './components/LeaveApplication';
 import { ClientPortal } from './components/ClientPortal';
 import { PublicLandingPage } from './components/PublicLandingPage';
 import { FeaturesPage } from './components/FeaturesPage';
@@ -49,7 +50,7 @@ import { useToast, useData } from './src/contexts';
 import { isSameDay } from './utils/date';
 import * as SessionPersistence from './src/utils/sessionPersistence';
 import { AuthPersistence } from './src/utils/authPersistence';
-import { Scissors, ClipboardList, CheckCircle, History as HistoryIcon, LayoutDashboard, LogOut, User, ChevronDown, ChevronRight, BarChart3, Repeat, Store as StoreIcon, Users, Wallet, Globe, ArrowRight as ArrowRightIcon, Bell, Star, Calendar, DoorOpen, ShieldCheck, Settings, MapPin, Loader2, Smartphone, Lightbulb, LightbulbOff, Clock, X, BookOpen, Activity, Briefcase, IndianRupee, TrendingUp, HandCoins, Banknote, Package, ShoppingBag, CreditCard } from 'lucide-react';
+import { Scissors, ClipboardList, CheckCircle, History as HistoryIcon, LayoutDashboard, LogOut, User, ChevronDown, ChevronRight, BarChart3, Repeat, Store as StoreIcon, Users, Wallet, Globe, ArrowRight as ArrowRightIcon, Bell, Star, Calendar, DoorOpen, ShieldCheck, Settings, MapPin, Loader2, Smartphone, Lightbulb, LightbulbOff, Clock, X, BookOpen, Activity, Briefcase, IndianRupee, TrendingUp, HandCoins, Banknote, Package, ShoppingBag, CreditCard, CalendarX2 } from 'lucide-react';
 import { ForgotPassword } from './components/auth/ForgotPassword';
 import { ResetPassword } from './components/auth/ResetPassword';
 import { AcceptInvite } from './components/auth/AcceptInvite';
@@ -3252,6 +3253,12 @@ const App: React.FC = () => {
                 onAddOp={handleAddCashOp}
                 onEditOp={handleEditCashOp}
              />
+        ) : viewMode === 'leaveApplication' ? (
+             <LeaveApplication
+                currentUser={barber.currentUser!}
+                stores={barber.stores}
+                onBack={() => setViewMode('home')}
+             />
         ) : viewMode === 'mySalary' ? (
              <SalaryHistory
                 currentUser={barber.currentUser!}
@@ -3859,6 +3866,7 @@ const App: React.FC = () => {
                           { id: 'work', label: t('navigation.work'), desc: 'Shift & clients', icon: Briefcase, iconColor: 'text-indigo-400', iconBg: 'bg-indigo-500/20', borderColor: 'border-indigo-500/30', hoverBorder: 'hover:border-indigo-400/50', badge: 0 },
                           { id: 'activity', label: t('navigation.activity'), desc: 'Session history', icon: Activity, iconColor: 'text-amber-400', iconBg: 'bg-amber-500/20', borderColor: 'border-amber-500/30', hoverBorder: 'hover:border-amber-400/50', badge: 0 },
                           { id: 'cashAdvances', label: 'Cash Advance', desc: pendingAdvanceCount > 0 ? `${pendingAdvanceCount} pending` : 'Request advance', icon: HandCoins, iconColor: 'text-emerald-400', iconBg: 'bg-emerald-500/20', borderColor: 'border-emerald-500/30', hoverBorder: 'hover:border-emerald-400/50', badge: pendingAdvanceCount },
+                          { id: 'leaveApplication', label: 'Leave', desc: 'Apply for leave', icon: CalendarX2, iconColor: 'text-rose-400', iconBg: 'bg-rose-500/20', borderColor: 'border-rose-500/30', hoverBorder: 'hover:border-rose-400/50', badge: 0 },
                           { id: 'mySalary', label: 'My Salary', desc: 'Payslip history', icon: Wallet, iconColor: 'text-cyan-400', iconBg: 'bg-cyan-500/20', borderColor: 'border-cyan-500/30', hoverBorder: 'hover:border-cyan-400/50', badge: 0 },
                           { id: 'storeExpenses', label: 'Store Expenses', desc: 'Add & view expenses', icon: Banknote, iconColor: 'text-rose-400', iconBg: 'bg-rose-500/20', borderColor: 'border-rose-500/30', hoverBorder: 'hover:border-rose-400/50', badge: 0 },
                           { id: 'appointments', label: t('navigation.appointments'), desc: 'Upcoming bookings', icon: Calendar, iconColor: 'text-cyan-400', iconBg: 'bg-cyan-500/20', borderColor: 'border-cyan-500/30', hoverBorder: 'hover:border-cyan-400/50', badge: 0 },

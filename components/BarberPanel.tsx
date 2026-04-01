@@ -17,6 +17,7 @@ import {
   Package,
   BarChart3,
   Wallet,
+  CalendarX2,
 } from 'lucide-react';
 import { ActiveSession, Employee, Store, BarberStatus } from '../types';
 import { isSameDay } from '../utils/date';
@@ -125,6 +126,18 @@ export const BarberPanel: React.FC<BarberPanelProps> = ({
       borderColor: 'border-emerald-500/30',
       hoverBorder: 'hover:border-emerald-400/60',
       view: 'cashAdvances',
+    },
+    {
+      id: 'leaveApplication',
+      label: 'Leave',
+      description: 'Apply for leave',
+      icon: CalendarX2,
+      color: 'from-rose-600 to-rose-700',
+      iconBg: 'bg-rose-500/20',
+      iconColor: 'text-rose-400',
+      borderColor: 'border-rose-500/30',
+      hoverBorder: 'hover:border-rose-400/60',
+      view: 'leaveApplication',
     },
     {
       id: 'mySalary',
