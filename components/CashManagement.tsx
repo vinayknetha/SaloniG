@@ -1035,7 +1035,7 @@ export const CashManagement: React.FC<CashManagementProps> = ({
     return balances;
   }, [showAggregate, stores, dailyHistory, ops, requests, selectedDate, storeOpeningBalances]);
 
-  // Fetch salary info when advance request modal opens
+  // Fetch salary info when advance request modal opens (uses fiscal period)
   useEffect(() => {
     if (!isRequestModalOpen || !currentUser.businessId) { setSalaryInfo(null); return; }
     const fetchSalary = async () => {
@@ -1043,21 +1043,16 @@ export const CashManagement: React.FC<CashManagementProps> = ({
       try {
         const sid = requestForm.storeId || currentUser.storeId || (stores.find(s => s.isActive)?.storeId || stores.find(s => s.isActive)?.id);
         if (!sid) { setSalaryInfoLoading(false); return; }
-        const now = new Date();
-        // Fetch salary settings and salary summary in parallel
-        const [settingsRes, ...rest] = await Promise.all([
-          fetch(`/api/salary-settings?businessId=${currentUser.businessId}`).then(r => r.json()).catch(() => null),
-        ]);
-        let payDay = 8;
-        if (settingsRes?.data?.salaryPayDay) payDay = settingsRes.data.salaryPayDay;
-        else if (settingsRes?.salaryPayDay) payDay = settingsRes.salaryPayDay;
 
-        // Before pay day: show previous month (salary not yet disbursed)
-        const targetDate = now.getDate() < payDay
-          ? new Date(now.getFullYear(), now.getMonth() - 1, 1)
-          : now;
-        const monthStr = `${targetDate.getFullYear()}-${String(targetDate.getMonth() + 1).padStart(2, '0')}`;
-        const monthLabel = targetDate.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
+        // Use fiscal period API to get the pending salary period
+        const fiscalRes = await fetch(`/api/fiscal-period?businessId=${currentUser.businessId}`);
+        const fiscalJson = await fiscalRes.json();
+        const pending = fiscalJson.data?.pending;
+        if (!pending) { setSalaryInfoLoading(false); return; }
+
+        // Extract YYYY-MM from the pending period start for the salary summary
+        const monthStr = pending.start.slice(0, 7);
+        const monthLabel = pending.label || new Date(pending.start).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
         const res = await fetch(`/api/stores/${sid}/staff-salary-summary?businessId=${currentUser.businessId}&month=${monthStr}`);
         const json = await res.json();
         const staffData = (json.data || []).find((s: any) => s.staffId === currentUser.id || s.staffId === currentUser.staffId);

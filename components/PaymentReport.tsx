@@ -15,6 +15,7 @@ import {
   ChevronDown,
 } from 'lucide-react';
 import type { Store } from '../types';
+import { useFiscalPeriod } from '../src/hooks/useFiscalPeriod';
 
 interface PaymentReportProps {
   businessId?: string;
@@ -59,7 +60,7 @@ const displayShortDate = (dateStr: string) => {
 
 type Preset = 'today' | 'yesterday' | 'thisWeek' | 'thisMonth' | 'custom';
 
-function getPresetDates(preset: Preset): { start: Date; end: Date } {
+function getPresetDates(preset: Preset, fiscalCurrent?: { start: string; end: string } | null): { start: Date; end: Date } {
   const now = new Date();
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   switch (preset) {
@@ -75,6 +76,7 @@ function getPresetDates(preset: Preset): { start: Date; end: Date } {
       return { start: mon, end: today };
     }
     case 'thisMonth':
+      if (fiscalCurrent) return { start: new Date(fiscalCurrent.start), end: today < new Date(fiscalCurrent.end) ? today : new Date(fiscalCurrent.end) };
       return { start: new Date(today.getFullYear(), today.getMonth(), 1), end: today };
     default:
       return { start: today, end: today };
@@ -89,6 +91,7 @@ const emptyData: ReportData = {
 };
 
 export const PaymentReport: React.FC<PaymentReportProps> = ({ businessId, stores, onBack }) => {
+  const { currentPeriod } = useFiscalPeriod(businessId);
   const [preset, setPreset] = useState<Preset>('today');
   const [startDate, setStartDate] = useState(() => formatDate(new Date()));
   const [endDate, setEndDate] = useState(() => formatDate(new Date()));
@@ -178,7 +181,7 @@ export const PaymentReport: React.FC<PaymentReportProps> = ({ businessId, stores
   const handlePreset = (p: Preset) => {
     setPreset(p);
     if (p !== 'custom') {
-      const { start, end } = getPresetDates(p);
+      const { start, end } = getPresetDates(p, currentPeriod);
       setStartDate(formatDate(start));
       setEndDate(formatDate(end));
     }

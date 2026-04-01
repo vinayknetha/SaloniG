@@ -9,6 +9,7 @@ import {
 import type { Store } from '../types';
 import Tooltip from './Tooltip';
 import { PNL_TOOLTIPS, GLOSSARY_ITEMS } from '../constants/pnlTooltips';
+import { useFiscalPeriod } from '../src/hooks/useFiscalPeriod';
 
 interface ProfitLossReportProps {
   businessId?: string;
@@ -110,7 +111,12 @@ const ML = ({ label, field, className }: { label: string; field?: string; classN
 
 type Preset = 'today' | 'yesterday' | 'thisWeek' | 'thisMonth' | 'lastMonth' | 'thisQuarter' | 'custom';
 
-function getPresetDates(preset: Preset): { start: Date; end: Date } {
+interface FiscalPeriodInfo {
+  current?: { start: string; end: string };
+  previous?: { start: string; end: string };
+}
+
+function getPresetDates(preset: Preset, fiscal?: FiscalPeriodInfo | null): { start: Date; end: Date } {
   const now = new Date();
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   switch (preset) {
@@ -124,12 +130,13 @@ function getPresetDates(preset: Preset): { start: Date; end: Date } {
       return { start: mon, end: today };
     }
     case 'thisMonth':
+      if (fiscal?.current) return { start: new Date(fiscal.current.start), end: today < new Date(fiscal.current.end) ? today : new Date(fiscal.current.end) };
       return { start: new Date(today.getFullYear(), today.getMonth(), 1), end: today };
-    case 'lastMonth': {
-      const s = new Date(today.getFullYear(), today.getMonth() - 1, 1);
-      const e = new Date(today.getFullYear(), today.getMonth(), 0);
-      return { start: s, end: e };
-    }
+    case 'lastMonth':
+      if (fiscal?.previous) return { start: new Date(fiscal.previous.start), end: new Date(fiscal.previous.end) };
+      { const s = new Date(today.getFullYear(), today.getMonth() - 1, 1);
+        const e = new Date(today.getFullYear(), today.getMonth(), 0);
+        return { start: s, end: e }; }
     case 'thisQuarter': {
       const qm = Math.floor(today.getMonth() / 3) * 3;
       return { start: new Date(today.getFullYear(), qm, 1), end: today };
@@ -147,7 +154,10 @@ function changePct(current: number, previous: number): { pct: number; label: str
 }
 
 export const ProfitLossReport: React.FC<ProfitLossReportProps> = ({ businessId, stores, onBack }) => {
-  // Default to last month if it hasn't been finalized yet
+  const { currentPeriod, previousPeriod, loading: fiscalLoading } = useFiscalPeriod(businessId);
+  const fiscal: FiscalPeriodInfo | null = currentPeriod && previousPeriod ? { current: currentPeriod, previous: previousPeriod } : null;
+
+  // Default to last period if it hasn't been finalized yet
   const [preset, setPreset] = useState<Preset>('lastMonth');
   const [startDate, setStartDate] = useState(() => formatDate(getPresetDates('lastMonth').start));
   const [endDate, setEndDate] = useState(() => formatDate(getPresetDates('lastMonth').end));
@@ -156,26 +166,35 @@ export const ProfitLossReport: React.FC<ProfitLossReportProps> = ({ businessId, 
   const [loading, setLoading] = useState(true);
   const [lastMonthFinalized, setLastMonthFinalized] = useState(false);
 
-  // On mount: check if last month is finalized — if yes, switch to this month
+  // Update dates when fiscal period loads
   useEffect(() => {
-    if (!businessId) return;
-    const lastMonth = getPresetDates('lastMonth');
-    const sd = formatDate(lastMonth.start);
-    const ed = formatDate(lastMonth.end);
+    if (!fiscal) return;
+    // Re-apply the current preset with fiscal data
+    const { start, end } = getPresetDates(preset, fiscal);
+    setStartDate(formatDate(start));
+    setEndDate(formatDate(end));
+  }, [fiscal?.current?.start, fiscal?.previous?.start]);
+
+  // Once fiscal data loads: check if last period is finalized — if yes, switch to current period
+  useEffect(() => {
+    if (!businessId || !fiscal) return;
+    const lastPeriod = getPresetDates('lastMonth', fiscal);
+    const sd = formatDate(lastPeriod.start);
+    const ed = formatDate(lastPeriod.end);
     fetch(`/api/reports/profit-loss/snapshot?businessId=${businessId}&startDate=${sd}&endDate=${ed}`)
       .then(r => r.json())
       .then(j => {
         if (j.success && j.data?.finalized) {
           setLastMonthFinalized(true);
-          const thisMonth = getPresetDates('thisMonth');
+          const thisPeriod = getPresetDates('thisMonth', fiscal);
           setPreset('thisMonth');
-          setStartDate(formatDate(thisMonth.start));
-          setEndDate(formatDate(thisMonth.end));
+          setStartDate(formatDate(thisPeriod.start));
+          setEndDate(formatDate(thisPeriod.end));
         }
       })
       .catch(() => {});
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [businessId]);
+  }, [businessId, fiscal?.previous?.start]);
   const [storeDropdownOpen, setStoreDropdownOpen] = useState(false);
   const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>({
     executive: true, revenue: true, expenses: true, cashflow: false, advances: false, commissions: false, formula: true, storeCompare: true, glossary: false,
@@ -299,7 +318,7 @@ export const ProfitLossReport: React.FC<ProfitLossReportProps> = ({ businessId, 
   const handlePreset = (p: Preset) => {
     setPreset(p);
     if (p !== 'custom') {
-      const { start, end } = getPresetDates(p);
+      const { start, end } = getPresetDates(p, fiscal);
       setStartDate(formatDate(start));
       setEndDate(formatDate(end));
     }
@@ -417,8 +436,9 @@ export const ProfitLossReport: React.FC<ProfitLossReportProps> = ({ businessId, 
       <div className="flex flex-wrap gap-2">
         {([
           ['today', 'Today'], ['yesterday', 'Yesterday'], ['thisWeek', 'This Week'],
-          ['thisMonth', 'This Month'], ['lastMonth', 'Last Month'], ['thisQuarter', 'Quarter'],
-          ['custom', 'Custom'],
+          ['thisMonth', fiscal?.current ? 'This Period' : 'This Month'],
+          ['lastMonth', fiscal?.previous ? 'Last Period' : 'Last Month'],
+          ['thisQuarter', 'Quarter'], ['custom', 'Custom'],
         ] as [Preset, string][])
         .filter(([key]) => lastMonthFinalized || !['today', 'yesterday', 'thisWeek', 'thisMonth'].includes(key))
         .map(([key, label]) => (
