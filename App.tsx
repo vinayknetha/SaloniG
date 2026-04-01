@@ -3263,6 +3263,7 @@ const App: React.FC = () => {
              <SalaryHistory
                 currentUser={barber.currentUser!}
                 stores={barber.stores}
+                staff={barber.staff}
                 onBack={() => setViewMode('home')}
              />
         ) : viewMode === 'cashAdvances' ? (
