@@ -70,7 +70,7 @@ export const LeaveApplication: React.FC<LeaveApplicationProps> = ({ currentUser,
       const res = await fetch(`/api/leaves?${params}`);
       if (res.ok) {
         const json = await res.json();
-        setLeaves(json.data || []);
+        setLeaves(json.data?.leaves || json.data || []);
       }
     } catch {} finally { setLoading(false); }
   }, [currentUser.businessId, staffId, storeId, calMonth, canApprove, isOwner]);
