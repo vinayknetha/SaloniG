@@ -3255,6 +3255,7 @@ const App: React.FC = () => {
         ) : viewMode === 'mySalary' ? (
              <SalaryHistory
                 currentUser={barber.currentUser!}
+                stores={barber.stores}
                 onBack={() => setViewMode('home')}
              />
         ) : viewMode === 'cashAdvances' ? (
