@@ -19607,6 +19607,32 @@ app.post('/api/leaves', writeLimiter, async (req, res) => {
     ]);
 
     res.status(201).json({ success: true, data: result.rows[0] });
+
+    // Notify managers/owners about the new leave request
+    try {
+      const staffName = (await pool.query(`SELECT COALESCE(u.display_name, s.full_name, 'Staff') as name FROM staff s LEFT JOIN users u ON s.user_id = u.user_id WHERE s.staff_id = $1`, [staffId])).rows[0]?.name || 'Staff';
+      const startD = new Date(startDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+      const endD = new Date(endDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+      const dateLabel = startDate === endDate ? startD : `${startD} — ${endD}`;
+      const approvers = await pool.query(`
+        SELECT DISTINCT u.user_id FROM staff s JOIN users u ON s.user_id = u.user_id
+        JOIN staff_store_assignments ssa ON s.staff_id = ssa.staff_id AND ssa.status = 'active'
+        JOIN stores st ON ssa.store_id = st.store_id
+        WHERE st.business_id = $1 AND s.staff_id != $2
+          AND (u.user_type = 'owner' OR s.designation ILIKE '%manager%' OR s.designation ILIKE '%incharge%')
+      `, [businessId, staffId]);
+      for (const approver of approvers.rows) {
+        await createInAppNotification({
+          businessId: businessId as string,
+          recipientUserId: approver.user_id,
+          title: 'Leave Request',
+          body: `${staffName} requested ${leaveType} leave for ${dateLabel}`,
+          type: 'leave_request',
+          entityType: 'leave',
+          entityId: result.rows[0].leaveId,
+        });
+      }
+    } catch (notifErr) { console.error('Leave notification error:', notifErr); }
   } catch (error: any) {
     console.error('Error creating leave request:', error);
     sendInternalError(res, 'Failed to create leave request');
@@ -19640,6 +19666,30 @@ app.put('/api/leaves/:leaveId/status', writeLimiter, async (req, res) => {
     }
 
     sendSuccess(res, result.rows[0]);
+
+    // Notify the employee about approval/rejection
+    try {
+      const leaveInfo = await pool.query(
+        `SELECT lr.staff_id, lr.leave_type, lr.start_date, lr.end_date, s.user_id, st.business_id
+         FROM leave_requests lr JOIN staff s ON lr.staff_id = s.staff_id JOIN stores st ON lr.store_id = st.store_id
+         WHERE lr.leave_id = $1`, [leaveId]
+      );
+      if (leaveInfo.rows.length > 0) {
+        const info = leaveInfo.rows[0];
+        const startD = new Date(info.start_date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+        const endD = new Date(info.end_date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+        const dateLabel = info.start_date === info.end_date ? startD : `${startD} — ${endD}`;
+        await createInAppNotification({
+          businessId: info.business_id,
+          recipientUserId: info.user_id,
+          title: status === 'approved' ? 'Leave Approved' : 'Leave Rejected',
+          body: `Your ${info.leave_type} leave for ${dateLabel} has been ${status}`,
+          type: 'leave_status',
+          entityType: 'leave',
+          entityId: leaveId,
+        });
+      }
+    } catch (notifErr) { console.error('Leave status notification error:', notifErr); }
   } catch (error: any) {
     console.error('Error updating leave status:', error);
     sendInternalError(res, 'Failed to update leave status');
