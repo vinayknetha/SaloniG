@@ -553,7 +553,27 @@ body {
 .light-theme .bg-slate-700\/60 { background-color: rgba(226, 232, 240, 0.7) !important; }
 .light-theme .border-slate-600\/40 { border-color: rgba(203, 213, 225, 0.6) !important; }
 
-/* P&L Report: Tooltip */
+/* Sales Report: Pink card (tips) */
+.light-theme .bg-gradient-to-br.from-pink-600\/20.to-pink-900\/30 {
+  background: linear-gradient(to bottom right, rgba(219, 39, 119, 0.1), rgba(219, 39, 119, 0.06)) !important;
+}
+.light-theme .text-pink-300\/70 { color: rgba(190, 24, 93, 0.75) !important; }
+.light-theme .bg-pink-500\/20 { background-color: rgba(236, 72, 153, 0.15) !important; }
+.light-theme .border-pink-500\/30 { border-color: rgba(236, 72, 153, 0.4) !important; }
+
+/* Sales Report: Amber card (avg ticket) */
+.light-theme .bg-gradient-to-br.from-amber-600\/20.to-amber-900\/30 {
+  background: linear-gradient(to bottom right, rgba(217, 119, 6, 0.1), rgba(217, 119, 6, 0.06)) !important;
+}
+.light-theme .text-amber-300\/70 { color: rgba(180, 83, 9, 0.75) !important; }
+.light-theme .bg-amber-500\/20 { background-color: rgba(245, 158, 11, 0.2) !important; }
+
+/* Sales Report: Payment method cards */
+.light-theme .bg-emerald-500\/20 { background-color: rgba(16, 185, 129, 0.2) !important; }
+.light-theme .bg-orange-500\/10 { background-color: rgba(249, 115, 22, 0.1) !important; }
+.light-theme .bg-orange-500\/20 { background-color: rgba(249, 115, 22, 0.2) !important; }
+
+/* Tooltip */
 .light-theme .bg-slate-900 { background-color: var(--color-bg-surface) !important; }
 
 /* ========== LIGHT THEME STORE INSIGHTS ========== */
