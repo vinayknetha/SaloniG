@@ -12173,7 +12173,27 @@ app.get('/api/stores/:storeId/staff-salary-summary', async (req, res) => {
     const effectiveEndDate = today < monthEndDate ? today : monthEndDate;
     const totalDaysInMonth = new Date(y, m, 0).getDate();
 
-    // Fetch monthly advances per staff (approved cash requests in the month)
+    // Fetch advances for this salary period
+    // Salary month M's advances = those processed from M/1 through (M+1)/(payDay-1)
+    // This captures advances taken before pay day that should deduct from this month's salary
+    // For the next month (M+1), advances start from payDay onward (avoiding double-count)
+    // Salary advance window:
+    // Month M includes advances from M/1 through (M+1)/(payDay-1)
+    // This captures advances taken before next pay day that deduct from this month's salary
+    // E.g., March salary (paid Apr 8): advances from Mar 1 to Apr 7
+    // For months AFTER the pending month, start from payDay to avoid double-counting
+    const payDay = salarySettings.payDay;
+    const nextM = m === 12 ? 1 : m + 1;
+    const nextY = m === 12 ? y + 1 : y;
+    const todayForAdv = new Date();
+    const nextPayDate = new Date(nextY, nextM - 1, payDay);
+    const isPendingMonth = todayForAdv < nextPayDate; // salary for this month not yet paid
+    const advanceStartDate = isPendingMonth
+      ? monthStart // pending month: include all advances from 1st
+      : `${y}-${String(m).padStart(2, '0')}-${String(payDay).padStart(2, '0')}`; // settled month: start from payDay
+    const advanceEndDate = payDay > 1
+      ? `${nextY}-${String(nextM).padStart(2, '0')}-${String(payDay - 1).padStart(2, '0')}`
+      : monthEnd;
     const advancesResult = await pool.query(`
       SELECT cr.requester_id, cr.amount, cr.reason,
              to_timestamp(cr.processed_at / 1000) as processed_date
@@ -12182,7 +12202,7 @@ app.get('/api/stores/:storeId/staff-salary-summary', async (req, res) => {
         AND cr.is_deleted = false
         AND to_timestamp(cr.processed_at / 1000)::date BETWEEN $2::date AND $3::date
       ORDER BY cr.processed_at ASC
-    `, [storeId, monthStart, monthEnd]);
+    `, [storeId, advanceStartDate, advanceEndDate]);
 
     // Group advances by staff (requester_id is the staff_id)
     const advancesByStaff: Record<string, Array<{ amount: number; reason: string; date: string }>> = {};
