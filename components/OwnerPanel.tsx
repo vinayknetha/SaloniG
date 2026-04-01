@@ -30,7 +30,6 @@ import {
   PieChart,
   ShoppingBag,
   CreditCard,
-  Wallet,
 } from 'lucide-react';
 import { Employee, Store } from '../types';
 
