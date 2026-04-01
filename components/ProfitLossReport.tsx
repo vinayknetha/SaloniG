@@ -147,12 +147,34 @@ function changePct(current: number, previous: number): { pct: number; label: str
 }
 
 export const ProfitLossReport: React.FC<ProfitLossReportProps> = ({ businessId, stores, onBack }) => {
-  const [preset, setPreset] = useState<Preset>('thisMonth');
-  const [startDate, setStartDate] = useState(() => formatDate(getPresetDates('thisMonth').start));
-  const [endDate, setEndDate] = useState(() => formatDate(new Date()));
+  // Default to last month if it hasn't been finalized yet
+  const [preset, setPreset] = useState<Preset>('lastMonth');
+  const [startDate, setStartDate] = useState(() => formatDate(getPresetDates('lastMonth').start));
+  const [endDate, setEndDate] = useState(() => formatDate(getPresetDates('lastMonth').end));
   const [storeId, setStoreId] = useState('');
   const [data, setData] = useState<PLData>(emptyData);
   const [loading, setLoading] = useState(true);
+
+  // On mount: check if last month is finalized — if yes, switch to this month
+  useEffect(() => {
+    if (!businessId) return;
+    const lastMonth = getPresetDates('lastMonth');
+    const sd = formatDate(lastMonth.start);
+    const ed = formatDate(lastMonth.end);
+    fetch(`/api/reports/profit-loss/snapshot?businessId=${businessId}&startDate=${sd}&endDate=${ed}`)
+      .then(r => r.json())
+      .then(j => {
+        if (j.success && j.data?.finalized) {
+          // Last month finalized — show this month
+          const thisMonth = getPresetDates('thisMonth');
+          setPreset('thisMonth');
+          setStartDate(formatDate(thisMonth.start));
+          setEndDate(formatDate(thisMonth.end));
+        }
+      })
+      .catch(() => {});
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [businessId]);
   const [storeDropdownOpen, setStoreDropdownOpen] = useState(false);
   const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>({
     executive: true, revenue: true, expenses: true, cashflow: false, advances: false, commissions: false, formula: true, storeCompare: true, glossary: false,
