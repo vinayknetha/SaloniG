@@ -52,6 +52,7 @@ export const LeaveApplication: React.FC<LeaveApplicationProps> = ({ currentUser,
   const isManager = (currentUser.roles || []).some(r => ['manager', 'shop_incharge', 'Manager'].includes(r));
   // Currently only owners can approve leaves (templatize later for manager approval)
   const canApprove = isOwner;
+  const canViewAll = isOwner || isManager; // managers can view all leaves + team view + analytics
 
   const [tab, setTab] = useState<Tab>('apply');
   const [calMonth, setCalMonth] = useState(() => { const n = new Date(); return { year: n.getFullYear(), month: n.getMonth() }; });
@@ -80,7 +81,7 @@ export const LeaveApplication: React.FC<LeaveApplicationProps> = ({ currentUser,
     setLoading(true);
     try {
       const params = new URLSearchParams({ businessId: currentUser.businessId });
-      if (!canApprove && staffId) params.set('staffId', staffId);
+      if (!canViewAll && staffId) params.set('staffId', staffId);
       if (storeId && !isOwner) params.set('storeId', storeId);
       const monthStart = `${calMonth.year}-${String(calMonth.month + 1).padStart(2, '0')}-01`;
       const monthEnd = `${calMonth.year}-${String(calMonth.month + 1).padStart(2, '0')}-${String(new Date(calMonth.year, calMonth.month + 1, 0).getDate()).padStart(2, '0')}`;
@@ -92,7 +93,7 @@ export const LeaveApplication: React.FC<LeaveApplicationProps> = ({ currentUser,
         setLeaves(json.data?.leaves || json.data || []);
       }
     } catch {} finally { setLoading(false); }
-  }, [currentUser.businessId, staffId, storeId, calMonth, canApprove, isOwner]);
+  }, [currentUser.businessId, staffId, storeId, calMonth, canViewAll, isOwner]);
 
   useEffect(() => { fetchLeaves(); }, [fetchLeaves]);
 
@@ -275,12 +276,12 @@ export const LeaveApplication: React.FC<LeaveApplicationProps> = ({ currentUser,
         {onBack && (<button onClick={onBack} className="p-2 rounded-xl bg-slate-800 border border-slate-700 hover:bg-slate-700 transition-colors"><ArrowLeft className="w-5 h-5 text-slate-300" /></button>)}
         <div className="flex-1">
           <h1 className="text-xl font-black text-white">Leave</h1>
-          <p className="text-slate-400 text-xs">{canApprove ? 'Manage & approve leave requests' : 'Apply for leave'}</p>
+          <p className="text-slate-400 text-xs">{canViewAll ? 'Manage & approve leave requests' : 'Apply for leave'}</p>
         </div>
       </div>
 
       {/* Tabs */}
-      {canApprove && (
+      {canViewAll && (
         <div className="flex gap-1 bg-slate-800/60 rounded-xl p-1 border border-slate-700/50">
           {([['apply', 'Calendar', Calendar], ['team', 'Team View', Users], ['stats', 'Analytics', BarChart3]] as [Tab, string, any][]).map(([key, label, Icon]) => (
             <button key={key} onClick={() => setTab(key)}
@@ -416,7 +417,7 @@ export const LeaveApplication: React.FC<LeaveApplicationProps> = ({ currentUser,
                 </div>
 
                 {/* View toggle */}
-                {canApprove && (
+                {canViewAll && (
                   <div className="flex bg-slate-800 border border-slate-700 rounded-2xl p-1 sm:ml-auto">
                     <button onClick={() => setViewMode('grid')} className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium transition-all ${viewMode === 'grid' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-slate-300'}`}>
                       <Grid2X2 className="w-3.5 h-3.5" />Grid
