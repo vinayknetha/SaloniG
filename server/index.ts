@@ -19622,9 +19622,8 @@ app.post('/api/leaves', writeLimiter, async (req, res) => {
       // Only notify owners (they approve leaves) — not managers from other stores
       const owners = await pool.query(`
         SELECT DISTINCT u.user_id FROM users u
-        WHERE u.business_id = $1 AND u.user_type = 'owner' AND u.user_id != (
-          SELECT s2.user_id FROM staff s2 WHERE s2.staff_id = $2
-        )
+        WHERE u.business_id = $1 AND u.user_type = 'owner'
+          AND u.user_id NOT IN (SELECT COALESCE(s2.user_id, '00000000-0000-0000-0000-000000000000') FROM staff s2 WHERE s2.staff_id = $2)
       `, [businessId, staffId]);
       for (const owner of owners.rows) {
         await createInAppNotification({
