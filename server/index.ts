@@ -19521,7 +19521,7 @@ app.get('/api/leaves', async (req, res) => {
       LEFT JOIN staff s ON lr.staff_id = s.staff_id
       LEFT JOIN users u ON s.user_id = u.user_id
       LEFT JOIN staff r ON lr.reviewed_by = r.staff_id
-      LEFT JOIN users ru ON r.user_id = ru.user_id
+      LEFT JOIN users ru ON COALESCE(r.user_id, lr.reviewed_by) = ru.user_id
       LEFT JOIN stores st ON lr.store_id = st.store_id
       WHERE 1=1
     `;
