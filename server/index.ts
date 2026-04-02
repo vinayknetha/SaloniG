@@ -19654,6 +19654,14 @@ app.put('/api/leaves/:leaveId/status', writeLimiter, async (req, res) => {
       return sendBadRequest(res, 'Invalid status');
     }
 
+    // Block self-approval (employee can't approve their own leave)
+    if (status === 'approved' && reviewedBy) {
+      const leaveOwner = await pool.query('SELECT staff_id FROM leave_requests WHERE leave_id = $1', [leaveId]);
+      if (leaveOwner.rows.length > 0 && leaveOwner.rows[0].staff_id === reviewedBy) {
+        return res.status(403).json({ error: 'Self-approval not allowed', message: 'You cannot approve your own leave request.' });
+      }
+    }
+
     const result = await pool.query(`
       UPDATE leave_requests
       SET

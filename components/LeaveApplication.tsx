@@ -233,7 +233,7 @@ export const LeaveApplication: React.FC<LeaveApplicationProps> = ({ currentUser,
             <p className="text-sm text-slate-400">"{l.reason}"</p>
           </div>
         )}
-        {l.status === 'pending' && canApprove ? (
+        {l.status === 'pending' && canApprove && l.staffId !== staffId ? (
           <div className="mt-auto pt-1 flex gap-2">
             <button onClick={() => handleProcess(l.leaveId, 'rejected')} disabled={processing === l.leaveId}
               className="flex-1 py-2 bg-slate-700 hover:bg-red-500/20 hover:text-red-400 text-slate-300 rounded-xl font-bold text-xs disabled:opacity-50">Reject</button>
