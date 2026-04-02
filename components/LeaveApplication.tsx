@@ -181,11 +181,11 @@ export const LeaveApplication: React.FC<LeaveApplicationProps> = ({ currentUser,
   // Stats
   const approvedLeaves = leaves.filter(l => l.status === 'approved');
   const pendingLeaves = leaves.filter(l => l.status === 'pending');
-  const totalApprovedDays = approvedLeaves.reduce((s, l) => s + l.totalDays, 0);
+  const totalApprovedDays = approvedLeaves.reduce((s, l) => s + parseFloat(String(l.totalDays)), 0);
   const byType: Record<string, number> = {};
-  for (const l of approvedLeaves) byType[l.leaveType] = (byType[l.leaveType] || 0) + l.totalDays;
+  for (const l of approvedLeaves) byType[l.leaveType] = (byType[l.leaveType] || 0) + parseFloat(String(l.totalDays));
   const byStaff: Record<string, { name: string; days: number; count: number }> = {};
-  for (const l of approvedLeaves) { if (!byStaff[l.staffId]) byStaff[l.staffId] = { name: l.staffName, days: 0, count: 0 }; byStaff[l.staffId].days += l.totalDays; byStaff[l.staffId].count++; }
+  for (const l of approvedLeaves) { if (!byStaff[l.staffId]) byStaff[l.staffId] = { name: l.staffName, days: 0, count: 0 }; byStaff[l.staffId].days += parseFloat(String(l.totalDays)); byStaff[l.staffId].count++; }
 
   const teamDays: Record<string, string[]> = {};
   for (const [date, entries] of Object.entries(leaveDateMap)) {
@@ -432,7 +432,7 @@ export const LeaveApplication: React.FC<LeaveApplicationProps> = ({ currentUser,
                           </div>
                           <div className="flex-1 min-w-0">
                             <p className="text-sm font-medium truncate">{s.name}</p>
-                            <p className="text-xs text-slate-500">{s.requests.length} leave{s.requests.length !== 1 ? 's' : ''} • {s.requests.reduce((sum, r) => sum + r.totalDays, 0)} days</p>
+                            <p className="text-xs text-slate-500">{s.requests.length} leave{s.requests.length !== 1 ? 's' : ''} • {s.requests.reduce((sum, r) => sum + parseFloat(String(r.totalDays)), 0)} days</p>
                           </div>
                           <ChevronRight className="w-4 h-4 text-slate-500 flex-shrink-0" />
                         </button>
