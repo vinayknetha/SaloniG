@@ -19501,7 +19501,7 @@ app.get('/api/leaves', async (req, res) => {
       SELECT
         lr.leave_id as "leaveId",
         lr.staff_id as "staffId",
-        s.full_name as "staffName",
+        COALESCE(u.display_name, s.full_name, 'Staff') as "staffName",
         lr.leave_type as "leaveType",
         lr.start_date as "startDate",
         lr.end_date as "endDate",
@@ -19511,13 +19511,17 @@ app.get('/api/leaves', async (req, res) => {
         lr.reason,
         lr.status,
         lr.reviewed_by as "reviewedBy",
-        r.full_name as "reviewedByName",
+        COALESCE(ru.display_name, r.full_name) as "reviewedByName",
         lr.reviewed_at as "reviewedAt",
         lr.review_notes as "reviewNotes",
-        lr.created_at as "createdAt"
+        lr.created_at as "createdAt",
+        lr.store_id as "storeId",
+        st.store_name as "storeName"
       FROM leave_requests lr
       LEFT JOIN staff s ON lr.staff_id = s.staff_id
+      LEFT JOIN users u ON s.user_id = u.user_id
       LEFT JOIN staff r ON lr.reviewed_by = r.staff_id
+      LEFT JOIN users ru ON r.user_id = ru.user_id
       LEFT JOIN stores st ON lr.store_id = st.store_id
       WHERE 1=1
     `;
@@ -19525,8 +19529,9 @@ app.get('/api/leaves', async (req, res) => {
     let paramIndex = 1;
 
     if (businessId) {
-      query += ` AND st.business_id = $${paramIndex++}`;
+      query += ` AND (st.business_id = $${paramIndex} OR s.business_id = $${paramIndex})`;
       params.push(businessId);
+      paramIndex++;
     }
 
     if (storeId) {
