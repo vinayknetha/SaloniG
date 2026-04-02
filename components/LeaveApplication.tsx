@@ -289,7 +289,6 @@ export const LeaveApplication: React.FC<LeaveApplicationProps> = ({ currentUser,
           </button>
         ))}
       </div>
-      )}
 
       {/* Month nav */}
       <div className="flex items-center justify-between">
