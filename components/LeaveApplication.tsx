@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import { ArrowLeft, ChevronLeft, ChevronRight, Loader2, Check, X, Users, BarChart3, Calendar } from 'lucide-react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { ArrowLeft, ChevronLeft, ChevronRight, Loader2, Check, X, Users, BarChart3, Calendar, Grid2X2, Columns3, Building2, Search } from 'lucide-react';
 import type { Store } from '../types';
 
 interface LeaveApplicationProps {
@@ -22,6 +22,8 @@ interface LeaveRequest {
   status: string;
   reviewedByName?: string;
   createdAt: string;
+  storeName?: string;
+  storeId?: string;
 }
 
 const LEAVE_TYPES = [
@@ -42,6 +44,8 @@ const fmt = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart
 const fmtDisplay = (d: string) => new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
 
 type Tab = 'apply' | 'team' | 'stats';
+type StatusFilter = 'all' | 'pending' | 'approved' | 'rejected';
+type ViewMode = 'grid' | 'hierarchy';
 
 export const LeaveApplication: React.FC<LeaveApplicationProps> = ({ currentUser, stores, onBack }) => {
   const isOwner = currentUser.userType === 'owner' || currentUser.role === 'Owner' || (currentUser.roles || []).includes('Owner');
@@ -52,12 +56,19 @@ export const LeaveApplication: React.FC<LeaveApplicationProps> = ({ currentUser,
   const [calMonth, setCalMonth] = useState(() => { const n = new Date(); return { year: n.getFullYear(), month: n.getMonth() }; });
   const [leaves, setLeaves] = useState<LeaveRequest[]>([]);
   const [loading, setLoading] = useState(true);
-  // Multi-day range selection
   const [rangeStart, setRangeStart] = useState<string | null>(null);
   const [rangeEnd, setRangeEnd] = useState<string | null>(null);
   const [form, setForm] = useState({ leaveType: 'annual', reason: '', halfDayStart: false, halfDayEnd: false });
   const [submitting, setSubmitting] = useState(false);
   const [processing, setProcessing] = useState<string | null>(null);
+
+  // Approval view state (matching cash advance pattern)
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
+  const [viewMode, setViewMode] = useState<ViewMode>('grid');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [millerStoreId, setMillerStoreId] = useState<string | null>(null);
+  const [millerStaffId, setMillerStaffId] = useState<string | null>(null);
+  const [millerMobileCol, setMillerMobileCol] = useState<'stores' | 'staff' | 'detail'>('stores');
 
   const staffId = currentUser.staffId || currentUser.id;
   const storeId = currentUser.storeId || (stores?.find(s => s.isActive)?.storeId || stores?.find(s => s.isActive)?.id);
@@ -83,64 +94,30 @@ export const LeaveApplication: React.FC<LeaveApplicationProps> = ({ currentUser,
 
   useEffect(() => { fetchLeaves(); }, [fetchLeaves]);
 
-  // Calendar date click — multi-day range
   const handleDateClick = (dateStr: string) => {
-    if (!rangeStart || (rangeStart && rangeEnd)) {
-      // Start new selection
-      setRangeStart(dateStr);
-      setRangeEnd(null);
-    } else {
-      // Set end date (ensure start <= end)
-      if (dateStr < rangeStart) {
-        setRangeEnd(rangeStart);
-        setRangeStart(dateStr);
-      } else {
-        setRangeEnd(dateStr);
-      }
-    }
+    if (!rangeStart || (rangeStart && rangeEnd)) { setRangeStart(dateStr); setRangeEnd(null); }
+    else { if (dateStr < rangeStart) { setRangeEnd(rangeStart); setRangeStart(dateStr); } else { setRangeEnd(dateStr); } }
   };
 
   const effectiveStart = rangeStart || null;
   const effectiveEnd = rangeEnd || rangeStart || null;
-  const selectedDays = effectiveStart && effectiveEnd
-    ? Math.ceil((new Date(effectiveEnd).getTime() - new Date(effectiveStart).getTime()) / (1000 * 60 * 60 * 24)) + 1
-    : effectiveStart ? 1 : 0;
+  const selectedDays = effectiveStart && effectiveEnd ? Math.ceil((new Date(effectiveEnd).getTime() - new Date(effectiveStart).getTime()) / (1000 * 60 * 60 * 24)) + 1 : effectiveStart ? 1 : 0;
   const totalDaysWithHalf = selectedDays - (form.halfDayStart ? 0.5 : 0) - (form.halfDayEnd && selectedDays > 1 ? 0.5 : 0);
 
   const handleSubmit = async () => {
     if (!effectiveStart || !staffId || submitting) return;
     setSubmitting(true);
     try {
-      const res = await fetch('/api/leaves', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          staffId, storeId, businessId: currentUser.businessId,
-          leaveType: form.leaveType,
-          startDate: effectiveStart,
-          endDate: effectiveEnd || effectiveStart,
-          halfDayStart: form.halfDayStart,
-          halfDayEnd: form.halfDayEnd && selectedDays > 1,
-          reason: form.reason,
-        }),
-      });
-      if (res.ok) {
-        setRangeStart(null); setRangeEnd(null);
-        setForm({ leaveType: 'annual', reason: '', halfDayStart: false, halfDayEnd: false });
-        fetchLeaves();
-      }
+      const res = await fetch('/api/leaves', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ staffId, storeId, businessId: currentUser.businessId, leaveType: form.leaveType, startDate: effectiveStart, endDate: effectiveEnd || effectiveStart, halfDayStart: form.halfDayStart, halfDayEnd: form.halfDayEnd && selectedDays > 1, reason: form.reason }) });
+      if (res.ok) { setRangeStart(null); setRangeEnd(null); setForm({ leaveType: 'annual', reason: '', halfDayStart: false, halfDayEnd: false }); fetchLeaves(); }
     } catch {} finally { setSubmitting(false); }
   };
 
   const handleProcess = async (leaveId: string, status: 'approved' | 'rejected') => {
     setProcessing(leaveId);
-    try {
-      await fetch(`/api/leaves/${leaveId}/status`, {
-        method: 'PUT', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status, reviewedBy: staffId }),
-      });
-      fetchLeaves();
-    } catch {} finally { setProcessing(null); }
+    try { await fetch(`/api/leaves/${leaveId}/status`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status, reviewedBy: staffId }) }); fetchLeaves(); }
+    catch {} finally { setProcessing(null); }
   };
 
   // Calendar data
@@ -150,17 +127,56 @@ export const LeaveApplication: React.FC<LeaveApplicationProps> = ({ currentUser,
   const today = fmt(new Date());
   const monthLabel = new Date(calMonth.year, calMonth.month).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
 
-  // Leave date map (for calendar indicators + team view)
   const leaveDateMap: Record<string, { status: string; leaveType: string; staffName: string; staffId: string }[]> = {};
   for (const l of leaves) {
-    const start = new Date(l.startDate);
-    const end = new Date(l.endDate);
+    const start = new Date(l.startDate); const end = new Date(l.endDate);
     for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
-      const key = fmt(d);
-      if (!leaveDateMap[key]) leaveDateMap[key] = [];
+      const key = fmt(d); if (!leaveDateMap[key]) leaveDateMap[key] = [];
       leaveDateMap[key].push({ status: l.status, leaveType: l.leaveType, staffName: l.staffName, staffId: l.staffId });
     }
   }
+
+  // Filtered leaves for approval view
+  const filteredLeaves = useMemo(() => {
+    let filtered = [...leaves];
+    if (statusFilter !== 'all') filtered = filtered.filter(l => l.status === statusFilter);
+    if (searchQuery.trim()) { const q = searchQuery.toLowerCase(); filtered = filtered.filter(l => (l.staffName || '').toLowerCase().includes(q) || (l.reason || '').toLowerCase().includes(q)); }
+    return filtered;
+  }, [leaves, statusFilter, searchQuery]);
+
+  // Group by store for grid/miller views
+  const leavesByStore = useMemo(() => {
+    const storeMap: Record<string, { storeId: string; storeName: string; requests: LeaveRequest[] }> = {};
+    const activeStores = (stores || []).filter(s => s.isActive);
+    for (const store of activeStores) {
+      const sid = store.storeId || store.id;
+      storeMap[sid] = { storeId: sid, storeName: store.name, requests: [] };
+    }
+    for (const l of filteredLeaves) {
+      const sid = l.storeId || 'unknown';
+      if (!storeMap[sid]) storeMap[sid] = { storeId: sid, storeName: 'Unknown Store', requests: [] };
+      storeMap[sid].requests.push(l);
+    }
+    return Object.values(storeMap).filter(g => g.requests.length > 0);
+  }, [filteredLeaves, stores]);
+
+  // Miller: staff in selected store
+  const millerStaff = useMemo(() => {
+    if (!millerStoreId) return [];
+    const group = leavesByStore.find(g => g.storeId === millerStoreId);
+    if (!group) return [];
+    const staffMap: Record<string, { staffId: string; name: string; requests: LeaveRequest[] }> = {};
+    for (const r of group.requests) {
+      if (!staffMap[r.staffId]) staffMap[r.staffId] = { staffId: r.staffId, name: r.staffName || 'Staff', requests: [] };
+      staffMap[r.staffId].requests.push(r);
+    }
+    return Object.values(staffMap);
+  }, [millerStoreId, leavesByStore]);
+
+  const millerDetail = useMemo(() => {
+    if (!millerStaffId) return [];
+    return millerStaff.find(s => s.staffId === millerStaffId)?.requests || [];
+  }, [millerStaffId, millerStaff]);
 
   // Stats
   const approvedLeaves = leaves.filter(l => l.status === 'approved');
@@ -169,35 +185,62 @@ export const LeaveApplication: React.FC<LeaveApplicationProps> = ({ currentUser,
   const byType: Record<string, number> = {};
   for (const l of approvedLeaves) byType[l.leaveType] = (byType[l.leaveType] || 0) + l.totalDays;
   const byStaff: Record<string, { name: string; days: number; count: number }> = {};
-  for (const l of approvedLeaves) {
-    if (!byStaff[l.staffId]) byStaff[l.staffId] = { name: l.staffName, days: 0, count: 0 };
-    byStaff[l.staffId].days += l.totalDays;
-    byStaff[l.staffId].count++;
-  }
+  for (const l of approvedLeaves) { if (!byStaff[l.staffId]) byStaff[l.staffId] = { name: l.staffName, days: 0, count: 0 }; byStaff[l.staffId].days += l.totalDays; byStaff[l.staffId].count++; }
 
-  // Unique staff on leave per day (for team view)
   const teamDays: Record<string, string[]> = {};
   for (const [date, entries] of Object.entries(leaveDateMap)) {
     const names = [...new Set(entries.filter(e => e.status === 'approved').map(e => e.staffName))];
     if (names.length > 0) teamDays[date] = names;
   }
 
+  // Render a single leave approval card
+  const renderLeaveCard = (l: LeaveRequest) => {
+    const sc = statusColors[l.status] || statusColors.pending;
+    const dateLabel = l.startDate === l.endDate ? fmtDisplay(l.startDate) : `${fmtDisplay(l.startDate)} — ${fmtDisplay(l.endDate)}`;
+    const lt = LEAVE_TYPES.find(t => t.value === l.leaveType);
+    return (
+      <div key={l.leaveId} className="bg-slate-800 border border-slate-700 rounded-2xl p-4 flex flex-col gap-3">
+        <div className="flex justify-between items-start">
+          <div>
+            <div className="flex items-center gap-2">
+              <h4 className="font-bold text-white">{l.staffName || 'Staff'}</h4>
+              <span className={`text-[10px] px-1.5 py-0.5 rounded flex items-center gap-1 ${lt?.color || 'bg-slate-600'} text-white uppercase font-bold`}>{l.leaveType}</span>
+            </div>
+            <p className="text-xs text-slate-500 mt-1">{dateLabel} • {l.totalDays} day{l.totalDays !== 1 ? 's' : ''}{l.halfDayStart ? ' (½ start)' : ''}{l.halfDayEnd ? ' (½ end)' : ''}</p>
+          </div>
+          <span className={`px-2 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider border ${sc.bg} ${sc.text} ${sc.border}`}>{l.status}</span>
+        </div>
+        {l.reason && (
+          <div className="bg-slate-900/50 p-3 rounded-xl">
+            <p className="text-sm text-slate-400">"{l.reason}"</p>
+          </div>
+        )}
+        {l.status === 'pending' && canApprove ? (
+          <div className="mt-auto pt-1 flex gap-2">
+            <button onClick={() => handleProcess(l.leaveId, 'rejected')} disabled={processing === l.leaveId}
+              className="flex-1 py-2 bg-slate-700 hover:bg-red-500/20 hover:text-red-400 text-slate-300 rounded-xl font-bold text-xs disabled:opacity-50">Reject</button>
+            <button onClick={() => handleProcess(l.leaveId, 'approved')} disabled={processing === l.leaveId}
+              className="flex-1 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl font-bold text-xs shadow-lg disabled:opacity-50">Approve</button>
+          </div>
+        ) : l.reviewedByName ? (
+          <div className="mt-auto pt-1 text-xs text-slate-500 text-right">Reviewed by {l.reviewedByName}</div>
+        ) : null}
+      </div>
+    );
+  };
+
   return (
     <div className="animate-in fade-in duration-500 space-y-4 pb-24">
       {/* Header */}
       <div className="flex items-center gap-3">
-        {onBack && (
-          <button onClick={onBack} className="p-2 rounded-xl bg-slate-800 border border-slate-700 hover:bg-slate-700 transition-colors">
-            <ArrowLeft className="w-5 h-5 text-slate-300" />
-          </button>
-        )}
+        {onBack && (<button onClick={onBack} className="p-2 rounded-xl bg-slate-800 border border-slate-700 hover:bg-slate-700 transition-colors"><ArrowLeft className="w-5 h-5 text-slate-300" /></button>)}
         <div className="flex-1">
           <h1 className="text-xl font-black text-white">Leave</h1>
           <p className="text-slate-400 text-xs">{canApprove ? 'Manage & approve leave requests' : 'Apply for leave'}</p>
         </div>
       </div>
 
-      {/* Tabs (manager/owner gets team + stats tabs) */}
+      {/* Tabs */}
       {canApprove && (
         <div className="flex gap-1 bg-slate-800/60 rounded-xl p-1 border border-slate-700/50">
           {([['apply', 'Calendar', Calendar], ['team', 'Team View', Users], ['stats', 'Analytics', BarChart3]] as [Tab, string, any][]).map(([key, label, Icon]) => (
@@ -211,11 +254,9 @@ export const LeaveApplication: React.FC<LeaveApplicationProps> = ({ currentUser,
 
       {/* Month nav */}
       <div className="flex items-center justify-between">
-        <button onClick={() => setCalMonth(p => { const d = new Date(p.year, p.month - 1); return { year: d.getFullYear(), month: d.getMonth() }; })}
-          className="p-1.5 rounded-lg bg-slate-800 border border-slate-700 hover:bg-slate-700"><ChevronLeft className="w-4 h-4 text-slate-300" /></button>
+        <button onClick={() => setCalMonth(p => { const d = new Date(p.year, p.month - 1); return { year: d.getFullYear(), month: d.getMonth() }; })} className="p-1.5 rounded-lg bg-slate-800 border border-slate-700 hover:bg-slate-700"><ChevronLeft className="w-4 h-4 text-slate-300" /></button>
         <span className="text-sm font-bold text-white">{monthLabel}</span>
-        <button onClick={() => setCalMonth(p => { const d = new Date(p.year, p.month + 1); return { year: d.getFullYear(), month: d.getMonth() }; })}
-          className="p-1.5 rounded-lg bg-slate-800 border border-slate-700 hover:bg-slate-700"><ChevronRight className="w-4 h-4 text-slate-300" /></button>
+        <button onClick={() => setCalMonth(p => { const d = new Date(p.year, p.month + 1); return { year: d.getFullYear(), month: d.getMonth() }; })} className="p-1.5 rounded-lg bg-slate-800 border border-slate-700 hover:bg-slate-700"><ChevronRight className="w-4 h-4 text-slate-300" /></button>
       </div>
 
       {loading ? (
@@ -225,32 +266,22 @@ export const LeaveApplication: React.FC<LeaveApplicationProps> = ({ currentUser,
           {/* Calendar */}
           <div className="bg-slate-800/60 border border-slate-700/50 rounded-2xl p-4">
             <div className="grid grid-cols-7 gap-1 mb-1">
-              {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(d => (
-                <div key={d} className="text-center text-[10px] font-bold text-slate-500 py-1">{d}</div>
-              ))}
+              {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(d => (<div key={d} className="text-center text-[10px] font-bold text-slate-500 py-1">{d}</div>))}
             </div>
             <div className="grid grid-cols-7 gap-1">
               {Array.from({ length: startOffset }).map((_, i) => <div key={`e${i}`} className="h-10" />)}
               {Array.from({ length: daysInMonth }).map((_, i) => {
                 const day = i + 1;
                 const dateStr = `${calMonth.year}-${String(calMonth.month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-                const isToday = dateStr === today;
-                const isPast = dateStr < today;
+                const isToday = dateStr === today; const isPast = dateStr < today;
                 const dayLeaves = leaveDateMap[dateStr] || [];
                 const hasApproved = dayLeaves.some(l => l.status === 'approved');
                 const hasPending = dayLeaves.some(l => l.status === 'pending');
-                // Range selection highlight
                 const inRange = effectiveStart && effectiveEnd && dateStr >= effectiveStart && dateStr <= effectiveEnd;
                 const isRangeEdge = dateStr === effectiveStart || dateStr === effectiveEnd;
-
                 return (
                   <button key={day} onClick={() => !isPast && handleDateClick(dateStr)} disabled={isPast}
-                    className={`h-10 rounded-lg text-xs font-semibold relative transition-all ${
-                      isRangeEdge ? 'bg-indigo-600 text-white ring-2 ring-indigo-400' :
-                      inRange ? 'bg-indigo-500/30 text-indigo-300' :
-                      isToday ? 'bg-indigo-500/20 text-indigo-400 border border-indigo-500/40' :
-                      isPast ? 'text-slate-600' : 'text-slate-300 hover:bg-slate-700'
-                    }`}>
+                    className={`h-10 rounded-lg text-xs font-semibold relative transition-all ${isRangeEdge ? 'bg-indigo-600 text-white ring-2 ring-indigo-400' : inRange ? 'bg-indigo-500/30 text-indigo-300' : isToday ? 'bg-indigo-500/20 text-indigo-400 border border-indigo-500/40' : isPast ? 'text-slate-600' : 'text-slate-300 hover:bg-slate-700'}`}>
                     {day}
                     <div className="absolute bottom-0.5 left-1/2 -translate-x-1/2 flex gap-0.5">
                       {hasApproved && <span className="w-1.5 h-1.5 rounded-full bg-red-400" />}
@@ -274,8 +305,6 @@ export const LeaveApplication: React.FC<LeaveApplicationProps> = ({ currentUser,
                 Apply Leave — {fmtDisplay(effectiveStart)}{effectiveEnd && effectiveEnd !== effectiveStart ? ` to ${fmtDisplay(effectiveEnd)}` : ''}
                 <span className="text-indigo-400 ml-2 text-xs font-normal">({totalDaysWithHalf} day{totalDaysWithHalf !== 1 ? 's' : ''})</span>
               </h3>
-
-              {/* Leave type */}
               <div>
                 <label className="text-xs text-slate-400 block mb-1">Leave Type</label>
                 <div className="flex flex-wrap gap-2">
@@ -287,153 +316,212 @@ export const LeaveApplication: React.FC<LeaveApplicationProps> = ({ currentUser,
                   ))}
                 </div>
               </div>
-
-              {/* Half-day options */}
               <div className="flex flex-wrap gap-3">
                 <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
-                  <input type="checkbox" checked={form.halfDayStart} onChange={e => setForm(f => ({ ...f, halfDayStart: e.target.checked }))}
-                    className="w-4 h-4 rounded border-slate-600 bg-slate-800 text-indigo-600 focus:ring-indigo-500" />
+                  <input type="checkbox" checked={form.halfDayStart} onChange={e => setForm(f => ({ ...f, halfDayStart: e.target.checked }))} className="w-4 h-4 rounded border-slate-600 bg-slate-800 text-indigo-600" />
                   Half-day {selectedDays > 1 ? '(first day)' : ''}
                 </label>
                 {selectedDays > 1 && (
                   <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
-                    <input type="checkbox" checked={form.halfDayEnd} onChange={e => setForm(f => ({ ...f, halfDayEnd: e.target.checked }))}
-                      className="w-4 h-4 rounded border-slate-600 bg-slate-800 text-indigo-600 focus:ring-indigo-500" />
+                    <input type="checkbox" checked={form.halfDayEnd} onChange={e => setForm(f => ({ ...f, halfDayEnd: e.target.checked }))} className="w-4 h-4 rounded border-slate-600 bg-slate-800 text-indigo-600" />
                     Half-day (last day)
                   </label>
                 )}
               </div>
-
-              {/* Reason */}
               <div>
                 <label className="text-xs text-slate-400 block mb-1">Reason</label>
                 <textarea value={form.reason} onChange={e => setForm(f => ({ ...f, reason: e.target.value }))}
                   className="w-full bg-slate-800 border border-slate-700 rounded-xl py-2 px-3 text-white text-sm focus:border-indigo-500 outline-none" placeholder="Optional reason..." rows={2} />
               </div>
-
-              <button onClick={handleSubmit} disabled={submitting}
-                className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-sm disabled:opacity-50">
+              <button onClick={handleSubmit} disabled={submitting} className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-sm disabled:opacity-50">
                 {submitting ? 'Submitting...' : `Submit Leave Request (${totalDaysWithHalf} day${totalDaysWithHalf !== 1 ? 's' : ''})`}
               </button>
             </div>
           )}
 
-          {/* Leave requests list */}
+          {/* ========== LEAVE REQUESTS — Approval View ========== */}
           {leaves.length > 0 && (
-            <div className="space-y-2">
+            <div className="space-y-3">
               <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500 px-1">Leave Requests — {monthLabel}</h2>
-              {leaves.map(l => {
-                const sc = statusColors[l.status] || statusColors.pending;
-                const dateLabel = l.startDate === l.endDate ? fmtDisplay(l.startDate) : `${fmtDisplay(l.startDate)} — ${fmtDisplay(l.endDate)}`;
-                return (
-                  <div key={l.leaveId} className={`bg-slate-800/60 border ${sc.border} rounded-xl p-3`}>
-                    <div className="flex items-center justify-between">
-                      <div>
-                        {canApprove && <p className="text-xs font-bold text-white">{l.staffName}</p>}
-                        <p className="text-xs text-slate-400">
-                          {dateLabel} • {l.totalDays} day{l.totalDays !== 1 ? 's' : ''}
-                          {l.halfDayStart && ' (½ start)'}{l.halfDayEnd && ' (½ end)'}
-                          {' • '}<span className="capitalize">{l.leaveType}</span>
-                        </p>
-                        {l.reason && <p className="text-[10px] text-slate-500 mt-0.5">{l.reason}</p>}
+
+              {/* Controls: Status pills + Search + View toggle */}
+              <div className="flex flex-col sm:flex-row gap-2 sm:items-center">
+                {/* Status filter pills */}
+                <div className="flex gap-1.5 flex-wrap sm:flex-nowrap">
+                  {(['all', 'pending', 'approved', 'rejected'] as StatusFilter[]).map(s => (
+                    <button key={s} onClick={() => setStatusFilter(s)}
+                      className={`px-3 py-2 rounded-2xl text-xs font-medium transition-all whitespace-nowrap ${statusFilter === s
+                        ? s === 'pending' ? 'bg-yellow-500/20 border border-yellow-500/50 text-yellow-400'
+                        : s === 'approved' ? 'bg-green-500/20 border border-green-500/50 text-green-400'
+                        : s === 'rejected' ? 'bg-red-500/20 border border-red-500/50 text-red-400'
+                        : 'bg-indigo-600 text-white border border-indigo-500'
+                        : 'bg-slate-800 border border-slate-700 text-slate-400 hover:border-slate-600'
+                      }`}>
+                      {s === 'all' ? 'All' : s.charAt(0).toUpperCase() + s.slice(1)}
+                      {s !== 'all' && <span className="ml-1 opacity-70">({leaves.filter(l => l.status === s).length})</span>}
+                    </button>
+                  ))}
+                </div>
+
+                {/* Search */}
+                <div className="relative flex-1 sm:max-w-[200px]">
+                  <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-500" />
+                  <input value={searchQuery} onChange={e => setSearchQuery(e.target.value)} placeholder="Search name..."
+                    className="w-full bg-slate-800 border border-slate-700 rounded-2xl pl-8 pr-3 py-2 text-xs text-white placeholder:text-slate-500 focus:border-indigo-500 outline-none" />
+                </div>
+
+                {/* View toggle */}
+                {canApprove && (
+                  <div className="flex bg-slate-800 border border-slate-700 rounded-2xl p-1 sm:ml-auto">
+                    <button onClick={() => setViewMode('grid')} className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium transition-all ${viewMode === 'grid' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-slate-300'}`}>
+                      <Grid2X2 className="w-3.5 h-3.5" />Grid
+                    </button>
+                    <button onClick={() => setViewMode('hierarchy')} className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium transition-all ${viewMode === 'hierarchy' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-slate-300'}`}>
+                      <Columns3 className="w-3.5 h-3.5" />Hierarchy
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {filteredLeaves.length === 0 ? (
+                <div className="text-center py-8 text-slate-500 text-sm">No {statusFilter !== 'all' ? statusFilter : ''} leave requests</div>
+              ) : viewMode === 'grid' ? (
+                /* ===== GRID VIEW — grouped by store ===== */
+                <div className="space-y-6">
+                  {leavesByStore.map(group => (
+                    <div key={group.storeId}>
+                      <div className="flex items-center gap-2 mb-3">
+                        <Building2 className="w-4 h-4 text-indigo-400" />
+                        <h3 className="text-white font-bold text-sm">{group.storeName}</h3>
+                        <span className="text-slate-500 text-xs">({group.requests.length})</span>
                       </div>
-                      <div className="flex items-center gap-2">
-                        <span className={`text-[10px] px-2 py-0.5 rounded-full ${sc.bg} ${sc.text} ${sc.border} border font-bold capitalize`}>{l.status}</span>
-                        {canApprove && l.status === 'pending' && (
-                          <div className="flex gap-1">
-                            <button onClick={() => handleProcess(l.leaveId, 'approved')} disabled={processing === l.leaveId}
-                              className="p-1 rounded-lg bg-emerald-500/20 text-emerald-400 hover:bg-emerald-500/30 disabled:opacity-50"><Check className="w-3.5 h-3.5" /></button>
-                            <button onClick={() => handleProcess(l.leaveId, 'rejected')} disabled={processing === l.leaveId}
-                              className="p-1 rounded-lg bg-red-500/20 text-red-400 hover:bg-red-500/30 disabled:opacity-50"><X className="w-3.5 h-3.5" /></button>
-                          </div>
-                        )}
+                      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                        {group.requests.map(renderLeaveCard)}
                       </div>
                     </div>
+                  ))}
+                </div>
+              ) : (
+                /* ===== HIERARCHY (MILLER) VIEW ===== */
+                <>
+                  {/* Desktop: 3-column */}
+                  <div className="hidden md:grid grid-cols-[240px_280px_1fr] gap-0 bg-slate-800 border border-slate-700 rounded-2xl overflow-hidden" style={{ minHeight: '400px' }}>
+                    {/* Col 1: Stores */}
+                    <div className="border-r border-slate-700 overflow-y-auto">
+                      <div className="px-3 py-2 border-b border-slate-700 bg-slate-800/80 sticky top-0"><span className="text-xs font-bold text-slate-400 uppercase tracking-wider">Stores</span></div>
+                      {leavesByStore.map(g => (
+                        <button key={g.storeId} onClick={() => { setMillerStoreId(g.storeId); setMillerStaffId(null); }}
+                          className={`w-full flex items-center gap-3 px-3 py-3 text-left transition-colors border-b border-slate-700/50 ${millerStoreId === g.storeId ? 'bg-indigo-600/20 text-white' : 'text-slate-300 hover:bg-slate-700/50'}`}>
+                          <Building2 className="w-4 h-4 text-slate-400 flex-shrink-0" />
+                          <div className="flex-1 min-w-0">
+                            <p className="text-sm font-medium truncate">{g.storeName}</p>
+                            <p className="text-xs text-slate-500">{g.requests.length} request{g.requests.length !== 1 ? 's' : ''}</p>
+                          </div>
+                          <ChevronRight className="w-4 h-4 text-slate-500 flex-shrink-0" />
+                        </button>
+                      ))}
+                    </div>
+                    {/* Col 2: Staff */}
+                    <div className="border-r border-slate-700 overflow-y-auto">
+                      <div className="px-3 py-2 border-b border-slate-700 bg-slate-800/80 sticky top-0"><span className="text-xs font-bold text-slate-400 uppercase tracking-wider">Staff</span></div>
+                      {millerStoreId ? millerStaff.map(s => (
+                        <button key={s.staffId} onClick={() => setMillerStaffId(s.staffId)}
+                          className={`w-full flex items-center gap-3 px-3 py-3 text-left transition-colors border-b border-slate-700/50 ${millerStaffId === s.staffId ? 'bg-indigo-600/20 text-white' : 'text-slate-300 hover:bg-slate-700/50'}`}>
+                          <div className="w-7 h-7 rounded-full bg-slate-700 flex items-center justify-center text-[10px] font-bold text-slate-300 flex-shrink-0">
+                            {s.name?.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase()}
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <p className="text-sm font-medium truncate">{s.name}</p>
+                            <p className="text-xs text-slate-500">{s.requests.length} leave{s.requests.length !== 1 ? 's' : ''} • {s.requests.reduce((sum, r) => sum + r.totalDays, 0)} days</p>
+                          </div>
+                          <ChevronRight className="w-4 h-4 text-slate-500 flex-shrink-0" />
+                        </button>
+                      )) : <div className="p-4 text-xs text-slate-500">Select a store</div>}
+                    </div>
+                    {/* Col 3: Detail */}
+                    <div className="overflow-y-auto p-3 space-y-3">
+                      {millerStaffId && millerDetail.length > 0 ? millerDetail.map(renderLeaveCard) : <div className="flex items-center justify-center h-full text-xs text-slate-500">Select a staff member</div>}
+                    </div>
                   </div>
-                );
-              })}
+
+                  {/* Mobile: single column navigation */}
+                  <div className="md:hidden">
+                    {millerMobileCol === 'stores' && (
+                      <div className="bg-slate-800 border border-slate-700 rounded-2xl overflow-hidden">
+                        <div className="px-3 py-2 border-b border-slate-700"><span className="text-xs font-bold text-slate-400 uppercase">Stores</span></div>
+                        {leavesByStore.map(g => (
+                          <button key={g.storeId} onClick={() => { setMillerStoreId(g.storeId); setMillerStaffId(null); setMillerMobileCol('staff'); }}
+                            className="w-full flex items-center gap-3 px-3 py-3 text-left border-b border-slate-700/50 text-slate-300 hover:bg-slate-700/50">
+                            <Building2 className="w-4 h-4 text-slate-400" /><div className="flex-1"><p className="text-sm font-medium">{g.storeName}</p><p className="text-xs text-slate-500">{g.requests.length} requests</p></div><ChevronRight className="w-4 h-4 text-slate-500" />
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                    {millerMobileCol === 'staff' && (
+                      <div className="bg-slate-800 border border-slate-700 rounded-2xl overflow-hidden">
+                        <button onClick={() => setMillerMobileCol('stores')} className="w-full flex items-center gap-2 px-3 py-2 border-b border-slate-700 text-xs text-indigo-400"><ChevronLeft className="w-3 h-3" />Back to Stores</button>
+                        {millerStaff.map(s => (
+                          <button key={s.staffId} onClick={() => { setMillerStaffId(s.staffId); setMillerMobileCol('detail'); }}
+                            className="w-full flex items-center gap-3 px-3 py-3 text-left border-b border-slate-700/50 text-slate-300 hover:bg-slate-700/50">
+                            <div className="w-7 h-7 rounded-full bg-slate-700 flex items-center justify-center text-[10px] font-bold">{s.name?.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase()}</div>
+                            <div className="flex-1"><p className="text-sm font-medium">{s.name}</p><p className="text-xs text-slate-500">{s.requests.length} leaves</p></div><ChevronRight className="w-4 h-4 text-slate-500" />
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                    {millerMobileCol === 'detail' && (
+                      <div className="space-y-3">
+                        <button onClick={() => setMillerMobileCol('staff')} className="flex items-center gap-2 text-xs text-indigo-400"><ChevronLeft className="w-3 h-3" />Back to Staff</button>
+                        {millerDetail.map(renderLeaveCard)}
+                      </div>
+                    )}
+                  </div>
+                </>
+              )}
             </div>
           )}
         </>
       ) : tab === 'team' ? (
-        /* ========== TEAM VIEW — Who's off when ========== */
         <div className="space-y-2">
           <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500 px-1">Team Leave Calendar — {monthLabel}</h2>
-          {Object.keys(teamDays).length === 0 ? (
-            <div className="text-center py-8 text-slate-500 text-sm">No approved leaves this month</div>
-          ) : (
+          {Object.keys(teamDays).length === 0 ? (<div className="text-center py-8 text-slate-500 text-sm">No approved leaves this month</div>) : (
             Array.from({ length: daysInMonth }).map((_, i) => {
               const day = i + 1;
               const dateStr = `${calMonth.year}-${String(calMonth.month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-              const staffOff = teamDays[dateStr];
-              if (!staffOff) return null;
+              const staffOff = teamDays[dateStr]; if (!staffOff) return null;
               const dayName = new Date(dateStr).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
-              return (
-                <div key={dateStr} className="bg-slate-800/60 border border-red-500/20 rounded-xl px-4 py-2.5 flex items-center justify-between">
-                  <div>
-                    <p className="text-xs font-bold text-white">{dayName}</p>
-                    <p className="text-[10px] text-red-400">{staffOff.join(', ')}</p>
-                  </div>
-                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-red-500/20 text-red-400 border border-red-500/30 font-bold">{staffOff.length} off</span>
-                </div>
-              );
+              return (<div key={dateStr} className="bg-slate-800/60 border border-red-500/20 rounded-xl px-4 py-2.5 flex items-center justify-between">
+                <div><p className="text-xs font-bold text-white">{dayName}</p><p className="text-[10px] text-red-400">{staffOff.join(', ')}</p></div>
+                <span className="text-[10px] px-2 py-0.5 rounded-full bg-red-500/20 text-red-400 border border-red-500/30 font-bold">{staffOff.length} off</span>
+              </div>);
             })
           )}
         </div>
       ) : (
-        /* ========== ANALYTICS TAB ========== */
         <div className="space-y-4">
-          {/* Summary cards */}
           <div className="grid grid-cols-3 gap-2">
-            <div className="bg-slate-800/60 border border-slate-700/50 rounded-xl p-3 text-center">
-              <p className="text-[10px] font-bold text-slate-500 uppercase">Approved</p>
-              <p className="text-lg font-black text-emerald-400">{approvedLeaves.length}</p>
-              <p className="text-[10px] text-slate-500">{totalApprovedDays} days</p>
-            </div>
-            <div className="bg-slate-800/60 border border-slate-700/50 rounded-xl p-3 text-center">
-              <p className="text-[10px] font-bold text-slate-500 uppercase">Pending</p>
-              <p className="text-lg font-black text-amber-400">{pendingLeaves.length}</p>
-            </div>
-            <div className="bg-slate-800/60 border border-slate-700/50 rounded-xl p-3 text-center">
-              <p className="text-[10px] font-bold text-slate-500 uppercase">Total Requests</p>
-              <p className="text-lg font-black text-white">{leaves.length}</p>
-            </div>
+            <div className="bg-slate-800/60 border border-slate-700/50 rounded-xl p-3 text-center"><p className="text-[10px] font-bold text-slate-500 uppercase">Approved</p><p className="text-lg font-black text-emerald-400">{approvedLeaves.length}</p><p className="text-[10px] text-slate-500">{totalApprovedDays} days</p></div>
+            <div className="bg-slate-800/60 border border-slate-700/50 rounded-xl p-3 text-center"><p className="text-[10px] font-bold text-slate-500 uppercase">Pending</p><p className="text-lg font-black text-amber-400">{pendingLeaves.length}</p></div>
+            <div className="bg-slate-800/60 border border-slate-700/50 rounded-xl p-3 text-center"><p className="text-[10px] font-bold text-slate-500 uppercase">Total</p><p className="text-lg font-black text-white">{leaves.length}</p></div>
           </div>
-
-          {/* By leave type */}
           {Object.keys(byType).length > 0 && (
             <div className="bg-slate-800/60 border border-slate-700/50 rounded-xl p-4">
               <h3 className="text-xs font-bold text-white mb-3">By Leave Type</h3>
               <div className="space-y-2">
                 {Object.entries(byType).sort((a, b) => b[1] - a[1]).map(([type, days]) => {
-                  const lt = LEAVE_TYPES.find(t => t.value === type);
-                  const pct = totalApprovedDays > 0 ? (days / totalApprovedDays) * 100 : 0;
-                  return (
-                    <div key={type}>
-                      <div className="flex justify-between text-xs mb-0.5">
-                        <span className="text-slate-300 capitalize flex items-center gap-1.5"><span className={`w-2 h-2 rounded-full ${lt?.color || 'bg-slate-500'}`} />{type}</span>
-                        <span className="text-white font-bold">{days} day{days !== 1 ? 's' : ''}</span>
-                      </div>
-                      <div className="h-1.5 bg-slate-700 rounded-full overflow-hidden">
-                        <div className={`h-full rounded-full ${lt?.color || 'bg-slate-500'}`} style={{ width: `${pct}%` }} />
-                      </div>
-                    </div>
-                  );
+                  const lt = LEAVE_TYPES.find(t => t.value === type); const pct = totalApprovedDays > 0 ? (days / totalApprovedDays) * 100 : 0;
+                  return (<div key={type}><div className="flex justify-between text-xs mb-0.5"><span className="text-slate-300 capitalize flex items-center gap-1.5"><span className={`w-2 h-2 rounded-full ${lt?.color || 'bg-slate-500'}`} />{type}</span><span className="text-white font-bold">{days} day{days !== 1 ? 's' : ''}</span></div>
+                    <div className="h-1.5 bg-slate-700 rounded-full overflow-hidden"><div className={`h-full rounded-full ${lt?.color || 'bg-slate-500'}`} style={{ width: `${pct}%` }} /></div></div>);
                 })}
               </div>
             </div>
           )}
-
-          {/* By staff */}
           {Object.keys(byStaff).length > 0 && (
             <div className="bg-slate-800/60 border border-slate-700/50 rounded-xl p-4">
               <h3 className="text-xs font-bold text-white mb-3">By Staff Member</h3>
               <div className="space-y-2">
                 {Object.values(byStaff).sort((a, b) => b.days - a.days).map(s => (
-                  <div key={s.name} className="flex items-center justify-between">
-                    <span className="text-xs text-slate-300">{s.name}</span>
-                    <span className="text-xs text-white font-bold">{s.days} day{s.days !== 1 ? 's' : ''} <span className="text-slate-500 font-normal">({s.count} request{s.count !== 1 ? 's' : ''})</span></span>
-                  </div>
+                  <div key={s.name} className="flex items-center justify-between"><span className="text-xs text-slate-300">{s.name}</span><span className="text-xs text-white font-bold">{s.days} day{s.days !== 1 ? 's' : ''} <span className="text-slate-500 font-normal">({s.count})</span></span></div>
                 ))}
               </div>
             </div>
