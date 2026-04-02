@@ -27,10 +27,9 @@ interface LeaveRequest {
 }
 
 const LEAVE_TYPES = [
-  { value: 'annual', label: 'Annual', color: 'bg-blue-500' },
-  { value: 'sick', label: 'Sick', color: 'bg-orange-500' },
-  { value: 'personal', label: 'Personal', color: 'bg-violet-500' },
-  { value: 'unpaid', label: 'Unpaid', color: 'bg-slate-500' },
+  { value: 'sick', label: 'Sick', color: 'bg-orange-500', singleDay: true },
+  { value: 'personal', label: 'Personal', color: 'bg-violet-500', singleDay: false },
+  { value: 'annual', label: 'Annual', color: 'bg-blue-500', singleDay: false },
 ];
 
 const statusColors: Record<string, { bg: string; text: string; border: string }> = {
@@ -60,7 +59,7 @@ export const LeaveApplication: React.FC<LeaveApplicationProps> = ({ currentUser,
   const [loading, setLoading] = useState(true);
   const [rangeStart, setRangeStart] = useState<string | null>(null);
   const [rangeEnd, setRangeEnd] = useState<string | null>(null);
-  const [form, setForm] = useState({ leaveType: 'annual', reason: '', halfDayStart: false, halfDayEnd: false });
+  const [form, setForm] = useState({ leaveType: 'sick', reason: '', halfDayStart: false, halfDayEnd: false });
   const [submitting, setSubmitting] = useState(false);
   const [processing, setProcessing] = useState<string | null>(null);
 
@@ -110,11 +109,16 @@ export const LeaveApplication: React.FC<LeaveApplicationProps> = ({ currentUser,
 
   const handleSubmit = async () => {
     if (!effectiveStart || !staffId || submitting) return;
+    const currentType = LEAVE_TYPES.find(t => t.value === form.leaveType);
+    const isSingleDay = currentType?.singleDay ?? false;
+    const submitStart = effectiveStart;
+    const submitEnd = isSingleDay ? effectiveStart : (effectiveEnd || effectiveStart);
+    const submitDays = isSingleDay ? 1 : Math.ceil((new Date(submitEnd).getTime() - new Date(submitStart).getTime()) / (1000 * 60 * 60 * 24)) + 1;
     setSubmitting(true);
     try {
       const res = await fetch('/api/leaves', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ staffId, storeId, businessId: currentUser.businessId, leaveType: form.leaveType, startDate: effectiveStart, endDate: effectiveEnd || effectiveStart, halfDayStart: form.halfDayStart, halfDayEnd: form.halfDayEnd && selectedDays > 1, reason: form.reason }) });
-      if (res.ok) { setRangeStart(null); setRangeEnd(null); setForm({ leaveType: 'annual', reason: '', halfDayStart: false, halfDayEnd: false }); fetchLeaves(); }
+        body: JSON.stringify({ staffId, storeId, businessId: currentUser.businessId, leaveType: form.leaveType, startDate: submitStart, endDate: submitEnd, halfDayStart: form.halfDayStart, halfDayEnd: !isSingleDay && form.halfDayEnd && submitDays > 1, reason: form.reason }) });
+      if (res.ok) { setRangeStart(null); setRangeEnd(null); setForm({ leaveType: 'sick', reason: '', halfDayStart: false, halfDayEnd: false }); fetchLeaves(); }
     } catch {} finally { setSubmitting(false); }
   };
 
@@ -337,45 +341,95 @@ export const LeaveApplication: React.FC<LeaveApplicationProps> = ({ currentUser,
           </div>
 
           {/* Apply form — not for owners */}
-          {effectiveStart && !isOwner && (
+          {effectiveStart && !isOwner && (() => {
+            const currentType = LEAVE_TYPES.find(t => t.value === form.leaveType);
+            const isSingleDayType = currentType?.singleDay ?? false;
+            // For single-day types (sick), force end = start
+            const formStart = effectiveStart;
+            const formEnd = isSingleDayType ? effectiveStart : (effectiveEnd || effectiveStart);
+            const formDays = isSingleDayType ? 1 : Math.ceil((new Date(formEnd).getTime() - new Date(formStart).getTime()) / (1000 * 60 * 60 * 24)) + 1;
+            const formDaysWithHalf = formDays - (form.halfDayStart ? 0.5 : 0) - (form.halfDayEnd && formDays > 1 ? 0.5 : 0);
+
+            return (
             <div className="bg-indigo-500/10 border border-indigo-500/30 rounded-2xl p-4 space-y-3">
               <h3 className="text-sm font-bold text-white">
-                Apply Leave — {fmtDisplay(effectiveStart)}{effectiveEnd && effectiveEnd !== effectiveStart ? ` to ${fmtDisplay(effectiveEnd)}` : ''}
-                <span className="text-indigo-400 ml-2 text-xs font-normal">({totalDaysWithHalf} day{totalDaysWithHalf !== 1 ? 's' : ''})</span>
+                Apply Leave — {fmtDisplay(formStart)}{formEnd !== formStart ? ` to ${fmtDisplay(formEnd)}` : ''}
+                <span className="text-indigo-400 ml-2 text-xs font-normal">({formDaysWithHalf} day{formDaysWithHalf !== 1 ? 's' : ''})</span>
               </h3>
+
+              {/* Leave type selector */}
               <div>
                 <label className="text-xs text-slate-400 block mb-1">Leave Type</label>
                 <div className="flex flex-wrap gap-2">
                   {LEAVE_TYPES.map(lt => (
-                    <button key={lt.value} onClick={() => setForm(f => ({ ...f, leaveType: lt.value }))}
+                    <button key={lt.value} onClick={() => {
+                      setForm(f => ({ ...f, leaveType: lt.value, halfDayEnd: false }));
+                      // Reset range for single-day types
+                      if (lt.singleDay) setRangeEnd(null);
+                    }}
                       className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors flex items-center gap-1.5 ${form.leaveType === lt.value ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-300 border border-slate-700'}`}>
                       <span className={`w-2 h-2 rounded-full ${lt.color}`} />{lt.label}
+                      {lt.singleDay && <span className="text-[9px] opacity-70">(1 day)</span>}
                     </button>
                   ))}
                 </div>
               </div>
+
+              {/* From / To date pickers for Personal & Annual */}
+              {!isSingleDayType && (
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-xs text-slate-400 block mb-1">From</label>
+                    <input type="date" value={formStart}
+                      min={today}
+                      onChange={e => { setRangeStart(e.target.value); if (!rangeEnd || e.target.value > (rangeEnd || '')) setRangeEnd(e.target.value); }}
+                      className="w-full bg-slate-800 border border-slate-700 rounded-xl py-2 px-3 text-white text-sm focus:border-indigo-500 outline-none" />
+                  </div>
+                  <div>
+                    <label className="text-xs text-slate-400 block mb-1">To</label>
+                    <input type="date" value={formEnd}
+                      min={formStart}
+                      onChange={e => setRangeEnd(e.target.value)}
+                      className="w-full bg-slate-800 border border-slate-700 rounded-xl py-2 px-3 text-white text-sm focus:border-indigo-500 outline-none" />
+                  </div>
+                </div>
+              )}
+
+              {/* Sick: show selected date (read-only) */}
+              {isSingleDayType && (
+                <div className="text-xs text-slate-400">
+                  Date: <span className="text-white font-semibold">{fmtDisplay(formStart)}</span>
+                  <span className="text-slate-500 ml-2">(tap another date on calendar to change)</span>
+                </div>
+              )}
+
+              {/* Half-day options */}
               <div className="flex flex-wrap gap-3">
                 <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
                   <input type="checkbox" checked={form.halfDayStart} onChange={e => setForm(f => ({ ...f, halfDayStart: e.target.checked }))} className="w-4 h-4 rounded border-slate-600 bg-slate-800 text-indigo-600" />
-                  Half-day {selectedDays > 1 ? '(first day)' : ''}
+                  Half-day {formDays > 1 && !isSingleDayType ? '(first day)' : ''}
                 </label>
-                {selectedDays > 1 && (
+                {formDays > 1 && !isSingleDayType && (
                   <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
                     <input type="checkbox" checked={form.halfDayEnd} onChange={e => setForm(f => ({ ...f, halfDayEnd: e.target.checked }))} className="w-4 h-4 rounded border-slate-600 bg-slate-800 text-indigo-600" />
                     Half-day (last day)
                   </label>
                 )}
               </div>
+
+              {/* Reason */}
               <div>
                 <label className="text-xs text-slate-400 block mb-1">Reason</label>
                 <textarea value={form.reason} onChange={e => setForm(f => ({ ...f, reason: e.target.value }))}
                   className="w-full bg-slate-800 border border-slate-700 rounded-xl py-2 px-3 text-white text-sm focus:border-indigo-500 outline-none" placeholder="Optional reason..." rows={2} />
               </div>
+
               <button onClick={handleSubmit} disabled={submitting} className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-sm disabled:opacity-50">
-                {submitting ? 'Submitting...' : `Submit Leave Request (${totalDaysWithHalf} day${totalDaysWithHalf !== 1 ? 's' : ''})`}
+                {submitting ? 'Submitting...' : `Submit Leave Request (${formDaysWithHalf} day${formDaysWithHalf !== 1 ? 's' : ''})`}
               </button>
             </div>
-          )}
+            );
+          })()}
 
           {/* ========== LEAVE REQUESTS — Approval View ========== */}
           {leaves.length > 0 && (
