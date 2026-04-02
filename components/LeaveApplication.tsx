@@ -64,6 +64,7 @@ export const LeaveApplication: React.FC<LeaveApplicationProps> = ({ currentUser,
 
   // Approval view state (matching cash advance pattern)
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
+  const [dateFilter, setDateFilter] = useState<'all' | 'today' | 'thisWeek'>('all');
   const [viewMode, setViewMode] = useState<ViewMode>('grid');
   const [searchQuery, setSearchQuery] = useState('');
   const [millerStoreId, setMillerStoreId] = useState<string | null>(null);
@@ -141,9 +142,25 @@ export const LeaveApplication: React.FC<LeaveApplicationProps> = ({ currentUser,
   const filteredLeaves = useMemo(() => {
     let filtered = [...leaves];
     if (statusFilter !== 'all') filtered = filtered.filter(l => l.status === statusFilter);
+    if (dateFilter !== 'all') {
+      const now = new Date();
+      const todayStr = fmt(now);
+      if (dateFilter === 'today') {
+        // Leave overlaps today
+        filtered = filtered.filter(l => l.startDate.slice(0, 10) <= todayStr && l.endDate.slice(0, 10) >= todayStr);
+      } else if (dateFilter === 'thisWeek') {
+        const day = now.getDay();
+        const mon = new Date(now); mon.setDate(mon.getDate() - ((day + 6) % 7));
+        const sun = new Date(mon); sun.setDate(sun.getDate() + 6);
+        const weekStart = fmt(mon);
+        const weekEnd = fmt(sun);
+        // Leave overlaps this week
+        filtered = filtered.filter(l => l.startDate.slice(0, 10) <= weekEnd && l.endDate.slice(0, 10) >= weekStart);
+      }
+    }
     if (searchQuery.trim()) { const q = searchQuery.toLowerCase(); filtered = filtered.filter(l => (l.staffName || '').toLowerCase().includes(q) || (l.reason || '').toLowerCase().includes(q)); }
     return filtered;
-  }, [leaves, statusFilter, searchQuery]);
+  }, [leaves, statusFilter, dateFilter, searchQuery]);
 
   // Group by store for grid/miller views
   const leavesByStore = useMemo(() => {
@@ -360,6 +377,16 @@ export const LeaveApplication: React.FC<LeaveApplicationProps> = ({ currentUser,
                       }`}>
                       {s === 'all' ? 'All' : s.charAt(0).toUpperCase() + s.slice(1)}
                       {s !== 'all' && <span className="ml-1 opacity-70">({leaves.filter(l => l.status === s).length})</span>}
+                    </button>
+                  ))}
+                </div>
+
+                {/* Date filter */}
+                <div className="flex gap-1.5">
+                  {(['all', 'today', 'thisWeek'] as const).map(d => (
+                    <button key={d} onClick={() => setDateFilter(d)}
+                      className={`px-2.5 py-2 rounded-2xl text-xs font-medium transition-all whitespace-nowrap ${dateFilter === d ? 'bg-cyan-600/20 border border-cyan-500/50 text-cyan-400' : 'bg-slate-800 border border-slate-700 text-slate-400 hover:border-slate-600'}`}>
+                      {d === 'all' ? 'All Dates' : d === 'today' ? 'Today' : 'This Week'}
                     </button>
                   ))}
                 </div>
