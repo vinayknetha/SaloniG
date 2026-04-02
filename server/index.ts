@@ -19613,23 +19613,23 @@ app.post('/api/leaves', writeLimiter, async (req, res) => {
 
     res.status(201).json({ success: true, data: result.rows[0] });
 
-    // Notify managers/owners about the new leave request
+    // Notify only the business owner(s) about the new leave request
     try {
       const staffName = (await pool.query(`SELECT COALESCE(u.display_name, s.full_name, 'Staff') as name FROM staff s LEFT JOIN users u ON s.user_id = u.user_id WHERE s.staff_id = $1`, [staffId])).rows[0]?.name || 'Staff';
       const startD = new Date(startDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
       const endD = new Date(endDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
       const dateLabel = startDate === endDate ? startD : `${startD} — ${endD}`;
-      const approvers = await pool.query(`
-        SELECT DISTINCT u.user_id FROM staff s JOIN users u ON s.user_id = u.user_id
-        JOIN staff_store_assignments ssa ON s.staff_id = ssa.staff_id AND ssa.status = 'active'
-        JOIN stores st ON ssa.store_id = st.store_id
-        WHERE st.business_id = $1 AND s.staff_id != $2
-          AND (u.user_type = 'owner' OR s.designation ILIKE '%manager%' OR s.designation ILIKE '%incharge%')
+      // Only notify owners (they approve leaves) — not managers from other stores
+      const owners = await pool.query(`
+        SELECT DISTINCT u.user_id FROM users u
+        WHERE u.business_id = $1 AND u.user_type = 'owner' AND u.user_id != (
+          SELECT s2.user_id FROM staff s2 WHERE s2.staff_id = $2
+        )
       `, [businessId, staffId]);
-      for (const approver of approvers.rows) {
+      for (const owner of owners.rows) {
         await createInAppNotification({
           businessId: businessId as string,
-          recipientUserId: approver.user_id,
+          recipientUserId: owner.user_id,
           title: 'Leave Request',
           body: `${staffName} requested ${leaveType} leave for ${dateLabel}`,
           type: 'leave_request',
