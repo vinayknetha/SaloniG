@@ -95,6 +95,7 @@ export const LeaveApplication: React.FC<LeaveApplicationProps> = ({ currentUser,
   useEffect(() => { fetchLeaves(); }, [fetchLeaves]);
 
   const handleDateClick = (dateStr: string) => {
+    if (isOwner) return; // Owners don't apply for leave
     if (!rangeStart || (rangeStart && rangeEnd)) { setRangeStart(dateStr); setRangeEnd(null); }
     else { if (dateStr < rangeStart) { setRangeEnd(rangeStart); setRangeStart(dateStr); } else { setRangeEnd(dateStr); } }
   };
@@ -298,8 +299,8 @@ export const LeaveApplication: React.FC<LeaveApplicationProps> = ({ currentUser,
             </div>
           </div>
 
-          {/* Apply form */}
-          {effectiveStart && (
+          {/* Apply form — not for owners */}
+          {effectiveStart && !isOwner && (
             <div className="bg-indigo-500/10 border border-indigo-500/30 rounded-2xl p-4 space-y-3">
               <h3 className="text-sm font-bold text-white">
                 Apply Leave — {fmtDisplay(effectiveStart)}{effectiveEnd && effectiveEnd !== effectiveStart ? ` to ${fmtDisplay(effectiveEnd)}` : ''}
