@@ -81,7 +81,7 @@ export const LeaveApplication: React.FC<LeaveApplicationProps> = ({ currentUser,
     setLoading(true);
     try {
       const params = new URLSearchParams({ businessId: currentUser.businessId });
-      if (!canViewAll && staffId) params.set('staffId', staffId);
+      // Employees see all leaves at their store (for Team View); owners see all
       if (storeId && !isOwner) params.set('storeId', storeId);
       const monthStart = `${calMonth.year}-${String(calMonth.month + 1).padStart(2, '0')}-01`;
       const monthEnd = `${calMonth.year}-${String(calMonth.month + 1).padStart(2, '0')}-${String(new Date(calMonth.year, calMonth.month + 1, 0).getDate()).padStart(2, '0')}`;
@@ -280,16 +280,15 @@ export const LeaveApplication: React.FC<LeaveApplicationProps> = ({ currentUser,
         </div>
       </div>
 
-      {/* Tabs */}
-      {canViewAll && (
-        <div className="flex gap-1 bg-slate-800/60 rounded-xl p-1 border border-slate-700/50">
-          {([['apply', 'Calendar', Calendar], ['team', 'Team View', Users], ['stats', 'Analytics', BarChart3]] as [Tab, string, any][]).map(([key, label, Icon]) => (
-            <button key={key} onClick={() => setTab(key)}
-              className={`flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-semibold transition-colors ${tab === key ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}`}>
-              <Icon className="w-3.5 h-3.5" />{label}
-            </button>
-          ))}
-        </div>
+      {/* Tabs — everyone sees Calendar + Team View; Analytics for owners/managers only */}
+      <div className="flex gap-1 bg-slate-800/60 rounded-xl p-1 border border-slate-700/50">
+        {([['apply', 'Calendar', Calendar], ['team', 'Team View', Users], ...(canViewAll ? [['stats', 'Analytics', BarChart3]] : [])] as [Tab, string, any][]).map(([key, label, Icon]) => (
+          <button key={key} onClick={() => setTab(key)}
+            className={`flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-semibold transition-colors ${tab === key ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}`}>
+            <Icon className="w-3.5 h-3.5" />{label}
+          </button>
+        ))}
+      </div>
       )}
 
       {/* Month nav */}
