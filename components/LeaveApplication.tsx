@@ -50,7 +50,8 @@ type ViewMode = 'grid' | 'hierarchy';
 export const LeaveApplication: React.FC<LeaveApplicationProps> = ({ currentUser, stores, onBack }) => {
   const isOwner = currentUser.userType === 'owner' || currentUser.role === 'Owner' || (currentUser.roles || []).includes('Owner');
   const isManager = (currentUser.roles || []).some(r => ['manager', 'shop_incharge', 'Manager'].includes(r));
-  const canApprove = isOwner || isManager;
+  // Currently only owners can approve leaves (templatize later for manager approval)
+  const canApprove = isOwner;
 
   const [tab, setTab] = useState<Tab>('apply');
   const [calMonth, setCalMonth] = useState(() => { const n = new Date(); return { year: n.getFullYear(), month: n.getMonth() }; });
