@@ -362,13 +362,19 @@ export const LeaveApplication: React.FC<LeaveApplicationProps> = ({ currentUser,
             <div className="space-y-3">
               <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500 px-1">Leave Requests — {monthLabel}</h2>
 
-              {/* Controls: Status pills + Search + View toggle */}
+              {/* Controls: Filters + Search + View toggle */}
               <div className="flex flex-col sm:flex-row gap-2 sm:items-center">
-                {/* Status filter pills */}
+                {/* Combined filter pills: Today, This Week, All, then status filters */}
                 <div className="flex gap-1.5 flex-wrap sm:flex-nowrap">
+                  {/* Date filters */}
+                  <button onClick={() => { setDateFilter('today'); setStatusFilter('all'); }}
+                    className={`px-3 py-2 rounded-2xl text-xs font-medium transition-all whitespace-nowrap ${dateFilter === 'today' ? 'bg-cyan-600/20 border border-cyan-500/50 text-cyan-400' : 'bg-slate-800 border border-slate-700 text-slate-400 hover:border-slate-600'}`}>Today</button>
+                  <button onClick={() => { setDateFilter('thisWeek'); setStatusFilter('all'); }}
+                    className={`px-3 py-2 rounded-2xl text-xs font-medium transition-all whitespace-nowrap ${dateFilter === 'thisWeek' ? 'bg-cyan-600/20 border border-cyan-500/50 text-cyan-400' : 'bg-slate-800 border border-slate-700 text-slate-400 hover:border-slate-600'}`}>This Week</button>
+                  {/* Status filters (selecting any resets date to All) */}
                   {(['all', 'pending', 'approved', 'rejected'] as StatusFilter[]).map(s => (
-                    <button key={s} onClick={() => setStatusFilter(s)}
-                      className={`px-3 py-2 rounded-2xl text-xs font-medium transition-all whitespace-nowrap ${statusFilter === s
+                    <button key={s} onClick={() => { setStatusFilter(s); setDateFilter('all'); }}
+                      className={`px-3 py-2 rounded-2xl text-xs font-medium transition-all whitespace-nowrap ${statusFilter === s && dateFilter === 'all'
                         ? s === 'pending' ? 'bg-yellow-500/20 border border-yellow-500/50 text-yellow-400'
                         : s === 'approved' ? 'bg-green-500/20 border border-green-500/50 text-green-400'
                         : s === 'rejected' ? 'bg-red-500/20 border border-red-500/50 text-red-400'
@@ -377,16 +383,6 @@ export const LeaveApplication: React.FC<LeaveApplicationProps> = ({ currentUser,
                       }`}>
                       {s === 'all' ? 'All' : s.charAt(0).toUpperCase() + s.slice(1)}
                       {s !== 'all' && <span className="ml-1 opacity-70">({leaves.filter(l => l.status === s).length})</span>}
-                    </button>
-                  ))}
-                </div>
-
-                {/* Date filter */}
-                <div className="flex gap-1.5">
-                  {(['all', 'today', 'thisWeek'] as const).map(d => (
-                    <button key={d} onClick={() => setDateFilter(d)}
-                      className={`px-2.5 py-2 rounded-2xl text-xs font-medium transition-all whitespace-nowrap ${dateFilter === d ? 'bg-cyan-600/20 border border-cyan-500/50 text-cyan-400' : 'bg-slate-800 border border-slate-700 text-slate-400 hover:border-slate-600'}`}>
-                      {d === 'all' ? 'All Dates' : d === 'today' ? 'Today' : 'This Week'}
                     </button>
                   ))}
                 </div>
