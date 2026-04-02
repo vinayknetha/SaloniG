@@ -19662,6 +19662,39 @@ app.put('/api/leaves/:leaveId/status', writeLimiter, async (req, res) => {
       }
     }
 
+    // Conflict detection: warn if other staff at the same store have approved leave on overlapping dates
+    const { forceApprove } = req.body;
+    if (status === 'approved' && !forceApprove) {
+      const leaveInfo = await pool.query(
+        'SELECT staff_id, store_id, start_date, end_date FROM leave_requests WHERE leave_id = $1', [leaveId]
+      );
+      if (leaveInfo.rows.length > 0) {
+        const li = leaveInfo.rows[0];
+        const conflicts = await pool.query(`
+          SELECT DISTINCT COALESCE(u.display_name, s.full_name, 'Staff') as name, lr.start_date, lr.end_date
+          FROM leave_requests lr
+          JOIN staff s ON lr.staff_id = s.staff_id
+          LEFT JOIN users u ON s.user_id = u.user_id
+          WHERE lr.store_id = $1 AND lr.status = 'approved'
+            AND lr.staff_id != $2 AND lr.leave_id != $5
+            AND lr.start_date <= $4 AND lr.end_date >= $3
+        `, [li.store_id, li.staff_id, li.start_date, li.end_date, leaveId]);
+
+        if (conflicts.rows.length > 0) {
+          const names = conflicts.rows.map(c => c.name);
+          return res.status(409).json({
+            error: 'leave_conflict',
+            message: `${conflicts.rows.length} staff already approved for overlapping dates: ${names.join(', ')}. Approve anyway?`,
+            conflicts: conflicts.rows.map(c => ({
+              name: c.name,
+              startDate: c.start_date,
+              endDate: c.end_date,
+            })),
+          });
+        }
+      }
+    }
+
     const result = await pool.query(`
       UPDATE leave_requests
       SET

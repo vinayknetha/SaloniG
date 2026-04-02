@@ -116,10 +116,30 @@ export const LeaveApplication: React.FC<LeaveApplicationProps> = ({ currentUser,
     } catch {} finally { setSubmitting(false); }
   };
 
-  const handleProcess = async (leaveId: string, status: 'approved' | 'rejected') => {
+  const handleProcess = async (leaveId: string, status: 'approved' | 'rejected', forceApprove = false) => {
     setProcessing(leaveId);
-    try { await fetch(`/api/leaves/${leaveId}/status`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status, reviewedBy: staffId }) }); fetchLeaves(); }
-    catch {} finally { setProcessing(null); }
+    try {
+      const res = await fetch(`/api/leaves/${leaveId}/status`, {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status, reviewedBy: staffId, forceApprove }),
+      });
+      if (res.ok) {
+        fetchLeaves();
+      } else {
+        const err = await res.json();
+        if (err.error === 'leave_conflict') {
+          // Show conflict warning with force-approve option
+          const names = err.conflicts?.map((c: any) => c.name).join(', ') || '';
+          if (confirm(`⚠️ ${err.message}\n\nApprove anyway?`)) {
+            // Retry with forceApprove
+            await handleProcess(leaveId, status, true);
+            return;
+          }
+        } else {
+          alert(err.message || 'Failed to process leave');
+        }
+      }
+    } catch {} finally { setProcessing(null); }
   };
 
   // Calendar data
