@@ -103,7 +103,7 @@ export const SalaryHistory: React.FC<SalaryHistoryProps> = ({ currentUser, store
   const totalGross = salaryData.reduce((s, d) => s + (d.gross || 0), 0);
   const totalNet = salaryData.reduce((s, d) => s + (d.netPayout || 0), 0);
   const totalDisbursed = disbursements.reduce((s, d) => s + (d.netPayout || 0), 0);
-  const paidCount = salaryData.filter(s => disbursedStaffIds.has(s.staffId)).length;
+  const paidCount = salaryData.filter(s => (disbursedByStaff[s.staffId] || 0) >= (s.netPayout || 0) && (disbursedByStaff[s.staffId] || 0) > 0).length;
 
   const activeStores = (stores || []).filter(s => s.isActive);
 
@@ -168,16 +168,17 @@ export const SalaryHistory: React.FC<SalaryHistoryProps> = ({ currentUser, store
             </button>
             {salaryData.map(s => {
               const isActive = selectedStaffId === s.staffId;
-              const isDisbursed = disbursedStaffIds.has(s.staffId);
+              const listPaid = (disbursedByStaff[s.staffId] || 0) >= (s.netPayout || 0) && (disbursedByStaff[s.staffId] || 0) > 0;
+              const listPartial = (disbursedByStaff[s.staffId] || 0) > 0 && !listPaid;
               return (
                 <button key={s.staffId} onClick={() => setSelectedStaffId(s.staffId)}
                   className={`flex items-center gap-2.5 p-2.5 rounded-xl border transition-all text-left ${isActive ? 'bg-violet-600/20 border-violet-500/50 ring-1 ring-violet-500/30' : 'bg-slate-800/60 border-slate-700/50 hover:bg-slate-700/60'}`}>
-                  <div className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold shrink-0 ${isActive ? 'bg-violet-600 text-white' : isDisbursed ? 'bg-emerald-600 text-white' : 'bg-slate-700 text-slate-300'}`}>
+                  <div className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold shrink-0 ${isActive ? 'bg-violet-600 text-white' : listPaid ? 'bg-emerald-600 text-white' : 'bg-slate-700 text-slate-300'}`}>
                     {getInitials(s.name)}
                   </div>
                   <div className="min-w-0">
                     <div className={`text-sm font-semibold truncate ${isActive ? 'text-violet-300' : 'text-white'}`}>{s.name}</div>
-                    <div className="text-[10px] text-slate-500">{formatCurrency(s.netPayout)} {isDisbursed ? '• Paid' : ''}</div>
+                    <div className="text-[10px] text-slate-500">{formatCurrency(s.netPayout)} {listPaid ? '• Paid' : listPartial ? '• Partial' : ''}</div>
                   </div>
                 </button>
               );
@@ -217,7 +218,8 @@ export const SalaryHistory: React.FC<SalaryHistoryProps> = ({ currentUser, store
             <div className="space-y-2">
               <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500 px-1">Salary Tally</h2>
               {displayData.map((s: any) => {
-                const isDisbursed = disbursedStaffIds.has(s.staffId);
+                const staffPaidTotal = disbursedByStaff[s.staffId] || 0;
+                const isDisbursed = staffPaidTotal > 0 && staffPaidTotal >= (s.netPayout || 0);
                 return (
                   <div key={s.staffId} className="bg-slate-800/60 border border-slate-700/50 rounded-xl p-4">
                     <div className="flex items-center justify-between mb-2">
