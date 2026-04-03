@@ -261,7 +261,7 @@ export const VendorDirectory: React.FC<VendorDirectoryProps> = ({ businessId, st
   const handleReturn = async () => {
     if (!returningProduct || !returnStoreId || !businessId) return;
     const qty = parseFloat(returnQty);
-    const storeInv = selectedVendor?.inventory[returningProduct.productId]?.find(i => i.storeId === returnStoreId);
+    const storeInv = (selectedVendor?.inventory || {})[returningProduct.productId]?.find(i => i.storeId === returnStoreId);
     const maxStock = storeInv?.currentStock || 0;
     if (!qty || qty <= 0 || qty > maxStock) {
       toast.error('Invalid quantity', `Enter a value between 1 and ${maxStock}`);
@@ -421,7 +421,7 @@ export const VendorDirectory: React.FC<VendorDirectoryProps> = ({ businessId, st
                   const reorder = parseFloat(String(p.reorderLevel)) || 5;
                   const lowStock = stock <= reorder;
                   const isExpanded = expandedProducts.has(p.productId);
-                  const storeInv = selectedVendor.inventory[p.productId] || [];
+                  const storeInv = (selectedVendor.inventory || {})[p.productId] || [];
 
                   return (
                     <div key={p.productId} className="bg-slate-800/50 rounded-xl border border-slate-700/30 overflow-hidden">
@@ -1047,12 +1047,12 @@ export const VendorDirectory: React.FC<VendorDirectoryProps> = ({ businessId, st
                 <span className="text-white font-bold">{parseFloat(String(returningProduct.totalStock)) || 0} {returningProduct.unit || 'piece'}</span>
               </div>
             </div>
-            {(selectedVendor?.inventory[returningProduct.productId] || []).length > 1 && (
+            {((selectedVendor?.inventory || {})[returningProduct.productId] || []).length > 1 && (
               <div>
                 <label className="text-xs text-slate-400 block mb-1">Return From Store</label>
                 <select value={returnStoreId} onChange={e => setReturnStoreId(e.target.value)}
                   className="w-full bg-slate-800 border border-slate-700 rounded-xl py-2 px-3 text-white text-sm focus:border-red-500 outline-none">
-                  {(selectedVendor?.inventory[returningProduct.productId] || []).map(inv => (
+                  {((selectedVendor?.inventory || {})[returningProduct.productId] || []).map(inv => (
                     <option key={inv.storeId} value={inv.storeId}>{inv.storeName} ({parseFloat(String(inv.currentStock)) || 0} in stock)</option>
                   ))}
                 </select>
