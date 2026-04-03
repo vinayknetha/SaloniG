@@ -594,6 +594,18 @@ export const VendorDirectory: React.FC<VendorDirectoryProps> = ({ businessId, st
                             </div>
                           ))}
                           {lowStock && <p className="text-[10px] text-amber-400 flex items-center gap-1 mt-1"><AlertCircle className="w-3 h-3" /> Low stock — reorder level: {reorder}</p>}
+                          {/* Return history */}
+                          {((selectedVendor as any).returns?.[p.productId] || []).length > 0 && (
+                            <div className="mt-2 pt-2 border-t border-slate-700/30">
+                              <p className="text-[10px] text-slate-500 uppercase tracking-wider font-bold mb-1">Returns</p>
+                              {((selectedVendor as any).returns[p.productId] as any[]).map((r: any, i: number) => (
+                                <div key={i} className="flex items-center justify-between text-[10px] text-slate-500 py-0.5">
+                                  <span><span className="text-red-400 font-semibold">-{r.quantity}</span> {r.notes && <span className="italic">({r.notes})</span>}</span>
+                                  <span>{r.returnedBy && <span className="text-slate-400">{r.returnedBy}</span>}{r.returnedBy && r.createdAt && ' · '}{r.createdAt && new Date(r.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</span>
+                                </div>
+                              ))}
+                            </div>
+                          )}
                         </div>
                       )}
                     </div>

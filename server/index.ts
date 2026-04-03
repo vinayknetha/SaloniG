@@ -21594,7 +21594,7 @@ app.get('/api/vendors/:vendorId', async (req, res) => {
       return res.status(404).json({ error: 'Vendor not found' });
     }
 
-    const [productsResult, ordersResult, statsResult, inventoryResult, paymentsResult] = await Promise.all([
+    const [productsResult, ordersResult, statsResult, inventoryResult, paymentsResult, returnsResult] = await Promise.all([
       pool.query(`
         SELECT p.product_id as "productId", p.name, p.category, p.brand, p.sku, p.unit,
           p.selling_price as "sellingPrice", p.cost_price as "costPrice", p.is_active as "isActive",
@@ -21651,6 +21651,17 @@ app.get('/api/vendors/:vendorId', async (req, res) => {
         WHERE vendor_id = $1 AND type = 'OUT'
         ORDER BY date DESC, created_at DESC
         LIMIT 50
+      `, [vendorId]),
+      pool.query(`
+        SELECT sm.product_id as "productId", sm.quantity, sm.notes, sm.created_at as "createdAt",
+          COALESCE(u.display_name, stf.full_name) as "returnedBy"
+        FROM stock_movements sm
+        LEFT JOIN staff stf ON stf.staff_id = sm.created_by
+        LEFT JOIN users u ON stf.user_id = u.user_id
+        WHERE sm.product_id IN (SELECT product_id FROM products WHERE vendor_id = $1 AND is_deleted = false)
+          AND sm.movement_type = 'return'
+        ORDER BY sm.created_at DESC
+        LIMIT 50
       `, [vendorId])
     ]);
 
@@ -21659,6 +21670,17 @@ app.get('/api/vendors/:vendorId', async (req, res) => {
     for (const inv of inventoryResult.rows) {
       if (!inventoryByProduct[inv.productId]) inventoryByProduct[inv.productId] = [];
       inventoryByProduct[inv.productId].push(inv);
+    }
+
+    // Group returns by productId
+    const returnsByProduct: Record<string, any[]> = {};
+    for (const r of returnsResult.rows) {
+      if (!returnsByProduct[r.productId]) returnsByProduct[r.productId] = [];
+      returnsByProduct[r.productId].push({
+        quantity: Math.abs(parseFloat(r.quantity) || 0),
+        notes: r.notes, returnedBy: r.returnedBy,
+        createdAt: r.createdAt,
+      });
     }
 
     const payments = paymentsResult.rows.map(r => ({
@@ -21673,6 +21695,7 @@ app.get('/api/vendors/:vendorId', async (req, res) => {
       orders: ordersResult.rows,
       stats: statsResult.rows[0],
       inventory: inventoryByProduct,
+      returns: returnsByProduct,
       payments,
       totalPaid,
     });
