@@ -82,7 +82,7 @@ export const VendorDirectory: React.FC<VendorDirectoryProps> = ({ businessId, st
   // Detail view
   const [selectedVendor, setSelectedVendor] = useState<VendorDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
-  const [detailTab, setDetailTab] = useState<'inventory' | 'orders'>('inventory');
+  const [detailTab, setDetailTab] = useState<'inventory' | 'orders'>('orders');
 
   // Modal
   const [isModalOpen, setIsModalOpen] = useState(false);
