@@ -64,7 +64,7 @@ export const LeaveApplication: React.FC<LeaveApplicationProps> = ({ currentUser,
   const [processing, setProcessing] = useState<string | null>(null);
   const [staffList, setStaffList] = useState<{ staffId: string; name: string }[]>([]);
   const [selectedStaffId, setSelectedStaffId] = useState<string>('');
-  const [leaveStoreId, setLeaveStoreId] = useState<string>(storeId || '');
+  const [leaveStoreId, setLeaveStoreId] = useState<string>('');
 
   // Approval view state (matching cash advance pattern)
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
@@ -77,6 +77,9 @@ export const LeaveApplication: React.FC<LeaveApplicationProps> = ({ currentUser,
 
   const staffId = currentUser.staffId || currentUser.id;
   const storeId = currentUser.storeId || (stores?.find(s => s.isActive)?.storeId || stores?.find(s => s.isActive)?.id);
+
+  // Initialize leaveStoreId when storeId becomes available
+  useEffect(() => { if (storeId && !leaveStoreId) setLeaveStoreId(storeId); }, [storeId, leaveStoreId]);
 
   const fetchLeaves = useCallback(async () => {
     if (!currentUser.businessId) return;
