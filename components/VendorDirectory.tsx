@@ -437,8 +437,8 @@ export const VendorDirectory: React.FC<VendorDirectoryProps> = ({ businessId, st
                             {/* Return button */}
                             {stock > 0 && (
                               <button onClick={() => { setReturningProduct(p); setReturnQty(''); setReturnReason('Expired - vendor return'); setReturnStoreId(storeInv[0]?.storeId || ''); }}
-                                className="p-1.5 text-red-400 hover:bg-red-500/10 rounded-lg transition-colors" title="Return to vendor">
-                                <RotateCcw className="w-4 h-4" />
+                                className="flex items-center gap-1 px-2 py-1 text-[10px] font-bold text-red-400 hover:bg-red-500/10 rounded-lg transition-colors" title="Return to vendor">
+                                <RotateCcw className="w-3.5 h-3.5" /> Return
                               </button>
                             )}
                             {/* Stock badge */}
