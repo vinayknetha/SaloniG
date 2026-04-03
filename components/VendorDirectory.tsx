@@ -111,6 +111,7 @@ export const VendorDirectory: React.FC<VendorDirectoryProps> = ({ businessId, st
   // Receive order
   const [receiveOrderOpen, setReceiveOrderOpen] = useState(false);
   const [orderItems, setOrderItems] = useState<Record<string, { checked: boolean; quantity: string; unitPrice: string }>>({});
+  const [orderStoreId, setOrderStoreId] = useState(currentUser?.storeId || '');
   const [receivingOrder, setReceivingOrder] = useState(false);
 
   // Pay vendor
@@ -336,8 +337,8 @@ export const VendorDirectory: React.FC<VendorDirectoryProps> = ({ businessId, st
 
   const handleReceiveOrder = async () => {
     if (!selectedVendor || !businessId) return;
-    const storeId = currentUser?.storeId;
-    if (!storeId) { toast.error('No store assigned'); return; }
+    const storeId = orderStoreId;
+    if (!storeId) { toast.error('Select a store'); return; }
     const items = Object.entries(orderItems)
       .filter(([, v]) => v.checked && parseFloat(v.quantity) > 0)
       .map(([productId, v]) => ({ productId, quantity: parseFloat(v.quantity), unitPrice: parseFloat(v.unitPrice) || 0 }));
@@ -629,6 +630,7 @@ export const VendorDirectory: React.FC<VendorDirectoryProps> = ({ businessId, st
                     items[p.productId] = { checked: false, quantity: '', unitPrice: String(p.costPrice || p.sellingPrice || '') };
                   }
                   setOrderItems(items);
+                  setOrderStoreId(currentUser?.storeId || '');
                   setReceiveOrderOpen(true);
                 }}
                   className="flex items-center gap-1 text-xs font-bold text-emerald-400 hover:text-emerald-300 px-3 py-1.5 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 transition-colors">
@@ -1368,10 +1370,18 @@ export const VendorDirectory: React.FC<VendorDirectoryProps> = ({ businessId, st
               <div className="flex items-center justify-between">
                 <div>
                   <h3 className="text-lg font-black text-white">Receive Order</h3>
-                  <p className="text-xs text-slate-400">{selectedVendor.vendor.name} → {stores?.find(s => (s.storeId || s.id) === currentUser?.storeId)?.storeName || stores?.find(s => (s.storeId || s.id) === currentUser?.storeId)?.name || 'Your Store'}</p>
+                  <p className="text-xs text-slate-400">{selectedVendor.vendor.name}</p>
                 </div>
                 <button onClick={() => setReceiveOrderOpen(false)} className="p-1 hover:bg-slate-800 rounded-lg"><X className="w-5 h-5 text-slate-400" /></button>
               </div>
+            </div>
+            <div className="px-4 pt-3 pb-1">
+              <label className="text-xs text-slate-400 block mb-1">Receiving Store *</label>
+              <select value={orderStoreId} onChange={e => setOrderStoreId(e.target.value)}
+                className="w-full bg-slate-800 border border-slate-700 rounded-xl py-2 px-3 text-white text-sm focus:border-emerald-500 outline-none">
+                <option value="">Select Store</option>
+                {(stores || []).filter(s => s.isActive).map(s => <option key={s.storeId || s.id} value={s.storeId || s.id}>{s.storeName || s.name}</option>)}
+              </select>
             </div>
             <div className="p-4 space-y-1">
               {selectedVendor.products.length === 0 ? (
