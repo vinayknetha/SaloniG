@@ -1911,11 +1911,13 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                        const overriddenDays = leaveOverrides[staff.staffId] ?? staff.deductibleLeaves;
                        const savedAmount = (staff.deductibleLeaves - overriddenDays) * (staff.perDayRate || 0);
                        const adjustedNetPayout = staff.netPayout + savedAmount;
+                       const paidSoFarTop = disbursedAmounts[staff.staffId] || 0;
+                       const balanceDue = Math.max(0, adjustedNetPayout - paidSoFarTop);
                        return (
-                     <div className="flex justify-between items-center text-emerald-400 border-t border-slate-700 pt-1.5 mt-1">
-                       <span className="font-bold text-base">Net Payout{savedAmount > 0 ? ' (adjusted)' : ''}</span>
+                     <div className={`flex justify-between items-center border-t border-slate-700 pt-1.5 mt-1 ${balanceDue <= 0 && paidSoFarTop > 0 ? 'text-slate-500' : 'text-emerald-400'}`}>
+                       <span className="font-bold text-base">{paidSoFarTop > 0 ? 'Balance Due' : 'Balance Due'}{savedAmount > 0 ? ' (adjusted)' : ''}</span>
                        <div className="flex items-center gap-2">
-                         <span className="font-black text-base">{formatCurrency(adjustedNetPayout)}</span>
+                         <span className="font-black text-base">{formatCurrency(balanceDue)}</span>
                          {isOwnerRole && (() => {
                            const paidSoFar = disbursedAmounts[staff.staffId] || 0;
                            const remaining = Math.max(0, adjustedNetPayout - paidSoFar);
@@ -2147,7 +2149,7 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                          <p className="text-lg font-black text-red-400">-{formatCurrency(totalAdvances)}</p>
                        </div>
                        <div className="bg-slate-800 rounded-xl p-3 text-center">
-                         <p className="text-[10px] font-bold text-slate-500 uppercase">Net Payout</p>
+                         <p className="text-[10px] font-bold text-slate-500 uppercase">Balance Due</p>
                          <p className="text-lg font-black text-emerald-400">{formatCurrency(totalNet)}</p>
                        </div>
                      </div>

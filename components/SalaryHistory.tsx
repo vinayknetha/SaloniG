@@ -93,6 +93,8 @@ export const SalaryHistory: React.FC<SalaryHistoryProps> = ({ currentUser, store
   const handleNext = () => { const d = new Date(y, m); const now = new Date(); if (d <= now) setMonth(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`); };
 
   const disbursedStaffIds = new Set(disbursements.map(d => d.staffId));
+  const disbursedByStaff: Record<string, number> = {};
+  for (const d of disbursements) disbursedByStaff[d.staffId] = (disbursedByStaff[d.staffId] || 0) + (d.netPayout || 0);
 
   // Filter salary data by selected staff
   const displayData = selectedStaffId ? salaryData.filter(s => s.staffId === selectedStaffId) : salaryData;
@@ -196,8 +198,8 @@ export const SalaryHistory: React.FC<SalaryHistoryProps> = ({ currentUser, store
                 <p className="text-lg font-black text-white">{formatCurrency(totalGross)}</p>
               </div>
               <div className="bg-slate-800/60 rounded-xl p-3 text-center border border-slate-700/50">
-                <p className="text-[10px] font-bold text-slate-500 uppercase">Net Payout</p>
-                <p className="text-lg font-black text-emerald-400">{formatCurrency(totalNet)}</p>
+                <p className="text-[10px] font-bold text-slate-500 uppercase">Balance Due</p>
+                <p className="text-lg font-black text-emerald-400">{formatCurrency(totalNet - totalDisbursed)}</p>
               </div>
               <div className="bg-emerald-500/10 rounded-xl p-3 text-center border border-emerald-500/20">
                 <p className="text-[10px] font-bold text-emerald-400/70 uppercase">Disbursed ({paidCount})</p>
@@ -236,7 +238,16 @@ export const SalaryHistory: React.FC<SalaryHistoryProps> = ({ currentUser, store
                       {s.monthlyAdvanceTotal > 0 && <div className="flex justify-between text-red-400"><span>- Advances ({s.monthlyAdvances?.length || 0})</span><span>-{formatCurrency(s.monthlyAdvanceTotal)}</span></div>}
                       {s.leaveDeduction > 0 && <div className="flex justify-between text-red-400"><span>- Leave deduction ({s.deductibleLeaves} day{s.deductibleLeaves !== 1 ? 's' : ''})</span><span>-{formatCurrency(s.leaveDeduction)}</span></div>}
                       {s.eligibleDays > 0 && <div className="flex justify-between text-slate-500 text-[10px]"><span>Attendance: {s.daysPresent}/{s.eligibleDays} days{s.approvedLeaves > 0 ? ` (${s.approvedLeaves} leave${s.approvedLeaves > 1 ? 's' : ''})` : ''}</span><span>{s.absentDays > 0 ? `${s.absentDays} absent` : 'Perfect'}</span></div>}
-                      <div className="flex justify-between border-t border-slate-700/50 pt-1.5 mt-1"><span className="font-bold text-emerald-400">Net Payout</span><span className="font-black text-emerald-400">{formatCurrency(s.netPayout)}</span></div>
+                      {(() => {
+                        const staffPaid = disbursedByStaff[s.staffId] || 0;
+                        const staffBalance = Math.max(0, (s.netPayout || 0) - staffPaid);
+                        return (
+                          <div className={`flex justify-between border-t border-slate-700/50 pt-1.5 mt-1 ${staffBalance <= 0 && staffPaid > 0 ? 'text-slate-500' : ''}`}>
+                            <span className={`font-bold ${staffBalance <= 0 && staffPaid > 0 ? 'text-slate-500' : 'text-emerald-400'}`}>Balance Due</span>
+                            <span className={`font-black ${staffBalance <= 0 && staffPaid > 0 ? 'text-slate-500' : 'text-emerald-400'}`}>{formatCurrency(staffBalance)}</span>
+                          </div>
+                        );
+                      })()}
                     </div>
                   </div>
                 );
