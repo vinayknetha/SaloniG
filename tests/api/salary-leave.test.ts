@@ -233,22 +233,30 @@ describe('Salary Disbursements API', () => {
       expect(data.data.message).toBe('Salary disbursed');
     });
 
-    it('returns 409 when the same staff has already been disbursed for that period', async () => {
-      mockFetch(
-        { error: 'already_disbursed', message: 'Salary already disbursed for this staff member for this period' },
-        409
-      );
+    it('allows multiple partial disbursements for the same staff and period', async () => {
+      // First partial payment of 10000
+      mockFetch({ success: true, data: { id: 'disb-partial-001', message: 'Salary disbursed' } }, 200);
 
-      const response = await fetch(`${API_BASE}/salary-disbursements`, {
+      const response1 = await fetch(`${API_BASE}/salary-disbursements`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(validPayload),
+        body: JSON.stringify({ ...validPayload, netPayout: 10000 }),
       });
-      const data = await response.json();
+      expect(response1.ok).toBe(true);
 
-      expect(response.ok).toBe(false);
-      expect(response.status).toBe(409);
-      expect(data.error).toBe('already_disbursed');
+      // Second partial payment of remaining 9000
+      mockFetch({ success: true, data: { id: 'disb-partial-002', message: 'Salary disbursed' } }, 200);
+
+      const response2 = await fetch(`${API_BASE}/salary-disbursements`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...validPayload, netPayout: 9000 }),
+      });
+      const data2 = await response2.json();
+
+      expect(response2.ok).toBe(true);
+      expect(data2.data).toHaveProperty('id');
+      expect(data2.data.message).toBe('Salary disbursed');
     });
 
     it('returns 400 when businessId is missing', async () => {
@@ -432,25 +440,31 @@ describe('Salary Disbursements API', () => {
       expect(data.data.totalAmount).toBe(59900);
     });
 
-    it('skips staff already disbursed, creates only the remaining 2', async () => {
-      // staff-uuid-001 was already disbursed in a prior call
+    it('bulk disburses remaining balance for partially-paid staff', async () => {
+      // staff-uuid-001 already received 10000 of 19500, bulk pays remaining 9500
+      const remainingDisbursements = [
+        { ...threeDisbursements[0], netPayout: 9500 },
+        threeDisbursements[1],
+        threeDisbursements[2],
+      ];
       mockFetch({
         success: true,
-        data: { disbursedCount: 2, totalAmount: 40400, message: '2 salaries disbursed' },
+        data: { disbursedCount: 3, totalAmount: 49900, message: '3 salaries disbursed' },
       });
 
       const response = await fetch(`${API_BASE}/salary-disbursements/bulk`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(bulkPayload),
+        body: JSON.stringify({ ...bulkPayload, disbursements: remainingDisbursements }),
       });
       const data = await response.json();
 
       expect(response.ok).toBe(true);
-      expect(data.data.disbursedCount).toBe(2);
+      expect(data.data.disbursedCount).toBe(3);
+      expect(data.data.totalAmount).toBe(49900);
     });
 
-    it('returns disbursedCount = 0 when all staff are already disbursed', async () => {
+    it('skips staff with zero remaining amount', async () => {
       mockFetch({
         success: true,
         data: { disbursedCount: 0, totalAmount: 0, message: '0 salaries disbursed' },
@@ -1707,5 +1721,232 @@ describe('Profit & Loss API — salary-related fields', () => {
     for (const field of requiredFields) {
       expect(data.data).toHaveProperty(field);
     }
+  });
+});
+
+// ===========================================================================
+// PARTIAL DISBURSEMENTS — staffTotals in GET response
+// ===========================================================================
+
+describe('Partial Disbursements — staffTotals tracking', () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    global.fetch = vi.fn();
+  });
+
+  const BASE_PARAMS = '?businessId=biz-uuid-001&periodStart=2026-03-08&periodEnd=2026-04-07';
+
+  it('GET /api/salary-disbursements returns staffTotals map with summed amounts per staff', async () => {
+    mockFetch({
+      success: true,
+      data: {
+        disbursements: [
+          { id: 'disb-p1', staffId: 'staff-uuid-001', staffName: 'Riya', netPayout: 10000, disbursedAt: '2026-04-01T10:00:00Z' },
+          { id: 'disb-p2', staffId: 'staff-uuid-001', staffName: 'Riya', netPayout: 9000, disbursedAt: '2026-04-03T10:00:00Z' },
+          { id: 'disb-p3', staffId: 'staff-uuid-002', staffName: 'Arjun', netPayout: 17400, disbursedAt: '2026-04-01T10:00:00Z' },
+        ],
+        staffTotals: {
+          'staff-uuid-001': 19000,
+          'staff-uuid-002': 17400,
+        },
+        totalDisbursed: 36400,
+        count: 3,
+      },
+    });
+
+    const response = await fetch(`${API_BASE}/salary-disbursements${BASE_PARAMS}`);
+    const data = await response.json();
+
+    expect(response.ok).toBe(true);
+    expect(data.data.staffTotals).toBeDefined();
+    expect(data.data.staffTotals['staff-uuid-001']).toBe(19000);
+    expect(data.data.staffTotals['staff-uuid-002']).toBe(17400);
+    expect(data.data.totalDisbursed).toBe(36400);
+    expect(data.data.count).toBe(3); // 3 individual records
+  });
+
+  it('staffTotals is empty when no disbursements exist for the period', async () => {
+    mockFetch({
+      success: true,
+      data: {
+        disbursements: [],
+        staffTotals: {},
+        totalDisbursed: 0,
+        count: 0,
+      },
+    });
+
+    const response = await fetch(`${API_BASE}/salary-disbursements${BASE_PARAMS}`);
+    const data = await response.json();
+
+    expect(response.ok).toBe(true);
+    expect(data.data.staffTotals).toEqual({});
+    expect(data.data.disbursements).toHaveLength(0);
+  });
+
+  it('partial disbursement records each have their own id and timestamp', async () => {
+    mockFetch({
+      success: true,
+      data: {
+        disbursements: [
+          { id: 'disb-p1', staffId: 'staff-uuid-001', netPayout: 5000, disbursedAt: '2026-04-01T10:00:00Z' },
+          { id: 'disb-p2', staffId: 'staff-uuid-001', netPayout: 5000, disbursedAt: '2026-04-02T10:00:00Z' },
+          { id: 'disb-p3', staffId: 'staff-uuid-001', netPayout: 9000, disbursedAt: '2026-04-03T10:00:00Z' },
+        ],
+        staffTotals: { 'staff-uuid-001': 19000 },
+        totalDisbursed: 19000,
+        count: 3,
+      },
+    });
+
+    const response = await fetch(`${API_BASE}/salary-disbursements${BASE_PARAMS}`);
+    const data = await response.json();
+
+    expect(response.ok).toBe(true);
+    const ids = data.data.disbursements.map((d: any) => d.id);
+    expect(new Set(ids).size).toBe(3); // all unique IDs
+    expect(data.data.staffTotals['staff-uuid-001']).toBe(19000);
+  });
+});
+
+// ===========================================================================
+// OWNER BACKDATED LEAVES — submittedByOwner + auto-approve
+// ===========================================================================
+
+describe('Owner Backdated Leaves', () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    global.fetch = vi.fn();
+  });
+
+  const ownerLeave = {
+    staffId: 'staff-uuid-001',
+    storeId: 'store-uuid-001',
+    businessId: 'biz-uuid-001',
+    leaveType: 'sick',
+    startDate: '2026-04-01',
+    endDate: '2026-04-01',
+    halfDayStart: false,
+    halfDayEnd: false,
+    reason: 'Was unwell',
+    submittedByOwner: true,
+    ownerStaffId: 'owner-staff-uuid',
+  };
+
+  it('owner can submit a backdated leave for a staff member in the current month', async () => {
+    mockFetch({ success: true, data: { leaveId: 'leave-backdate-001' } }, 201);
+
+    const response = await fetch(`${API_BASE}/leaves`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(ownerLeave),
+    });
+    const data = await response.json();
+
+    expect(response.ok).toBe(true);
+    expect(data.data).toHaveProperty('leaveId');
+  });
+
+  it('owner-submitted leave is auto-approved (status = approved)', async () => {
+    // When submittedByOwner=true, backend inserts with status='approved'
+    mockFetch({
+      success: true,
+      data: { leaveId: 'leave-auto-001' },
+    }, 201);
+
+    const response = await fetch(`${API_BASE}/leaves`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(ownerLeave),
+    });
+
+    expect(response.ok).toBe(true);
+
+    // Verify the payload included submittedByOwner flag
+    const fetchCall = (global.fetch as ReturnType<typeof vi.fn>).mock.calls[0];
+    const sentBody = JSON.parse(fetchCall[1].body);
+    expect(sentBody.submittedByOwner).toBe(true);
+    expect(sentBody.ownerStaffId).toBe('owner-staff-uuid');
+  });
+
+  it('owner can submit multi-day backdated annual leave', async () => {
+    mockFetch({ success: true, data: { leaveId: 'leave-backdate-multi' } }, 201);
+
+    const response = await fetch(`${API_BASE}/leaves`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        ...ownerLeave,
+        leaveType: 'annual',
+        startDate: '2026-04-01',
+        endDate: '2026-04-03',
+      }),
+    });
+    const data = await response.json();
+
+    expect(response.ok).toBe(true);
+    expect(data.data).toHaveProperty('leaveId');
+  });
+
+  it('non-owner leave does not include submittedByOwner flag', async () => {
+    mockFetch({ success: true, data: { leaveId: 'leave-normal-001' } }, 201);
+
+    const staffLeave = {
+      staffId: 'staff-uuid-001',
+      storeId: 'store-uuid-001',
+      businessId: 'biz-uuid-001',
+      leaveType: 'sick',
+      startDate: '2026-04-05',
+      endDate: '2026-04-05',
+      reason: 'Flu',
+    };
+
+    const response = await fetch(`${API_BASE}/leaves`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(staffLeave),
+    });
+
+    expect(response.ok).toBe(true);
+
+    const fetchCall = (global.fetch as ReturnType<typeof vi.fn>).mock.calls[0];
+    const sentBody = JSON.parse(fetchCall[1].body);
+    expect(sentBody.submittedByOwner).toBeUndefined();
+  });
+
+  it('owner can apply leave for staff in a different store', async () => {
+    mockFetch({ success: true, data: { leaveId: 'leave-other-store' } }, 201);
+
+    const response = await fetch(`${API_BASE}/leaves`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        ...ownerLeave,
+        storeId: 'store-uuid-002', // different store
+        staffId: 'staff-uuid-003',
+      }),
+    });
+
+    expect(response.ok).toBe(true);
+
+    const fetchCall = (global.fetch as ReturnType<typeof vi.fn>).mock.calls[0];
+    const sentBody = JSON.parse(fetchCall[1].body);
+    expect(sentBody.storeId).toBe('store-uuid-002');
+    expect(sentBody.staffId).toBe('staff-uuid-003');
+    expect(sentBody.submittedByOwner).toBe(true);
+  });
+
+  it('returns 400 when required fields are missing for owner leave', async () => {
+    mockFetch({ success: false, error: 'Missing required fields' }, 400);
+
+    const { staffId: _omit, ...incomplete } = ownerLeave;
+    const response = await fetch(`${API_BASE}/leaves`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(incomplete),
+    });
+
+    expect(response.ok).toBe(false);
+    expect(response.status).toBe(400);
   });
 });
