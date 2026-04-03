@@ -548,7 +548,7 @@ export const VendorDirectory: React.FC<VendorDirectoryProps> = ({ businessId, st
                           <div className="flex items-center gap-2 shrink-0 ml-3">
                             {/* Return button */}
                             {stock > 0 && (
-                              <button onClick={() => { setReturningProduct(p); setReturnQty(''); setReturnReason('Expired - vendor return'); setReturnStoreId(storeInv[0]?.storeId || ''); }}
+                              <button onClick={(e) => { e.stopPropagation(); setReturningProduct(p); setReturnQty(''); setReturnReason('Expired - vendor return'); setReturnStoreId(storeInv[0]?.storeId || ''); }}
                                 className="flex items-center gap-1 px-2 py-1 text-[10px] font-bold text-red-400 hover:bg-red-500/10 rounded-lg transition-colors" title="Return to vendor">
                                 <RotateCcw className="w-3.5 h-3.5" /> Return
                               </button>
@@ -932,6 +932,152 @@ export const VendorDirectory: React.FC<VendorDirectoryProps> = ({ businessId, st
           </div>
         </div>
       )}
+
+      {/* ─── Stock Adjustment Modal ─── */}
+      {adjustingStock && (
+        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="w-full max-w-sm bg-slate-900 border border-slate-700/50 rounded-2xl p-6 space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-lg font-black text-white">Adjust Stock</h3>
+              <button onClick={() => setAdjustingStock(null)} className="p-1 hover:bg-slate-800 rounded-lg"><X className="w-5 h-5 text-slate-400" /></button>
+            </div>
+            <div className="bg-slate-800/50 rounded-xl p-3 text-sm space-y-1">
+              <p className="text-white font-bold">{adjustingStock.productName}</p>
+              <p className="text-slate-400 flex items-center gap-1"><StoreIcon className="w-3 h-3 text-orange-400" /> {adjustingStock.storeName}</p>
+              <p className="text-slate-400">Current: <span className="text-white font-bold">{adjustingStock.currentStock} {adjustingStock.unit}</span></p>
+            </div>
+            <div>
+              <label className="text-xs text-slate-400 block mb-2">Adjustment</label>
+              <div className="flex items-center gap-2">
+                {[-10, -1].map(n => (
+                  <button key={n} onClick={() => setAdjustmentValue(prev => prev + n)}
+                    className="px-3 py-2 rounded-lg bg-red-500/10 text-red-400 font-bold text-sm hover:bg-red-500/20">{n}</button>
+                ))}
+                <input type="number" value={adjustmentValue} onChange={e => setAdjustmentValue(parseInt(e.target.value) || 0)}
+                  className="w-20 bg-slate-800 border border-slate-700 rounded-lg py-2 px-3 text-white text-center text-sm font-bold focus:border-orange-500 outline-none" />
+                {[1, 10].map(n => (
+                  <button key={n} onClick={() => setAdjustmentValue(prev => prev + n)}
+                    className="px-3 py-2 rounded-lg bg-emerald-500/10 text-emerald-400 font-bold text-sm hover:bg-emerald-500/20">+{n}</button>
+                ))}
+              </div>
+              {adjustmentValue !== 0 && (
+                <p className="text-xs mt-2 text-slate-400">New stock: <span className={`font-bold ${adjustmentValue > 0 ? 'text-emerald-400' : 'text-red-400'}`}>{Math.max(0, adjustingStock.currentStock + adjustmentValue)} {adjustingStock.unit}</span></p>
+              )}
+            </div>
+            <div>
+              <label className="text-xs text-slate-400 block mb-1">Reason (optional)</label>
+              <input type="text" value={adjustmentReason} onChange={e => setAdjustmentReason(e.target.value)}
+                placeholder="e.g. Received shipment, Damaged goods"
+                className="w-full bg-slate-800 border border-slate-700 rounded-xl py-2 px-3 text-white text-sm focus:border-orange-500 outline-none" />
+            </div>
+            <div className="flex gap-3">
+              <button onClick={() => setAdjustingStock(null)} className="flex-1 py-2.5 text-sm font-bold text-slate-400 bg-slate-800 rounded-xl hover:bg-slate-700">Cancel</button>
+              <button onClick={handleAdjustStock} disabled={adjustmentValue === 0 || adjustingSaving}
+                className={`flex-1 py-2.5 text-sm font-bold text-white rounded-xl disabled:opacity-50 flex items-center justify-center gap-2 ${adjustmentValue > 0 ? 'bg-emerald-600 hover:bg-emerald-500' : 'bg-red-600 hover:bg-red-500'}`}>
+                {adjustingSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
+                {adjustingSaving ? 'Saving...' : adjustmentValue > 0 ? 'Add Stock' : 'Remove Stock'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ─── Return to Vendor Modal ─── */}
+      {returningProduct && (
+        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="w-full max-w-sm bg-slate-900 border border-slate-700/50 rounded-2xl p-6 space-y-4">
+            <div className="flex items-center gap-3">
+              <div className="p-3 rounded-xl bg-red-500/10"><RotateCcw className="w-6 h-6 text-red-400" /></div>
+              <div>
+                <h3 className="text-lg font-black text-white">Return to Vendor</h3>
+                <p className="text-sm text-slate-400">{returningProduct.name}</p>
+              </div>
+            </div>
+            <div className="bg-slate-800/50 rounded-xl p-3 space-y-1 text-sm">
+              <div className="flex justify-between text-slate-400">
+                <span>Total Stock</span>
+                <span className="text-white font-bold">{parseFloat(String(returningProduct.totalStock)) || 0} {returningProduct.unit || 'piece'}</span>
+              </div>
+            </div>
+            {((selectedVendor?.inventory || {})[returningProduct.productId] || []).length > 1 && (
+              <div>
+                <label className="text-xs text-slate-400 block mb-1">Return From Store</label>
+                <select value={returnStoreId} onChange={e => setReturnStoreId(e.target.value)}
+                  className="w-full bg-slate-800 border border-slate-700 rounded-xl py-2 px-3 text-white text-sm focus:border-red-500 outline-none">
+                  {((selectedVendor?.inventory || {})[returningProduct.productId] || []).map(inv => (
+                    <option key={inv.storeId} value={inv.storeId}>{inv.storeName} ({parseFloat(String(inv.currentStock)) || 0} in stock)</option>
+                  ))}
+                </select>
+              </div>
+            )}
+            <div>
+              <label className="text-xs text-slate-400 block mb-1">Return Quantity</label>
+              <input type="number" autoFocus value={returnQty} onChange={e => setReturnQty(e.target.value)}
+                min="1" placeholder="Enter quantity"
+                className="w-full bg-slate-800 border border-slate-700 rounded-xl py-2 px-3 text-white text-sm focus:border-red-500 outline-none" />
+            </div>
+            <div>
+              <label className="text-xs text-slate-400 block mb-1">Reason</label>
+              <input type="text" value={returnReason} onChange={e => setReturnReason(e.target.value)}
+                placeholder="e.g. Expired, Damaged"
+                className="w-full bg-slate-800 border border-slate-700 rounded-xl py-2 px-3 text-white text-sm focus:border-red-500 outline-none" />
+            </div>
+            <div className="flex gap-3">
+              <button onClick={() => setReturningProduct(null)} className="flex-1 py-2.5 text-sm font-bold text-slate-400 bg-slate-800 rounded-xl hover:bg-slate-700">Cancel</button>
+              <button onClick={handleReturn} disabled={returning || !returnQty || !returnStoreId}
+                className="flex-1 py-2.5 text-sm font-bold text-white bg-red-600 rounded-xl hover:bg-red-500 disabled:opacity-50 flex items-center justify-center gap-2">
+                {returning ? <Loader2 className="w-4 h-4 animate-spin" /> : <RotateCcw className="w-4 h-4" />}
+                {returning ? 'Returning...' : 'Return Items'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ─── Add Product Modal ─── */}
+      {addProductOpen && (
+        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
+          <div className="w-full sm:max-w-md bg-slate-900 border border-slate-700/50 rounded-t-2xl sm:rounded-2xl max-h-[90vh] overflow-y-auto p-6 space-y-3">
+            <div className="flex items-center justify-between">
+              <h3 className="text-lg font-black text-white">Add Product</h3>
+              <button onClick={() => setAddProductOpen(false)} className="p-1 hover:bg-slate-800 rounded-lg"><X className="w-5 h-5 text-slate-400" /></button>
+            </div>
+            {[
+              { key: 'name', label: 'Product Name *', placeholder: 'e.g. R Berry Mango Juice' },
+              { key: 'category', label: 'Category', placeholder: 'e.g. Beverage' },
+              { key: 'brand', label: 'Brand', placeholder: 'e.g. R Berry' },
+              { key: 'sku', label: 'SKU', placeholder: 'e.g. RBMJ' },
+            ].map(f => (
+              <div key={f.key}>
+                <label className="text-xs text-slate-400 block mb-1">{f.label}</label>
+                <input type="text" value={(addProductForm as any)[f.key]} onChange={e => setAddProductForm(prev => ({ ...prev, [f.key]: e.target.value }))}
+                  placeholder={f.placeholder} className="w-full bg-slate-800 border border-slate-700 rounded-xl py-2 px-3 text-white text-sm focus:border-orange-500 outline-none" />
+              </div>
+            ))}
+            <div className="grid grid-cols-3 gap-2">
+              {[
+                { key: 'mrp', label: 'MRP *' },
+                { key: 'sellingPrice', label: 'Selling Price *' },
+                { key: 'costPrice', label: 'Cost Price' },
+              ].map(f => (
+                <div key={f.key}>
+                  <label className="text-xs text-slate-400 block mb-1">{f.label}</label>
+                  <input type="number" value={(addProductForm as any)[f.key]} onChange={e => setAddProductForm(prev => ({ ...prev, [f.key]: e.target.value }))}
+                    placeholder="₹" className="w-full bg-slate-800 border border-slate-700 rounded-xl py-2 px-3 text-white text-sm focus:border-orange-500 outline-none" />
+                </div>
+              ))}
+            </div>
+            <div className="flex gap-3 pt-2">
+              <button onClick={() => setAddProductOpen(false)} className="flex-1 py-2.5 text-sm font-bold text-slate-400 bg-slate-800 rounded-xl hover:bg-slate-700">Cancel</button>
+              <button onClick={handleAddProduct} disabled={addingProduct || !addProductForm.name || !addProductForm.mrp || !addProductForm.sellingPrice}
+                className="flex-1 py-2.5 text-sm font-bold text-white bg-orange-600 rounded-xl hover:bg-orange-500 disabled:opacity-50 flex items-center justify-center gap-2">
+                {addingProduct ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />}
+                {addingProduct ? 'Adding...' : 'Add Product'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       </>
     );
   }
@@ -1291,152 +1437,6 @@ export const VendorDirectory: React.FC<VendorDirectoryProps> = ({ businessId, st
               >
                 {deleting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
                 {deleting ? 'Removing...' : (deletingVendor.productCount > 0 || deletingVendor.totalOrdered > 0) ? 'Deactivate' : 'Delete'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ─── Stock Adjustment Modal ─── */}
-      {adjustingStock && (
-        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="w-full max-w-sm bg-slate-900 border border-slate-700/50 rounded-2xl p-6 space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 className="text-lg font-black text-white">Adjust Stock</h3>
-              <button onClick={() => setAdjustingStock(null)} className="p-1 hover:bg-slate-800 rounded-lg"><X className="w-5 h-5 text-slate-400" /></button>
-            </div>
-            <div className="bg-slate-800/50 rounded-xl p-3 text-sm space-y-1">
-              <p className="text-white font-bold">{adjustingStock.productName}</p>
-              <p className="text-slate-400 flex items-center gap-1"><StoreIcon className="w-3 h-3 text-orange-400" /> {adjustingStock.storeName}</p>
-              <p className="text-slate-400">Current: <span className="text-white font-bold">{adjustingStock.currentStock} {adjustingStock.unit}</span></p>
-            </div>
-            <div>
-              <label className="text-xs text-slate-400 block mb-2">Adjustment</label>
-              <div className="flex items-center gap-2">
-                {[-10, -1].map(n => (
-                  <button key={n} onClick={() => setAdjustmentValue(prev => prev + n)}
-                    className="px-3 py-2 rounded-lg bg-red-500/10 text-red-400 font-bold text-sm hover:bg-red-500/20">{n}</button>
-                ))}
-                <input type="number" value={adjustmentValue} onChange={e => setAdjustmentValue(parseInt(e.target.value) || 0)}
-                  className="w-20 bg-slate-800 border border-slate-700 rounded-lg py-2 px-3 text-white text-center text-sm font-bold focus:border-orange-500 outline-none" />
-                {[1, 10].map(n => (
-                  <button key={n} onClick={() => setAdjustmentValue(prev => prev + n)}
-                    className="px-3 py-2 rounded-lg bg-emerald-500/10 text-emerald-400 font-bold text-sm hover:bg-emerald-500/20">+{n}</button>
-                ))}
-              </div>
-              {adjustmentValue !== 0 && (
-                <p className="text-xs mt-2 text-slate-400">New stock: <span className={`font-bold ${adjustmentValue > 0 ? 'text-emerald-400' : 'text-red-400'}`}>{Math.max(0, adjustingStock.currentStock + adjustmentValue)} {adjustingStock.unit}</span></p>
-              )}
-            </div>
-            <div>
-              <label className="text-xs text-slate-400 block mb-1">Reason (optional)</label>
-              <input type="text" value={adjustmentReason} onChange={e => setAdjustmentReason(e.target.value)}
-                placeholder="e.g. Received shipment, Damaged goods"
-                className="w-full bg-slate-800 border border-slate-700 rounded-xl py-2 px-3 text-white text-sm focus:border-orange-500 outline-none" />
-            </div>
-            <div className="flex gap-3">
-              <button onClick={() => setAdjustingStock(null)} className="flex-1 py-2.5 text-sm font-bold text-slate-400 bg-slate-800 rounded-xl hover:bg-slate-700">Cancel</button>
-              <button onClick={handleAdjustStock} disabled={adjustmentValue === 0 || adjustingSaving}
-                className={`flex-1 py-2.5 text-sm font-bold text-white rounded-xl disabled:opacity-50 flex items-center justify-center gap-2 ${adjustmentValue > 0 ? 'bg-emerald-600 hover:bg-emerald-500' : 'bg-red-600 hover:bg-red-500'}`}>
-                {adjustingSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
-                {adjustingSaving ? 'Saving...' : adjustmentValue > 0 ? 'Add Stock' : 'Remove Stock'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ─── Return to Vendor Modal ─── */}
-      {returningProduct && (
-        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="w-full max-w-sm bg-slate-900 border border-slate-700/50 rounded-2xl p-6 space-y-4">
-            <div className="flex items-center gap-3">
-              <div className="p-3 rounded-xl bg-red-500/10"><RotateCcw className="w-6 h-6 text-red-400" /></div>
-              <div>
-                <h3 className="text-lg font-black text-white">Return to Vendor</h3>
-                <p className="text-sm text-slate-400">{returningProduct.name}</p>
-              </div>
-            </div>
-            <div className="bg-slate-800/50 rounded-xl p-3 space-y-1 text-sm">
-              <div className="flex justify-between text-slate-400">
-                <span>Total Stock</span>
-                <span className="text-white font-bold">{parseFloat(String(returningProduct.totalStock)) || 0} {returningProduct.unit || 'piece'}</span>
-              </div>
-            </div>
-            {((selectedVendor?.inventory || {})[returningProduct.productId] || []).length > 1 && (
-              <div>
-                <label className="text-xs text-slate-400 block mb-1">Return From Store</label>
-                <select value={returnStoreId} onChange={e => setReturnStoreId(e.target.value)}
-                  className="w-full bg-slate-800 border border-slate-700 rounded-xl py-2 px-3 text-white text-sm focus:border-red-500 outline-none">
-                  {((selectedVendor?.inventory || {})[returningProduct.productId] || []).map(inv => (
-                    <option key={inv.storeId} value={inv.storeId}>{inv.storeName} ({parseFloat(String(inv.currentStock)) || 0} in stock)</option>
-                  ))}
-                </select>
-              </div>
-            )}
-            <div>
-              <label className="text-xs text-slate-400 block mb-1">Return Quantity</label>
-              <input type="number" autoFocus value={returnQty} onChange={e => setReturnQty(e.target.value)}
-                min="1" placeholder="Enter quantity"
-                className="w-full bg-slate-800 border border-slate-700 rounded-xl py-2 px-3 text-white text-sm focus:border-red-500 outline-none" />
-            </div>
-            <div>
-              <label className="text-xs text-slate-400 block mb-1">Reason</label>
-              <input type="text" value={returnReason} onChange={e => setReturnReason(e.target.value)}
-                placeholder="e.g. Expired, Damaged"
-                className="w-full bg-slate-800 border border-slate-700 rounded-xl py-2 px-3 text-white text-sm focus:border-red-500 outline-none" />
-            </div>
-            <div className="flex gap-3">
-              <button onClick={() => setReturningProduct(null)} className="flex-1 py-2.5 text-sm font-bold text-slate-400 bg-slate-800 rounded-xl hover:bg-slate-700">Cancel</button>
-              <button onClick={handleReturn} disabled={returning || !returnQty || !returnStoreId}
-                className="flex-1 py-2.5 text-sm font-bold text-white bg-red-600 rounded-xl hover:bg-red-500 disabled:opacity-50 flex items-center justify-center gap-2">
-                {returning ? <Loader2 className="w-4 h-4 animate-spin" /> : <RotateCcw className="w-4 h-4" />}
-                {returning ? 'Returning...' : 'Return Items'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ─── Add Product Modal ─── */}
-      {addProductOpen && (
-        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
-          <div className="w-full sm:max-w-md bg-slate-900 border border-slate-700/50 rounded-t-2xl sm:rounded-2xl max-h-[90vh] overflow-y-auto p-6 space-y-3">
-            <div className="flex items-center justify-between">
-              <h3 className="text-lg font-black text-white">Add Product</h3>
-              <button onClick={() => setAddProductOpen(false)} className="p-1 hover:bg-slate-800 rounded-lg"><X className="w-5 h-5 text-slate-400" /></button>
-            </div>
-            {[
-              { key: 'name', label: 'Product Name *', placeholder: 'e.g. R Berry Mango Juice' },
-              { key: 'category', label: 'Category', placeholder: 'e.g. Beverage' },
-              { key: 'brand', label: 'Brand', placeholder: 'e.g. R Berry' },
-              { key: 'sku', label: 'SKU', placeholder: 'e.g. RBMJ' },
-            ].map(f => (
-              <div key={f.key}>
-                <label className="text-xs text-slate-400 block mb-1">{f.label}</label>
-                <input type="text" value={(addProductForm as any)[f.key]} onChange={e => setAddProductForm(prev => ({ ...prev, [f.key]: e.target.value }))}
-                  placeholder={f.placeholder} className="w-full bg-slate-800 border border-slate-700 rounded-xl py-2 px-3 text-white text-sm focus:border-orange-500 outline-none" />
-              </div>
-            ))}
-            <div className="grid grid-cols-3 gap-2">
-              {[
-                { key: 'mrp', label: 'MRP *' },
-                { key: 'sellingPrice', label: 'Selling Price *' },
-                { key: 'costPrice', label: 'Cost Price' },
-              ].map(f => (
-                <div key={f.key}>
-                  <label className="text-xs text-slate-400 block mb-1">{f.label}</label>
-                  <input type="number" value={(addProductForm as any)[f.key]} onChange={e => setAddProductForm(prev => ({ ...prev, [f.key]: e.target.value }))}
-                    placeholder="₹" className="w-full bg-slate-800 border border-slate-700 rounded-xl py-2 px-3 text-white text-sm focus:border-orange-500 outline-none" />
-                </div>
-              ))}
-            </div>
-            <div className="flex gap-3 pt-2">
-              <button onClick={() => setAddProductOpen(false)} className="flex-1 py-2.5 text-sm font-bold text-slate-400 bg-slate-800 rounded-xl hover:bg-slate-700">Cancel</button>
-              <button onClick={handleAddProduct} disabled={addingProduct || !addProductForm.name || !addProductForm.mrp || !addProductForm.sellingPrice}
-                className="flex-1 py-2.5 text-sm font-bold text-white bg-orange-600 rounded-xl hover:bg-orange-500 disabled:opacity-50 flex items-center justify-center gap-2">
-                {addingProduct ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />}
-                {addingProduct ? 'Adding...' : 'Add Product'}
               </button>
             </div>
           </div>
