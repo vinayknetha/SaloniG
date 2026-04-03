@@ -3226,6 +3226,7 @@ const App: React.FC = () => {
              <VendorDirectory
                 businessId={barber.currentUser?.businessId}
                 stores={barber.stores}
+                currentUser={barber.currentUser}
                 onBack={() => setViewMode('dashboard')}
              />
         ) : viewMode === 'staff-glance' && isOwner ? (

@@ -21941,6 +21941,59 @@ app.post('/api/product-orders', async (req, res) => {
   }
 });
 
+// Batch receive order — multiple products from a vendor in one order
+app.post('/api/product-orders/batch', writeLimiter, async (req, res) => {
+  try {
+    const { businessId, vendorId, storeId, orderDate, items, createdBy } = req.body;
+    if (!businessId || !vendorId || !storeId || !items?.length) {
+      return sendBadRequest(res, 'businessId, vendorId, storeId, items[] required');
+    }
+
+    let orderCount = 0;
+    let totalAmount = 0;
+
+    for (const item of items) {
+      const { productId, quantity, unitPrice } = item;
+      if (!productId || !quantity || quantity <= 0) continue;
+
+      // Insert product_orders row
+      await pool.query(`
+        INSERT INTO product_orders (business_id, vendor_id, product_id, store_id, order_date, quantity, unit_price, created_by)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+      `, [businessId, vendorId, productId, storeId, orderDate || new Date(), quantity, unitPrice || 0, createdBy || null]);
+
+      // Auto-adjust stock
+      const currentInv = await pool.query(
+        'SELECT current_stock FROM product_inventory WHERE product_id = $1 AND store_id = $2',
+        [productId, storeId]
+      );
+      const currentStock = currentInv.rows.length > 0 ? parseFloat(currentInv.rows[0].current_stock) : 0;
+      const newStock = currentStock + parseFloat(quantity);
+
+      await pool.query(`
+        INSERT INTO product_inventory (product_id, store_id, current_stock, last_restocked_at)
+        VALUES ($1, $2, $3, CURRENT_TIMESTAMP)
+        ON CONFLICT (product_id, store_id) DO UPDATE SET
+          current_stock = $3, last_restocked_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
+      `, [productId, storeId, newStock]);
+
+      // Log stock movement
+      await pool.query(`
+        INSERT INTO stock_movements (product_id, store_id, business_id, movement_type, quantity, stock_before, stock_after, notes, created_by)
+        VALUES ($1, $2, $3, 'purchase', $4, $5, $6, $7, $8)
+      `, [productId, storeId, businessId, quantity, currentStock, newStock, `Order from vendor`, createdBy || null]);
+
+      orderCount++;
+      totalAmount += (parseFloat(quantity) * (parseFloat(unitPrice) || 0));
+    }
+
+    sendSuccess(res, { orderCount, totalAmount, message: `${orderCount} products received` });
+  } catch (error) {
+    console.error('Error batch ordering:', error);
+    sendInternalError(res, 'Failed to process batch order');
+  }
+});
+
 // Update a product order
 app.put('/api/product-orders/:orderId', async (req, res) => {
   try {
