@@ -21594,10 +21594,17 @@ app.get('/api/vendors/:vendorId', async (req, res) => {
       return res.status(404).json({ error: 'Vendor not found' });
     }
 
-    const [productsResult, ordersResult, statsResult] = await Promise.all([
+    const [productsResult, ordersResult, statsResult, inventoryResult] = await Promise.all([
       pool.query(`
-        SELECT product_id as "productId", name, category, brand, sku, selling_price as "sellingPrice", is_active as "isActive"
-        FROM products WHERE vendor_id = $1 AND is_deleted = false ORDER BY name
+        SELECT p.product_id as "productId", p.name, p.category, p.brand, p.sku, p.unit,
+          p.selling_price as "sellingPrice", p.cost_price as "costPrice", p.is_active as "isActive",
+          COALESCE(SUM(pi.current_stock), 0)::numeric as "totalStock",
+          MIN(pi.reorder_level)::numeric as "reorderLevel"
+        FROM products p
+        LEFT JOIN product_inventory pi ON p.product_id = pi.product_id
+        WHERE p.vendor_id = $1 AND p.is_deleted = false
+        GROUP BY p.product_id
+        ORDER BY p.name
       `, [vendorId]),
       pool.query(`
         SELECT
@@ -21625,14 +21632,30 @@ app.get('/api/vendors/:vendorId', async (req, res) => {
           COALESCE(SUM(po.quantity * po.unit_price), 0) as "totalAmount",
           MAX(po.order_date) as "lastOrderDate"
         FROM product_orders po WHERE po.vendor_id = $1
+      `, [vendorId]),
+      pool.query(`
+        SELECT pi.product_id as "productId", pi.store_id as "storeId", s.store_name as "storeName",
+          pi.current_stock as "currentStock", pi.reorder_level as "reorderLevel"
+        FROM product_inventory pi
+        JOIN stores s ON s.store_id = pi.store_id
+        WHERE pi.product_id IN (SELECT product_id FROM products WHERE vendor_id = $1 AND is_deleted = false)
+        ORDER BY s.store_name
       `, [vendorId])
     ]);
+
+    // Group inventory by productId
+    const inventoryByProduct: Record<string, any[]> = {};
+    for (const inv of inventoryResult.rows) {
+      if (!inventoryByProduct[inv.productId]) inventoryByProduct[inv.productId] = [];
+      inventoryByProduct[inv.productId].push(inv);
+    }
 
     res.json({
       vendor: vendorResult.rows[0],
       products: productsResult.rows,
       orders: ordersResult.rows,
-      stats: statsResult.rows[0]
+      stats: statsResult.rows[0],
+      inventory: inventoryByProduct,
     });
   } catch (error) {
     console.error('Error fetching vendor detail:', error);

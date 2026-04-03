@@ -2,7 +2,8 @@ import React, { useState, useEffect, useCallback } from 'react';
 import {
   ArrowLeft, Loader2, Search, Plus, Edit2, Trash2, X, Save,
   Phone, Mail, MapPin, Package, IndianRupee, Truck, Building2,
-  ChevronLeft, ChevronRight, Calendar, FileText, Check, AlertCircle, ShoppingCart, Store as StoreIcon
+  ChevronLeft, ChevronRight, Calendar, FileText, Check, AlertCircle, ShoppingCart, Store as StoreIcon,
+  RotateCcw, Minus, PlusCircle, ChevronDown, ChevronUp, BarChart3
 } from 'lucide-react';
 import type { Store } from '../types';
 import { useToast } from '../src/contexts';
@@ -33,12 +34,20 @@ interface VendorRow {
   totalOrdered: number;
 }
 
+interface VendorProduct {
+  productId: string; name: string; category: string; brand: string;
+  sku: string; unit: string; sellingPrice: number; costPrice: number; isActive: boolean;
+  totalStock: number; reorderLevel: number;
+}
+
+interface StoreInventory {
+  productId: string; storeId: string; storeName: string;
+  currentStock: number; reorderLevel: number;
+}
+
 interface VendorDetail {
   vendor: VendorRow;
-  products: Array<{
-    productId: string; name: string; category: string; brand: string;
-    sku: string; sellingPrice: number; isActive: boolean;
-  }>;
+  products: VendorProduct[];
   orders: Array<{
     orderId: string; productId: string; productName: string;
     storeId: string; storeName: string; orderDate: string;
@@ -46,6 +55,7 @@ interface VendorDetail {
     notes: string; createdAt: string;
   }>;
   stats: { totalOrders: number; totalAmount: number; lastOrderDate: string | null };
+  inventory: Record<string, StoreInventory[]>;
 }
 
 const PAGE_SIZE = 20;
@@ -68,7 +78,7 @@ export const VendorDirectory: React.FC<VendorDirectoryProps> = ({ businessId, st
   // Detail view
   const [selectedVendor, setSelectedVendor] = useState<VendorDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
-  const [detailTab, setDetailTab] = useState<'products' | 'orders'>('products');
+  const [detailTab, setDetailTab] = useState<'inventory' | 'orders'>('inventory');
 
   // Modal
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -77,6 +87,18 @@ export const VendorDirectory: React.FC<VendorDirectoryProps> = ({ businessId, st
   const [saving, setSaving] = useState(false);
 
   // Delete
+  // Inventory management
+  const [expandedProducts, setExpandedProducts] = useState<Set<string>>(new Set());
+  const [adjustingStock, setAdjustingStock] = useState<{ productId: string; productName: string; storeId: string; storeName: string; currentStock: number; unit: string } | null>(null);
+  const [adjustmentValue, setAdjustmentValue] = useState(0);
+  const [adjustmentReason, setAdjustmentReason] = useState('');
+  const [adjustingSaving, setAdjustingSaving] = useState(false);
+  const [returningProduct, setReturningProduct] = useState<VendorProduct | null>(null);
+  const [returnQty, setReturnQty] = useState('');
+  const [returnReason, setReturnReason] = useState('Expired - vendor return');
+  const [returnStoreId, setReturnStoreId] = useState('');
+  const [returning, setReturning] = useState(false);
+
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [deletingVendor, setDeletingVendor] = useState<VendorRow | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -213,6 +235,57 @@ export const VendorDirectory: React.FC<VendorDirectoryProps> = ({ businessId, st
     }
   };
 
+  const handleAdjustStock = async () => {
+    if (!adjustingStock || adjustmentValue === 0 || !businessId) return;
+    setAdjustingSaving(true);
+    try {
+      const res = await fetch('/api/inventory/adjust', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          productId: adjustingStock.productId, storeId: adjustingStock.storeId, businessId,
+          adjustment: adjustmentValue,
+          reason: adjustmentReason || (adjustmentValue > 0 ? 'Stock added' : 'Stock removed'),
+        }),
+      });
+      if (res.ok) {
+        const result = await res.json();
+        toast.success(`Stock ${adjustmentValue > 0 ? 'added' : 'removed'}`, `New stock: ${result.newStock}`);
+        setAdjustingStock(null);
+        if (selectedVendor) fetchVendorDetail(selectedVendor.vendor.vendorId);
+      } else { toast.error('Failed to adjust stock'); }
+    } catch { toast.error('Failed to adjust stock'); }
+    finally { setAdjustingSaving(false); }
+  };
+
+  const handleReturn = async () => {
+    if (!returningProduct || !returnStoreId || !businessId) return;
+    const qty = parseFloat(returnQty);
+    const storeInv = selectedVendor?.inventory[returningProduct.productId]?.find(i => i.storeId === returnStoreId);
+    const maxStock = storeInv?.currentStock || 0;
+    if (!qty || qty <= 0 || qty > maxStock) {
+      toast.error('Invalid quantity', `Enter a value between 1 and ${maxStock}`);
+      return;
+    }
+    setReturning(true);
+    try {
+      const res = await fetch('/api/inventory/adjust', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          productId: returningProduct.productId, storeId: returnStoreId, businessId,
+          adjustment: -qty, reason: returnReason || 'Vendor return', movementType: 'return',
+        }),
+      });
+      if (res.ok) {
+        toast.success('Items returned', `${returningProduct.name}: ${qty} returned`);
+        setReturningProduct(null); setReturnQty(''); setReturnStoreId('');
+        if (selectedVendor) fetchVendorDetail(selectedVendor.vendor.vendorId);
+      } else { toast.error('Failed to process return'); }
+    } catch { toast.error('Failed to process return'); }
+    finally { setReturning(false); }
+  };
+
   const totalPages = Math.ceil(total / PAGE_SIZE);
   const activeCount = vendors.filter(v => v.isActive).length;
   const withProductsCount = vendors.filter(v => v.productCount > 0).length;
@@ -298,90 +371,165 @@ export const VendorDirectory: React.FC<VendorDirectoryProps> = ({ businessId, st
         </div>
 
         {/* Stats Row */}
-        <div className="grid grid-cols-3 gap-2">
-          <div className="bg-slate-800/50 rounded-xl p-3 text-center border border-slate-700/50">
-            <p className="text-lg font-black text-white">{selectedVendor.products.length}</p>
-            <p className="text-[10px] text-slate-500 uppercase tracking-wider">Products</p>
-          </div>
-          <div className="bg-slate-800/50 rounded-xl p-3 text-center border border-slate-700/50">
-            <p className="text-lg font-black text-white">{stats.totalOrders}</p>
-            <p className="text-[10px] text-slate-500 uppercase tracking-wider">Orders</p>
-          </div>
-          <div className="bg-slate-800/50 rounded-xl p-3 text-center border border-slate-700/50">
-            <p className="text-lg font-black text-emerald-400">
-              {stats.lastOrderDate ? new Date(stats.lastOrderDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : '-'}
-            </p>
-            <p className="text-[10px] text-slate-500 uppercase tracking-wider">Last Order</p>
-          </div>
+        {(() => {
+          const totalStock = selectedVendor.products.reduce((s, p) => s + (parseFloat(String(p.totalStock)) || 0), 0);
+          const stockValue = selectedVendor.products.reduce((s, p) => s + (parseFloat(String(p.totalStock)) || 0) * (parseFloat(String(p.costPrice)) || 0), 0);
+          return (
+            <div className="grid grid-cols-4 gap-2">
+              <div className="bg-slate-800/50 rounded-xl p-3 text-center border border-slate-700/50">
+                <p className="text-lg font-black text-white">{totalStock}</p>
+                <p className="text-[10px] text-slate-500 uppercase tracking-wider">Total Stock</p>
+              </div>
+              <div className="bg-slate-800/50 rounded-xl p-3 text-center border border-slate-700/50">
+                <p className="text-lg font-black text-white">{stats.totalOrders}</p>
+                <p className="text-[10px] text-slate-500 uppercase tracking-wider">Orders</p>
+              </div>
+              <div className="bg-slate-800/50 rounded-xl p-3 text-center border border-slate-700/50">
+                <p className="text-lg font-black text-emerald-400">
+                  {stats.lastOrderDate ? new Date(stats.lastOrderDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : '-'}
+                </p>
+                <p className="text-[10px] text-slate-500 uppercase tracking-wider">Last Order</p>
+              </div>
+              <div className="bg-slate-800/50 rounded-xl p-3 text-center border border-slate-700/50">
+                <p className="text-lg font-black text-emerald-400">₹{stockValue.toLocaleString('en-IN')}</p>
+                <p className="text-[10px] text-slate-500 uppercase tracking-wider">Stock Value</p>
+              </div>
+            </div>
+          );
+        })()}
+
+        {/* Tabs: Inventory | Orders */}
+        <div className="flex gap-1 bg-slate-800/50 rounded-xl p-1">
+          {(['inventory', 'orders'] as const).map(tab => (
+            <button key={tab} onClick={() => setDetailTab(tab)}
+              className={`flex-1 py-2 text-sm font-bold rounded-lg transition-colors capitalize ${detailTab === tab ? 'bg-orange-600 text-white' : 'text-slate-400 hover:text-white'}`}>
+              {tab === 'inventory' ? <span className="flex items-center justify-center gap-1.5"><Package className="w-3.5 h-3.5" /> Inventory</span>
+                : <span className="flex items-center justify-center gap-1.5"><ShoppingCart className="w-3.5 h-3.5" /> Orders ({selectedVendor.orders.length})</span>}
+            </button>
+          ))}
         </div>
 
-        {/* ─── Products Section ─── */}
-        <div>
-          <div className="flex items-center gap-2 mb-2">
-            <Package className="w-4 h-4 text-orange-400" />
-            <h3 className="text-sm font-black text-white uppercase tracking-wider">Products ({selectedVendor.products.length})</h3>
-          </div>
-          {selectedVendor.products.length === 0 ? (
-            <p className="text-center text-slate-500 py-6 text-sm bg-slate-800/30 rounded-xl border border-slate-700/30">No products linked to this vendor</p>
-          ) : (
-            <div className="space-y-2">
-              {selectedVendor.products.map(p => (
-                <div key={p.productId} className="bg-slate-800/50 rounded-xl px-4 py-3 border border-slate-700/30">
-                  <div className="flex items-center justify-between">
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2 mb-0.5">
-                        <h4 className="text-sm font-bold text-white truncate">{p.name}</h4>
-                        {!p.isActive && <span className="text-[9px] text-red-400 bg-red-500/10 px-1.5 py-0.5 rounded font-bold shrink-0">INACTIVE</span>}
+        {/* ─── Inventory Tab ─── */}
+        {detailTab === 'inventory' && (
+          <div>
+            {selectedVendor.products.length === 0 ? (
+              <p className="text-center text-slate-500 py-6 text-sm bg-slate-800/30 rounded-xl border border-slate-700/30">No products linked to this vendor</p>
+            ) : (
+              <div className="space-y-2">
+                {selectedVendor.products.map(p => {
+                  const stock = parseFloat(String(p.totalStock)) || 0;
+                  const reorder = parseFloat(String(p.reorderLevel)) || 5;
+                  const lowStock = stock <= reorder;
+                  const isExpanded = expandedProducts.has(p.productId);
+                  const storeInv = selectedVendor.inventory[p.productId] || [];
+
+                  return (
+                    <div key={p.productId} className="bg-slate-800/50 rounded-xl border border-slate-700/30 overflow-hidden">
+                      {/* Product header */}
+                      <div className="px-4 py-3">
+                        <div className="flex items-center justify-between">
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-2 mb-0.5">
+                              <h4 className="text-sm font-bold text-white truncate">{p.name}</h4>
+                              {!p.isActive && <span className="text-[9px] text-red-400 bg-red-500/10 px-1.5 py-0.5 rounded font-bold shrink-0">INACTIVE</span>}
+                            </div>
+                            <div className="flex items-center gap-2 flex-wrap">
+                              {p.category && <span className="text-[10px] text-slate-400">{p.category}</span>}
+                              {p.brand && <><span className="text-[10px] text-slate-600">·</span><span className="text-[10px] text-orange-400/70">{p.brand}</span></>}
+                              {p.sku && <span className="text-[10px] font-mono bg-slate-700/50 text-slate-400 px-1.5 py-0.5 rounded">{p.sku}</span>}
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0 ml-3">
+                            {/* Return button */}
+                            {stock > 0 && (
+                              <button onClick={() => { setReturningProduct(p); setReturnQty(''); setReturnReason('Expired - vendor return'); setReturnStoreId(storeInv[0]?.storeId || ''); }}
+                                className="p-1.5 text-red-400 hover:bg-red-500/10 rounded-lg transition-colors" title="Return to vendor">
+                                <RotateCcw className="w-4 h-4" />
+                              </button>
+                            )}
+                            {/* Stock badge */}
+                            <button onClick={() => setExpandedProducts(prev => { const n = new Set(prev); n.has(p.productId) ? n.delete(p.productId) : n.add(p.productId); return n; })}
+                              className={`flex items-center gap-1 text-xs px-2 py-1 rounded-lg font-bold ${lowStock ? 'bg-amber-500/20 text-amber-400 border border-amber-500/30' : 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'}`}>
+                              <BarChart3 className="w-3 h-3" />
+                              {stock} {p.unit || 'pc'}
+                              {isExpanded ? <ChevronUp className="w-3 h-3 ml-0.5" /> : <ChevronDown className="w-3 h-3 ml-0.5" />}
+                            </button>
+                            <span className="text-sm font-black text-emerald-400">₹{parseFloat(String(p.sellingPrice)).toLocaleString('en-IN')}</span>
+                          </div>
+                        </div>
                       </div>
-                      <div className="flex items-center gap-2 flex-wrap">
-                        {p.category && <span className="text-[10px] text-slate-400">{p.category}</span>}
-                        {p.category && p.brand && <span className="text-[10px] text-slate-600">·</span>}
-                        {p.brand && <span className="text-[10px] text-orange-400/70">{p.brand}</span>}
-                        {p.sku && <span className="text-[10px] font-mono bg-slate-700/50 text-slate-400 px-1.5 py-0.5 rounded">{p.sku}</span>}
-                      </div>
+
+                      {/* Per-store breakdown (expanded) */}
+                      {isExpanded && (
+                        <div className="border-t border-slate-700/30 bg-slate-900/30 px-4 py-2 space-y-1.5">
+                          <p className="text-[10px] text-slate-500 uppercase tracking-wider font-bold">Stock by Store</p>
+                          {storeInv.length === 0 ? (
+                            <p className="text-xs text-slate-500">No inventory records</p>
+                          ) : storeInv.map(inv => (
+                            <div key={inv.storeId} className="flex items-center justify-between text-xs">
+                              <span className="flex items-center gap-1.5 text-slate-300">
+                                <StoreIcon className="w-3 h-3 text-orange-400" />
+                                {inv.storeName}
+                              </span>
+                              <div className="flex items-center gap-1.5">
+                                <button onClick={() => { setAdjustingStock({ productId: p.productId, productName: p.name, storeId: inv.storeId, storeName: inv.storeName, currentStock: parseFloat(String(inv.currentStock)) || 0, unit: p.unit || 'piece' }); setAdjustmentValue(-1); setAdjustmentReason(''); }}
+                                  className="w-6 h-6 flex items-center justify-center rounded-md bg-red-500/10 text-red-400 hover:bg-red-500/20">
+                                  <Minus className="w-3 h-3" />
+                                </button>
+                                <span className={`font-bold min-w-[40px] text-center ${(parseFloat(String(inv.currentStock)) || 0) <= (parseFloat(String(inv.reorderLevel)) || 5) ? 'text-amber-400' : 'text-white'}`}>
+                                  {parseFloat(String(inv.currentStock)) || 0}
+                                </span>
+                                <button onClick={() => { setAdjustingStock({ productId: p.productId, productName: p.name, storeId: inv.storeId, storeName: inv.storeName, currentStock: parseFloat(String(inv.currentStock)) || 0, unit: p.unit || 'piece' }); setAdjustmentValue(1); setAdjustmentReason(''); }}
+                                  className="w-6 h-6 flex items-center justify-center rounded-md bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20">
+                                  <PlusCircle className="w-3 h-3" />
+                                </button>
+                                <span className="text-slate-500 w-8">{p.unit || 'pc'}</span>
+                              </div>
+                            </div>
+                          ))}
+                          {lowStock && <p className="text-[10px] text-amber-400 flex items-center gap-1 mt-1"><AlertCircle className="w-3 h-3" /> Low stock — reorder level: {reorder}</p>}
+                        </div>
+                      )}
                     </div>
-                    <span className="text-sm font-black text-emerald-400 shrink-0 ml-3">₹{parseFloat(String(p.sellingPrice)).toLocaleString('en-IN')}</span>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-
-        {/* ─── Orders Section ─── */}
-        <div>
-          <div className="flex items-center gap-2 mb-2">
-            <ShoppingCart className="w-4 h-4 text-orange-400" />
-            <h3 className="text-sm font-black text-white uppercase tracking-wider">Orders ({selectedVendor.orders.length})</h3>
+                  );
+                })}
+              </div>
+            )}
           </div>
-          {selectedVendor.orders.length === 0 ? (
-            <p className="text-center text-slate-500 py-6 text-sm bg-slate-800/30 rounded-xl border border-slate-700/30">No orders from this vendor yet</p>
-          ) : (
-            <div className="space-y-2">
-              {selectedVendor.orders.map(o => (
-                <div key={o.orderId} className="bg-slate-800/50 rounded-xl px-4 py-3 border border-slate-700/30">
-                  <div className="flex items-center justify-between mb-1.5">
-                    <h4 className="text-sm font-bold text-white truncate">{o.productName}</h4>
-                    <span className="text-sm font-black text-emerald-400 shrink-0 ml-3">₹{parseFloat(String(o.totalAmount)).toLocaleString('en-IN')}</span>
-                  </div>
-                  <div className="flex items-center gap-2 flex-wrap text-xs">
-                    <span className="text-slate-400 bg-slate-700/50 px-2 py-0.5 rounded">
-                      {new Date(o.orderDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
-                    </span>
-                    <span className="text-slate-400">Qty: <span className="text-white font-bold">{o.quantity}</span></span>
-                    <span className="text-slate-400">@ ₹{parseFloat(String(o.unitPrice)).toLocaleString('en-IN')}</span>
-                    {o.storeName && (
-                      <span className="text-orange-400/70 flex items-center gap-1">
-                        <StoreIcon className="w-3 h-3" /> {o.storeName}
+        )}
+
+        {/* ─── Orders Tab ─── */}
+        {detailTab === 'orders' && (
+          <div>
+            {selectedVendor.orders.length === 0 ? (
+              <p className="text-center text-slate-500 py-6 text-sm bg-slate-800/30 rounded-xl border border-slate-700/30">No orders from this vendor yet</p>
+            ) : (
+              <div className="space-y-2">
+                {selectedVendor.orders.map(o => (
+                  <div key={o.orderId} className="bg-slate-800/50 rounded-xl px-4 py-3 border border-slate-700/30">
+                    <div className="flex items-center justify-between mb-1.5">
+                      <h4 className="text-sm font-bold text-white truncate">{o.productName}</h4>
+                      <span className="text-sm font-black text-emerald-400 shrink-0 ml-3">₹{parseFloat(String(o.totalAmount)).toLocaleString('en-IN')}</span>
+                    </div>
+                    <div className="flex items-center gap-2 flex-wrap text-xs">
+                      <span className="text-slate-400 bg-slate-700/50 px-2 py-0.5 rounded">
+                        {new Date(o.orderDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
                       </span>
-                    )}
+                      <span className="text-slate-400">Qty: <span className="text-white font-bold">{o.quantity}</span></span>
+                      <span className="text-slate-400">@ ₹{parseFloat(String(o.unitPrice)).toLocaleString('en-IN')}</span>
+                      {o.storeName && (
+                        <span className="text-orange-400/70 flex items-center gap-1">
+                          <StoreIcon className="w-3 h-3" /> {o.storeName}
+                        </span>
+                      )}
+                    </div>
+                    {o.notes && <p className="text-[10px] text-slate-500 italic mt-1.5 border-t border-slate-700/30 pt-1.5">{o.notes}</p>}
                   </div>
-                  {o.notes && <p className="text-[10px] text-slate-500 italic mt-1.5 border-t border-slate-700/30 pt-1.5">{o.notes}</p>}
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {/* ─── Add/Edit Modal (also available in detail view) ─── */}
@@ -827,6 +975,107 @@ export const VendorDirectory: React.FC<VendorDirectoryProps> = ({ businessId, st
               >
                 {deleting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
                 {deleting ? 'Removing...' : (deletingVendor.productCount > 0 || deletingVendor.totalOrdered > 0) ? 'Deactivate' : 'Delete'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ─── Stock Adjustment Modal ─── */}
+      {adjustingStock && (
+        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="w-full max-w-sm bg-slate-900 border border-slate-700/50 rounded-2xl p-6 space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-lg font-black text-white">Adjust Stock</h3>
+              <button onClick={() => setAdjustingStock(null)} className="p-1 hover:bg-slate-800 rounded-lg"><X className="w-5 h-5 text-slate-400" /></button>
+            </div>
+            <div className="bg-slate-800/50 rounded-xl p-3 text-sm space-y-1">
+              <p className="text-white font-bold">{adjustingStock.productName}</p>
+              <p className="text-slate-400 flex items-center gap-1"><StoreIcon className="w-3 h-3 text-orange-400" /> {adjustingStock.storeName}</p>
+              <p className="text-slate-400">Current: <span className="text-white font-bold">{adjustingStock.currentStock} {adjustingStock.unit}</span></p>
+            </div>
+            <div>
+              <label className="text-xs text-slate-400 block mb-2">Adjustment</label>
+              <div className="flex items-center gap-2">
+                {[-10, -1].map(n => (
+                  <button key={n} onClick={() => setAdjustmentValue(prev => prev + n)}
+                    className="px-3 py-2 rounded-lg bg-red-500/10 text-red-400 font-bold text-sm hover:bg-red-500/20">{n}</button>
+                ))}
+                <input type="number" value={adjustmentValue} onChange={e => setAdjustmentValue(parseInt(e.target.value) || 0)}
+                  className="w-20 bg-slate-800 border border-slate-700 rounded-lg py-2 px-3 text-white text-center text-sm font-bold focus:border-orange-500 outline-none" />
+                {[1, 10].map(n => (
+                  <button key={n} onClick={() => setAdjustmentValue(prev => prev + n)}
+                    className="px-3 py-2 rounded-lg bg-emerald-500/10 text-emerald-400 font-bold text-sm hover:bg-emerald-500/20">+{n}</button>
+                ))}
+              </div>
+              {adjustmentValue !== 0 && (
+                <p className="text-xs mt-2 text-slate-400">New stock: <span className={`font-bold ${adjustmentValue > 0 ? 'text-emerald-400' : 'text-red-400'}`}>{Math.max(0, adjustingStock.currentStock + adjustmentValue)} {adjustingStock.unit}</span></p>
+              )}
+            </div>
+            <div>
+              <label className="text-xs text-slate-400 block mb-1">Reason (optional)</label>
+              <input type="text" value={adjustmentReason} onChange={e => setAdjustmentReason(e.target.value)}
+                placeholder="e.g. Received shipment, Damaged goods"
+                className="w-full bg-slate-800 border border-slate-700 rounded-xl py-2 px-3 text-white text-sm focus:border-orange-500 outline-none" />
+            </div>
+            <div className="flex gap-3">
+              <button onClick={() => setAdjustingStock(null)} className="flex-1 py-2.5 text-sm font-bold text-slate-400 bg-slate-800 rounded-xl hover:bg-slate-700">Cancel</button>
+              <button onClick={handleAdjustStock} disabled={adjustmentValue === 0 || adjustingSaving}
+                className={`flex-1 py-2.5 text-sm font-bold text-white rounded-xl disabled:opacity-50 flex items-center justify-center gap-2 ${adjustmentValue > 0 ? 'bg-emerald-600 hover:bg-emerald-500' : 'bg-red-600 hover:bg-red-500'}`}>
+                {adjustingSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
+                {adjustingSaving ? 'Saving...' : adjustmentValue > 0 ? 'Add Stock' : 'Remove Stock'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ─── Return to Vendor Modal ─── */}
+      {returningProduct && (
+        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="w-full max-w-sm bg-slate-900 border border-slate-700/50 rounded-2xl p-6 space-y-4">
+            <div className="flex items-center gap-3">
+              <div className="p-3 rounded-xl bg-red-500/10"><RotateCcw className="w-6 h-6 text-red-400" /></div>
+              <div>
+                <h3 className="text-lg font-black text-white">Return to Vendor</h3>
+                <p className="text-sm text-slate-400">{returningProduct.name}</p>
+              </div>
+            </div>
+            <div className="bg-slate-800/50 rounded-xl p-3 space-y-1 text-sm">
+              <div className="flex justify-between text-slate-400">
+                <span>Total Stock</span>
+                <span className="text-white font-bold">{parseFloat(String(returningProduct.totalStock)) || 0} {returningProduct.unit || 'piece'}</span>
+              </div>
+            </div>
+            {(selectedVendor?.inventory[returningProduct.productId] || []).length > 1 && (
+              <div>
+                <label className="text-xs text-slate-400 block mb-1">Return From Store</label>
+                <select value={returnStoreId} onChange={e => setReturnStoreId(e.target.value)}
+                  className="w-full bg-slate-800 border border-slate-700 rounded-xl py-2 px-3 text-white text-sm focus:border-red-500 outline-none">
+                  {(selectedVendor?.inventory[returningProduct.productId] || []).map(inv => (
+                    <option key={inv.storeId} value={inv.storeId}>{inv.storeName} ({parseFloat(String(inv.currentStock)) || 0} in stock)</option>
+                  ))}
+                </select>
+              </div>
+            )}
+            <div>
+              <label className="text-xs text-slate-400 block mb-1">Return Quantity</label>
+              <input type="number" autoFocus value={returnQty} onChange={e => setReturnQty(e.target.value)}
+                min="1" placeholder="Enter quantity"
+                className="w-full bg-slate-800 border border-slate-700 rounded-xl py-2 px-3 text-white text-sm focus:border-red-500 outline-none" />
+            </div>
+            <div>
+              <label className="text-xs text-slate-400 block mb-1">Reason</label>
+              <input type="text" value={returnReason} onChange={e => setReturnReason(e.target.value)}
+                placeholder="e.g. Expired, Damaged"
+                className="w-full bg-slate-800 border border-slate-700 rounded-xl py-2 px-3 text-white text-sm focus:border-red-500 outline-none" />
+            </div>
+            <div className="flex gap-3">
+              <button onClick={() => setReturningProduct(null)} className="flex-1 py-2.5 text-sm font-bold text-slate-400 bg-slate-800 rounded-xl hover:bg-slate-700">Cancel</button>
+              <button onClick={handleReturn} disabled={returning || !returnQty || !returnStoreId}
+                className="flex-1 py-2.5 text-sm font-bold text-white bg-red-600 rounded-xl hover:bg-red-500 disabled:opacity-50 flex items-center justify-center gap-2">
+                {returning ? <Loader2 className="w-4 h-4 animate-spin" /> : <RotateCcw className="w-4 h-4" />}
+                {returning ? 'Returning...' : 'Return Items'}
               </button>
             </div>
           </div>
