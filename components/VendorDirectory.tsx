@@ -102,6 +102,12 @@ export const VendorDirectory: React.FC<VendorDirectoryProps> = ({ businessId, st
   const [returnReason, setReturnReason] = useState('Expired - vendor return');
   const [returnStoreId, setReturnStoreId] = useState('');
   const [returning, setReturning] = useState(false);
+  // Bulk return
+  const [bulkReturnOpen, setBulkReturnOpen] = useState(false);
+  const [returnItems, setReturnItems] = useState<Record<string, { checked: boolean; quantity: string }>>({});
+  const [bulkReturnStoreId, setBulkReturnStoreId] = useState('');
+  const [bulkReturnReason, setBulkReturnReason] = useState('Expired - vendor return');
+  const [bulkReturning, setBulkReturning] = useState(false);
 
   // Add product to vendor
   const [addProductOpen, setAddProductOpen] = useState(false);
@@ -365,6 +371,34 @@ export const VendorDirectory: React.FC<VendorDirectoryProps> = ({ businessId, st
     finally { setReceivingOrder(false); }
   };
 
+  const handleBulkReturn = async () => {
+    if (!selectedVendor || !businessId || !bulkReturnStoreId) { toast.error('Select a store'); return; }
+    const items = Object.entries(returnItems)
+      .filter(([, v]) => v.checked && parseFloat(v.quantity) > 0)
+      .map(([productId, v]) => ({ productId, quantity: parseFloat(v.quantity) }));
+    if (items.length === 0) { toast.error('Select items to return'); return; }
+    setBulkReturning(true);
+    let successCount = 0;
+    try {
+      for (const item of items) {
+        const res = await fetch('/api/inventory/adjust', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            productId: item.productId, storeId: bulkReturnStoreId, businessId,
+            adjustment: -item.quantity, reason: bulkReturnReason || 'Vendor return',
+            movementType: 'return',
+          }),
+        });
+        if (res.ok) successCount++;
+      }
+      toast.success('Items returned', `${successCount} product${successCount !== 1 ? 's' : ''} returned to vendor`);
+      setBulkReturnOpen(false); setReturnItems({});
+      fetchVendorDetail(selectedVendor.vendor.vendorId);
+    } catch { toast.error('Failed to process returns'); }
+    finally { setBulkReturning(false); }
+  };
+
   const handlePayVendor = async () => {
     if (!selectedVendor || !businessId || !payAmount) return;
     const storeId = currentUser?.storeId;
@@ -519,10 +553,25 @@ export const VendorDirectory: React.FC<VendorDirectoryProps> = ({ businessId, st
           <div>
             <div className="flex items-center justify-between mb-2">
               <span className="text-xs text-slate-500">{selectedVendor.products.length} products</span>
-              <button onClick={() => { setAddProductForm({ name: '', category: selectedVendor.products[0]?.category || '', brand: selectedVendor.products[0]?.brand || '', sku: '', unit: 'piece', mrp: '', sellingPrice: '', costPrice: '' }); setAddProductOpen(true); }}
-                className="flex items-center gap-1 text-xs font-bold text-orange-400 hover:text-orange-300 px-2 py-1 rounded-lg hover:bg-orange-500/10 transition-colors">
-                <Plus className="w-3.5 h-3.5" /> Add Product
-              </button>
+              <div className="flex items-center gap-2">
+                <button onClick={() => {
+                  const items: Record<string, { checked: boolean; quantity: string }> = {};
+                  for (const p of selectedVendor.products) {
+                    if ((parseFloat(String(p.totalStock)) || 0) > 0) items[p.productId] = { checked: false, quantity: '' };
+                  }
+                  setReturnItems(items);
+                  setBulkReturnStoreId(currentUser?.storeId || '');
+                  setBulkReturnReason('Expired - vendor return');
+                  setBulkReturnOpen(true);
+                }}
+                  className="flex items-center gap-1 text-xs font-bold text-red-400 hover:text-red-300 px-2 py-1 rounded-lg hover:bg-red-500/10 transition-colors">
+                  <RotateCcw className="w-3.5 h-3.5" /> Return
+                </button>
+                <button onClick={() => { setAddProductForm({ name: '', category: selectedVendor.products[0]?.category || '', brand: selectedVendor.products[0]?.brand || '', sku: '', unit: 'piece', mrp: '', sellingPrice: '', costPrice: '' }); setAddProductOpen(true); }}
+                  className="flex items-center gap-1 text-xs font-bold text-orange-400 hover:text-orange-300 px-2 py-1 rounded-lg hover:bg-orange-500/10 transition-colors">
+                  <Plus className="w-3.5 h-3.5" /> Add Product
+                </button>
+              </div>
             </div>
             {selectedVendor.products.length === 0 ? (
               <p className="text-center text-slate-500 py-6 text-sm bg-slate-800/30 rounded-xl border border-slate-700/30">No products linked to this vendor</p>
@@ -546,13 +595,6 @@ export const VendorDirectory: React.FC<VendorDirectoryProps> = ({ businessId, st
                             <span className="text-[10px] text-slate-500 truncate">{[p.category, p.brand, p.sku].filter(Boolean).join(' · ')}</span>
                           </div>
                           <div className="flex items-center gap-2 shrink-0 ml-3">
-                            {/* Return button */}
-                            {stock > 0 && (
-                              <button onClick={(e) => { e.stopPropagation(); setReturningProduct(p); setReturnQty(''); setReturnReason('Expired - vendor return'); setReturnStoreId(storeInv[0]?.storeId || ''); }}
-                                className="flex items-center gap-1 px-2 py-1 text-[10px] font-bold text-red-400 hover:bg-red-500/10 rounded-lg transition-colors" title="Return to vendor">
-                                <RotateCcw className="w-3.5 h-3.5" /> Return
-                              </button>
-                            )}
                             {/* Stock badge */}
                             <button onClick={() => setExpandedProducts(prev => { const n = new Set(prev); n.has(p.productId) ? n.delete(p.productId) : n.add(p.productId); return n; })}
                               className={`flex items-center gap-1 text-xs px-2 py-1 rounded-lg font-bold ${lowStock ? 'bg-amber-500/20 text-amber-400 border border-amber-500/30' : 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'}`}>
@@ -1041,6 +1083,79 @@ export const VendorDirectory: React.FC<VendorDirectoryProps> = ({ businessId, st
                 {returning ? <Loader2 className="w-4 h-4 animate-spin" /> : <RotateCcw className="w-4 h-4" />}
                 {returning ? 'Returning...' : 'Return Items'}
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ─── Bulk Return Modal ─── */}
+      {bulkReturnOpen && selectedVendor && (
+        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
+          <div className="w-full sm:max-w-lg bg-slate-900 border border-slate-700/50 rounded-t-2xl sm:rounded-2xl max-h-[90vh] overflow-y-auto">
+            <div className="sticky top-0 bg-slate-900 p-4 border-b border-slate-700/50 z-10">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h3 className="text-lg font-black text-white">Return to Vendor</h3>
+                  <p className="text-xs text-slate-400">{selectedVendor.vendor.name}</p>
+                </div>
+                <button onClick={() => setBulkReturnOpen(false)} className="p-1 hover:bg-slate-800 rounded-lg"><X className="w-5 h-5 text-slate-400" /></button>
+              </div>
+            </div>
+            <div className="px-4 pt-3 pb-1">
+              <label className="text-xs text-slate-400 block mb-1">Return From Store *</label>
+              <select value={bulkReturnStoreId} onChange={e => setBulkReturnStoreId(e.target.value)}
+                className="w-full bg-slate-800 border border-slate-700 rounded-xl py-2 px-3 text-white text-sm focus:border-red-500 outline-none">
+                <option value="">Select Store</option>
+                {(stores || []).filter(s => s.isActive).map(s => <option key={s.storeId || s.id} value={s.storeId || s.id}>{s.storeName || s.name}</option>)}
+              </select>
+            </div>
+            <div className="p-4 space-y-1">
+              {(() => {
+                const productsWithStock = selectedVendor.products.filter(p => (parseFloat(String(p.totalStock)) || 0) > 0)
+                  .sort((a, b) => (parseFloat(String(b.totalStock)) || 0) - (parseFloat(String(a.totalStock)) || 0));
+                return productsWithStock.length === 0 ? (
+                  <p className="text-center text-slate-500 py-6 text-sm">No products with stock to return.</p>
+                ) : (
+                  productsWithStock.map(p => {
+                    const item = returnItems[p.productId] || { checked: false, quantity: '' };
+                    const stock = parseFloat(String(p.totalStock)) || 0;
+                    return (
+                      <div key={p.productId} className={`flex items-center gap-3 px-3 py-2.5 rounded-xl transition-colors ${item.checked ? 'bg-red-500/10 border border-red-500/20' : 'bg-slate-800/30 border border-transparent'}`}>
+                        <input type="checkbox" checked={item.checked}
+                          onChange={e => setReturnItems(prev => ({ ...prev, [p.productId]: { ...item, checked: e.target.checked } }))}
+                          className="w-4 h-4 rounded border-slate-600 bg-slate-800 text-red-600 shrink-0" />
+                        <div className="flex-1 min-w-0">
+                          <p className="text-sm text-white font-semibold truncate">{p.name}</p>
+                          <p className="text-[10px] text-slate-500">{[p.category, p.brand].filter(Boolean).join(' · ')} · Stock: {stock}</p>
+                        </div>
+                        {item.checked && (
+                          <input type="number" value={item.quantity} onChange={e => setReturnItems(prev => ({ ...prev, [p.productId]: { ...item, quantity: e.target.value } }))}
+                            placeholder="Qty" min="1" max={stock}
+                            className="w-16 bg-slate-800 border border-slate-700 rounded-lg py-1.5 px-2 text-white text-xs text-center focus:border-red-500 outline-none shrink-0" />
+                        )}
+                      </div>
+                    );
+                  })
+                );
+              })()}
+            </div>
+            <div className="px-4 pb-2">
+              <label className="text-xs text-slate-400 block mb-1">Reason</label>
+              <input type="text" value={bulkReturnReason} onChange={e => setBulkReturnReason(e.target.value)}
+                placeholder="e.g. Expired, Damaged"
+                className="w-full bg-slate-800 border border-slate-700 rounded-xl py-2 px-3 text-white text-sm focus:border-red-500 outline-none" />
+            </div>
+            <div className="sticky bottom-0 bg-slate-900 p-4 border-t border-slate-700/50">
+              {(() => {
+                const selected = Object.entries(returnItems).filter(([, v]) => v.checked && parseFloat(v.quantity) > 0);
+                return (
+                  <button onClick={handleBulkReturn} disabled={bulkReturning || selected.length === 0 || !bulkReturnStoreId}
+                    className="w-full py-3 rounded-xl bg-red-600 hover:bg-red-500 text-white font-bold text-sm disabled:opacity-50 flex items-center justify-center gap-2 transition-colors">
+                    {bulkReturning ? <Loader2 className="w-4 h-4 animate-spin" /> : <RotateCcw className="w-4 h-4" />}
+                    {bulkReturning ? 'Returning...' : `Return ${selected.length} item${selected.length !== 1 ? 's' : ''}`}
+                  </button>
+                );
+              })()}
             </div>
           </div>
         </div>
