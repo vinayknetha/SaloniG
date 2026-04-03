@@ -851,6 +851,74 @@ export const VendorDirectory: React.FC<VendorDirectoryProps> = ({ businessId, st
           </div>
         </div>
       )}
+
+      {/* ─── Receive Order Modal ─── */}
+      {receiveOrderOpen && selectedVendor && (
+        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
+          <div className="w-full sm:max-w-lg bg-slate-900 border border-slate-700/50 rounded-t-2xl sm:rounded-2xl max-h-[90vh] overflow-y-auto">
+            <div className="sticky top-0 bg-slate-900 p-4 border-b border-slate-700/50 z-10">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h3 className="text-lg font-black text-white">Receive Order</h3>
+                  <p className="text-xs text-slate-400">{selectedVendor.vendor.name}</p>
+                </div>
+                <button onClick={() => setReceiveOrderOpen(false)} className="p-1 hover:bg-slate-800 rounded-lg"><X className="w-5 h-5 text-slate-400" /></button>
+              </div>
+            </div>
+            <div className="px-4 pt-3 pb-1">
+              <label className="text-xs text-slate-400 block mb-1">Receiving Store *</label>
+              <select value={orderStoreId} onChange={e => setOrderStoreId(e.target.value)}
+                className="w-full bg-slate-800 border border-slate-700 rounded-xl py-2 px-3 text-white text-sm focus:border-emerald-500 outline-none">
+                <option value="">Select Store</option>
+                {(stores || []).filter(s => s.isActive).map(s => <option key={s.storeId || s.id} value={s.storeId || s.id}>{s.storeName || s.name}</option>)}
+              </select>
+            </div>
+            <div className="p-4 space-y-1">
+              {selectedVendor.products.length === 0 ? (
+                <p className="text-center text-slate-500 py-6 text-sm">No products to order. Add products first.</p>
+              ) : (
+                selectedVendor.products.map(p => {
+                  const item = orderItems[p.productId] || { checked: false, quantity: '', unitPrice: String(p.costPrice || p.sellingPrice || '') };
+                  return (
+                    <div key={p.productId} className={`flex items-center gap-3 px-3 py-2.5 rounded-xl transition-colors ${item.checked ? 'bg-emerald-500/10 border border-emerald-500/20' : 'bg-slate-800/30 border border-transparent'}`}>
+                      <input type="checkbox" checked={item.checked}
+                        onChange={e => setOrderItems(prev => ({ ...prev, [p.productId]: { ...item, checked: e.target.checked } }))}
+                        className="w-4 h-4 rounded border-slate-600 bg-slate-800 text-emerald-600 shrink-0" />
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm text-white font-semibold truncate">{p.name}</p>
+                        <p className="text-[10px] text-slate-500">{[p.category, p.brand, p.sku].filter(Boolean).join(' · ')}</p>
+                      </div>
+                      {item.checked && (
+                        <div className="flex items-center gap-2 shrink-0">
+                          <input type="number" value={item.quantity} onChange={e => setOrderItems(prev => ({ ...prev, [p.productId]: { ...item, quantity: e.target.value } }))}
+                            placeholder="Qty" min="1"
+                            className="w-16 bg-slate-800 border border-slate-700 rounded-lg py-1.5 px-2 text-white text-xs text-center focus:border-emerald-500 outline-none" />
+                          <span className="text-[10px] text-slate-500">@</span>
+                          <input type="number" value={item.unitPrice} onChange={e => setOrderItems(prev => ({ ...prev, [p.productId]: { ...item, unitPrice: e.target.value } }))}
+                            placeholder="₹" className="w-16 bg-slate-800 border border-slate-700 rounded-lg py-1.5 px-2 text-white text-xs text-center focus:border-emerald-500 outline-none" />
+                        </div>
+                      )}
+                    </div>
+                  );
+                })
+              )}
+            </div>
+            <div className="sticky bottom-0 bg-slate-900 p-4 border-t border-slate-700/50">
+              {(() => {
+                const selected = Object.entries(orderItems).filter(([, v]) => v.checked && parseFloat(v.quantity) > 0);
+                const total = selected.reduce((s, [, v]) => s + (parseFloat(v.quantity) || 0) * (parseFloat(v.unitPrice) || 0), 0);
+                return (
+                  <button onClick={handleReceiveOrder} disabled={receivingOrder || selected.length === 0 || !orderStoreId}
+                    className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm disabled:opacity-50 flex items-center justify-center gap-2 transition-colors">
+                    {receivingOrder ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
+                    {receivingOrder ? 'Receiving...' : `Receive ${selected.length} item${selected.length !== 1 ? 's' : ''}${total > 0 ? ` · ₹${total.toLocaleString('en-IN')}` : ''}`}
+                  </button>
+                );
+              })()}
+            </div>
+          </div>
+        </div>
+      )}
       </>
     );
   }
@@ -1357,74 +1425,6 @@ export const VendorDirectory: React.FC<VendorDirectoryProps> = ({ businessId, st
                 {addingProduct ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />}
                 {addingProduct ? 'Adding...' : 'Add Product'}
               </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ─── Receive Order Modal ─── */}
-      {receiveOrderOpen && selectedVendor && (
-        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
-          <div className="w-full sm:max-w-lg bg-slate-900 border border-slate-700/50 rounded-t-2xl sm:rounded-2xl max-h-[90vh] overflow-y-auto">
-            <div className="sticky top-0 bg-slate-900 p-4 border-b border-slate-700/50 z-10">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h3 className="text-lg font-black text-white">Receive Order</h3>
-                  <p className="text-xs text-slate-400">{selectedVendor.vendor.name}</p>
-                </div>
-                <button onClick={() => setReceiveOrderOpen(false)} className="p-1 hover:bg-slate-800 rounded-lg"><X className="w-5 h-5 text-slate-400" /></button>
-              </div>
-            </div>
-            <div className="px-4 pt-3 pb-1">
-              <label className="text-xs text-slate-400 block mb-1">Receiving Store *</label>
-              <select value={orderStoreId} onChange={e => setOrderStoreId(e.target.value)}
-                className="w-full bg-slate-800 border border-slate-700 rounded-xl py-2 px-3 text-white text-sm focus:border-emerald-500 outline-none">
-                <option value="">Select Store</option>
-                {(stores || []).filter(s => s.isActive).map(s => <option key={s.storeId || s.id} value={s.storeId || s.id}>{s.storeName || s.name}</option>)}
-              </select>
-            </div>
-            <div className="p-4 space-y-1">
-              {selectedVendor.products.length === 0 ? (
-                <p className="text-center text-slate-500 py-6 text-sm">No products to order. Add products first.</p>
-              ) : (
-                selectedVendor.products.map(p => {
-                  const item = orderItems[p.productId] || { checked: false, quantity: '', unitPrice: String(p.costPrice || p.sellingPrice || '') };
-                  return (
-                    <div key={p.productId} className={`flex items-center gap-3 px-3 py-2.5 rounded-xl transition-colors ${item.checked ? 'bg-emerald-500/10 border border-emerald-500/20' : 'bg-slate-800/30 border border-transparent'}`}>
-                      <input type="checkbox" checked={item.checked}
-                        onChange={e => setOrderItems(prev => ({ ...prev, [p.productId]: { ...item, checked: e.target.checked } }))}
-                        className="w-4 h-4 rounded border-slate-600 bg-slate-800 text-emerald-600 shrink-0" />
-                      <div className="flex-1 min-w-0">
-                        <p className="text-sm text-white font-semibold truncate">{p.name}</p>
-                        <p className="text-[10px] text-slate-500">{[p.category, p.brand, p.sku].filter(Boolean).join(' · ')}</p>
-                      </div>
-                      {item.checked && (
-                        <div className="flex items-center gap-2 shrink-0">
-                          <input type="number" value={item.quantity} onChange={e => setOrderItems(prev => ({ ...prev, [p.productId]: { ...item, quantity: e.target.value } }))}
-                            placeholder="Qty" min="1"
-                            className="w-16 bg-slate-800 border border-slate-700 rounded-lg py-1.5 px-2 text-white text-xs text-center focus:border-emerald-500 outline-none" />
-                          <span className="text-[10px] text-slate-500">@</span>
-                          <input type="number" value={item.unitPrice} onChange={e => setOrderItems(prev => ({ ...prev, [p.productId]: { ...item, unitPrice: e.target.value } }))}
-                            placeholder="₹" className="w-16 bg-slate-800 border border-slate-700 rounded-lg py-1.5 px-2 text-white text-xs text-center focus:border-emerald-500 outline-none" />
-                        </div>
-                      )}
-                    </div>
-                  );
-                })
-              )}
-            </div>
-            <div className="sticky bottom-0 bg-slate-900 p-4 border-t border-slate-700/50">
-              {(() => {
-                const selected = Object.entries(orderItems).filter(([, v]) => v.checked && parseFloat(v.quantity) > 0);
-                const total = selected.reduce((s, [, v]) => s + (parseFloat(v.quantity) || 0) * (parseFloat(v.unitPrice) || 0), 0);
-                return (
-                  <button onClick={handleReceiveOrder} disabled={receivingOrder || selected.length === 0}
-                    className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm disabled:opacity-50 flex items-center justify-center gap-2 transition-colors">
-                    {receivingOrder ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
-                    {receivingOrder ? 'Receiving...' : `Receive ${selected.length} item${selected.length !== 1 ? 's' : ''}${total > 0 ? ` · ₹${total.toLocaleString('en-IN')}` : ''}`}
-                  </button>
-                );
-              })()}
             </div>
           </div>
         </div>
