@@ -543,7 +543,7 @@ export const VendorDirectory: React.FC<VendorDirectoryProps> = ({ businessId, st
             <button key={tab} onClick={() => setDetailTab(tab)}
               className={`flex-1 py-2 text-sm font-bold rounded-lg transition-colors capitalize ${detailTab === tab ? 'bg-orange-600 text-white' : 'text-slate-400 hover:text-white'}`}>
               {tab === 'inventory' ? <span className="flex items-center justify-center gap-1.5"><Package className="w-3.5 h-3.5" /> Inventory</span>
-                : <span className="flex items-center justify-center gap-1.5"><ShoppingCart className="w-3.5 h-3.5" /> Orders ({new Set(selectedVendor.orders.map(o => new Date(o.orderDate).toISOString().slice(0, 10))).size})</span>}
+                : <span className="flex items-center justify-center gap-1.5"><ShoppingCart className="w-3.5 h-3.5" /> Orders ({new Set(selectedVendor.orders.map(o => String(o.orderDate).slice(0, 10))).size})</span>}
             </button>
           ))}
         </div>
