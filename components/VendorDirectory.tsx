@@ -70,6 +70,7 @@ const emptyForm = {
 
 export const VendorDirectory: React.FC<VendorDirectoryProps> = ({ businessId, stores, currentUser, onBack }) => {
   const toast = useToast();
+  const isOwner = currentUser?.userType === 'owner';
   const [vendors, setVendors] = useState<VendorRow[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -414,13 +415,17 @@ export const VendorDirectory: React.FC<VendorDirectoryProps> = ({ businessId, st
             <p className="text-sm text-slate-400">{v.contactName || 'No contact person'}</p>
           </div>
           <div className="flex items-center gap-2">
-            <button onClick={() => handleOpenModal(v)} className="p-2 text-orange-400 hover:bg-orange-500/10 rounded-xl transition-colors">
-              <Edit2 className="w-5 h-5" />
-            </button>
-            <button onClick={() => { setDeletingVendor(v as any); setDeleteConfirmOpen(true); }}
-              className="p-2 text-red-400 hover:bg-red-500/10 rounded-xl transition-colors">
-              <Trash2 className="w-5 h-5" />
-            </button>
+            {isOwner && (
+              <>
+                <button onClick={() => handleOpenModal(v)} className="p-2 text-orange-400 hover:bg-orange-500/10 rounded-xl transition-colors">
+                  <Edit2 className="w-5 h-5" />
+                </button>
+                <button onClick={() => { setDeletingVendor(v as any); setDeleteConfirmOpen(true); }}
+                  className="p-2 text-red-400 hover:bg-red-500/10 rounded-xl transition-colors">
+                  <Trash2 className="w-5 h-5" />
+                </button>
+              </>
+            )}
             <span className={`text-xs px-2 py-1 rounded-full font-bold ${v.isActive ? 'bg-emerald-500/20 text-emerald-400' : 'bg-red-500/20 text-red-400'}`}>
               {v.isActive ? 'Active' : 'Inactive'}
             </span>
@@ -862,13 +867,15 @@ export const VendorDirectory: React.FC<VendorDirectoryProps> = ({ businessId, st
           <h2 className="text-xl font-black text-white">Vendors</h2>
           <p className="text-sm text-slate-400">Supplier directory</p>
         </div>
-        <button
-          onClick={() => handleOpenModal()}
-          className="flex items-center gap-1.5 px-3 py-2 bg-orange-600 hover:bg-orange-500 text-white text-sm font-bold rounded-xl transition-colors"
-        >
-          <Plus className="w-4 h-4" />
-          Add Vendor
-        </button>
+        {isOwner && (
+          <button
+            onClick={() => handleOpenModal()}
+            className="flex items-center gap-1.5 px-3 py-2 bg-orange-600 hover:bg-orange-500 text-white text-sm font-bold rounded-xl transition-colors"
+          >
+            <Plus className="w-4 h-4" />
+            Add Vendor
+          </button>
+        )}
       </div>
 
       {/* Summary Stats */}
