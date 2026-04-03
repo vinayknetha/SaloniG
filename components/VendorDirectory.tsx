@@ -82,7 +82,7 @@ export const VendorDirectory: React.FC<VendorDirectoryProps> = ({ businessId, st
   // Detail view
   const [selectedVendor, setSelectedVendor] = useState<VendorDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
-  const [detailTab, setDetailTab] = useState<'inventory' | 'orders'>('orders');
+  const [detailTab, setDetailTab] = useState<'inventory' | 'orders'>('inventory');
 
   // Modal
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -170,7 +170,7 @@ export const VendorDirectory: React.FC<VendorDirectoryProps> = ({ businessId, st
       if (res.ok) {
         const data = await res.json();
         setSelectedVendor(data);
-        setDetailTab('products');
+        setDetailTab('inventory');
       }
     } catch (e) {
       console.error('Failed to fetch vendor detail:', e);
