@@ -64,6 +64,7 @@ export const LeaveApplication: React.FC<LeaveApplicationProps> = ({ currentUser,
   const [processing, setProcessing] = useState<string | null>(null);
   const [staffList, setStaffList] = useState<{ staffId: string; name: string }[]>([]);
   const [selectedStaffId, setSelectedStaffId] = useState<string>('');
+  const [leaveStoreId, setLeaveStoreId] = useState<string>(storeId || '');
 
   // Approval view state (matching cash advance pattern)
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
@@ -104,16 +105,17 @@ export const LeaveApplication: React.FC<LeaveApplicationProps> = ({ currentUser,
     (async () => {
       try {
         const params = new URLSearchParams({ businessId: currentUser.businessId! });
-        if (storeId) params.set('storeId', storeId);
+        if (leaveStoreId) params.set('storeId', leaveStoreId);
         const res = await fetch(`/api/staff?${params}`);
         if (res.ok) {
           const data = await res.json();
           const list = (data || []).map((s: any) => ({ staffId: s.id || s.staffId, name: s.displayName || s.name || `${s.firstName || ''} ${s.lastName || ''}`.trim() || 'Staff' }));
           setStaffList(list);
+          setSelectedStaffId('');
         }
       } catch {}
     })();
-  }, [isOwner, currentUser.businessId, storeId]);
+  }, [isOwner, currentUser.businessId, leaveStoreId]);
 
   const firstOfMonth = (() => { const n = new Date(); return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-01`; })();
 
@@ -138,7 +140,7 @@ export const LeaveApplication: React.FC<LeaveApplicationProps> = ({ currentUser,
     setSubmitting(true);
     try {
       const res = await fetch('/api/leaves', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ staffId: submitStaffId, storeId, businessId: currentUser.businessId, leaveType: form.leaveType, startDate: submitStart, endDate: submitEnd, halfDayStart: form.halfDayStart, halfDayEnd: !isSingleDay && form.halfDayEnd && submitDays > 1, reason: form.reason, ...(isOwner ? { submittedByOwner: true, ownerStaffId: staffId } : {}) }) });
+        body: JSON.stringify({ staffId: submitStaffId, storeId: isOwner ? leaveStoreId : storeId, businessId: currentUser.businessId, leaveType: form.leaveType, startDate: submitStart, endDate: submitEnd, halfDayStart: form.halfDayStart, halfDayEnd: !isSingleDay && form.halfDayEnd && submitDays > 1, reason: form.reason, ...(isOwner ? { submittedByOwner: true, ownerStaffId: staffId } : {}) }) });
       if (res.ok) { setRangeStart(null); setRangeEnd(null); setForm({ leaveType: 'sick', reason: '', halfDayStart: false, halfDayEnd: false }); setSelectedStaffId(''); fetchLeaves(); }
     } catch {} finally { setSubmitting(false); }
   };
@@ -378,16 +380,25 @@ export const LeaveApplication: React.FC<LeaveApplicationProps> = ({ currentUser,
                 <span className="text-indigo-400 ml-2 text-xs font-normal">({formDaysWithHalf} day{formDaysWithHalf !== 1 ? 's' : ''})</span>
               </h3>
 
-              {/* Staff picker for owners */}
+              {/* Store & Staff picker for owners */}
               {isOwner && (
-                <div>
-                  <label className="text-xs text-slate-400 block mb-1">Apply For</label>
-                  <select value={selectedStaffId} onChange={e => setSelectedStaffId(e.target.value)}
-                    className="w-full bg-slate-800 border border-slate-700 rounded-xl py-2 px-3 text-white text-sm focus:border-indigo-500 outline-none">
-                    <option value="">Select Employee</option>
-                    {staffList.map(s => <option key={s.staffId} value={s.staffId}>{s.name}</option>)}
-                  </select>
-                </div>
+                <>
+                  <div>
+                    <label className="text-xs text-slate-400 block mb-1">Store</label>
+                    <select value={leaveStoreId} onChange={e => setLeaveStoreId(e.target.value)}
+                      className="w-full bg-slate-800 border border-slate-700 rounded-xl py-2 px-3 text-white text-sm focus:border-indigo-500 outline-none">
+                      {(stores || []).filter(s => s.isActive).map(s => <option key={s.storeId || s.id} value={s.storeId || s.id}>{s.storeName || s.name}</option>)}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="text-xs text-slate-400 block mb-1">Apply For</label>
+                    <select value={selectedStaffId} onChange={e => setSelectedStaffId(e.target.value)}
+                      className="w-full bg-slate-800 border border-slate-700 rounded-xl py-2 px-3 text-white text-sm focus:border-indigo-500 outline-none">
+                      <option value="">Select Employee</option>
+                      {staffList.map(s => <option key={s.staffId} value={s.staffId}>{s.name}</option>)}
+                    </select>
+                  </div>
+                </>
               )}
 
               {/* Leave type selector */}
