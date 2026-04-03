@@ -173,8 +173,10 @@ export const CashManagement: React.FC<CashManagementProps> = ({
   const [showProductDropdown, setShowProductDropdown] = useState(false);
   const [showVendorDropdown, setShowVendorDropdown] = useState(false);
   const [salaryStaffList, setSalaryStaffList] = useState<{ staffId: string; name: string; payType: string; baseSalary: number; commissionTotal: number; advanceBalance: number; totalPayout: number; netPayout: number }[]>([]);
-  const [disbursedStaff, setDisbursedStaff] = useState<Set<string>>(new Set());
+  const [disbursedAmounts, setDisbursedAmounts] = useState<Record<string, number>>({});
   const [disbursingStaff, setDisbursingStaff] = useState<string | null>(null);
+  const [partialInputStaff, setPartialInputStaff] = useState<string | null>(null);
+  const [partialAmount, setPartialAmount] = useState<string>('');
   // Owner can override deductible leaves per staff (key: staffId, value: overridden deductible days)
   const [leaveOverrides, setLeaveOverrides] = useState<Record<string, number>>({});
   const [editingLeave, setEditingLeave] = useState<string | null>(null);
@@ -331,9 +333,14 @@ export const CashManagement: React.FC<CashManagementProps> = ({
       .then(r => r.json())
       .then(j => {
         const disbs = j.data?.disbursements || [];
-        setDisbursedStaff(new Set(disbs.map((d: any) => d.staffId)));
+        const totals: Record<string, number> = j.data?.staffTotals || {};
+        // Fallback: sum from disbursements if staffTotals not present
+        if (!j.data?.staffTotals && disbs.length > 0) {
+          for (const d of disbs) totals[d.staffId] = (totals[d.staffId] || 0) + (d.netPayout || 0);
+        }
+        setDisbursedAmounts(totals);
       })
-      .catch(() => setDisbursedStaff(new Set()));
+      .catch(() => setDisbursedAmounts({}));
   }, [currentUser.businessId, salaryMonth]);
 
   // Fetch salary settings
@@ -1863,7 +1870,7 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                                <div className="flex justify-between items-center text-red-400">
                                  <span className="flex items-center gap-1">
                                    - Leave deduction ({overriddenDays} day{overriddenDays !== 1 ? 's' : ''} × {formatCurrency(staff.perDayRate)}/day)
-                                   {isOwnerRole && !disbursedStaff.has(staff.staffId) && (
+                                   {isOwnerRole && !(disbursedAmounts[staff.staffId] > 0) && (
                                      editingLeave === staff.staffId ? (
                                        <span className="inline-flex items-center gap-1 ml-1">
                                          <input type="number" min="0" max={staff.deductibleLeaves}
@@ -1909,52 +1916,84 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                        <span className="font-bold text-base">Net Payout{savedAmount > 0 ? ' (adjusted)' : ''}</span>
                        <div className="flex items-center gap-2">
                          <span className="font-black text-base">{formatCurrency(adjustedNetPayout)}</span>
-                         {isOwnerRole && (
-                           disbursedStaff.has(staff.staffId) ? (
+                         {isOwnerRole && (() => {
+                           const paidSoFar = disbursedAmounts[staff.staffId] || 0;
+                           const remaining = Math.max(0, adjustedNetPayout - paidSoFar);
+                           const fullyPaid = remaining <= 0;
+                           const partiallyPaid = paidSoFar > 0 && !fullyPaid;
+
+                           const doDisburse = async (amount: number) => {
+                             setDisbursingStaff(staff.staffId);
+                             try {
+                               const [yr, mo] = salaryMonth.split('-').map(Number);
+                               const periodStart = `${yr}-${String(mo).padStart(2, '0')}-01`;
+                               const periodEnd = `${yr}-${String(mo).padStart(2, '0')}-${String(new Date(yr, mo, 0).getDate()).padStart(2, '0')}`;
+                               const res = await fetch('/api/salary-disbursements', {
+                                 method: 'POST',
+                                 headers: { 'Content-Type': 'application/json' },
+                                 body: JSON.stringify({
+                                   businessId: currentUser.businessId,
+                                   storeId: staff.storeId || effectiveStoreId,
+                                   staffId: staff.staffId,
+                                   staffName: staff.name,
+                                   periodStart, periodEnd,
+                                   grossSalary: staff.gross,
+                                   totalAdvances: staff.monthlyAdvanceTotal,
+                                   leaveDeductions: overriddenDays * (staff.perDayRate || 0),
+                                   commissions: staff.commissionTotal,
+                                   netPayout: amount,
+                                   disbursedBy: currentUser.id,
+                                 }),
+                               });
+                               if (res.ok) {
+                                 setDisbursedAmounts(prev => ({ ...prev, [staff.staffId]: (prev[staff.staffId] || 0) + amount }));
+                                 setPartialInputStaff(null); setPartialAmount('');
+                                 toast.success('Disbursed', `${staff.name}: ${formatCurrency(amount)}`);
+                               } else {
+                                 const err = await res.json();
+                                 toast.error('Error', err.message || 'Failed to disburse');
+                               }
+                             } catch { toast.error('Error', 'Failed to disburse'); }
+                             finally { setDisbursingStaff(null); }
+                           };
+
+                           return fullyPaid ? (
                              <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 font-bold">Paid</span>
+                           ) : partialInputStaff === staff.staffId ? (
+                             <span className="inline-flex items-center gap-1" onClick={e => e.stopPropagation()}>
+                               <span className="text-[9px] text-slate-400">₹</span>
+                               <input type="number" autoFocus value={partialAmount}
+                                 onChange={e => setPartialAmount(e.target.value)}
+                                 placeholder={String(Math.round(remaining))}
+                                 className="w-16 bg-slate-900 border border-indigo-500 rounded px-1 py-0.5 text-[10px] text-white text-center"
+                                 onClick={e => e.stopPropagation()}
+                                 onKeyDown={e => { if (e.key === 'Enter') { const amt = parseFloat(partialAmount) || remaining; if (amt > 0 && amt <= remaining) doDisburse(amt); } if (e.key === 'Escape') { setPartialInputStaff(null); setPartialAmount(''); } }}
+                               />
+                               <button disabled={disbursingStaff === staff.staffId}
+                                 onClick={(e) => { e.stopPropagation(); const amt = parseFloat(partialAmount) || remaining; if (amt > 0 && amt <= remaining) doDisburse(amt); }}
+                                 className="text-[9px] px-1.5 py-0.5 rounded bg-indigo-600 text-white font-bold hover:bg-indigo-500 disabled:opacity-50">
+                                 {disbursingStaff === staff.staffId ? '...' : 'Pay'}
+                               </button>
+                               <button onClick={(e) => { e.stopPropagation(); setPartialInputStaff(null); setPartialAmount(''); }}
+                                 className="text-[9px] text-slate-500 hover:text-slate-300">✕</button>
+                             </span>
                            ) : (
-                             <button
-                               disabled={disbursingStaff === staff.staffId}
-                               onClick={async (e) => {
-                                 e.stopPropagation();
-                                 setDisbursingStaff(staff.staffId);
-                                 try {
-                                   const [yr, mo] = salaryMonth.split('-').map(Number);
-                                   const periodStart = `${yr}-${String(mo).padStart(2, '0')}-01`;
-                                   const periodEnd = `${yr}-${String(mo).padStart(2, '0')}-${String(new Date(yr, mo, 0).getDate()).padStart(2, '0')}`;
-                                   const res = await fetch('/api/salary-disbursements', {
-                                     method: 'POST',
-                                     headers: { 'Content-Type': 'application/json' },
-                                     body: JSON.stringify({
-                                       businessId: currentUser.businessId,
-                                       storeId: staff.storeId || effectiveStoreId,
-                                       staffId: staff.staffId,
-                                       staffName: staff.name,
-                                       periodStart, periodEnd,
-                                       grossSalary: staff.gross,
-                                       totalAdvances: staff.monthlyAdvanceTotal,
-                                       leaveDeductions: overriddenDays * (staff.perDayRate || 0),
-                                       commissions: staff.commissionTotal,
-                                       netPayout: adjustedNetPayout,
-                                       disbursedBy: currentUser.id,
-                                     }),
-                                   });
-                                   if (res.ok) {
-                                     setDisbursedStaff(prev => new Set([...prev, staff.staffId]));
-                                     toast.success('Disbursed', `${staff.name}: ${formatCurrency(adjustedNetPayout)}`);
-                                   } else {
-                                     const err = await res.json();
-                                     toast.error('Error', err.message || 'Failed to disburse');
-                                   }
-                                 } catch { toast.error('Error', 'Failed to disburse'); }
-                                 finally { setDisbursingStaff(null); }
-                               }}
-                               className="text-[10px] px-2 py-0.5 rounded-full bg-indigo-600 text-white font-bold hover:bg-indigo-500 disabled:opacity-50"
-                             >
-                               {disbursingStaff === staff.staffId ? '...' : 'Disburse'}
-                             </button>
-                           )
-                         )}
+                             <div className="flex items-center gap-1.5">
+                               {partiallyPaid && (
+                                 <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-amber-500/20 text-amber-400 border border-amber-500/30 font-bold">
+                                   {formatCurrency(paidSoFar)}/{formatCurrency(adjustedNetPayout)}
+                                 </span>
+                               )}
+                               <button
+                                 disabled={disbursingStaff === staff.staffId}
+                                 onClick={(e) => { e.stopPropagation(); setPartialInputStaff(staff.staffId); setPartialAmount(''); }}
+                                 className="text-[10px] px-2 py-0.5 rounded-full bg-indigo-600 text-white font-bold hover:bg-indigo-500 disabled:opacity-50"
+                               >
+                                 {disbursingStaff === staff.staffId ? '...' : partiallyPaid ? 'Pay Balance' : 'Disburse'}
+                               </button>
+                             </div>
+                           );
+                         })()}
                        </div>
                      </div>
                        );
@@ -2093,9 +2132,9 @@ export const CashManagement: React.FC<CashManagementProps> = ({
 
                {/* Summary bar */}
                {(() => {
-                 const disbursedTotal = visibleData.filter(s => disbursedStaff.has(s.staffId)).reduce((sum, s) => sum + s.netPayout, 0);
+                 const disbursedTotal = visibleData.reduce((sum, s) => sum + (disbursedAmounts[s.staffId] || 0), 0);
                  const remainingTotal = totalNet - disbursedTotal;
-                 const paidCount = visibleData.filter(s => disbursedStaff.has(s.staffId)).length;
+                 const paidCount = visibleData.filter(s => (disbursedAmounts[s.staffId] || 0) >= s.netPayout && s.netPayout > 0).length;
                  return (
                    <>
                      <div className="grid grid-cols-3 gap-3 mb-2">
@@ -2129,48 +2168,61 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                })()}
 
                {/* Disburse All button */}
-               {isOwnerRole && visibleData.length > 0 && disbursedStaff.size < visibleData.length && (
-                 <button
-                   disabled={disbursingStaff === 'bulk'}
-                   onClick={async () => {
-                     if (!confirm(`Disburse salary for ${visibleData.filter(s => !disbursedStaff.has(s.staffId)).length} staff members? Total: ${formatCurrency(visibleData.filter(s => !disbursedStaff.has(s.staffId)).reduce((sum, s) => sum + s.netPayout, 0))}`)) return;
-                     setDisbursingStaff('bulk');
-                     try {
-                       const [yr, mo] = salaryMonth.split('-').map(Number);
-                       const periodStart = `${yr}-${String(mo).padStart(2, '0')}-01`;
-                       const periodEnd = `${yr}-${String(mo).padStart(2, '0')}-${String(new Date(yr, mo, 0).getDate()).padStart(2, '0')}`;
-                       const res = await fetch('/api/salary-disbursements/bulk', {
-                         method: 'POST',
-                         headers: { 'Content-Type': 'application/json' },
-                         body: JSON.stringify({
-                           businessId: currentUser.businessId,
-                           periodStart, periodEnd,
-                           disbursedBy: currentUser.id,
-                           disbursements: visibleData.filter(s => !disbursedStaff.has(s.staffId)).map(s => ({
-                             staffId: s.staffId, storeId: s.storeId || effectiveStoreId, staffName: s.name,
-                             grossSalary: s.gross, totalAdvances: s.monthlyAdvanceTotal,
-                             leaveDeductions: s.leaveDeduction, commissions: s.commissionTotal, netPayout: s.netPayout,
-                           })),
-                         }),
-                       });
-                       if (res.ok) {
-                         const result = await res.json();
-                         setDisbursedStaff(new Set(visibleData.map(s => s.staffId)));
-                         toast.success('All Salaries Disbursed', `${result.data?.disbursedCount || visibleData.length} staff • ${formatCurrency(result.data?.totalAmount || totalNet)}`);
-                       }
-                     } catch { toast.error('Error', 'Failed to disburse'); }
-                     finally { setDisbursingStaff(null); }
-                   }}
-                   className="w-full mb-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm disabled:opacity-50 transition-colors"
-                 >
-                   {disbursingStaff === 'bulk' ? 'Disbursing...' : `Disburse All (${visibleData.filter(s => !disbursedStaff.has(s.staffId)).length} staff • ${formatCurrency(visibleData.filter(s => !disbursedStaff.has(s.staffId)).reduce((sum, s) => sum + s.netPayout, 0))})`}
-                 </button>
-               )}
-               {isOwnerRole && disbursedStaff.size > 0 && disbursedStaff.size >= visibleData.length && visibleData.length > 0 && (
-                 <div className="mb-4 py-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-center">
-                   <span className="text-sm font-bold text-emerald-400">All salaries disbursed for this period</span>
-                 </div>
-               )}
+               {(() => {
+                 const unpaidStaff = visibleData.filter(s => {
+                   const paid = disbursedAmounts[s.staffId] || 0;
+                   return s.netPayout > 0 && paid < s.netPayout;
+                 });
+                 const remainingBulkTotal = unpaidStaff.reduce((sum, s) => sum + Math.max(0, s.netPayout - (disbursedAmounts[s.staffId] || 0)), 0);
+                 const allPaid = unpaidStaff.length === 0 && visibleData.length > 0;
+
+                 return isOwnerRole && visibleData.length > 0 && (
+                   allPaid ? (
+                     <div className="mb-4 py-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-center">
+                       <span className="text-sm font-bold text-emerald-400">All salaries disbursed for this period</span>
+                     </div>
+                   ) : unpaidStaff.length > 0 ? (
+                     <button
+                       disabled={disbursingStaff === 'bulk'}
+                       onClick={async () => {
+                         if (!confirm(`Disburse remaining salary for ${unpaidStaff.length} staff members? Total: ${formatCurrency(remainingBulkTotal)}`)) return;
+                         setDisbursingStaff('bulk');
+                         try {
+                           const [yr, mo] = salaryMonth.split('-').map(Number);
+                           const periodStart = `${yr}-${String(mo).padStart(2, '0')}-01`;
+                           const periodEnd = `${yr}-${String(mo).padStart(2, '0')}-${String(new Date(yr, mo, 0).getDate()).padStart(2, '0')}`;
+                           const res = await fetch('/api/salary-disbursements/bulk', {
+                             method: 'POST',
+                             headers: { 'Content-Type': 'application/json' },
+                             body: JSON.stringify({
+                               businessId: currentUser.businessId,
+                               periodStart, periodEnd,
+                               disbursedBy: currentUser.id,
+                               disbursements: unpaidStaff.map(s => ({
+                                 staffId: s.staffId, storeId: s.storeId || effectiveStoreId, staffName: s.name,
+                                 grossSalary: s.gross, totalAdvances: s.monthlyAdvanceTotal,
+                                 leaveDeductions: s.leaveDeduction, commissions: s.commissionTotal,
+                                 netPayout: Math.max(0, s.netPayout - (disbursedAmounts[s.staffId] || 0)),
+                               })),
+                             }),
+                           });
+                           if (res.ok) {
+                             const result = await res.json();
+                             const updated = { ...disbursedAmounts };
+                             for (const s of unpaidStaff) updated[s.staffId] = s.netPayout;
+                             setDisbursedAmounts(updated);
+                             toast.success('All Salaries Disbursed', `${result.data?.disbursedCount || unpaidStaff.length} staff • ${formatCurrency(result.data?.totalAmount || remainingBulkTotal)}`);
+                           }
+                         } catch { toast.error('Error', 'Failed to disburse'); }
+                         finally { setDisbursingStaff(null); }
+                       }}
+                       className="w-full mb-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm disabled:opacity-50 transition-colors"
+                     >
+                       {disbursingStaff === 'bulk' ? 'Disbursing...' : `Disburse All (${unpaidStaff.length} staff • ${formatCurrency(remainingBulkTotal)})`}
+                     </button>
+                   ) : null
+                 );
+               })()}
 
                {salaryLoading ? (
                  <div className="flex items-center justify-center py-12 text-slate-400"><Loader2 className="w-6 h-6 animate-spin mr-2" /> Loading...</div>

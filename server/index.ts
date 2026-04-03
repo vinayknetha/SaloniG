@@ -22489,6 +22489,12 @@ app.get('/api/salary-disbursements', async (req, res) => {
 
     const totalDisbursed = result.rows.reduce((sum, r) => sum + (parseFloat(r.net_payout) || 0), 0);
 
+    // Build per-staff totals for partial disbursement tracking
+    const staffTotals: Record<string, number> = {};
+    for (const r of result.rows) {
+      staffTotals[r.staff_id] = (staffTotals[r.staff_id] || 0) + (parseFloat(r.net_payout) || 0);
+    }
+
     sendSuccess(res, {
       disbursements: result.rows.map(r => ({
         id: r.id,
@@ -22504,6 +22510,7 @@ app.get('/api/salary-disbursements', async (req, res) => {
         disbursedAt: r.disbursed_at,
         notes: r.notes,
       })),
+      staffTotals,
       totalDisbursed,
       count: result.rows.length,
     });
@@ -22521,15 +22528,6 @@ app.post('/api/salary-disbursements', async (req, res) => {
             paymentMethod, disbursedBy, notes } = req.body;
     if (!businessId || !storeId || !staffId || !periodStart || !periodEnd || netPayout === undefined) {
       return sendBadRequest(res, 'businessId, storeId, staffId, periodStart, periodEnd, netPayout required');
-    }
-
-    // Check if already disbursed
-    const existing = await pool.query(
-      'SELECT id FROM salary_disbursements WHERE staff_id = $1 AND period_start = $2 AND period_end = $3 AND is_deleted = false',
-      [staffId, periodStart, periodEnd]
-    );
-    if (existing.rows.length > 0) {
-      return res.status(409).json({ error: 'already_disbursed', message: 'Salary already disbursed for this staff member for this period' });
     }
 
     const result = await pool.query(`
@@ -22559,12 +22557,8 @@ app.post('/api/salary-disbursements/bulk', async (req, res) => {
     let disbursedCount = 0;
     let totalAmount = 0;
     for (const d of disbursements) {
-      // Skip if already disbursed
-      const existing = await pool.query(
-        'SELECT id FROM salary_disbursements WHERE staff_id = $1 AND period_start = $2 AND period_end = $3 AND is_deleted = false',
-        [d.staffId, periodStart, periodEnd]
-      );
-      if (existing.rows.length > 0) continue;
+      const amount = d.netPayout || 0;
+      if (amount <= 0) continue;
 
       await pool.query(`
         INSERT INTO salary_disbursements (business_id, store_id, staff_id, staff_name, period_start, period_end,
@@ -22572,10 +22566,10 @@ app.post('/api/salary-disbursements/bulk', async (req, res) => {
         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
       `, [businessId, d.storeId || storeId, d.staffId, d.staffName || '', periodStart, periodEnd,
           d.grossSalary || 0, d.totalAdvances || 0, d.leaveDeductions || 0, d.commissions || 0,
-          d.netPayout || 0, paymentMethod || 'CASH', disbursedBy || null]);
+          amount, paymentMethod || 'CASH', disbursedBy || null]);
 
       disbursedCount++;
-      totalAmount += d.netPayout || 0;
+      totalAmount += amount;
     }
 
     sendSuccess(res, { disbursedCount, totalAmount, message: `${disbursedCount} salaries disbursed` });
