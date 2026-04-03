@@ -416,7 +416,7 @@ export const VendorDirectory: React.FC<VendorDirectoryProps> = ({ businessId, st
               <p className="text-center text-slate-500 py-6 text-sm bg-slate-800/30 rounded-xl border border-slate-700/30">No products linked to this vendor</p>
             ) : (
               <div className="space-y-2">
-                {selectedVendor.products.map(p => {
+                {[...selectedVendor.products].sort((a, b) => (parseFloat(String(b.totalStock)) || 0) - (parseFloat(String(a.totalStock)) || 0)).map(p => {
                   const stock = parseFloat(String(p.totalStock)) || 0;
                   const reorder = parseFloat(String(p.reorderLevel)) || 5;
                   const lowStock = stock <= reorder;
