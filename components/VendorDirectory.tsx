@@ -520,7 +520,7 @@ export const VendorDirectory: React.FC<VendorDirectoryProps> = ({ businessId, st
                 <p className="text-[10px] text-slate-500 uppercase tracking-wider">Total Stock</p>
               </div>
               <div className="bg-slate-800/50 rounded-xl p-3 text-center border border-slate-700/50">
-                <p className="text-lg font-black text-white">{stats.totalOrders}</p>
+                <p className="text-lg font-black text-white">{new Set(selectedVendor.orders.map(o => String(o.orderDate).slice(0, 10))).size}</p>
                 <p className="text-[10px] text-slate-500 uppercase tracking-wider">Orders</p>
               </div>
               <div className="bg-slate-800/50 rounded-xl p-3 text-center border border-slate-700/50">
