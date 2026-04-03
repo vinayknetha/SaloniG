@@ -191,7 +191,12 @@ export const VendorDirectory: React.FC<VendorDirectoryProps> = ({ businessId, st
     try {
       const res = await fetch(`/api/vendors/${deletingVendor.vendorId}`, { method: 'DELETE' });
       if (res.ok) {
-        toast.success('Vendor deleted');
+        const result = await res.json();
+        if (result.deactivated && !result.deleted) {
+          toast.success('Vendor deactivated', 'Vendor has orders and was made inactive instead of deleted');
+        } else {
+          toast.success('Vendor deleted');
+        }
         setDeleteConfirmOpen(false);
         setDeletingVendor(null);
         if (selectedVendor?.vendor.vendorId === deletingVendor.vendorId) {
@@ -239,6 +244,10 @@ export const VendorDirectory: React.FC<VendorDirectoryProps> = ({ businessId, st
           <div className="flex items-center gap-2">
             <button onClick={() => handleOpenModal(v)} className="p-2 text-orange-400 hover:bg-orange-500/10 rounded-xl transition-colors">
               <Edit2 className="w-5 h-5" />
+            </button>
+            <button onClick={() => { setDeletingVendor(v as any); setDeleteConfirmOpen(true); }}
+              className="p-2 text-red-400 hover:bg-red-500/10 rounded-xl transition-colors">
+              <Trash2 className="w-5 h-5" />
             </button>
             <span className={`text-xs px-2 py-1 rounded-full font-bold ${v.isActive ? 'bg-emerald-500/20 text-emerald-400' : 'bg-red-500/20 text-red-400'}`}>
               {v.isActive ? 'Active' : 'Inactive'}
@@ -792,14 +801,16 @@ export const VendorDirectory: React.FC<VendorDirectoryProps> = ({ businessId, st
                 <AlertCircle className="w-6 h-6 text-red-400" />
               </div>
               <div>
-                <h3 className="text-lg font-black text-white">Delete Vendor</h3>
-                <p className="text-sm text-slate-400">This action cannot be undone</p>
+                <h3 className="text-lg font-black text-white">Remove Vendor</h3>
+                <p className="text-sm text-slate-400">{(deletingVendor.productCount > 0 || deletingVendor.totalOrdered > 0) ? 'Vendor will be deactivated' : 'This action cannot be undone'}</p>
               </div>
             </div>
             <p className="text-sm text-slate-300">
-              Are you sure you want to delete <span className="font-bold text-white">{deletingVendor.name}</span>?
-              {deletingVendor.productCount > 0 && (
-                <span className="block mt-1 text-amber-400">This vendor has {deletingVendor.productCount} linked products.</span>
+              Are you sure you want to remove <span className="font-bold text-white">{deletingVendor.name}</span>?
+              {(deletingVendor.productCount > 0 || deletingVendor.totalOrdered > 0) ? (
+                <span className="block mt-1 text-amber-400">This vendor has orders/products and will be deactivated (not permanently deleted).</span>
+              ) : (
+                <span className="block mt-1 text-slate-500">This vendor has no orders and will be permanently removed.</span>
               )}
             </p>
             <div className="flex gap-3">
@@ -815,7 +826,7 @@ export const VendorDirectory: React.FC<VendorDirectoryProps> = ({ businessId, st
                 className="flex-1 py-2.5 text-sm font-bold text-white bg-red-600 rounded-xl hover:bg-red-500 disabled:opacity-50 flex items-center justify-center gap-2"
               >
                 {deleting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
-                {deleting ? 'Deleting...' : 'Delete'}
+                {deleting ? 'Removing...' : (deletingVendor.productCount > 0 || deletingVendor.totalOrdered > 0) ? 'Deactivate' : 'Delete'}
               </button>
             </div>
           </div>

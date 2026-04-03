@@ -21684,12 +21684,28 @@ app.delete('/api/vendors/:vendorId', async (req, res) => {
   try {
     const { vendorId } = req.params;
 
-    await pool.query(`
-      UPDATE vendors SET is_deleted = true, is_active = false, updated_at = CURRENT_TIMESTAMP
-      WHERE vendor_id = $1
-    `, [vendorId]);
+    // Check if vendor has any orders
+    const orderCheck = await pool.query(
+      'SELECT COUNT(*)::int as count FROM product_orders WHERE vendor_id = $1',
+      [vendorId]
+    );
+    const hasOrders = (orderCheck.rows[0]?.count || 0) > 0;
 
-    res.json({ success: true, message: 'Vendor deleted successfully' });
+    if (hasOrders) {
+      // Deactivate only — preserve order history
+      await pool.query(`
+        UPDATE vendors SET is_active = false, updated_at = CURRENT_TIMESTAMP
+        WHERE vendor_id = $1
+      `, [vendorId]);
+      res.json({ success: true, deleted: false, deactivated: true, message: 'Vendor has orders and was deactivated instead of deleted' });
+    } else {
+      // No orders — safe to soft-delete
+      await pool.query(`
+        UPDATE vendors SET is_deleted = true, is_active = false, updated_at = CURRENT_TIMESTAMP
+        WHERE vendor_id = $1
+      `, [vendorId]);
+      res.json({ success: true, deleted: true, deactivated: false, message: 'Vendor deleted successfully' });
+    }
   } catch (error) {
     console.error('Error deleting vendor:', error);
     res.status(500).json({ error: 'Failed to delete vendor' });
