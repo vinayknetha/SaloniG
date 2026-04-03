@@ -19574,7 +19574,8 @@ app.post('/api/leaves', writeLimiter, async (req, res) => {
   try {
     const {
       staffId, storeId, leaveType, startDate, endDate,
-      halfDayStart, halfDayEnd, reason, businessId
+      halfDayStart, halfDayEnd, reason, businessId,
+      submittedByOwner, ownerStaffId
     } = req.body;
 
     if (!staffId || !leaveType || !startDate || !endDate) {
@@ -19600,15 +19601,21 @@ app.post('/api/leaves', writeLimiter, async (req, res) => {
     if (halfDayStart) totalDays -= 0.5;
     if (halfDayEnd) totalDays -= 0.5;
 
+    const leaveStatus = submittedByOwner ? 'approved' : 'pending';
+    const reviewedBy = submittedByOwner ? (ownerStaffId || null) : null;
+    const reviewedAt = submittedByOwner ? new Date() : null;
+
     const result = await pool.query(`
       INSERT INTO leave_requests (
         staff_id, store_id, leave_type, start_date, end_date,
-        half_day_start, half_day_end, total_days, reason
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+        half_day_start, half_day_end, total_days, reason,
+        status, reviewed_by, reviewed_at
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
       RETURNING leave_id as "leaveId"
     `, [
       staffId, storeId, leaveType, startDate, endDate,
-      halfDayStart || false, halfDayEnd || false, totalDays, reason
+      halfDayStart || false, halfDayEnd || false, totalDays, reason,
+      leaveStatus, reviewedBy, reviewedAt
     ]);
 
     res.status(201).json({ success: true, data: result.rows[0] });

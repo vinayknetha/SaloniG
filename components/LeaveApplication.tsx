@@ -62,6 +62,8 @@ export const LeaveApplication: React.FC<LeaveApplicationProps> = ({ currentUser,
   const [form, setForm] = useState({ leaveType: 'sick', reason: '', halfDayStart: false, halfDayEnd: false });
   const [submitting, setSubmitting] = useState(false);
   const [processing, setProcessing] = useState<string | null>(null);
+  const [staffList, setStaffList] = useState<{ staffId: string; name: string }[]>([]);
+  const [selectedStaffId, setSelectedStaffId] = useState<string>('');
 
   // Approval view state (matching cash advance pattern)
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
@@ -96,8 +98,26 @@ export const LeaveApplication: React.FC<LeaveApplicationProps> = ({ currentUser,
 
   useEffect(() => { fetchLeaves(); }, [fetchLeaves]);
 
+  // Fetch staff list for owner to apply leave on behalf of employees
+  useEffect(() => {
+    if (!isOwner || !currentUser.businessId) return;
+    (async () => {
+      try {
+        const params = new URLSearchParams({ businessId: currentUser.businessId! });
+        if (storeId) params.set('storeId', storeId);
+        const res = await fetch(`/api/staff?${params}`);
+        if (res.ok) {
+          const data = await res.json();
+          const list = (data || []).map((s: any) => ({ staffId: s.id || s.staffId, name: s.displayName || s.name || `${s.firstName || ''} ${s.lastName || ''}`.trim() || 'Staff' }));
+          setStaffList(list);
+        }
+      } catch {}
+    })();
+  }, [isOwner, currentUser.businessId, storeId]);
+
+  const firstOfMonth = (() => { const n = new Date(); return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-01`; })();
+
   const handleDateClick = (dateStr: string) => {
-    if (isOwner) return; // Owners don't apply for leave
     if (!rangeStart || (rangeStart && rangeEnd)) { setRangeStart(dateStr); setRangeEnd(null); }
     else { if (dateStr < rangeStart) { setRangeEnd(rangeStart); setRangeStart(dateStr); } else { setRangeEnd(dateStr); } }
   };
@@ -108,7 +128,8 @@ export const LeaveApplication: React.FC<LeaveApplicationProps> = ({ currentUser,
   const totalDaysWithHalf = selectedDays - (form.halfDayStart ? 0.5 : 0) - (form.halfDayEnd && selectedDays > 1 ? 0.5 : 0);
 
   const handleSubmit = async () => {
-    if (!effectiveStart || !staffId || submitting) return;
+    const submitStaffId = isOwner ? selectedStaffId : staffId;
+    if (!effectiveStart || !submitStaffId || submitting) return;
     const currentType = LEAVE_TYPES.find(t => t.value === form.leaveType);
     const isSingleDay = currentType?.singleDay ?? false;
     const submitStart = effectiveStart;
@@ -117,8 +138,8 @@ export const LeaveApplication: React.FC<LeaveApplicationProps> = ({ currentUser,
     setSubmitting(true);
     try {
       const res = await fetch('/api/leaves', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ staffId, storeId, businessId: currentUser.businessId, leaveType: form.leaveType, startDate: submitStart, endDate: submitEnd, halfDayStart: form.halfDayStart, halfDayEnd: !isSingleDay && form.halfDayEnd && submitDays > 1, reason: form.reason }) });
-      if (res.ok) { setRangeStart(null); setRangeEnd(null); setForm({ leaveType: 'sick', reason: '', halfDayStart: false, halfDayEnd: false }); fetchLeaves(); }
+        body: JSON.stringify({ staffId: submitStaffId, storeId, businessId: currentUser.businessId, leaveType: form.leaveType, startDate: submitStart, endDate: submitEnd, halfDayStart: form.halfDayStart, halfDayEnd: !isSingleDay && form.halfDayEnd && submitDays > 1, reason: form.reason, ...(isOwner ? { submittedByOwner: true, ownerStaffId: staffId } : {}) }) });
+      if (res.ok) { setRangeStart(null); setRangeEnd(null); setForm({ leaveType: 'sick', reason: '', halfDayStart: false, halfDayEnd: false }); setSelectedStaffId(''); fetchLeaves(); }
     } catch {} finally { setSubmitting(false); }
   };
 
@@ -315,7 +336,7 @@ export const LeaveApplication: React.FC<LeaveApplicationProps> = ({ currentUser,
               {Array.from({ length: daysInMonth }).map((_, i) => {
                 const day = i + 1;
                 const dateStr = `${calMonth.year}-${String(calMonth.month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-                const isToday = dateStr === today; const isPast = dateStr < today;
+                const isToday = dateStr === today; const isPast = isOwner ? dateStr < firstOfMonth : dateStr < today;
                 const dayLeaves = leaveDateMap[dateStr] || [];
                 const hasApproved = dayLeaves.some(l => l.status === 'approved');
                 const hasPending = dayLeaves.some(l => l.status === 'pending');
@@ -340,8 +361,8 @@ export const LeaveApplication: React.FC<LeaveApplicationProps> = ({ currentUser,
             </div>
           </div>
 
-          {/* Apply form — not for owners */}
-          {effectiveStart && !isOwner && (() => {
+          {/* Apply form */}
+          {effectiveStart && (() => {
             const currentType = LEAVE_TYPES.find(t => t.value === form.leaveType);
             const isSingleDayType = currentType?.singleDay ?? false;
             // For single-day types (sick), force end = start
@@ -356,6 +377,18 @@ export const LeaveApplication: React.FC<LeaveApplicationProps> = ({ currentUser,
                 Apply Leave — {fmtDisplay(formStart)}{formEnd !== formStart ? ` to ${fmtDisplay(formEnd)}` : ''}
                 <span className="text-indigo-400 ml-2 text-xs font-normal">({formDaysWithHalf} day{formDaysWithHalf !== 1 ? 's' : ''})</span>
               </h3>
+
+              {/* Staff picker for owners */}
+              {isOwner && (
+                <div>
+                  <label className="text-xs text-slate-400 block mb-1">Apply For</label>
+                  <select value={selectedStaffId} onChange={e => setSelectedStaffId(e.target.value)}
+                    className="w-full bg-slate-800 border border-slate-700 rounded-xl py-2 px-3 text-white text-sm focus:border-indigo-500 outline-none">
+                    <option value="">Select Employee</option>
+                    {staffList.map(s => <option key={s.staffId} value={s.staffId}>{s.name}</option>)}
+                  </select>
+                </div>
+              )}
 
               {/* Leave type selector */}
               <div>
@@ -381,7 +414,7 @@ export const LeaveApplication: React.FC<LeaveApplicationProps> = ({ currentUser,
                   <div>
                     <label className="text-xs text-slate-400 block mb-1">From</label>
                     <input type="date" value={formStart}
-                      min={today}
+                      min={isOwner ? firstOfMonth : today}
                       onChange={e => { setRangeStart(e.target.value); if (!rangeEnd || e.target.value > (rangeEnd || '')) setRangeEnd(e.target.value); }}
                       className="w-full bg-slate-800 border border-slate-700 rounded-xl py-2 px-3 text-white text-sm focus:border-indigo-500 outline-none" />
                   </div>
@@ -424,8 +457,8 @@ export const LeaveApplication: React.FC<LeaveApplicationProps> = ({ currentUser,
                   className="w-full bg-slate-800 border border-slate-700 rounded-xl py-2 px-3 text-white text-sm focus:border-indigo-500 outline-none" placeholder="Optional reason..." rows={2} />
               </div>
 
-              <button onClick={handleSubmit} disabled={submitting} className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-sm disabled:opacity-50">
-                {submitting ? 'Submitting...' : `Submit Leave Request (${formDaysWithHalf} day${formDaysWithHalf !== 1 ? 's' : ''})`}
+              <button onClick={handleSubmit} disabled={submitting || (isOwner && !selectedStaffId)} className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-sm disabled:opacity-50">
+                {submitting ? 'Submitting...' : isOwner ? `Apply & Approve Leave (${formDaysWithHalf} day${formDaysWithHalf !== 1 ? 's' : ''})` : `Submit Leave Request (${formDaysWithHalf} day${formDaysWithHalf !== 1 ? 's' : ''})`}
               </button>
             </div>
             );
