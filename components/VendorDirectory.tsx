@@ -1111,14 +1111,23 @@ export const VendorDirectory: React.FC<VendorDirectoryProps> = ({ businessId, st
             </div>
             <div className="p-4 space-y-1">
               {(() => {
-                const productsWithStock = selectedVendor.products.filter(p => (parseFloat(String(p.totalStock)) || 0) > 0)
-                  .sort((a, b) => (parseFloat(String(b.totalStock)) || 0) - (parseFloat(String(a.totalStock)) || 0));
-                return productsWithStock.length === 0 ? (
-                  <p className="text-center text-slate-500 py-6 text-sm">No products with stock to return.</p>
+                const inv = selectedVendor.inventory || {};
+                const productsWithStock = selectedVendor.products
+                  .map(p => {
+                    const storeStock = bulkReturnStoreId
+                      ? parseFloat(String((inv[p.productId] || []).find(i => i.storeId === bulkReturnStoreId)?.currentStock)) || 0
+                      : parseFloat(String(p.totalStock)) || 0;
+                    return { ...p, storeStock };
+                  })
+                  .filter(p => p.storeStock > 0)
+                  .sort((a, b) => b.storeStock - a.storeStock);
+                return !bulkReturnStoreId ? (
+                  <p className="text-center text-slate-500 py-6 text-sm">Select a store first</p>
+                ) : productsWithStock.length === 0 ? (
+                  <p className="text-center text-slate-500 py-6 text-sm">No products with stock in this store</p>
                 ) : (
                   productsWithStock.map(p => {
                     const item = returnItems[p.productId] || { checked: false, quantity: '' };
-                    const stock = parseFloat(String(p.totalStock)) || 0;
                     return (
                       <div key={p.productId} className={`flex items-center gap-3 px-3 py-2.5 rounded-xl transition-colors ${item.checked ? 'bg-red-500/10 border border-red-500/20' : 'bg-slate-800/30 border border-transparent'}`}>
                         <input type="checkbox" checked={item.checked}
@@ -1126,11 +1135,11 @@ export const VendorDirectory: React.FC<VendorDirectoryProps> = ({ businessId, st
                           className="w-4 h-4 rounded border-slate-600 bg-slate-800 text-red-600 shrink-0" />
                         <div className="flex-1 min-w-0">
                           <p className="text-sm text-white font-semibold truncate">{p.name}</p>
-                          <p className="text-[10px] text-slate-500">{[p.category, p.brand].filter(Boolean).join(' · ')} · Stock: {stock}</p>
+                          <p className="text-[10px] text-slate-500">{[p.category, p.brand].filter(Boolean).join(' · ')} · Stock: {p.storeStock}</p>
                         </div>
                         {item.checked && (
                           <input type="number" value={item.quantity} onChange={e => setReturnItems(prev => ({ ...prev, [p.productId]: { ...item, quantity: e.target.value } }))}
-                            placeholder="Qty" min="1" max={stock}
+                            placeholder="Qty" min="1" max={p.storeStock}
                             className="w-16 bg-slate-800 border border-slate-700 rounded-lg py-1.5 px-2 text-white text-xs text-center focus:border-red-500 outline-none shrink-0" />
                         )}
                       </div>
