@@ -331,8 +331,8 @@ export const OwnerPanel: React.FC<OwnerPanelProps> = ({
     },
     {
       id: 'vendorDirectory',
-      label: 'Vendors',
-      description: 'Supplier directory',
+      label: 'Inventory',
+      description: 'Vendors & stock',
       icon: Truck,
       color: 'from-orange-600 to-orange-700',
       iconBg: 'bg-orange-500/20',

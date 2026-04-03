@@ -18,6 +18,7 @@ import {
   BarChart3,
   Wallet,
   CalendarX2,
+  Truck,
 } from 'lucide-react';
 import { ActiveSession, Employee, Store, BarberStatus } from '../types';
 import { isSameDay } from '../utils/date';
@@ -198,6 +199,18 @@ export const BarberPanel: React.FC<BarberPanelProps> = ({
       borderColor: 'border-violet-500/30',
       hoverBorder: 'hover:border-violet-400/60',
       view: 'products',
+    },
+    {
+      id: 'vendorDirectory',
+      label: 'Inventory',
+      description: 'Vendors & stock',
+      icon: Truck,
+      color: 'from-orange-600 to-orange-700',
+      iconBg: 'bg-orange-500/20',
+      iconColor: 'text-orange-400',
+      borderColor: 'border-orange-500/30',
+      hoverBorder: 'hover:border-orange-400/60',
+      view: 'vendorDirectory',
     },
   ];
 
