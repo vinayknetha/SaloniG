@@ -647,14 +647,27 @@ export const VendorDirectory: React.FC<VendorDirectoryProps> = ({ businessId, st
                     const dateTotal = items.reduce((s, o) => s + (parseFloat(String(o.totalAmount)) || 0), 0);
                     return (
                       <div key={dateKey} className="bg-slate-800/50 rounded-xl border border-slate-700/30 overflow-hidden">
-                        <div className="px-4 py-2.5 bg-slate-800/80 border-b border-slate-700/30 flex items-center justify-between">
-                          <span className="text-sm font-bold text-white">
-                            {new Date(dateKey).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
-                          </span>
-                          <div className="flex items-center gap-3 text-xs">
-                            <span className="text-slate-400">{items.length} item{items.length !== 1 ? 's' : ''}</span>
-                            <span className="font-bold text-emerald-400">₹{dateTotal.toLocaleString('en-IN')}</span>
+                        <div className="px-4 py-2.5 bg-slate-800/80 border-b border-slate-700/30">
+                          <div className="flex items-center justify-between">
+                            <span className="text-sm font-bold text-white">
+                              {new Date(dateKey).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
+                            </span>
+                            <div className="flex items-center gap-3 text-xs">
+                              <span className="text-slate-400">{items.length} item{items.length !== 1 ? 's' : ''}</span>
+                              <span className="font-bold text-emerald-400">₹{dateTotal.toLocaleString('en-IN')}</span>
+                            </div>
                           </div>
+                          {(() => {
+                            const receiver = (items[0] as any)?.receivedBy;
+                            const time = items[0]?.createdAt ? new Date(items[0].createdAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) : '';
+                            return receiver || time ? (
+                              <p className="text-[10px] text-slate-500 mt-0.5">
+                                {receiver && <span>Received by <span className="text-slate-400 font-semibold">{receiver}</span></span>}
+                                {receiver && time && <span> · </span>}
+                                {time && <span>{time}</span>}
+                              </p>
+                            ) : null;
+                          })()}
                         </div>
                         <div className="divide-y divide-slate-700/20">
                           {items.map(o => (

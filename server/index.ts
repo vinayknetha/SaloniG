@@ -21618,10 +21618,14 @@ app.get('/api/vendors/:vendorId', async (req, res) => {
           po.unit_price as "unitPrice",
           po.total_amount as "totalAmount",
           po.notes,
-          po.created_at as "createdAt"
+          po.created_at as "createdAt",
+          po.created_by as "createdById",
+          COALESCE(u.display_name, stf.full_name) as "receivedBy"
         FROM product_orders po
         LEFT JOIN products p ON p.product_id = po.product_id
         LEFT JOIN stores s ON s.store_id = po.store_id
+        LEFT JOIN staff stf ON stf.staff_id = po.created_by
+        LEFT JOIN users u ON stf.user_id = u.user_id
         WHERE po.vendor_id = $1
         ORDER BY po.order_date DESC
         LIMIT 50
