@@ -70,7 +70,7 @@ const emptyForm = {
 
 export const VendorDirectory: React.FC<VendorDirectoryProps> = ({ businessId, stores, currentUser, onBack }) => {
   const toast = useToast();
-  const isOwner = currentUser?.userType === 'owner';
+  const isOwner = currentUser?.userType === 'owner' || (currentUser as any)?.role === 'Owner' || ((currentUser as any)?.roles || []).includes('Owner');
   const [vendors, setVendors] = useState<VendorRow[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
