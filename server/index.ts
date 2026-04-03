@@ -21594,7 +21594,7 @@ app.get('/api/vendors/:vendorId', async (req, res) => {
       return res.status(404).json({ error: 'Vendor not found' });
     }
 
-    const [productsResult, ordersResult, statsResult, inventoryResult] = await Promise.all([
+    const [productsResult, ordersResult, statsResult, inventoryResult, paymentsResult] = await Promise.all([
       pool.query(`
         SELECT p.product_id as "productId", p.name, p.category, p.brand, p.sku, p.unit,
           p.selling_price as "sellingPrice", p.cost_price as "costPrice", p.is_active as "isActive",
@@ -21640,6 +21640,13 @@ app.get('/api/vendors/:vendorId', async (req, res) => {
         JOIN stores s ON s.store_id = pi.store_id
         WHERE pi.product_id IN (SELECT product_id FROM products WHERE vendor_id = $1 AND is_deleted = false)
         ORDER BY s.store_name
+      `, [vendorId]),
+      pool.query(`
+        SELECT id, amount, description, date, created_at as "createdAt"
+        FROM cash_ops
+        WHERE vendor_id = $1 AND type = 'OUT'
+        ORDER BY date DESC, created_at DESC
+        LIMIT 50
       `, [vendorId])
     ]);
 
@@ -21650,16 +21657,57 @@ app.get('/api/vendors/:vendorId', async (req, res) => {
       inventoryByProduct[inv.productId].push(inv);
     }
 
+    const payments = paymentsResult.rows.map(r => ({
+      id: r.id, amount: parseFloat(r.amount) || 0, description: r.description,
+      date: r.date, createdAt: r.createdAt,
+    }));
+    const totalPaid = payments.reduce((s, p) => s + p.amount, 0);
+
     res.json({
       vendor: vendorResult.rows[0],
       products: productsResult.rows,
       orders: ordersResult.rows,
       stats: statsResult.rows[0],
       inventory: inventoryByProduct,
+      payments,
+      totalPaid,
     });
   } catch (error) {
     console.error('Error fetching vendor detail:', error);
     res.status(500).json({ error: 'Failed to fetch vendor detail' });
+  }
+});
+
+// Pay vendor — creates expense entry
+app.post('/api/vendors/:vendorId/pay', writeLimiter, async (req, res) => {
+  try {
+    const { vendorId } = req.params;
+    const { businessId, storeId, amount, notes, recordedBy } = req.body;
+    if (!businessId || !storeId || !amount || amount <= 0) {
+      return sendBadRequest(res, 'businessId, storeId, amount required');
+    }
+
+    // Get vendor name
+    const vendor = await pool.query('SELECT name FROM vendors WHERE vendor_id = $1', [vendorId]);
+    const vendorName = vendor.rows[0]?.name || 'Vendor';
+
+    // Find supplies category
+    const suppliesCat = await pool.query(
+      `SELECT category_id FROM expense_categories WHERE LOWER(name) = 'supplies' AND (business_id IS NULL OR business_id = $1) ORDER BY business_id NULLS LAST LIMIT 1`,
+      [businessId]
+    );
+    const categoryId = suppliesCat.rows.length > 0 ? suppliesCat.rows[0].category_id : null;
+
+    await pool.query(
+      `INSERT INTO cash_ops (store_id, type, operation_type, category, amount, description, recorded_by, date, category_id, vendor_id)
+       VALUES ($1, 'OUT', 'OUT', $2, $3, $4, $5, CURRENT_DATE, $6, $7)`,
+      [storeId, categoryId ? 'Supplies' : 'Vendor Payment', amount, `Payment to ${vendorName}${notes ? ': ' + notes : ''}`, recordedBy || null, categoryId, vendorId]
+    );
+
+    sendSuccess(res, { message: 'Payment recorded', amount });
+  } catch (error) {
+    console.error('Error recording vendor payment:', error);
+    sendInternalError(res, 'Failed to record vendor payment');
   }
 });
 

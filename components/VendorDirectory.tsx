@@ -57,6 +57,8 @@ interface VendorDetail {
   }>;
   stats: { totalOrders: number; totalAmount: number; lastOrderDate: string | null };
   inventory: Record<string, StoreInventory[]>;
+  payments: Array<{ id: string; amount: number; description: string; date: string; createdAt: string }>;
+  totalPaid: number;
 }
 
 const PAGE_SIZE = 20;
@@ -109,6 +111,12 @@ export const VendorDirectory: React.FC<VendorDirectoryProps> = ({ businessId, st
   const [receiveOrderOpen, setReceiveOrderOpen] = useState(false);
   const [orderItems, setOrderItems] = useState<Record<string, { checked: boolean; quantity: string; unitPrice: string }>>({});
   const [receivingOrder, setReceivingOrder] = useState(false);
+
+  // Pay vendor
+  const [payVendorOpen, setPayVendorOpen] = useState(false);
+  const [payAmount, setPayAmount] = useState('');
+  const [payNotes, setPayNotes] = useState('');
+  const [paying, setPaying] = useState(false);
 
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [deletingVendor, setDeletingVendor] = useState<VendorRow | null>(null);
@@ -355,6 +363,28 @@ export const VendorDirectory: React.FC<VendorDirectoryProps> = ({ businessId, st
     finally { setReceivingOrder(false); }
   };
 
+  const handlePayVendor = async () => {
+    if (!selectedVendor || !businessId || !payAmount) return;
+    const storeId = currentUser?.storeId;
+    if (!storeId) { toast.error('No store assigned'); return; }
+    const amount = parseFloat(payAmount);
+    if (!amount || amount <= 0) { toast.error('Enter a valid amount'); return; }
+    setPaying(true);
+    try {
+      const res = await fetch(`/api/vendors/${selectedVendor.vendor.vendorId}/pay`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ businessId, storeId, amount, notes: payNotes, recordedBy: currentUser?.staffId || currentUser?.id }),
+      });
+      if (res.ok) {
+        toast.success('Payment recorded', `₹${amount.toLocaleString('en-IN')} paid to ${selectedVendor.vendor.name}`);
+        setPayVendorOpen(false); setPayAmount(''); setPayNotes('');
+        fetchVendorDetail(selectedVendor.vendor.vendorId);
+      } else { toast.error('Failed to record payment'); }
+    } catch { toast.error('Failed to record payment'); }
+    finally { setPaying(false); }
+  };
+
   const totalPages = Math.ceil(total / PAGE_SIZE);
   const activeCount = vendors.filter(v => v.isActive).length;
   const withProductsCount = vendors.filter(v => v.productCount > 0).length;
@@ -583,6 +613,11 @@ export const VendorDirectory: React.FC<VendorDirectoryProps> = ({ businessId, st
             <div>
               <div className="flex items-center justify-between mb-3">
                 <span className="text-xs text-slate-500">{dateKeys.length} order{dateKeys.length !== 1 ? 's' : ''}</span>
+                <div className="flex items-center gap-2">
+                <button onClick={() => { setPayAmount(''); setPayNotes(''); setPayVendorOpen(true); }}
+                  className="flex items-center gap-1 text-xs font-bold text-amber-400 hover:text-amber-300 px-3 py-1.5 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 transition-colors">
+                  <IndianRupee className="w-3.5 h-3.5" /> Pay Vendor
+                </button>
                 <button onClick={() => {
                   const items: Record<string, { checked: boolean; quantity: string; unitPrice: string }> = {};
                   for (const p of selectedVendor.products) {
@@ -594,6 +629,7 @@ export const VendorDirectory: React.FC<VendorDirectoryProps> = ({ businessId, st
                   className="flex items-center gap-1 text-xs font-bold text-emerald-400 hover:text-emerald-300 px-3 py-1.5 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 transition-colors">
                   <Plus className="w-3.5 h-3.5" /> Receive Order
                 </button>
+                </div>
               </div>
               {dateKeys.length === 0 ? (
                 <p className="text-center text-slate-500 py-6 text-sm bg-slate-800/30 rounded-xl border border-slate-700/30">No orders from this vendor yet</p>
@@ -630,10 +666,97 @@ export const VendorDirectory: React.FC<VendorDirectoryProps> = ({ businessId, st
                   })}
                 </div>
               )}
+              {/* Payment Summary */}
+              {(() => {
+                const totalOrdered = parseFloat(String(selectedVendor.stats.totalAmount)) || 0;
+                const totalPaid = selectedVendor.totalPaid || 0;
+                const balance = totalOrdered - totalPaid;
+                const payments = selectedVendor.payments || [];
+                return (
+                  <div className="mt-4 space-y-2">
+                    <div className="grid grid-cols-3 gap-2">
+                      <div className="bg-slate-800/50 rounded-xl p-2.5 text-center border border-slate-700/50">
+                        <p className="text-sm font-black text-white">₹{totalOrdered.toLocaleString('en-IN')}</p>
+                        <p className="text-[9px] text-slate-500 uppercase">Total Ordered</p>
+                      </div>
+                      <div className="bg-emerald-500/10 rounded-xl p-2.5 text-center border border-emerald-500/20">
+                        <p className="text-sm font-black text-emerald-400">₹{totalPaid.toLocaleString('en-IN')}</p>
+                        <p className="text-[9px] text-emerald-400/70 uppercase">Paid</p>
+                      </div>
+                      <div className={`rounded-xl p-2.5 text-center border ${balance > 0 ? 'bg-red-500/10 border-red-500/20' : 'bg-slate-800/50 border-slate-700/50'}`}>
+                        <p className={`text-sm font-black ${balance > 0 ? 'text-red-400' : 'text-white'}`}>₹{balance.toLocaleString('en-IN')}</p>
+                        <p className={`text-[9px] uppercase ${balance > 0 ? 'text-red-400/70' : 'text-slate-500'}`}>Balance</p>
+                      </div>
+                    </div>
+                    {payments.length > 0 && (
+                      <div>
+                        <p className="text-[10px] text-slate-500 uppercase tracking-wider font-bold mb-1">Payment History</p>
+                        <div className="space-y-1">
+                          {payments.map(p => (
+                            <div key={p.id} className="flex items-center justify-between text-xs bg-slate-800/30 rounded-lg px-3 py-2 border border-slate-700/20">
+                              <div className="flex items-center gap-2">
+                                <span className="text-emerald-400 font-bold">₹{p.amount.toLocaleString('en-IN')}</span>
+                                {p.description && <span className="text-slate-500 truncate max-w-[150px]">{p.description}</span>}
+                              </div>
+                              <span className="text-slate-500 text-[10px]">{new Date(p.date || p.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
             </div>
           );
         })()}
       </div>
+
+      {/* ─── Pay Vendor Modal ─── */}
+      {payVendorOpen && selectedVendor && (
+        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="w-full max-w-sm bg-slate-900 border border-slate-700/50 rounded-2xl p-6 space-y-4">
+            <div className="flex items-center gap-3">
+              <div className="p-3 rounded-xl bg-amber-500/10"><IndianRupee className="w-6 h-6 text-amber-400" /></div>
+              <div>
+                <h3 className="text-lg font-black text-white">Pay Vendor</h3>
+                <p className="text-sm text-slate-400">{selectedVendor.vendor.name}</p>
+              </div>
+            </div>
+            {(() => {
+              const totalOrdered = parseFloat(String(selectedVendor.stats.totalAmount)) || 0;
+              const totalPaid = selectedVendor.totalPaid || 0;
+              const balance = totalOrdered - totalPaid;
+              return balance > 0 ? (
+                <div className="bg-red-500/10 border border-red-500/20 rounded-xl p-3 text-center">
+                  <p className="text-xs text-red-400/70">Outstanding Balance</p>
+                  <p className="text-lg font-black text-red-400">₹{balance.toLocaleString('en-IN')}</p>
+                </div>
+              ) : null;
+            })()}
+            <div>
+              <label className="text-xs text-slate-400 block mb-1">Amount *</label>
+              <input type="number" autoFocus value={payAmount} onChange={e => setPayAmount(e.target.value)}
+                placeholder="Enter payment amount"
+                className="w-full bg-slate-800 border border-slate-700 rounded-xl py-2.5 px-3 text-white text-sm focus:border-amber-500 outline-none" />
+            </div>
+            <div>
+              <label className="text-xs text-slate-400 block mb-1">Notes (optional)</label>
+              <input type="text" value={payNotes} onChange={e => setPayNotes(e.target.value)}
+                placeholder="e.g. Partial payment, Cash"
+                className="w-full bg-slate-800 border border-slate-700 rounded-xl py-2 px-3 text-white text-sm focus:border-amber-500 outline-none" />
+            </div>
+            <div className="flex gap-3">
+              <button onClick={() => setPayVendorOpen(false)} className="flex-1 py-2.5 text-sm font-bold text-slate-400 bg-slate-800 rounded-xl hover:bg-slate-700">Cancel</button>
+              <button onClick={handlePayVendor} disabled={paying || !payAmount}
+                className="flex-1 py-2.5 text-sm font-bold text-white bg-amber-600 rounded-xl hover:bg-amber-500 disabled:opacity-50 flex items-center justify-center gap-2">
+                {paying ? <Loader2 className="w-4 h-4 animate-spin" /> : <IndianRupee className="w-4 h-4" />}
+                {paying ? 'Recording...' : 'Record Payment'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* ─── Add/Edit Modal (also available in detail view) ─── */}
       {isModalOpen && (
