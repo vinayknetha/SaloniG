@@ -425,19 +425,13 @@ export const VendorDirectory: React.FC<VendorDirectoryProps> = ({ businessId, st
 
                   return (
                     <div key={p.productId} className="bg-slate-800/50 rounded-xl border border-slate-700/30 overflow-hidden">
-                      {/* Product header */}
-                      <div className="px-4 py-3">
-                        <div className="flex items-center justify-between">
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-center gap-2 mb-0.5">
-                              <h4 className="text-sm font-bold text-white truncate">{p.name}</h4>
-                              {!p.isActive && <span className="text-[9px] text-red-400 bg-red-500/10 px-1.5 py-0.5 rounded font-bold shrink-0">INACTIVE</span>}
-                            </div>
-                            <div className="flex items-center gap-2 flex-wrap">
-                              {p.category && <span className="text-[10px] text-slate-400">{p.category}</span>}
-                              {p.brand && <><span className="text-[10px] text-slate-600">·</span><span className="text-[10px] text-orange-400/70">{p.brand}</span></>}
-                              {p.sku && <span className="text-[10px] font-mono bg-slate-700/50 text-slate-400 px-1.5 py-0.5 rounded">{p.sku}</span>}
-                            </div>
+                      {/* Product header — single line */}
+                      <div className="px-3 py-2.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 min-w-0 flex-1 overflow-hidden">
+                            <h4 className="text-sm font-bold text-white truncate shrink-0">{p.name}</h4>
+                            {!p.isActive && <span className="text-[9px] text-red-400 bg-red-500/10 px-1 py-0.5 rounded font-bold shrink-0">OFF</span>}
+                            <span className="text-[10px] text-slate-500 truncate">{[p.category, p.brand, p.sku].filter(Boolean).join(' · ')}</span>
                           </div>
                           <div className="flex items-center gap-2 shrink-0 ml-3">
                             {/* Return button */}
