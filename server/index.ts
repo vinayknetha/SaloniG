@@ -22072,7 +22072,7 @@ app.get('/api/inventory/low-stock', async (req, res) => {
 // Adjust inventory manually
 app.post('/api/inventory/adjust', async (req, res) => {
   try {
-    const { productId, storeId, businessId, adjustment, reason, adjustedBy } = req.body;
+    const { productId, storeId, businessId, adjustment, reason, adjustedBy, movementType } = req.body;
 
     if (!productId || !storeId || !businessId || adjustment === undefined) {
       return res.status(400).json({ error: 'productId, storeId, businessId, and adjustment are required' });
@@ -22104,8 +22104,8 @@ app.post('/api/inventory/adjust', async (req, res) => {
     const isValidUUID = adjustedBy && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(adjustedBy);
     await pool.query(`
       INSERT INTO stock_movements (product_id, store_id, business_id, movement_type, quantity, stock_before, stock_after, notes, created_by)
-      VALUES ($1, $2, $3, 'adjustment', $4, $5, $6, $7, $8)
-    `, [productId, storeId, businessId, adjustment, currentStock, newStock, reason, isValidUUID ? adjustedBy : null]);
+      VALUES ($1, $2, $3, $9, $4, $5, $6, $7, $8)
+    `, [productId, storeId, businessId, adjustment, currentStock, newStock, reason, isValidUUID ? adjustedBy : null, movementType || 'adjustment']);
 
     res.json({
       success: true,

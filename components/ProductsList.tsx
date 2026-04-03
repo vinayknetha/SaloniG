@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { Package, Search, X, Loader2, IndianRupee, AlertTriangle, BarChart3, ChevronDown, ChevronRight, SortAsc, SortDesc, LayoutGrid, List, Tag, Filter } from 'lucide-react';
+import { Package, Search, X, Loader2, IndianRupee, AlertTriangle, BarChart3, ChevronDown, ChevronRight, SortAsc, SortDesc, LayoutGrid, List, Tag, Filter, RotateCcw } from 'lucide-react';
+import { useToast } from '../src/contexts';
 
 interface Product {
   id: string;
@@ -14,6 +15,7 @@ interface Product {
   isActive: boolean;
   currentStock?: number;
   reorderLevel?: number;
+  vendorName?: string;
 }
 
 interface ProductsListProps {
@@ -26,8 +28,8 @@ type SortField = 'name' | 'price' | 'stock';
 type SortDir = 'asc' | 'desc';
 type CatalogViewMode = 'grouped' | 'flat';
 
-/* ─── Read-only ProductRow ─── */
-const ProductRow: React.FC<{ product: Product }> = ({ product }) => {
+/* ─── ProductRow ─── */
+const ProductRow: React.FC<{ product: Product; onReturn?: (product: Product) => void }> = ({ product, onReturn }) => {
   const stock = parseFloat(String(product.currentStock)) || 0;
   const reorder = parseFloat(String(product.reorderLevel)) || 5;
   const lowStock = stock <= reorder;
@@ -55,6 +57,11 @@ const ProductRow: React.FC<{ product: Product }> = ({ product }) => {
           </div>
         </div>
         <div className="flex items-center gap-3 flex-shrink-0">
+          {onReturn && stock > 0 && (
+            <button onClick={() => onReturn(product)} className="p-1.5 text-red-400 hover:bg-red-500/10 rounded-lg transition-colors" title="Return to vendor">
+              <RotateCcw className="w-4 h-4" />
+            </button>
+          )}
           <div className="text-right">
             <div className="flex items-center gap-0.5 text-base font-black text-emerald-400">
               <IndianRupee className="w-3.5 h-3.5" />
@@ -82,6 +89,11 @@ export const ProductsList: React.FC<ProductsListProps> = ({ storeId, storeName, 
   const [expandedCategories, setExpandedCategories] = useState<Set<string>>(new Set());
   const [showFilters, setShowFilters] = useState(false);
   const [mobileCatOpen, setMobileCatOpen] = useState(false);
+  const [returningProduct, setReturningProduct] = useState<Product | null>(null);
+  const [returnQty, setReturnQty] = useState<string>('');
+  const [returnReason, setReturnReason] = useState('Expired - vendor return');
+  const [returning, setReturning] = useState(false);
+  const toast = useToast();
 
   const fetchProducts = useCallback(async () => {
     if (!businessId) return;
@@ -134,6 +146,45 @@ export const ProductsList: React.FC<ProductsListProps> = ({ storeId, storeName, 
     }
     fetchProducts();
   }, [businessId, fetchProducts]);
+
+  const handleReturn = async () => {
+    if (!returningProduct || !storeId || !businessId) return;
+    const qty = parseFloat(returnQty);
+    const stock = parseFloat(String(returningProduct.currentStock)) || 0;
+    if (!qty || qty <= 0 || qty > stock) {
+      toast.error('Invalid quantity', `Enter a value between 1 and ${stock}`);
+      return;
+    }
+    setReturning(true);
+    try {
+      const res = await fetch('/api/inventory/adjust', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          productId: returningProduct.id,
+          storeId,
+          businessId,
+          adjustment: -qty,
+          reason: returnReason || 'Vendor return',
+          movementType: 'return',
+        }),
+      });
+      if (res.ok) {
+        const result = await res.json();
+        toast.success('Items returned', `${returningProduct.name}: ${qty} ${returningProduct.unit || 'piece'}(s) returned. Stock: ${result.newStock}`);
+        setReturningProduct(null);
+        setReturnQty('');
+        setReturnReason('Expired - vendor return');
+        fetchProducts();
+      } else {
+        toast.error('Failed to process return');
+      }
+    } catch {
+      toast.error('Failed to process return');
+    } finally {
+      setReturning(false);
+    }
+  };
 
   // Derive categories from products
   const categories = useMemo(() => {
@@ -426,7 +477,7 @@ export const ProductsList: React.FC<ProductsListProps> = ({ storeId, storeName, 
             /* ── Flat list view ── */
             <div className="bg-slate-900/50 border border-slate-700 rounded-2xl overflow-hidden divide-y divide-slate-800">
               {sortedProducts.map(product => (
-                <ProductRow key={product.id} product={product} />
+                <ProductRow key={product.id} product={product} onReturn={p => { setReturningProduct(p); setReturnQty(''); setReturnReason('Expired - vendor return'); }} />
               ))}
             </div>
           ) : (
@@ -453,7 +504,7 @@ export const ProductsList: React.FC<ProductsListProps> = ({ storeId, storeName, 
                     {isExpanded && (
                       <div className="divide-y divide-slate-800/60">
                         {categoryProducts.map(product => (
-                          <ProductRow key={product.id} product={product} />
+                          <ProductRow key={product.id} product={product} onReturn={p => { setReturningProduct(p); setReturnQty(''); setReturnReason('Expired - vendor return'); }} />
                         ))}
                       </div>
                     )}
@@ -464,6 +515,63 @@ export const ProductsList: React.FC<ProductsListProps> = ({ storeId, storeName, 
           )}
         </div>
       </div>
+
+      {/* Return to Vendor Modal */}
+      {returningProduct && (
+        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="w-full max-w-sm bg-slate-900 border border-slate-700/50 rounded-2xl p-6 space-y-4">
+            <div className="flex items-center gap-3">
+              <div className="p-3 rounded-xl bg-red-500/10">
+                <RotateCcw className="w-6 h-6 text-red-400" />
+              </div>
+              <div>
+                <h3 className="text-lg font-black text-white">Return to Vendor</h3>
+                <p className="text-sm text-slate-400">{returningProduct.name}</p>
+              </div>
+            </div>
+
+            <div className="bg-slate-800/50 rounded-xl p-3 space-y-1 text-sm">
+              <div className="flex justify-between text-slate-400">
+                <span>Current Stock</span>
+                <span className="text-white font-bold">{parseFloat(String(returningProduct.currentStock)) || 0} {returningProduct.unit || 'piece'}</span>
+              </div>
+              {returningProduct.vendorName && (
+                <div className="flex justify-between text-slate-400">
+                  <span>Vendor</span>
+                  <span className="text-orange-400 font-bold">{returningProduct.vendorName}</span>
+                </div>
+              )}
+            </div>
+
+            <div>
+              <label className="text-xs text-slate-400 block mb-1">Return Quantity</label>
+              <input type="number" autoFocus value={returnQty} onChange={e => setReturnQty(e.target.value)}
+                min="1" max={parseFloat(String(returningProduct.currentStock)) || 0}
+                placeholder="Enter quantity"
+                className="w-full bg-slate-800 border border-slate-700 rounded-xl py-2 px-3 text-white text-sm focus:border-red-500 outline-none" />
+            </div>
+
+            <div>
+              <label className="text-xs text-slate-400 block mb-1">Reason</label>
+              <input type="text" value={returnReason} onChange={e => setReturnReason(e.target.value)}
+                placeholder="e.g. Expired, Damaged"
+                className="w-full bg-slate-800 border border-slate-700 rounded-xl py-2 px-3 text-white text-sm focus:border-red-500 outline-none" />
+            </div>
+
+            <div className="flex gap-3">
+              <button onClick={() => setReturningProduct(null)}
+                className="flex-1 py-2.5 text-sm font-bold text-slate-400 bg-slate-800 rounded-xl hover:bg-slate-700">
+                Cancel
+              </button>
+              <button onClick={handleReturn} disabled={returning || !returnQty}
+                className="flex-1 py-2.5 text-sm font-bold text-white bg-red-600 rounded-xl hover:bg-red-500 disabled:opacity-50 flex items-center justify-center gap-2">
+                {returning ? <Loader2 className="w-4 h-4 animate-spin" /> : <RotateCcw className="w-4 h-4" />}
+                {returning ? 'Returning...' : 'Return Items'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
