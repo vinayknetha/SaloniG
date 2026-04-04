@@ -82,7 +82,7 @@ export const VendorDirectory: React.FC<VendorDirectoryProps> = ({ businessId, st
   // Detail view
   const [selectedVendor, setSelectedVendor] = useState<VendorDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
-  const [detailTab, setDetailTab] = useState<'inventory' | 'orders'>('inventory');
+  const [detailTab, setDetailTab] = useState<'inventory' | 'orders' | 'returns'>('inventory');
 
   // Modal
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -537,13 +537,14 @@ export const VendorDirectory: React.FC<VendorDirectoryProps> = ({ businessId, st
           );
         })()}
 
-        {/* Tabs: Inventory | Orders */}
+        {/* Tabs: Inventory | Orders | Returns */}
         <div className="flex gap-1 bg-slate-800/50 rounded-xl p-1">
-          {(['inventory', 'orders'] as const).map(tab => (
+          {(['inventory', 'orders', 'returns'] as const).map(tab => (
             <button key={tab} onClick={() => setDetailTab(tab)}
-              className={`flex-1 py-2 text-sm font-bold rounded-lg transition-colors capitalize ${detailTab === tab ? 'bg-orange-600 text-white' : 'text-slate-400 hover:text-white'}`}>
+              className={`flex-1 py-2 text-sm font-bold rounded-lg transition-colors ${detailTab === tab ? 'bg-orange-600 text-white' : 'text-slate-400 hover:text-white'}`}>
               {tab === 'inventory' ? <span className="flex items-center justify-center gap-1.5"><Package className="w-3.5 h-3.5" /> Inventory</span>
-                : <span className="flex items-center justify-center gap-1.5"><ShoppingCart className="w-3.5 h-3.5" /> Orders ({new Set(selectedVendor.orders.map(o => String(o.orderDate).slice(0, 10))).size})</span>}
+                : tab === 'orders' ? <span className="flex items-center justify-center gap-1.5"><ShoppingCart className="w-3.5 h-3.5" /> Orders ({new Set(selectedVendor.orders.map(o => String(o.orderDate).slice(0, 10))).size})</span>
+                : <span className="flex items-center justify-center gap-1.5"><RotateCcw className="w-3.5 h-3.5" /> Returns</span>}
             </button>
           ))}
         </div>
@@ -785,6 +786,74 @@ export const VendorDirectory: React.FC<VendorDirectoryProps> = ({ businessId, st
           );
         })()}
       </div>
+
+        {/* ─── Returns Tab ─── */}
+        {detailTab === 'returns' && (() => {
+          // Flatten returns from all products, add product name
+          const productMap = new Map(selectedVendor.products.map(p => [p.productId, p.name]));
+          const allReturns: Array<{ productName: string; quantity: number; notes: string; returnedBy: string; createdAt: string }> = [];
+          for (const [productId, returns] of Object.entries((selectedVendor as any).returns || {})) {
+            for (const r of returns as any[]) {
+              allReturns.push({ productName: productMap.get(productId) || 'Unknown', ...r });
+            }
+          }
+          allReturns.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+
+          // Group by date
+          const grouped: Record<string, typeof allReturns> = {};
+          for (const r of allReturns) {
+            const dateKey = new Date(r.createdAt).toISOString().slice(0, 10);
+            if (!grouped[dateKey]) grouped[dateKey] = [];
+            grouped[dateKey].push(r);
+          }
+          const dateKeys = Object.keys(grouped).sort((a, b) => b.localeCompare(a));
+
+          return (
+            <div>
+              <div className="flex items-center justify-between mb-3">
+                <span className="text-xs text-slate-500">{allReturns.length} return{allReturns.length !== 1 ? 's' : ''} across {dateKeys.length} date{dateKeys.length !== 1 ? 's' : ''}</span>
+              </div>
+              {dateKeys.length === 0 ? (
+                <p className="text-center text-slate-500 py-6 text-sm bg-slate-800/30 rounded-xl border border-slate-700/30">No returns recorded for this vendor</p>
+              ) : (
+                <div className="space-y-3">
+                  {dateKeys.map(dateKey => {
+                    const items = grouped[dateKey];
+                    const totalQty = items.reduce((s, r) => s + (r.quantity || 0), 0);
+                    return (
+                      <div key={dateKey} className="bg-slate-800/50 rounded-xl border border-slate-700/30 overflow-hidden">
+                        <div className="px-4 py-2.5 bg-slate-800/80 border-b border-slate-700/30 flex items-center justify-between">
+                          <span className="text-sm font-bold text-white">
+                            {new Date(dateKey).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
+                          </span>
+                          <div className="flex items-center gap-3 text-xs">
+                            <span className="text-slate-400">{items.length} item{items.length !== 1 ? 's' : ''}</span>
+                            <span className="font-bold text-red-400">-{totalQty} units</span>
+                          </div>
+                        </div>
+                        <div className="divide-y divide-slate-700/20">
+                          {items.map((r, i) => (
+                            <div key={i} className="px-4 py-2 text-sm">
+                              <div className="flex items-center justify-between">
+                                <span className="text-white font-semibold">{r.productName}</span>
+                                <span className="text-red-400 font-bold">-{r.quantity}</span>
+                              </div>
+                              <div className="flex items-center gap-2 text-[10px] text-slate-500 mt-0.5">
+                                {r.notes && <span className="italic">{r.notes}</span>}
+                                {r.returnedBy && <span>by <span className="text-slate-400">{r.returnedBy}</span></span>}
+                                {r.createdAt && <span>{new Date(r.createdAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}</span>}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          );
+        })()}
 
       {/* ─── Pay Vendor Modal ─── */}
       {payVendorOpen && selectedVendor && (
