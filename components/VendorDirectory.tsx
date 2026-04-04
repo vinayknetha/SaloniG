@@ -102,6 +102,7 @@ export const VendorDirectory: React.FC<VendorDirectoryProps> = ({ businessId, st
   const [returnReason, setReturnReason] = useState('Expired - vendor return');
   const [returnStoreId, setReturnStoreId] = useState('');
   const [returning, setReturning] = useState(false);
+  const [expandedOrderDates, setExpandedOrderDates] = useState<Set<string>>(new Set());
   // Bulk return
   const [bulkReturnOpen, setBulkReturnOpen] = useState(false);
   const [returnItems, setReturnItems] = useState<Record<string, { checked: boolean; quantity: string }>>({});
@@ -664,17 +665,32 @@ export const VendorDirectory: React.FC<VendorDirectoryProps> = ({ businessId, st
           // Group orders by date
           const grouped: Record<string, typeof selectedVendor.orders> = {};
           for (const o of selectedVendor.orders) {
-            const dateKey = new Date(o.orderDate).toISOString().slice(0, 10);
+            const dateKey = String(o.orderDate).slice(0, 10);
             if (!grouped[dateKey]) grouped[dateKey] = [];
             grouped[dateKey].push(o);
           }
           const dateKeys = Object.keys(grouped).sort((a, b) => b.localeCompare(a));
 
+          // Calculate returns total
+          const allReturns = Object.values((selectedVendor as any).returns || {}).flat() as any[];
+          const returnsTotal = allReturns.reduce((s: number, r: any) => s + ((r.quantity || 0) * 0), 0); // returns don't have cost — estimate from orders
+          // Use cost price from products for return value estimation
+          const productCostMap = new Map(selectedVendor.products.map(p => [p.productId, parseFloat(String(p.costPrice)) || 0]));
+          const returnsValue = Object.entries((selectedVendor as any).returns || {}).reduce((s: number, [pid, returns]: [string, any]) => {
+            const cost = productCostMap.get(pid) || 0;
+            return s + (returns as any[]).reduce((rs: number, r: any) => rs + (r.quantity || 0) * cost, 0);
+          }, 0);
+
+          const totalOrdered = parseFloat(String(selectedVendor.stats.totalAmount)) || 0;
+          const totalPaid = selectedVendor.totalPaid || 0;
+          const totalOwed = totalOrdered - returnsValue;
+          const balance = totalOwed - totalPaid;
+          const payments = selectedVendor.payments || [];
+
           return (
-            <div>
-              <div className="flex items-center justify-between mb-3">
-                <span className="text-xs text-slate-500">{dateKeys.length} order{dateKeys.length !== 1 ? 's' : ''}</span>
-                <div className="flex items-center gap-2">
+            <div className="space-y-3">
+              {/* Action buttons */}
+              <div className="flex items-center justify-end gap-2">
                 <button onClick={() => { setPayAmount(''); setPayNotes(''); setPayVendorOpen(true); }}
                   className="flex items-center gap-1 text-xs font-bold text-amber-400 hover:text-amber-300 px-3 py-1.5 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 transition-colors">
                   <IndianRupee className="w-3.5 h-3.5" /> Pay Vendor
@@ -691,97 +707,114 @@ export const VendorDirectory: React.FC<VendorDirectoryProps> = ({ businessId, st
                   className="flex items-center gap-1 text-xs font-bold text-emerald-400 hover:text-emerald-300 px-3 py-1.5 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 transition-colors">
                   <Plus className="w-3.5 h-3.5" /> Receive Order
                 </button>
-                </div>
               </div>
+
+              {/* ─── Money Tally ─── */}
+              <div className="bg-slate-900/50 rounded-2xl border border-orange-500/20 p-4 space-y-2">
+                <p className="text-[10px] text-slate-500 uppercase tracking-wider font-bold">Money Tally</p>
+                {/* Per-date order lines */}
+                {dateKeys.map(dateKey => {
+                  const items = grouped[dateKey];
+                  const dateTotal = items.reduce((s, o) => s + (parseFloat(String(o.totalAmount)) || 0), 0);
+                  return (
+                    <div key={dateKey} className="flex items-center justify-between text-xs">
+                      <span className="text-slate-300">{new Date(dateKey).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })} <span className="text-slate-500">({items.length} item{items.length !== 1 ? 's' : ''})</span></span>
+                      <span className="text-white font-bold">₹{dateTotal.toLocaleString('en-IN')}</span>
+                    </div>
+                  );
+                })}
+                {/* Returns line */}
+                {returnsValue > 0 && (
+                  <div className="flex items-center justify-between text-xs border-t border-slate-700/30 pt-1.5">
+                    <span className="text-red-400">Returns ({allReturns.length} item{allReturns.length !== 1 ? 's' : ''})</span>
+                    <span className="text-red-400 font-bold">-₹{returnsValue.toLocaleString('en-IN')}</span>
+                  </div>
+                )}
+                {/* Totals */}
+                <div className="border-t border-slate-700/30 pt-1.5 space-y-1">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-white font-bold">Total Owed</span>
+                    <span className="text-white font-black">₹{totalOwed.toLocaleString('en-IN')}</span>
+                  </div>
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-emerald-400">Paid</span>
+                    <span className="text-emerald-400 font-bold">₹{totalPaid.toLocaleString('en-IN')}</span>
+                  </div>
+                  <div className="flex items-center justify-between text-sm">
+                    <span className={`font-bold ${balance > 0 ? 'text-red-400' : 'text-emerald-400'}`}>Balance</span>
+                    <span className={`font-black ${balance > 0 ? 'text-red-400' : 'text-emerald-400'}`}>₹{balance.toLocaleString('en-IN')}</span>
+                  </div>
+                </div>
+                {/* Payment history inline */}
+                {payments.length > 0 && (
+                  <div className="border-t border-slate-700/30 pt-1.5">
+                    <p className="text-[9px] text-slate-500 uppercase tracking-wider font-bold mb-1">Payments</p>
+                    {payments.map(p => (
+                      <div key={p.id} className="flex items-center justify-between text-[10px] text-slate-500 py-0.5">
+                        <span className="text-emerald-400 font-semibold">₹{p.amount.toLocaleString('en-IN')}</span>
+                        <span>{new Date(p.date || p.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* ─── Collapsible Order Groups ─── */}
               {dateKeys.length === 0 ? (
                 <p className="text-center text-slate-500 py-6 text-sm bg-slate-800/30 rounded-xl border border-slate-700/30">No orders from this vendor yet</p>
               ) : (
-                <div className="space-y-3">
+                <div className="space-y-2">
                   {dateKeys.map(dateKey => {
                     const items = grouped[dateKey];
                     const dateTotal = items.reduce((s, o) => s + (parseFloat(String(o.totalAmount)) || 0), 0);
+                    const isExpanded = expandedOrderDates.has(dateKey);
                     return (
                       <div key={dateKey} className="bg-slate-800/50 rounded-xl border border-slate-700/30 overflow-hidden">
-                        <div className="px-4 py-2.5 bg-slate-800/80 border-b border-slate-700/30">
-                          <div className="flex items-center justify-between">
+                        <button onClick={() => setExpandedOrderDates(prev => { const n = new Set(prev); n.has(dateKey) ? n.delete(dateKey) : n.add(dateKey); return n; })}
+                          className="w-full px-4 py-2.5 bg-slate-800/80 flex items-center justify-between text-left">
+                          <div className="flex items-center gap-2">
+                            {isExpanded ? <ChevronDown className="w-4 h-4 text-orange-400" /> : <ChevronRight className="w-4 h-4 text-slate-500" />}
                             <span className="text-sm font-bold text-white">
                               {new Date(dateKey).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
                             </span>
-                            <div className="flex items-center gap-3 text-xs">
-                              <span className="text-slate-400">{items.length} item{items.length !== 1 ? 's' : ''}</span>
-                              <span className="font-bold text-emerald-400">₹{dateTotal.toLocaleString('en-IN')}</span>
-                            </div>
                           </div>
-                          {(() => {
-                            const receiver = (items[0] as any)?.receivedBy;
-                            const time = items[0]?.createdAt ? new Date(items[0].createdAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) : '';
-                            return receiver || time ? (
-                              <p className="text-[10px] text-slate-500 mt-0.5">
-                                {receiver && <span>Received by <span className="text-slate-400 font-semibold">{receiver}</span></span>}
-                                {receiver && time && <span> · </span>}
-                                {time && <span>{time}</span>}
-                              </p>
-                            ) : null;
-                          })()}
-                        </div>
-                        <div className="divide-y divide-slate-700/20">
-                          {items.map(o => (
-                            <div key={o.orderId} className="px-4 py-2 flex items-center justify-between text-sm">
-                              <div className="min-w-0 flex-1">
-                                <span className="text-white font-semibold">{o.productName}</span>
-                                <span className="text-slate-500 text-xs ml-2">×{o.quantity} @ ₹{parseFloat(String(o.unitPrice)).toLocaleString('en-IN')}</span>
-                                {o.storeName && <span className="text-orange-400/60 text-xs ml-2">{o.storeName}</span>}
-                              </div>
-                              <span className="text-emerald-400 font-bold shrink-0 ml-2">₹{parseFloat(String(o.totalAmount)).toLocaleString('en-IN')}</span>
+                          <div className="flex items-center gap-3 text-xs">
+                            <span className="text-slate-400">{items.length} item{items.length !== 1 ? 's' : ''}</span>
+                            <span className="font-bold text-emerald-400">₹{dateTotal.toLocaleString('en-IN')}</span>
+                          </div>
+                        </button>
+                        {isExpanded && (
+                          <>
+                            {(() => {
+                              const receiver = (items[0] as any)?.receivedBy;
+                              const time = items[0]?.createdAt ? new Date(items[0].createdAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) : '';
+                              return receiver || time ? (
+                                <p className="text-[10px] text-slate-500 px-4 pb-1">
+                                  {receiver && <span>Received by <span className="text-slate-400 font-semibold">{receiver}</span></span>}
+                                  {receiver && time && <span> · </span>}
+                                  {time && <span>{time}</span>}
+                                </p>
+                              ) : null;
+                            })()}
+                            <div className="divide-y divide-slate-700/20 border-t border-slate-700/30">
+                              {items.map(o => (
+                                <div key={o.orderId} className="px-4 py-2 flex items-center justify-between text-sm">
+                                  <div className="min-w-0 flex-1">
+                                    <span className="text-white font-semibold">{o.productName}</span>
+                                    <span className="text-slate-500 text-xs ml-2">×{o.quantity} @ ₹{parseFloat(String(o.unitPrice)).toLocaleString('en-IN')}</span>
+                                    {o.storeName && <span className="text-orange-400/60 text-xs ml-2">{o.storeName}</span>}
+                                  </div>
+                                  <span className="text-emerald-400 font-bold shrink-0 ml-2">₹{parseFloat(String(o.totalAmount)).toLocaleString('en-IN')}</span>
+                                </div>
+                              ))}
                             </div>
-                          ))}
-                        </div>
+                          </>
+                        )}
                       </div>
                     );
                   })}
                 </div>
               )}
-              {/* Payment Summary */}
-              {(() => {
-                const totalOrdered = parseFloat(String(selectedVendor.stats.totalAmount)) || 0;
-                const totalPaid = selectedVendor.totalPaid || 0;
-                const balance = totalOrdered - totalPaid;
-                const payments = selectedVendor.payments || [];
-                return (
-                  <div className="mt-4 space-y-2">
-                    <div className="grid grid-cols-3 gap-2">
-                      <div className="bg-slate-800/50 rounded-xl p-2.5 text-center border border-slate-700/50">
-                        <p className="text-sm font-black text-white">₹{totalOrdered.toLocaleString('en-IN')}</p>
-                        <p className="text-[9px] text-slate-500 uppercase">Total Ordered</p>
-                      </div>
-                      <div className="bg-emerald-500/10 rounded-xl p-2.5 text-center border border-emerald-500/20">
-                        <p className="text-sm font-black text-emerald-400">₹{totalPaid.toLocaleString('en-IN')}</p>
-                        <p className="text-[9px] text-emerald-400/70 uppercase">Paid</p>
-                      </div>
-                      <div className={`rounded-xl p-2.5 text-center border ${balance > 0 ? 'bg-red-500/10 border-red-500/20' : 'bg-slate-800/50 border-slate-700/50'}`}>
-                        <p className={`text-sm font-black ${balance > 0 ? 'text-red-400' : 'text-white'}`}>₹{balance.toLocaleString('en-IN')}</p>
-                        <p className={`text-[9px] uppercase ${balance > 0 ? 'text-red-400/70' : 'text-slate-500'}`}>Balance</p>
-                      </div>
-                    </div>
-                    {payments.length > 0 && (
-                      <div>
-                        <p className="text-[10px] text-slate-500 uppercase tracking-wider font-bold mb-1">Payment History</p>
-                        <div className="space-y-1">
-                          {payments.map(p => (
-                            <div key={p.id} className="flex items-center justify-between text-xs bg-slate-800/30 rounded-lg px-3 py-2 border border-slate-700/20">
-                              <div className="flex items-center gap-2">
-                                <span className="text-emerald-400 font-bold">₹{p.amount.toLocaleString('en-IN')}</span>
-                                {p.description && <span className="text-slate-500 truncate max-w-[150px]">{p.description}</span>}
-                              </div>
-                              <span className="text-slate-500 text-[10px]">{new Date(p.date || p.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</span>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                );
-              })()}
             </div>
           );
         })()}
