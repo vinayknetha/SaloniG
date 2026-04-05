@@ -236,6 +236,7 @@ export const SalaryHistory: React.FC<SalaryHistoryProps> = ({ currentUser, store
                     <div className="space-y-1 text-xs">
                       <div className="flex justify-between text-slate-400"><span>Base Salary{s.joinedMidMonth ? ' (pro-rata)' : ''}</span><span className="text-white">{formatCurrency(s.effectiveBaseSalary || s.baseSalary)}</span></div>
                       {s.commissionTotal > 0 && <div className="flex justify-between text-emerald-400"><span>+ Commission</span><span>{formatCurrency(s.commissionTotal)}</span></div>}
+                      {(s.tipTotal || 0) > 0 && <div className="flex justify-between text-amber-400"><span>+ Tips</span><span>{formatCurrency(s.tipTotal)}</span></div>}
                       <div className="flex justify-between text-slate-400 border-t border-slate-700/50 pt-1"><span className="font-semibold">Gross</span><span className="text-white font-semibold">{formatCurrency(s.gross)}</span></div>
                       {s.monthlyAdvanceTotal > 0 && <div className="flex justify-between text-red-400"><span>- Advances ({s.monthlyAdvances?.length || 0})</span><span>-{formatCurrency(s.monthlyAdvanceTotal)}</span></div>}
                       {s.leaveDeduction > 0 && <div className="flex justify-between text-red-400"><span>- Leave deduction ({s.deductibleLeaves} day{s.deductibleLeaves !== 1 ? 's' : ''})</span><span>-{formatCurrency(s.leaveDeduction)}</span></div>}

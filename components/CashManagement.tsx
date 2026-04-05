@@ -1827,6 +1827,12 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                          <span>—</span>
                        </div>
                      )}
+                     {(staff.tipTotal || 0) > 0 && (
+                       <div className="flex justify-between text-amber-400">
+                         <span>+ Tips</span>
+                         <span className="font-bold">{formatCurrency(staff.tipTotal)}</span>
+                       </div>
+                     )}
                      <div className="flex justify-between text-slate-400 border-t border-slate-700 pt-1.5">
                        <span className="font-bold">Gross</span>
                        <span className="font-bold text-white">{formatCurrency(staff.gross)}</span>

@@ -12165,6 +12165,15 @@ app.get('/api/stores/:storeId/staff-salary-summary', async (req, res) => {
             AND sh.is_deleted = false
             AND sh.status = 'completed'
         ), 0) AS service_revenue,
+        COALESCE((
+          SELECT SUM(sh.tip_amount)
+          FROM service_history sh
+          WHERE sh.employee_id = s.staff_id
+            AND sh.business_date BETWEEN $3::date AND $4::date
+            AND sh.is_deleted = false
+            AND sh.status = 'completed'
+            AND sh.tip_amount > 0
+        ), 0) AS tip_total,
         COALESCE((SELECT eb.advance_balance FROM employee_balances eb WHERE eb.staff_id = s.staff_id), 0) AS advance_balance
       FROM staff s
       LEFT JOIN users u ON s.user_id = u.user_id
@@ -12258,6 +12267,7 @@ app.get('/api/stores/:storeId/staff-salary-summary', async (req, res) => {
       const commissionPct = parseFloat(r.commission_percentage) || 0;
       const commissionEnabled = r.commission_enabled === true;
       const serviceRevenue = parseFloat(r.service_revenue) || 0;
+      const tipTotal = parseFloat(r.tip_total) || 0;
       const commFromEntries = parseFloat(r.commission_total) || 0;
       const commissionTarget = parseFloat(r.commission_target) || 0;
       const rateAbove = parseFloat(r.commission_rate_above_target) || 0;
@@ -12306,7 +12316,7 @@ app.get('/api/stores/:storeId/staff-salary-summary', async (req, res) => {
       const proRataSalary = joinedMidMonth ? Math.round(baseSalary / salarySettings.calculationBasis * eligibleDays) : baseSalary;
       const effectiveBaseSalary = joinedMidMonth ? proRataSalary : baseSalary;
 
-      const gross = effectiveBaseSalary + commissionTotal;
+      const gross = effectiveBaseSalary + commissionTotal + tipTotal;
       const netPayout = gross - monthlyAdvanceTotal - leaveDeduction;
 
       return {
@@ -12324,6 +12334,7 @@ app.get('/api/stores/:storeId/staff-salary-summary', async (req, res) => {
         commissionRateBelow: rateBelow,
         serviceRevenue,
         commissionTotal,
+        tipTotal,
         advanceBalance: parseFloat(r.advance_balance) || 0,
         monthlyAdvances,
         monthlyAdvanceTotal,
