@@ -11148,7 +11148,7 @@ app.get('/api/staff', async (req, res) => {
              s.tip_eligible as "tipEligible",
              s.tip_pool_participant as "tipPoolParticipant",
              s.bank_name as "bankName", s.bank_account_number as "bankAccountNumber",
-             s.bank_ifsc_code as "bankIfscCode", s.bank_account_holder_name as "bankAccountHolderName",
+             s.bank_ifsc_code as "bankIfscCode",
              s.resume_url as "resumeUrl", s.id_proof_url as "idProofUrl",
              s.address_proof_url as "addressProofUrl", s.photo_url as "photoUrl",
              s.rating, s.total_reviews as "totalReviews", s.total_services_completed as "totalServicesCompleted",
@@ -11250,7 +11250,7 @@ app.get('/api/staff/:id', async (req, res) => {
              s.tip_eligible as "tipEligible",
              s.tip_pool_participant as "tipPoolParticipant",
              s.bank_name as "bankName", s.bank_account_number as "bankAccountNumber",
-             s.bank_ifsc_code as "bankIfscCode", s.bank_account_holder_name as "bankAccountHolderName",
+             s.bank_ifsc_code as "bankIfscCode",
              s.resume_url as "resumeUrl", s.id_proof_url as "idProofUrl",
              s.address_proof_url as "addressProofUrl", s.photo_url as "photoUrl",
              s.rating, s.total_reviews as "totalReviews", s.total_services_completed as "totalServicesCompleted",
@@ -11505,7 +11505,7 @@ app.post('/api/staff', async (req, res) => {
         commission_percentage, commission_type, commission_target, commission_rate_above_target,
         commission_rate_below_target, revenue_share_percentage,
         tip_eligible, tip_pool_participant, bank_name,
-        bank_account_number, bank_ifsc_code, bank_account_holder_name, resume_url, id_proof_url,
+        bank_account_number, bank_ifsc_code, resume_url, id_proof_url,
         address_proof_url, photo_url, status, can_open_store, can_close_store, cash_advance_limit, product_commission_percentage
       ) VALUES (
         $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20,
@@ -11526,7 +11526,7 @@ app.post('/api/staff', async (req, res) => {
         commissionTarget || null, commissionRateAboveTarget || null,
         commissionRateBelowTarget || null, revenueSharePercentage || null,
         tipEligible ?? true, tipPoolParticipant ?? false, bankName || null,
-        bankAccountNumber || null, bankIfscCode || null, bankAccountHolderName || null,
+        bankAccountNumber || null, bankIfscCode || null,
         resumeUrl || null, idProofUrl || null, addressProofUrl || null, photoUrl || null,
         status || 'active', canOpenStore ?? true, canCloseStore ?? true, cashAdvanceLimit || null, productCommissionPercentage ?? 0
       ]
@@ -11658,10 +11658,10 @@ app.put('/api/staff/:id', async (req, res) => {
           commission_target = $23, commission_rate_above_target = $24, commission_rate_below_target = $25,
           revenue_share_percentage = $26,
           tip_eligible = $27, tip_pool_participant = $28, bank_name = $29, bank_account_number = $30,
-          bank_ifsc_code = $31, bank_account_holder_name = $32, resume_url = $33, id_proof_url = $34,
-          address_proof_url = $35, photo_url = $36, status = $37, can_open_store = $38, can_close_store = $39,
-          cash_advance_limit = $40, product_commission_percentage = $41, updated_at = CURRENT_TIMESTAMP
-         WHERE staff_id = $42`,
+          bank_ifsc_code = $31, resume_url = $32, id_proof_url = $33,
+          address_proof_url = $34, photo_url = $35, status = $36, can_open_store = $37, can_close_store = $38,
+          cash_advance_limit = $39, product_commission_percentage = $40, updated_at = CURRENT_TIMESTAMP
+         WHERE staff_id = $41`,
         [
           designation || null, department || 'hair', employmentType || 'full_time',
           hireDate || null, confirmationDate || null, probationEndDate || null, terminationDate || null,
@@ -11674,7 +11674,7 @@ app.put('/api/staff/:id', async (req, res) => {
           commissionTarget ?? null, commissionRateAboveTarget ?? null,
           commissionRateBelowTarget ?? null, revenueSharePercentage || null,
           tipEligible ?? true, tipPoolParticipant ?? false, bankName || null,
-          bankAccountNumber || null, bankIfscCode || null, bankAccountHolderName || null,
+          bankAccountNumber || null, bankIfscCode || null,
           resumeUrl || null, idProofUrl || null, addressProofUrl || null, photoUrl || null,
           status || 'active', canOpenStore ?? false, canCloseStore ?? false, cashAdvanceLimit || null, productCommissionPercentage ?? 0, id
         ]
