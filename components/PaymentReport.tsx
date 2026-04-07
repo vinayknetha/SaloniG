@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {
   ArrowLeft,
+  Download,
   IndianRupee,
   Banknote,
   Smartphone,
@@ -16,9 +17,11 @@ import {
 } from 'lucide-react';
 import type { Store } from '../types';
 import { useFiscalPeriod } from '../src/hooks/useFiscalPeriod';
+import * as XLSX from 'xlsx';
 
 interface PaymentReportProps {
   businessId?: string;
+  businessName?: string;
   stores?: Store[];
   onBack?: () => void;
 }
@@ -58,6 +61,132 @@ const displayShortDate = (dateStr: string) => {
   return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
 };
 
+const sanitizeToken = (value: string) =>
+  (value || '')
+    .trim()
+    .replace(/\s+/g, '_')
+    .replace(/[^a-zA-Z0-9_\-]/g, '_')
+    .replace(/_+/g, '_')
+    .replace(/^_+|_+$/g, '') || 'Unknown';
+
+const sanitizeSheetName = (value: string) =>
+  (value || 'Sheet')
+    .replace(/[\\/?*\[\]:]/g, ' ')
+    .trim()
+    .slice(0, 31) || 'Sheet';
+
+const toNumber = (n: number | undefined | null) => Number(n || 0);
+
+const normalizeReportData = (d: any): ReportData => {
+  const normalized: ReportData = {
+    totalRevenue: toNumber(d?.totalRevenue),
+    totalSessions: toNumber(d?.totalSessions),
+    totalTips: toNumber(d?.totalTips),
+    svcCash: toNumber(d?.svcCash),
+    svcUpi: toNumber(d?.svcUpi),
+    svcOnline: toNumber(d?.svcOnline),
+    svcCard: toNumber(d?.svcCard),
+    svcCredit: toNumber(d?.svcCredit),
+    prodCash: toNumber(d?.prodCash),
+    prodUpi: toNumber(d?.prodUpi),
+    prodOnline: toNumber(d?.prodOnline),
+    prodCard: toNumber(d?.prodCard),
+    prodCredit: toNumber(d?.prodCredit),
+    storeBreakdown: Array.isArray(d?.storeBreakdown)
+      ? d.storeBreakdown.map((s: any) => ({
+          storeId: s.storeId,
+          storeName: s.storeName,
+          cash: toNumber(s.cash),
+          upi: toNumber(s.upi),
+          online: toNumber(s.online),
+          card: toNumber(s.card),
+          credit: toNumber(s.credit),
+          total: toNumber(s.total || s.revenue || (toNumber(s.cash) + toNumber(s.upi) + toNumber(s.online) + toNumber(s.card) + toNumber(s.credit))),
+        }))
+      : [],
+    dailyTrend: Array.isArray(d?.dailyTrend)
+      ? d.dailyTrend.map((day: any) => ({
+          date: day.date,
+          cash: toNumber(day.cash),
+          upi: toNumber(day.upi),
+          online: toNumber(day.online),
+          card: toNumber(day.card),
+          credit: toNumber(day.credit),
+          total: toNumber(day.total || day.revenue),
+        }))
+      : [],
+  };
+
+  return normalized;
+};
+
+const buildSheetRows = (sheetTitle: string, data: ReportData, startDate: string, endDate: string, businessDisplayName: string, includeStoreBreakdown: boolean) => {
+  const totalCash = toNumber(data.svcCash) + toNumber(data.prodCash);
+  const totalUpi = toNumber(data.svcUpi) + toNumber(data.prodUpi);
+  const totalOnline = toNumber(data.svcOnline) + toNumber(data.prodOnline);
+  const totalCard = toNumber(data.svcCard) + toNumber(data.prodCard);
+  const totalCredit = toNumber(data.svcCredit) + toNumber(data.prodCredit);
+  const grandTotal = totalCash + totalUpi + totalOnline + totalCard + totalCredit;
+  const avgTicket = data.totalSessions > 0 ? toNumber(data.totalRevenue) / data.totalSessions : 0;
+
+  const rows: any[][] = [
+    ['Sales Report'],
+    ['Business', businessDisplayName],
+    ['Store', sheetTitle],
+    ['Date Range', `${startDate} to ${endDate}`],
+    ['Generated At', new Date().toLocaleString('en-IN')],
+    [],
+    ['Summary'],
+    ['Total Revenue', toNumber(data.totalRevenue)],
+    ['Total Sessions', toNumber(data.totalSessions)],
+    ['Total Tips', toNumber(data.totalTips)],
+    ['Average Ticket', avgTicket],
+    [],
+    ['Payment Method Breakdown'],
+    ['Method', 'Service', 'Product', 'Total'],
+    ['Cash', toNumber(data.svcCash), toNumber(data.prodCash), totalCash],
+    ['UPI', toNumber(data.svcUpi), toNumber(data.prodUpi), totalUpi],
+    ['Online', toNumber(data.svcOnline), toNumber(data.prodOnline), totalOnline],
+    ['Card', toNumber(data.svcCard), toNumber(data.prodCard), totalCard],
+    ['Credit', toNumber(data.svcCredit), toNumber(data.prodCredit), totalCredit],
+    ['Grand Total', '', '', grandTotal],
+    [],
+    ['Daily Trend'],
+    ['Date', 'Cash', 'UPI', 'Online', 'Card', 'Credit', 'Total'],
+  ];
+
+  data.dailyTrend.forEach((day) => {
+    rows.push([
+      day.date,
+      toNumber(day.cash),
+      toNumber(day.upi),
+      toNumber(day.online),
+      toNumber(day.card),
+      toNumber(day.credit),
+      toNumber(day.total),
+    ]);
+  });
+
+  if (includeStoreBreakdown) {
+    rows.push([]);
+    rows.push(['Store Breakdown']);
+    rows.push(['Store', 'Cash', 'UPI', 'Online', 'Card', 'Credit', 'Total']);
+    data.storeBreakdown.forEach((store) => {
+      rows.push([
+        store.storeName,
+        toNumber(store.cash),
+        toNumber(store.upi),
+        toNumber(store.online),
+        toNumber(store.card),
+        toNumber(store.credit),
+        toNumber(store.total),
+      ]);
+    });
+  }
+
+  return rows;
+};
+
 type Preset = 'today' | 'yesterday' | 'thisWeek' | 'thisMonth' | 'custom';
 
 function getPresetDates(preset: Preset, fiscalCurrent?: { start: string; end: string } | null): { start: Date; end: Date } {
@@ -90,7 +219,7 @@ const emptyData: ReportData = {
   storeBreakdown: [], dailyTrend: [],
 };
 
-export const PaymentReport: React.FC<PaymentReportProps> = ({ businessId, stores, onBack }) => {
+export const PaymentReport: React.FC<PaymentReportProps> = ({ businessId, businessName, stores, onBack }) => {
   const { currentPeriod } = useFiscalPeriod(businessId);
   const [preset, setPreset] = useState<Preset>('today');
   const [startDate, setStartDate] = useState(() => formatDate(new Date()));
@@ -98,8 +227,19 @@ export const PaymentReport: React.FC<PaymentReportProps> = ({ businessId, stores
   const [storeId, setStoreId] = useState<string>('');
   const [data, setData] = useState<ReportData>(emptyData);
   const [loading, setLoading] = useState(true);
+  const [exporting, setExporting] = useState(false);
   const [storeDropdownOpen, setStoreDropdownOpen] = useState(false);
   const [plData, setPlData] = useState({ revenue: 0, expenses: 0, expenseCount: 0, advances: 0, advanceCount: 0, cogs: 0, commissions: 0, discounts: 0, netProfit: 0 });
+
+  const fetchReportData = useCallback(async (targetStoreId?: string): Promise<ReportData> => {
+    if (!businessId) return emptyData;
+    const params = new URLSearchParams({ businessId, startDate, endDate });
+    if (targetStoreId) params.set('storeId', targetStoreId);
+    const res = await fetch(`/api/reports/payment-breakdown?${params}`);
+    const json = await res.json();
+    if (!json.success) return emptyData;
+    return normalizeReportData(json.data);
+  }, [businessId, startDate, endDate]);
 
   const fetchReport = useCallback(async () => {
     if (!businessId) return;
@@ -110,32 +250,7 @@ export const PaymentReport: React.FC<PaymentReportProps> = ({ businessId, stores
       const res = await fetch(`/api/reports/payment-breakdown?${params}`);
       const json = await res.json();
       if (json.success) {
-        const d = json.data;
-        // Normalize dailyTrend: DB returns 'revenue', frontend expects 'total'
-        if (d.dailyTrend) {
-          d.dailyTrend = d.dailyTrend.map((day: any) => ({
-            ...day,
-            cash: day.cash || 0,
-            upi: day.upi || 0,
-            online: day.online || 0,
-            card: day.card || 0,
-            credit: day.credit || 0,
-            total: day.total || day.revenue || 0,
-          }));
-        }
-        // Normalize storeBreakdown
-        if (d.storeBreakdown) {
-          d.storeBreakdown = d.storeBreakdown.map((s: any) => ({
-            ...s,
-            cash: s.cash || 0,
-            upi: s.upi || 0,
-            online: s.online || 0,
-            card: s.card || 0,
-            credit: s.credit || 0,
-            total: s.total || s.revenue || ((s.cash || 0) + (s.upi || 0) + (s.online || 0) + (s.card || 0) + (s.credit || 0)),
-          }));
-        }
-        setData(d);
+        setData(normalizeReportData(json.data));
       } else setData(emptyData);
     } catch {
       setData(emptyData);
@@ -218,6 +333,57 @@ export const PaymentReport: React.FC<PaymentReportProps> = ({ businessId, stores
     ? stores?.find(s => (s.storeId || s.id) === storeId)?.name || 'Store'
     : 'All Stores';
 
+  const handleExportXlsx = useCallback(async () => {
+    if (!businessId || exporting) return;
+
+    setExporting(true);
+    try {
+      const businessLabel = sanitizeToken(businessName || 'Business');
+      const dateLabel = `${startDate}_to_${endDate}`;
+      const workbook = XLSX.utils.book_new();
+
+      if (storeId) {
+        const selected = stores?.find(s => (s.storeId || s.id) === storeId);
+        const selectedName = selected?.name || 'Store';
+        const selectedData = await fetchReportData(storeId);
+
+        const rows = buildSheetRows(selectedName, selectedData, startDate, endDate, businessName || 'Business', false);
+        const ws = XLSX.utils.aoa_to_sheet(rows);
+        XLSX.utils.book_append_sheet(workbook, ws, sanitizeSheetName(selectedName));
+
+        const fileName = `${businessLabel}_${sanitizeToken(selectedName)}_Sales_Report_${dateLabel}.xlsx`;
+        XLSX.writeFile(workbook, fileName);
+      } else {
+        const allData = await fetchReportData();
+        const allRows = buildSheetRows('All Stores', allData, startDate, endDate, businessName || 'Business', true);
+        const allWs = XLSX.utils.aoa_to_sheet(allRows);
+        XLSX.utils.book_append_sheet(workbook, allWs, 'All Stores');
+
+        const uniqueStores = (stores || []).filter((s, idx, arr) => {
+          const id = s.storeId || s.id;
+          return id && arr.findIndex(x => (x.storeId || x.id) === id) === idx;
+        });
+
+        for (const s of uniqueStores) {
+          const id = s.storeId || s.id;
+          if (!id) continue;
+          const sheetData = await fetchReportData(id);
+          const rows = buildSheetRows(s.name, sheetData, startDate, endDate, businessName || 'Business', false);
+          const ws = XLSX.utils.aoa_to_sheet(rows);
+          XLSX.utils.book_append_sheet(workbook, ws, sanitizeSheetName(s.name));
+        }
+
+        const fileName = `${businessLabel}_All_Stores_Sales_Report_${dateLabel}.xlsx`;
+        XLSX.writeFile(workbook, fileName);
+      }
+    } catch (error) {
+      console.error('Failed to export sales report:', error);
+      alert('Failed to export Sales Report. Please try again.');
+    } finally {
+      setExporting(false);
+    }
+  }, [businessId, businessName, exporting, fetchReportData, startDate, endDate, storeId, stores]);
+
   return (
     <div className="animate-in fade-in duration-500 space-y-4 sm:space-y-6 pb-24">
       {/* Header */}
@@ -231,6 +397,14 @@ export const PaymentReport: React.FC<PaymentReportProps> = ({ businessId, stores
           <h1 className="text-xl sm:text-2xl font-black text-white">Sales Report</h1>
           <p className="text-slate-400 text-xs sm:text-sm">Cash, UPI & payment breakdown</p>
         </div>
+        <button
+          onClick={handleExportXlsx}
+          disabled={exporting || loading}
+          className="ml-auto inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-lime-600 text-white text-xs sm:text-sm font-semibold disabled:opacity-60 disabled:cursor-not-allowed hover:bg-lime-500 transition-colors"
+        >
+          <Download className="w-4 h-4" />
+          {exporting ? 'Exporting...' : 'Export XLSX'}
+        </button>
       </div>
 
       {/* Date Presets */}

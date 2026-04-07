@@ -3172,6 +3172,7 @@ const App: React.FC = () => {
         ) : viewMode === 'paymentReport' && isOwner ? (
              <PaymentReport
                 businessId={barber.currentUser?.businessId}
+               businessName={businessName || impersonation.impersonatedUser?.businessName}
                 stores={barber.stores}
                 onBack={() => setViewMode('dashboard')}
              />
