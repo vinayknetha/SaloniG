@@ -1876,7 +1876,7 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                                <div className="flex justify-between items-center text-red-400">
                                  <span className="flex items-center gap-1">
                                    - Leave deduction ({overriddenDays} day{overriddenDays !== 1 ? 's' : ''} × {formatCurrency(staff.perDayRate)}/day)
-                                   {isOwnerRole && !(disbursedAmounts[staff.staffId] > 0) && (
+                                   {isOwnerRole && (disbursedAmounts[staff.staffId] || 0) < staff.netPayout && (
                                      editingLeave === staff.staffId ? (
                                        <span className="inline-flex items-center gap-1 ml-1">
                                          <input type="number" min="0" max={staff.deductibleLeaves}
