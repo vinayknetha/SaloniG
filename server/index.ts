@@ -5138,6 +5138,9 @@ app.post('/api/billing/:id/void', writeLimiter, async (req, res) => {
 
     await pool.query(`UPDATE service_history SET status = 'cancelled', is_deleted = true, updated_at = CURRENT_TIMESTAMP WHERE id = $1`, [id]);
 
+    // Void any linked product sales when session is cancelled
+    await pool.query(`UPDATE product_sales SET status = 'voided', updated_at = NOW() WHERE linked_session_id = $1 AND status != 'voided'`, [id]);
+
     // action_by has FK to staff table — validate before inserting
     let voidActionBy = voidedBy || null;
     if (voidActionBy) {
@@ -22412,6 +22415,12 @@ app.get('/api/product-sales', async (req, res) => {
       LEFT JOIN staff st ON ps.sold_by = st.staff_id
       LEFT JOIN users u ON st.user_id = u.user_id
       WHERE ps.business_id = $1
+        AND ps.status NOT IN ('voided', 'cancelled')
+        AND NOT EXISTS (
+          SELECT 1 FROM service_history sh
+          WHERE sh.id = ps.linked_session_id
+            AND (sh.status = 'cancelled' OR sh.is_deleted = true)
+        )
     `;
 
     const params: any[] = [businessId];
