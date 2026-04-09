@@ -22766,6 +22766,55 @@ app.post('/api/salary-disbursements/bulk', async (req, res) => {
   }
 });
 
+// ==================== SALARY LEAVE OVERRIDES ====================
+
+// Get leave overrides for a business + month
+app.get('/api/salary-leave-overrides', async (req, res) => {
+  try {
+    const { businessId, periodMonth } = req.query;
+    if (!businessId || !periodMonth) {
+      return sendBadRequest(res, 'businessId and periodMonth (YYYY-MM) required');
+    }
+    const result = await pool.query(
+      `SELECT staff_id as "staffId", store_id as "storeId", original_deductible_days as "originalDays",
+              overridden_days as "overriddenDays", updated_at as "updatedAt"
+       FROM salary_leave_overrides
+       WHERE business_id = $1 AND period_month = $2`,
+      [businessId, periodMonth]
+    );
+    // Return as a map keyed by staffId for easy lookup
+    const overrides: Record<string, number> = {};
+    for (const row of result.rows) {
+      overrides[row.staffId] = row.overriddenDays;
+    }
+    sendSuccess(res, { overrides, rows: result.rows });
+  } catch (error) {
+    console.error('Error fetching salary leave overrides:', error);
+    sendInternalError(res, 'Failed to fetch leave overrides');
+  }
+});
+
+// Upsert a leave override
+app.put('/api/salary-leave-overrides', async (req, res) => {
+  try {
+    const { businessId, staffId, storeId, periodMonth, originalDeductibleDays, overriddenDays, overriddenBy } = req.body;
+    if (!businessId || !staffId || !storeId || !periodMonth || overriddenDays === undefined) {
+      return sendBadRequest(res, 'businessId, staffId, storeId, periodMonth, overriddenDays required');
+    }
+    await pool.query(
+      `INSERT INTO salary_leave_overrides (business_id, staff_id, store_id, period_month, original_deductible_days, overridden_days, overridden_by)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
+       ON CONFLICT (business_id, staff_id, store_id, period_month)
+       DO UPDATE SET overridden_days = $6, overridden_by = $7, updated_at = NOW()`,
+      [businessId, staffId, storeId, periodMonth, originalDeductibleDays || 0, overriddenDays, overriddenBy || null]
+    );
+    sendSuccess(res, { message: 'Leave override saved' });
+  } catch (error) {
+    console.error('Error saving salary leave override:', error);
+    sendInternalError(res, 'Failed to save leave override');
+  }
+});
+
 // ==================== CREDIT REPORT ENDPOINTS ====================
 
 // Get outstanding credits (unsettled)

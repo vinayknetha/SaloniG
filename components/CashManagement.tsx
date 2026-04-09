@@ -174,6 +174,7 @@ export const CashManagement: React.FC<CashManagementProps> = ({
   const [showVendorDropdown, setShowVendorDropdown] = useState(false);
   const [salaryStaffList, setSalaryStaffList] = useState<{ staffId: string; name: string; payType: string; baseSalary: number; commissionTotal: number; advanceBalance: number; totalPayout: number; netPayout: number }[]>([]);
   const [disbursedAmounts, setDisbursedAmounts] = useState<Record<string, number>>({});
+  const [disbursementRecords, setDisbursementRecords] = useState<any[]>([]);
   const [disbursingStaff, setDisbursingStaff] = useState<string | null>(null);
   const [partialInputStaff, setPartialInputStaff] = useState<string | null>(null);
   const [partialAmount, setPartialAmount] = useState<string>('');
@@ -339,8 +340,21 @@ export const CashManagement: React.FC<CashManagementProps> = ({
           for (const d of disbs) totals[d.staffId] = (totals[d.staffId] || 0) + (d.netPayout || 0);
         }
         setDisbursedAmounts(totals);
+        setDisbursementRecords(disbs);
       })
-      .catch(() => setDisbursedAmounts({}));
+      .catch(() => { setDisbursedAmounts({}); setDisbursementRecords([]); });
+  }, [currentUser.businessId, salaryMonth]);
+
+  // Fetch saved leave overrides for the salary month
+  useEffect(() => {
+    if (!currentUser.businessId || !salaryMonth) return;
+    fetch(`/api/salary-leave-overrides?businessId=${currentUser.businessId}&periodMonth=${salaryMonth}`)
+      .then(r => r.json())
+      .then(j => {
+        const saved = j.data?.overrides || {};
+        setLeaveOverrides(saved);
+      })
+      .catch(() => setLeaveOverrides({}));
   }, [currentUser.businessId, salaryMonth]);
 
   // Fetch salary settings
@@ -1876,7 +1890,7 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                                <div className="flex justify-between items-center text-red-400">
                                  <span className="flex items-center gap-1">
                                    - Leave deduction ({overriddenDays} day{overriddenDays !== 1 ? 's' : ''} × {formatCurrency(staff.perDayRate)}/day)
-                                   {isOwnerRole && (disbursedAmounts[staff.staffId] || 0) < staff.netPayout && (
+                                   {isOwnerRole && (
                                      editingLeave === staff.staffId ? (
                                        <span className="inline-flex items-center gap-1 ml-1">
                                          <input type="number" min="0" max={staff.deductibleLeaves}
@@ -1885,7 +1899,24 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                                            className="w-10 bg-slate-900 border border-indigo-500 rounded px-1 py-0.5 text-xs text-white text-center"
                                            onClick={e => e.stopPropagation()}
                                          />
-                                         <button onClick={(e) => { e.stopPropagation(); setEditingLeave(null); }} className="text-[10px] text-indigo-400 font-bold">OK</button>
+                                         <button onClick={(e) => {
+                                           e.stopPropagation();
+                                           const days = leaveOverrides[staff.staffId] ?? staff.deductibleLeaves;
+                                           fetch('/api/salary-leave-overrides', {
+                                             method: 'PUT',
+                                             headers: { 'Content-Type': 'application/json' },
+                                             body: JSON.stringify({
+                                               businessId: currentUser.businessId,
+                                               staffId: staff.staffId,
+                                               storeId: staff.storeId || effectiveStoreId,
+                                               periodMonth: salaryMonth,
+                                               originalDeductibleDays: staff.deductibleLeaves,
+                                               overriddenDays: days,
+                                               overriddenBy: currentUser.id,
+                                             }),
+                                           }).catch(() => {});
+                                           setEditingLeave(null);
+                                         }} className="text-[10px] text-indigo-400 font-bold">OK</button>
                                        </span>
                                      ) : (
                                        <button onClick={(e) => { e.stopPropagation(); setEditingLeave(staff.staffId); }} className="ml-1">
@@ -1954,7 +1985,16 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                                  }),
                                });
                                if (res.ok) {
+                                 const resData = await res.json();
                                  setDisbursedAmounts(prev => ({ ...prev, [staff.staffId]: (prev[staff.staffId] || 0) + amount }));
+                                 setDisbursementRecords(prev => [...prev, {
+                                   id: resData.data?.id || crypto.randomUUID(),
+                                   staffId: staff.staffId,
+                                   staffName: staff.name,
+                                   netPayout: amount,
+                                   paymentMethod: 'CASH',
+                                   disbursedAt: new Date().toISOString(),
+                                 }]);
                                  setPartialInputStaff(null); setPartialAmount('');
                                  toast.success('Disbursed', `${staff.name}: ${formatCurrency(amount)}`);
                                } else {
@@ -2008,6 +2048,25 @@ export const CashManagement: React.FC<CashManagementProps> = ({
                      })()}
                    </div>
                  )}
+                 {/* Disbursement Records for this staff */}
+                 {(() => {
+                   const staffDisbs = disbursementRecords.filter(d => d.staffId === staff.staffId);
+                   if (staffDisbs.length === 0) return null;
+                   return (
+                     <div className="mt-2 pt-2 border-t border-slate-700/50 space-y-1">
+                       <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Disbursement Records</p>
+                       {staffDisbs.map((r: any) => (
+                         <div key={r.id} className="flex items-center justify-between bg-emerald-500/5 border border-emerald-500/20 rounded-lg px-2.5 py-1.5">
+                           <div>
+                             <p className="text-xs font-semibold text-white">{staff.name}</p>
+                             <p className="text-[10px] text-slate-500">{r.paymentMethod || 'CASH'} \u2022 {new Date(r.disbursedAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</p>
+                           </div>
+                           <span className="text-sm font-black text-emerald-400">{formatCurrency(r.netPayout)}</span>
+                         </div>
+                       ))}
+                     </div>
+                   );
+                 })()}
                </div>
              );
            };
