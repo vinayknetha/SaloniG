@@ -7398,30 +7398,63 @@ app.get('/api/service-history', async (req, res) => {
       params
     );
 
-    const sessions = rows.map(row => ({
-      id: row.id,
-      clientId: row.clientId,
-      client: {
-        id: row.clientId,
-        name: row.clientName,
-        phone: row.clientPhone,
-        email: row.clientEmail
-      },
-      services: row.services,
-      startTime: new Date(row.startTime).getTime(),
-      endTime: row.endTime ? new Date(row.endTime).getTime() : null,
-      totalAmount: parseFloat(row.totalAmount),
-      tipAmount: parseFloat(row.tipAmount || 0),
-      paymentMethod: row.paymentMethod,
-      splitPayments: row.splitPayments,
-      type: row.sessionType,
-      storeId: row.storeId,
-      storeName: row.storeName,
-      employeeId: row.employeeId,
-      employeeName: row.employeeName,
-      discountPercentage: parseFloat(row.discountPercentage || 0),
-      discountAmount: parseFloat(row.discountAmountCheckout || 0) + parseFloat(row.discountAdjustment || 0)
-    }));
+    // Fetch linked product sales for these sessions
+    const sessionIds = rows.map(r => r.id);
+    let productSalesBySession: Record<string, { items: any[]; totalAmount: number }> = {};
+    if (sessionIds.length > 0) {
+      const psResult = await pool.query(
+        `SELECT ps.linked_session_id, ps.total_amount as sale_total,
+                psi.product_name, psi.quantity, psi.unit_price, psi.total_amount as item_total
+         FROM product_sales ps
+         LEFT JOIN product_sale_items psi ON psi.sale_id = ps.sale_id
+         WHERE ps.linked_session_id = ANY($1)
+           AND ps.status != 'cancelled'`,
+        [sessionIds]
+      );
+      for (const psr of psResult.rows) {
+        const sid = psr.linked_session_id;
+        if (!productSalesBySession[sid]) {
+          productSalesBySession[sid] = { items: [], totalAmount: parseFloat(psr.sale_total) || 0 };
+        }
+        if (psr.product_name) {
+          productSalesBySession[sid].items.push({
+            productName: psr.product_name,
+            quantity: parseFloat(psr.quantity),
+            unitPrice: parseFloat(psr.unit_price),
+            totalAmount: parseFloat(psr.item_total),
+          });
+        }
+      }
+    }
+
+    const sessions = rows.map(row => {
+      const linkedProducts = productSalesBySession[row.id];
+      return {
+        id: row.id,
+        clientId: row.clientId,
+        client: {
+          id: row.clientId,
+          name: row.clientName,
+          phone: row.clientPhone,
+          email: row.clientEmail
+        },
+        services: row.services,
+        startTime: new Date(row.startTime).getTime(),
+        endTime: row.endTime ? new Date(row.endTime).getTime() : null,
+        totalAmount: parseFloat(row.totalAmount) + (linkedProducts?.totalAmount || 0),
+        tipAmount: parseFloat(row.tipAmount || 0),
+        paymentMethod: row.paymentMethod,
+        splitPayments: row.splitPayments,
+        type: row.sessionType,
+        storeId: row.storeId,
+        storeName: row.storeName,
+        employeeId: row.employeeId,
+        employeeName: row.employeeName,
+        discountPercentage: parseFloat(row.discountPercentage || 0),
+        discountAmount: parseFloat(row.discountAmountCheckout || 0) + parseFloat(row.discountAdjustment || 0),
+        ...(linkedProducts ? { productSales: linkedProducts.items } : {}),
+      };
+    });
 
     sendSuccess(res, sessions, undefined, { limit: pagination.limit, offset: pagination.offset, total });
   } catch (error) {
@@ -7851,9 +7884,40 @@ app.get('/api/reports/staff-daily-summary', async (req, res) => {
       });
     }
 
+    // Fetch linked product sales for this employee's sessions on this date
+    const sessionsList: any[] = row.sessions_list || [];
+    const sessionIds = sessionsList.map((s: any) => s.id).filter(Boolean);
+    let productSalesBySession: Record<string, { items: any[]; totalAmount: number }> = {};
+    if (sessionIds.length > 0) {
+      const psResult = await pool.query(
+        `SELECT ps.linked_session_id, ps.total_amount as sale_total,
+                psi.product_name, psi.quantity, psi.unit_price
+         FROM product_sales ps
+         LEFT JOIN product_sale_items psi ON psi.sale_id = ps.sale_id
+         WHERE ps.linked_session_id = ANY($1)
+           AND ps.status != 'cancelled'`,
+        [sessionIds]
+      );
+      for (const psr of psResult.rows) {
+        const sid = psr.linked_session_id;
+        if (!productSalesBySession[sid]) {
+          productSalesBySession[sid] = { items: [], totalAmount: parseFloat(psr.sale_total) || 0 };
+        }
+        if (psr.product_name) {
+          productSalesBySession[sid].items.push({
+            name: `${psr.product_name} ×${parseFloat(psr.quantity)}`,
+            price: parseFloat(psr.unit_price) * parseFloat(psr.quantity),
+          });
+        }
+      }
+    }
+
+    // Calculate additional product revenue for totals
+    const productRevenue = Object.values(productSalesBySession).reduce((sum, ps) => sum + ps.totalAmount, 0);
+
     sendSuccess(res, {
       totalCustomers: row.total_customers || 0,
-      totalRevenue: parseFloat(row.total_revenue) || 0,
+      totalRevenue: (parseFloat(row.total_revenue) || 0) + productRevenue,
       totalTips: parseFloat(row.total_tips) || 0,
       avgTicket: parseFloat(row.avg_ticket) || 0,
       cashAmount: parseFloat(row.cash_amount) || 0,
@@ -7864,15 +7928,20 @@ app.get('/api/reports/staff-daily-summary', async (req, res) => {
       bookingCount: row.booking_count || 0,
       phoneBookingCount: row.phone_booking_count || 0,
       servicesBreakdown: row.services_breakdown || [],
-      sessionsList: (row.sessions_list || []).map((s: any) => ({
-        time: s.endTime ? new Date(s.endTime).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' }) : '',
-        clientName: s.clientName || 'Walk-in',
-        services: Array.isArray(s.services) ? s.services.map((svc: any) => svc.name || svc.serviceName || '').filter(Boolean).join(', ') : '',
-        amount: parseFloat(s.totalAmount) || 0,
-        tip: parseFloat(s.tipAmount) || 0,
-        paymentMethod: s.paymentMethod || 'CASH',
-        sessionType: s.sessionType || 'walk_in',
-      })),
+      sessionsList: sessionsList.map((s: any) => {
+        const linked = productSalesBySession[s.id];
+        const serviceNames = Array.isArray(s.services) ? s.services.map((svc: any) => svc.name || svc.serviceName || '').filter(Boolean) : [];
+        const productNames = linked ? linked.items.map((p: any) => p.name) : [];
+        return {
+          time: s.endTime ? new Date(s.endTime).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' }) : '',
+          clientName: s.clientName || 'Walk-in',
+          services: [...serviceNames, ...productNames].join(', '),
+          amount: (parseFloat(s.totalAmount) || 0) + (linked?.totalAmount || 0),
+          tip: parseFloat(s.tipAmount) || 0,
+          paymentMethod: s.paymentMethod || 'CASH',
+          sessionType: s.sessionType || 'walk_in',
+        };
+      }),
     });
   } catch (error) {
     console.error('Error fetching staff daily summary:', error);
@@ -24121,6 +24190,37 @@ app.get('/api/receipts/appointment/:appointmentId', async (req, res) => {
       'SELECT * FROM receipts WHERE appointment_id = $1 ORDER BY receipt_date DESC',
       [appointmentId]
     );
+
+    // Enrich receipts with linked product sales
+    if (result.rows.length > 0) {
+      const psResult = await pool.query(
+        `SELECT ps.total_amount as sale_total,
+                psi.product_name, psi.quantity, psi.unit_price
+         FROM product_sales ps
+         LEFT JOIN product_sale_items psi ON psi.sale_id = ps.sale_id
+         WHERE ps.linked_session_id = $1
+           AND ps.status != 'cancelled'`,
+        [appointmentId]
+      );
+      if (psResult.rows.length > 0) {
+        const productItems = psResult.rows.filter(r => r.product_name).map(r => ({
+          name: r.product_name,
+          price: parseFloat(r.unit_price) * parseFloat(r.quantity),
+          quantity: parseFloat(r.quantity),
+          isProduct: true,
+        }));
+        const productTotal = parseFloat(psResult.rows[0].sale_total) || 0;
+        // Merge product items into the first receipt's services and amount
+        const receipt = result.rows[0];
+        let services: any[] = [];
+        if (receipt.services) {
+          services = typeof receipt.services === 'string' ? JSON.parse(receipt.services) : receipt.services;
+        }
+        services = [...services, ...productItems];
+        receipt.services = services;
+        receipt.amount = parseFloat(receipt.amount) + productTotal;
+      }
+    }
 
     return sendSuccess(res, result.rows, `Found ${result.rows.length} receipts`);
   } catch (error: any) {

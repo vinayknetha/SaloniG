@@ -201,32 +201,59 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ appointment, store, 
             </div>
           </div>
 
-          {/* Services */}
+          {/* Services & Products */}
           <div className="border-b border-dashed border-slate-300 pb-2 mb-3">
-            <h4 className="text-[10px] font-bold text-slate-400 uppercase mb-2">Services</h4>
-            {services.length > 0 ? services.map((svc: any, idx: number) => (
-              <div key={idx} className="mb-1.5">
-                <div className="flex justify-between text-xs">
-                  <span className="text-slate-700">
-                    {idx + 1}. {svc.name}
-                    {(svc.quantity || 1) > 1 && <span className="text-slate-500"> × {svc.quantity}</span>}
-                  </span>
-                  <span className="text-slate-800 font-medium">₹{(Number(svc.price || 0) * (svc.quantity || 1)).toFixed(0)}</span>
-                </div>
-                {(svc.startedAt || svc.completedAt) && (
-                  <p className="text-[10px] text-slate-400 pl-4">
-                    {svc.startedAt && new Date(svc.startedAt).toLocaleTimeString('en-IN', { timeZone: tz, hour: '2-digit', minute: '2-digit' })}
-                    {svc.startedAt && svc.completedAt && ' — '}
-                    {svc.completedAt && new Date(svc.completedAt).toLocaleTimeString('en-IN', { timeZone: tz, hour: '2-digit', minute: '2-digit' })}
-                  </p>
+            {(() => {
+              const svcItems = services.filter((s: any) => !s.isProduct);
+              const prodItems = services.filter((s: any) => s.isProduct);
+              return (<>
+                {svcItems.length > 0 && (
+                  <>
+                    <h4 className="text-[10px] font-bold text-slate-400 uppercase mb-2">Services</h4>
+                    {svcItems.map((svc: any, idx: number) => (
+                      <div key={idx} className="mb-1.5">
+                        <div className="flex justify-between text-xs">
+                          <span className="text-slate-700">
+                            {idx + 1}. {svc.name}
+                            {(svc.quantity || 1) > 1 && <span className="text-slate-500"> × {svc.quantity}</span>}
+                          </span>
+                          <span className="text-slate-800 font-medium">₹{(Number(svc.price || 0) * (svc.quantity || 1)).toFixed(0)}</span>
+                        </div>
+                        {(svc.startedAt || svc.completedAt) && (
+                          <p className="text-[10px] text-slate-400 pl-4">
+                            {svc.startedAt && new Date(svc.startedAt).toLocaleTimeString('en-IN', { timeZone: tz, hour: '2-digit', minute: '2-digit' })}
+                            {svc.startedAt && svc.completedAt && ' — '}
+                            {svc.completedAt && new Date(svc.completedAt).toLocaleTimeString('en-IN', { timeZone: tz, hour: '2-digit', minute: '2-digit' })}
+                          </p>
+                        )}
+                      </div>
+                    ))}
+                  </>
                 )}
-              </div>
-            )) : (
-              <div className="flex justify-between text-xs">
-                <span className="text-slate-700">1. Salon Service</span>
-                <span className="text-slate-800 font-medium">₹{receiptAmount}</span>
-              </div>
-            )}
+                {prodItems.length > 0 && (
+                  <>
+                    <h4 className="text-[10px] font-bold text-slate-400 uppercase mb-2 mt-2">Products</h4>
+                    {prodItems.map((p: any, idx: number) => (
+                      <div key={`prod-${idx}`} className="mb-1.5">
+                        <div className="flex justify-between text-xs">
+                          <span className="text-slate-700">
+                            {idx + 1}. {p.name}
+                            {(p.quantity || 1) > 1 && <span className="text-slate-500"> × {p.quantity}</span>}
+                          </span>
+                          <span className="text-slate-800 font-medium">₹{Number(p.price || 0).toFixed(0)}</span>
+                        </div>
+                      </div>
+                    ))}
+                  </>
+                )}
+                {svcItems.length === 0 && prodItems.length === 0 && (
+                  <div className="flex justify-between text-xs">
+                    <span className="text-slate-700">1. Salon Service</span>
+                    <span className="text-slate-800 font-medium">₹{receiptAmount}</span>
+                  </div>
+                )}
+              </>);
+            })()}
           </div>
 
           {/* Discount */}

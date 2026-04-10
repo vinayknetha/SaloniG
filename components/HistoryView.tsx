@@ -384,6 +384,12 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ history: localHistory,
               <span className="text-slate-300 font-mono shrink-0">{formatCurrency(s.price)}</span>
             </div>
           ))}
+          {(session as any).productSales?.map((p: any, idx: number) => (
+            <div key={`prod-${idx}`} className="flex justify-between items-center text-xs sm:text-sm">
+              <span className="text-amber-400 truncate pr-4">🛒 {p.productName} ×{p.quantity}</span>
+              <span className="text-amber-300 font-mono shrink-0">{formatCurrency(p.totalAmount)}</span>
+            </div>
+          ))}
         </div>
 
         {(session.tipAmount as number) > 0 ? (
