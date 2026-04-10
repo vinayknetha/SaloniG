@@ -2197,10 +2197,12 @@ const App: React.FC = () => {
       }
 
       // Save receipt to database on session completion
+      let serverSessionId = completedSession.id;
       if (response.ok || (response as any)._confirmedData) {
         try {
           const savedSession = (response as any)._confirmedData || await response.json();
           const sessionId = savedSession.id || completedSession.id;
+          serverSessionId = sessionId;
           // Build services array with name, price, start/end times for receipt
           const receiptServices = (completedSession.services || []).map(svc => ({
             name: svc.name,
@@ -2272,7 +2274,7 @@ const App: React.FC = () => {
             customerName: client?.name || 'Walk-in',
             customerPhone: client?.phone || '',
             paymentMethod: completedSession.paymentMethod || method || 'CASH',
-            linkedSessionId: completedSession.id,
+            linkedSessionId: serverSessionId,
             soldBy: barber.currentUser.staffId || barber.currentUser.id,
           })
         }).catch(err => console.error('Product sale recording failed:', err));
