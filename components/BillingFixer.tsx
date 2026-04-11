@@ -332,7 +332,7 @@ export const BillingFixer: React.FC<BillingFixerProps> = ({ businessId, stores, 
                     </div>
                   </div>
                   <div className="flex items-center gap-1.5 ml-3">
-                    <span className="text-lg font-black text-white">{formatINR(bill.totalAmount + (bill.productSalesTotal || 0))}</span>
+                    <span className="text-lg font-black text-white">{formatINR(parseFloat(String(bill.totalAmount)) + (bill.productSalesTotal || 0))}</span>
                     <button onClick={(e) => { e.stopPropagation(); setAuditBill(bill); fetchAuditLog(bill.id); }}
                       className="p-2 bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white rounded-lg border border-slate-700 transition-colors"
                       title="Change History">
