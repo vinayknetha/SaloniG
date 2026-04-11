@@ -114,7 +114,7 @@ export const BillingFixer: React.FC<BillingFixerProps> = ({ businessId, stores, 
     setEditingBill(bill);
     setEditPayment(bill.paymentMethod);
     setEditSplitPayments(bill.splitPayments || {});
-    setEditAmount(String(bill.totalAmount));
+    setEditAmount(String(parseFloat(String(bill.totalAmount)) + (bill.productSalesTotal || 0)));
     setEditTip(String(bill.tipAmount || 0));
     setEditClientName(bill.clientName || '');
     setEditDiscountPct(String(bill.discountPercentage || 0));
