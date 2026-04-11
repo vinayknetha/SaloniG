@@ -4958,7 +4958,46 @@ app.get('/api/billing/search', async (req, res) => {
     query += ' ORDER BY sh.end_time DESC LIMIT 500';
 
     const result = await pool.query(query, params);
-    res.json({ bills: result.rows, businessDate: today, editableDate });
+
+    // Fetch linked product sales for these sessions
+    const sessionIds = result.rows.map((r: any) => r.id);
+    let productSalesBySession: Record<string, { items: any[]; totalAmount: number }> = {};
+    if (sessionIds.length > 0) {
+      const psResult = await pool.query(
+        `SELECT ps.linked_session_id, ps.total_amount as sale_total,
+                psi.product_name, psi.quantity, psi.unit_price, psi.total_amount as item_total
+         FROM product_sales ps
+         LEFT JOIN product_sale_items psi ON psi.sale_id = ps.sale_id
+         WHERE ps.linked_session_id = ANY($1)
+           AND ps.status != 'cancelled'`,
+        [sessionIds]
+      );
+      for (const psr of psResult.rows) {
+        const sid = psr.linked_session_id;
+        if (!productSalesBySession[sid]) {
+          productSalesBySession[sid] = { items: [], totalAmount: parseFloat(psr.sale_total) || 0 };
+        }
+        if (psr.product_name) {
+          productSalesBySession[sid].items.push({
+            productName: psr.product_name,
+            quantity: parseFloat(psr.quantity),
+            unitPrice: parseFloat(psr.unit_price),
+            totalAmount: parseFloat(psr.item_total),
+          });
+        }
+      }
+    }
+
+    const bills = result.rows.map((row: any) => {
+      const linked = productSalesBySession[row.id];
+      return {
+        ...row,
+        productSales: linked?.items || [],
+        productSalesTotal: linked?.totalAmount || 0,
+      };
+    });
+
+    res.json({ bills, businessDate: today, editableDate });
   } catch (error) {
     console.error('Error searching bills:', error);
     sendInternalError(res, 'Failed to search bills');

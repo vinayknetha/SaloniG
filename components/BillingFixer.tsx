@@ -27,6 +27,8 @@ interface Bill {
   discountPercentage?: number;
   discountAmount?: number;
   discountReason?: string;
+  productSales?: { productName: string; quantity: number; unitPrice: number; totalAmount: number }[];
+  productSalesTotal?: number;
 }
 
 const PAYMENT_METHODS = [
@@ -301,6 +303,14 @@ export const BillingFixer: React.FC<BillingFixerProps> = ({ businessId, stores, 
                         <span key={i} className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400">{s.name} {formatINR(s.price)}</span>
                       ))}
                     </div>
+                    {/* Product sales */}
+                    {bill.productSales && bill.productSales.length > 0 && (
+                      <div className="flex flex-wrap gap-1 mb-1.5">
+                        {bill.productSales.map((p, i) => (
+                          <span key={`p${i}`} className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-400">🛒 {p.productName} ×{p.quantity} {formatINR(p.totalAmount)}</span>
+                        ))}
+                      </div>
+                    )}
                     {/* Discount badge */}
                     {(bill.discountPercentage > 0 || bill.discountAmount > 0) && (
                       <div className="flex items-center gap-1 mb-1.5">
@@ -322,7 +332,7 @@ export const BillingFixer: React.FC<BillingFixerProps> = ({ businessId, stores, 
                     </div>
                   </div>
                   <div className="flex items-center gap-1.5 ml-3">
-                    <span className="text-lg font-black text-white">{formatINR(bill.totalAmount)}</span>
+                    <span className="text-lg font-black text-white">{formatINR(bill.totalAmount + (bill.productSalesTotal || 0))}</span>
                     <button onClick={(e) => { e.stopPropagation(); setAuditBill(bill); fetchAuditLog(bill.id); }}
                       className="p-2 bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white rounded-lg border border-slate-700 transition-colors"
                       title="Change History">
