@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Scissors, Lock, User, Phone, ArrowRight, Globe, Loader2, KeyRound, UserPlus, Store as StoreIcon, ChevronRight, Star, Eye, EyeOff } from 'lucide-react';
+import { Scissors, Lock, User, Phone, ArrowRight, Globe, Loader2, KeyRound, UserPlus, Store as StoreIcon, ChevronRight, Star, Eye, EyeOff, Sun, Moon } from 'lucide-react';
+import { BarberAnimation } from './BarberAnimation';
 import { Employee, Store } from '../types';
 import { useToast } from '../src/contexts';
 import { LanguageSwitcher } from './LanguageSwitcher';
@@ -30,6 +31,20 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin, onEnterClientPort
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [isDark, setIsDark] = useState(() => {
+    return localStorage.getItem('salonmate-theme') !== 'light';
+  });
+
+  const toggleTheme = () => {
+    const newDark = !isDark;
+    setIsDark(newDark);
+    localStorage.setItem('salonmate-theme', newDark ? 'dark' : 'light');
+    if (newDark) {
+      document.documentElement.classList.remove('light-theme');
+    } else {
+      document.documentElement.classList.add('light-theme');
+    }
+  };
 
   const isPhone = /^\d+$/.test(identifier) && identifier.length > 0;
 
@@ -141,28 +156,93 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin, onEnterClientPort
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center p-4 relative overflow-hidden bg-slate-950">
-      <div className="absolute top-[-10%] left-[-10%] w-[40%] h-[40%] bg-indigo-600/10 rounded-full blur-[120px]" />
-      <div className="absolute bottom-[-10%] right-[-10%] w-[40%] h-[40%] bg-purple-600/10 rounded-full blur-[120px]" />
+    <div className="min-h-screen flex items-center justify-center p-4 relative overflow-x-hidden overflow-y-auto bg-slate-950">
+      <div className="absolute top-[-10%] left-[-10%] w-[40%] h-[40%] bg-indigo-600/10 rounded-full blur-[120px] pointer-events-none" />
+      <div className="absolute bottom-[-10%] right-[-10%] w-[40%] h-[40%] bg-purple-600/10 rounded-full blur-[120px] pointer-events-none" />
 
-      {/* Language Switcher in top right */}
-      <div className="absolute top-4 right-4 z-20">
+      {/* Theme toggle + Language Switcher in top right */}
+      <div className="absolute top-4 right-4 z-20 flex items-center gap-2">
+        <button
+          onClick={toggleTheme}
+          className="p-2.5 rounded-xl bg-slate-800/80 border border-slate-700 hover:bg-slate-700 transition-all"
+          title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+        >
+          {isDark ? (
+            <Sun className="w-5 h-5 text-amber-400" />
+          ) : (
+            <Moon className="w-5 h-5 text-indigo-400" />
+          )}
+        </button>
         <LanguageSwitcher variant="compact" />
       </div>
 
-      <div className="w-full max-w-md relative z-10">
-        <div className="text-center mb-6 sm:mb-10">
-          <div className="inline-flex items-center justify-center w-16 h-16 sm:w-20 sm:h-20 bg-indigo-600 rounded-3xl shadow-2xl shadow-indigo-600/20 mb-6 transform -rotate-6">
-            <Scissors className="text-white w-8 h-8 sm:w-10 sm:h-10" />
+      <div className="w-full max-w-5xl relative z-10 flex flex-col items-center lg:flex-row lg:items-stretch gap-8 lg:gap-16">
+        {/* Left side — Video animation (hidden on mobile, big on desktop) */}
+        <div className="hidden lg:flex flex-col items-center justify-center flex-1 bg-slate-900/50 backdrop-blur-xl border border-slate-800 p-6 sm:p-8 rounded-[2rem] sm:rounded-[2.5rem] shadow-2xl">
+          <div className="flex-1 w-full flex items-center justify-center min-h-0">
+            <div className="relative aspect-square w-full max-w-[420px] max-h-full">
+              <video
+                autoPlay
+                loop
+                muted
+                playsInline
+                className="absolute inset-0 w-full h-full object-contain rounded-3xl"
+                poster=""
+              >
+                <source src="/barber-animation.mp4" type="video/mp4" />
+                {/* Fallback to SVG animation if video fails */}
+              </video>
+              {/* Ribbon to cover watermark on cape */}
+              <div className="absolute left-[52%] top-[50%] -translate-x-1/2 -translate-y-1/2 pointer-events-none">
+                <div className="relative bg-gradient-to-r from-indigo-600 to-purple-600 !text-white font-extrabold tracking-wide px-3 py-1 text-xs shadow-md [text-shadow:0_1px_2px_rgba(0,0,0,0.4)]">
+                  SalonMate
+                  <span className="absolute left-0 -bottom-2 w-0 h-0 border-t-[8px] border-t-indigo-900 border-l-[8px] border-l-transparent" />
+                  <span className="absolute right-0 -bottom-2 w-0 h-0 border-t-[8px] border-t-purple-900 border-r-[8px] border-r-transparent" />
+                </div>
+              </div>
+            </div>
           </div>
-          <h1 className="text-3xl sm:text-4xl font-black tracking-tighter text-white mb-2">
+          <h1 className="text-4xl font-black tracking-tighter text-white mt-4">
             SalonMate
           </h1>
-          <p className="text-slate-400 font-medium text-sm sm:text-base">
+          <p className="text-slate-400 font-medium text-base mt-1">
             {t('login.subtitle')}
           </p>
         </div>
 
+        {/* Mobile — video animation + title above form */}
+        <div className="lg:hidden text-center mb-2 mt-14 w-full">
+          <div className="bg-slate-900/50 backdrop-blur-xl border border-slate-800 rounded-[2rem] p-5 shadow-2xl flex flex-col items-center">
+            <div className="w-[180px] h-[180px] rounded-2xl overflow-hidden flex items-center justify-center relative">
+              <video
+                autoPlay
+                loop
+                muted
+                playsInline
+                className="w-full h-full object-contain"
+              >
+                <source src="/barber-animation.mp4" type="video/mp4" />
+              </video>
+              {/* Ribbon to cover watermark on cape */}
+              <div className="absolute left-[60%] top-[52%] -translate-x-1/2 -translate-y-1/2 pointer-events-none">
+                <div className="relative bg-gradient-to-r from-indigo-600 to-purple-600 !text-white font-black tracking-wide px-3 py-1 text-[11px] shadow-md [text-shadow:0_1px_2px_rgba(0,0,0,0.4)]">
+                  SalonMate
+                  <span className="absolute left-0 -bottom-1 w-0 h-0 border-t-[4px] border-t-indigo-900 border-l-[4px] border-l-transparent" />
+                  <span className="absolute right-0 -bottom-1 w-0 h-0 border-t-[4px] border-t-purple-900 border-r-[4px] border-r-transparent" />
+                </div>
+              </div>
+            </div>
+            <h1 className="text-3xl font-black tracking-tighter text-white mt-3 mb-1">
+              SalonMate
+            </h1>
+            <p className="text-slate-400 font-medium text-sm">
+              {t('login.subtitle')}
+            </p>
+          </div>
+        </div>
+
+        {/* Right side — Login Form */}
+        <div className="w-full max-w-md">
         <div className="bg-slate-900/50 backdrop-blur-xl border border-slate-800 p-6 sm:p-8 rounded-[2rem] sm:rounded-[2.5rem] shadow-2xl">
           {/* Quick Passcode Login Option */}
           {recognizedUser && recognizedUser.hasPasscode && onPasscodeLogin && (
@@ -347,6 +427,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin, onEnterClientPort
               </div>
             </div>
           )}
+        </div>
         </div>
       </div>
     </div>
