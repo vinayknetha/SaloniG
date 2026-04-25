@@ -1,0 +1,53 @@
+# Plan: Allow Multiple Quantities of Same Service
+
+**Goal**: Allow barbers to add the same service multiple times (e.g., 10 wart removals). Show quantity in session view and receipt.
+**Status**: In Progress
+
+---
+
+## Current Behavior
+- `addService()` at ActiveSessionView.tsx:339 blocks duplicates: `if (session.services.some(s => s.id === service.id)) return;`
+- UI shows "Already Added" badge and disables the service button
+- Services array stores one entry per service — no quantity concept
+- Receipt lists each service once with price
+
+## Approach: Add `quantity` field to SessionService
+
+**NOT changing the data model** — each service entry in the array gets a `quantity` field. When adding a duplicate, increment quantity instead of blocking.
+
+### Changes:
+
+### 1. Types — add quantity to SessionService
+**File**: `types.ts`
+- Add `quantity?: number` to `SessionService` (defaults to 1)
+
+### 2. ActiveSessionView — allow duplicate, increment quantity
+**File**: `components/ActiveSessionView.tsx`
+- `addService()`: if service already exists, increment its `quantity` instead of blocking
+- UI: show quantity badge on added services + allow tap again to increment
+- "Already Added" → show "Added (x2)" with + button to add more
+- Service list in session: show `2x Wart Removal ₹500` format
+- `removeService()`: if quantity > 1, decrement; if 1, remove
+- `totalAmount` calculation: use `price × quantity`
+
+### 3. Receipt — show quantity
+**File**: `components/ReceiptModal.tsx`
+- Group duplicate services by ID, show `qty × price = total` format
+
+### 4. Service History — persist quantity
+**File**: `server/index.ts` (service-history save)
+- Services JSONB already stores array — quantity field will be included automatically since it's on the object
+
+---
+
+## Task Execution Order
+
+| # | Task | File(s) |
+|---|------|---------|
+| 1 | Add `quantity` to SessionService type | types.ts |
+| 2 | Fix addService — increment qty on duplicate | ActiveSessionView.tsx |
+| 3 | Fix removeService — decrement qty before removing | ActiveSessionView.tsx |
+| 4 | Fix totalAmount calc — multiply by quantity | ActiveSessionView.tsx |
+| 5 | Update service list UI — show quantity | ActiveSessionView.tsx |
+| 6 | Update available services UI — show "Add More" instead of "Already Added" | ActiveSessionView.tsx |
+| 7 | Update receipt — show qty × price | ReceiptModal.tsx |
